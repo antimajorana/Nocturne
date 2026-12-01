@@ -15003,6 +15003,166 @@ mod m2_regression_tests {
     }
 
     #[test]
+    fn android_shaped_touch_navigates_one_finger_pan_two_finger_pan_pinch_and_draws_with_pen_or_finger_mode() {
+        use crate::stylus::{AndroidTouchTool, android_touch_force};
+
+        let make_harness = |name: &str, finger_drawing: bool| {
+            let (_t, mut app, _s) = setup_app(name, "Line one\n\nLine two\n");
+            app.hide_title = true;
+            app.set_finger_drawing(finger_drawing);
+            app.ribbon_act(ribbon::Act::InkPointer(ribbon::Pointer::Write));
+            let mut h: H = egui_kittest::Harness::builder()
+                .with_size(vec2(1180.0, 820.0))
+                .with_accessibility_check(false)
+                .build_ui_state(|ui, app: &mut NocturneApp| app.show(ui), app);
+            settle(&mut h);
+            (_t, h)
+        };
+
+        let device_id = egui::TouchDeviceId(1);
+        let touch = |id: u64, phase, pos, force| egui::Event::Touch { device_id, id: egui::TouchId(id), phase, pos, force };
+
+        // 1) Negative control: an unpatched Android finger carrying raw pressure (Some(0.45)) is
+        // misclassified as a stylus in Write mode, draws ink instead of panning, and blocks pinch.
+        {
+            let (_t, mut h) = make_harness("android-raw-force-negative", false);
+            let center = h.state().page_view_rect.expect("page view").center();
+            let pan_before = h.state().canvas_pan;
+            h.input_mut().events.extend([
+                touch(1, egui::TouchPhase::Start, center, Some(0.45)),
+                egui::Event::PointerMoved(center),
+                egui::Event::PointerButton { pos: center, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE },
+            ]);
+            h.step();
+            let dragged = center + vec2(80.0, 40.0);
+            h.input_mut().events.extend([touch(1, egui::TouchPhase::Move, dragged, Some(0.45)), egui::Event::PointerMoved(dragged)]);
+            h.step();
+            h.input_mut().events.extend([
+                touch(1, egui::TouchPhase::End, dragged, Some(0.45)),
+                egui::Event::PointerButton { pos: dragged, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE },
+            ]);
+            settle(&mut h);
+            assert_eq!(h.state().canvas_pan, pan_before, "unfiltered Android finger force blocks one-finger pan");
+            assert!(h.state().pad.as_ref().map_or(0, crate::inkpad::Pad::strokes) > 0, "unfiltered Android finger force draws as a pen");
+
+            // Two-finger pinch with unfiltered force is also blocked.
+            h.input_mut().events.extend([
+                touch(10, egui::TouchPhase::Start, center - vec2(40.0, 0.0), Some(0.4)),
+                touch(11, egui::TouchPhase::Start, center + vec2(40.0, 0.0), Some(0.4)),
+            ]);
+            h.step();
+            h.input_mut().events.extend([
+                touch(10, egui::TouchPhase::Move, center - vec2(60.0, 0.0), Some(0.4)),
+                touch(11, egui::TouchPhase::Move, center + vec2(60.0, 0.0), Some(0.4)),
+            ]);
+            h.step();
+            assert_eq!(h.state().zoom_percent(), 100, "unfiltered Android finger force blocks pinch zoom");
+        }
+
+        // 2) Patched Android finger (pressure 0.45 filtered by AndroidTouchTool::Finger -> None):
+        // one-finger pan, two-finger pan + pinch all work, and no ink is drawn with finger drawing off.
+        {
+            let (_t, mut h) = make_harness("android-gated-nav", false);
+            let center = h.state().page_view_rect.expect("page view").center();
+            let pan_before = h.state().canvas_pan;
+            let finger_force = android_touch_force(AndroidTouchTool::Finger, 0.45);
+            let dragged = center + vec2(90.0, 0.0);
+            h.input_mut().events.extend([
+                touch(1, egui::TouchPhase::Start, center, finger_force),
+                egui::Event::PointerMoved(center),
+                egui::Event::PointerButton { pos: center, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE },
+            ]);
+            h.step();
+            h.input_mut().events.extend([touch(1, egui::TouchPhase::Move, dragged, finger_force), egui::Event::PointerMoved(dragged)]);
+            h.step();
+            h.input_mut().events.extend([
+                touch(1, egui::TouchPhase::End, dragged, finger_force),
+                egui::Event::PointerButton { pos: dragged, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE },
+            ]);
+            settle(&mut h);
+            assert!(
+                (h.state().canvas_pan - pan_before).length() > 10.0,
+                "Android finger drag must pan the canvas: {:?} -> {:?}",
+                pan_before,
+                h.state().canvas_pan
+            );
+            assert_eq!(h.state().pad.as_ref().map_or(0, crate::inkpad::Pad::strokes), 0, "finger pan must not draw ink");
+
+            // Two-finger pan + pinch zoom in Write mode.
+            let old_center = h.state().page_view_rect.expect("page view").center();
+            h.input_mut().events.push(egui::Event::PointerMoved(old_center - vec2(40.0, 0.0)));
+            h.step();
+            h.input_mut().events.extend([
+                touch(2, egui::TouchPhase::Start, old_center - vec2(40.0, 0.0), finger_force),
+                touch(3, egui::TouchPhase::Start, old_center + vec2(40.0, 0.0), finger_force),
+            ]);
+            h.step();
+            let old_origin = h.state().editor.as_ref().expect("editor").origin;
+            let new_center = old_center + vec2(45.0, -30.0);
+            h.input_mut().events.extend([
+                touch(2, egui::TouchPhase::Move, new_center - vec2(60.0, 0.0), finger_force),
+                touch(3, egui::TouchPhase::Move, new_center + vec2(60.0, 0.0), finger_force),
+            ]);
+            h.step();
+            assert_eq!(h.state().zoom_percent(), 150, "Android two-finger pinch must zoom");
+            h.input_mut().events.extend([
+                touch(2, egui::TouchPhase::End, new_center - vec2(60.0, 0.0), finger_force),
+                touch(3, egui::TouchPhase::End, new_center + vec2(60.0, 0.0), finger_force),
+            ]);
+            settle(&mut h);
+            let new_origin = h.state().editor.as_ref().expect("editor").origin;
+            let anchored = new_origin + (old_center - old_origin) * 1.5;
+            assert!(anchored.distance(new_center) < 3.0, "Android two-finger pan+pinch anchor: {anchored:?} vs {new_center:?}");
+
+            // An Android stylus (S Pen) still carries pressure and draws ink.
+            let pen_force = android_touch_force(AndroidTouchTool::Stylus, 0.6);
+            let p0 = old_center;
+            let p1 = old_center + vec2(60.0, 20.0);
+            h.input_mut().events.extend([
+                touch(4, egui::TouchPhase::Start, p0, pen_force),
+                egui::Event::PointerMoved(p0),
+                egui::Event::PointerButton { pos: p0, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE },
+            ]);
+            h.step();
+            h.input_mut().events.extend([touch(4, egui::TouchPhase::Move, p1, pen_force), egui::Event::PointerMoved(p1)]);
+            h.step();
+            h.input_mut().events.extend([
+                touch(4, egui::TouchPhase::End, p1, pen_force),
+                egui::Event::PointerButton { pos: p1, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE },
+            ]);
+            settle(&mut h);
+            assert!(h.state().pad.as_ref().map_or(0, crate::inkpad::Pad::strokes) > 0, "Android stylus must still draw ink");
+        }
+
+        // 3) Finger drawing ON still lets an Android finger draw ink when a pen tool is selected.
+        {
+            let (_t, mut h) = make_harness("android-finger-drawing-on", true);
+            h.state_mut().ribbon_act(ribbon::Act::InkPen(0));
+            settle(&mut h);
+            let center = h.state().page_view_rect.expect("page view").center();
+            let finger_force = android_touch_force(AndroidTouchTool::Finger, 0.45);
+            let end = center + vec2(70.0, 25.0);
+            h.input_mut().events.extend([
+                touch(5, egui::TouchPhase::Start, center, finger_force),
+                egui::Event::PointerMoved(center),
+                egui::Event::PointerButton { pos: center, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE },
+            ]);
+            h.step();
+            h.input_mut().events.extend([touch(5, egui::TouchPhase::Move, end, finger_force), egui::Event::PointerMoved(end)]);
+            h.step();
+            h.input_mut().events.extend([
+                touch(5, egui::TouchPhase::End, end, finger_force),
+                egui::Event::PointerButton { pos: end, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE },
+            ]);
+            settle(&mut h);
+            assert!(
+                h.state().pad.as_ref().map_or(0, crate::inkpad::Pad::strokes) > 0,
+                "Android finger must still draw ink when finger_drawing is enabled"
+            );
+        }
+    }
+
+    #[test]
     fn ocr_preserves_the_original_page_and_ink_after_either_save_fails() {
         use nocturne_ink::{Dab, Drawing, Rgb, Stroke, Tool, svg};
 

@@ -5,12 +5,19 @@
 //! window, and what is it worth?
 //!
 //! What the stack below us does, read in the sources of the versions we build against
-//! (eframe and egui 0.36.2, egui-winit 0.36.2, winit 0.30.13):
+//! (eframe and egui 0.37.0, egui-winit 0.37.0, winit 0.30.13):
 //!
 //! - **Windows**: winit reads `WM_POINTER`, recognises `PT_PEN` and normalises
 //!   `POINTER_PEN_INFO::pressure` over 1024 levels; egui-winit forwards that as
 //!   `egui::Event::Touch { force }` beside the ordinary pointer events, so the pointer still
 //!   moves the caret and the force arrives alongside it.
+//! - **iOS**: winit attaches a force only when the device supports force touch or the touch is
+//!   an Apple Pencil (`UITouchType::Pencil`), so iPad fingers arrive with `force: None`.
+//! - **Android**: upstream winit 0.30.13 (`src/platform_impl/android/mod.rs`) attaches
+//!   `Some(Force::Normalized(pointer.pressure()))` to every `MotionEvent` pointer, including
+//!   bare fingers. Nocturne's vendored winit (`vendor/winit`) reports pressure only for
+//!   `ToolType::Stylus` and `ToolType::Eraser`, so fingers arrive with `force: None` while S Pen
+//!   and eraser pressure still pass through.
 //! - **macOS, Linux and Wayland**: winit drops the tablet fields entirely, so no force
 //!   arrives and a pen is indistinguishable from a mouse here. Covering those needs a
 //!   per-platform reader, which is decision 1 of the request.
@@ -32,6 +39,29 @@ pub struct Sample {
     pub pen: bool,
     /// A contact is on the glass now.
     pub down: bool,
+}
+
+/// Android `MotionEvent` pointer tool types relevant to touch force classification.
+///
+/// Mirrors `android_activity::input::ToolType` in `vendor/winit/src/platform_impl/android/mod.rs`
+/// so host-side tests can exercise the exact Android force-gating contract.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AndroidTouchTool {
+    Unknown,
+    Finger,
+    Stylus,
+    Mouse,
+    Eraser,
+    Palm,
+}
+
+/// Maps an Android `MotionEvent` pointer's tool type and reported pressure to the `force`
+/// value delivered in `egui::Event::Touch`.
+///
+/// Only `Stylus` and `Eraser` contacts carry a force; fingers and other tools report `None`
+/// so Nocturne does not misclassify bare fingers as pens.
+pub fn android_touch_force(tool: AndroidTouchTool, pressure: f32) -> Option<f32> {
+    matches!(tool, AndroidTouchTool::Stylus | AndroidTouchTool::Eraser).then_some(pressure)
 }
 
 /// Which physical input class owns the current pointer interaction.
@@ -580,5 +610,52 @@ mod tests {
             modifiers: egui::Modifiers::NONE,
         }]);
         assert_eq!(s.last_origin(), PointerOrigin::Mouse);
+    }
+
+    #[test]
+    fn android_touch_force_keeps_only_stylus_and_eraser() {
+        assert_eq!(android_touch_force(AndroidTouchTool::Finger, 0.45), None);
+        assert_eq!(android_touch_force(AndroidTouchTool::Mouse, 0.5), None);
+        assert_eq!(android_touch_force(AndroidTouchTool::Unknown, 0.5), None);
+        assert_eq!(android_touch_force(AndroidTouchTool::Palm, 0.5), None);
+        assert_eq!(android_touch_force(AndroidTouchTool::Stylus, 0.45), Some(0.45));
+        assert_eq!(android_touch_force(AndroidTouchTool::Eraser, 0.3), Some(0.3));
+    }
+
+    #[test]
+    fn android_shaped_fingers_are_classified_as_fingers_when_force_is_gated() {
+        let ev = |id: u64, phase, force| egui::Event::Touch {
+            device_id: egui::TouchDeviceId(1),
+            id: egui::TouchId(id),
+            phase,
+            pos: egui::pos2(100.0 + id as f32 * 40.0, 200.0),
+            force,
+        };
+
+        // Negative control: raw Android finger touches carrying a finite force are misclassified
+        // as stylus contacts by Stylus::update, which pins down why winit must strip finger force.
+        let mut raw = Stylus::default();
+        raw.update(&[ev(1, egui::TouchPhase::Start, Some(0.3)), ev(2, egui::TouchPhase::Start, Some(0.45))]);
+        assert!(raw.has_active_stylus());
+        assert_eq!(raw.pointer_origin(), PointerOrigin::Stylus);
+        assert!(raw.landed().is_some());
+
+        // With the Android tool-type gate applied, fingers carry force=None and stay fingers,
+        // while a stylus with pressure still reports as a pen.
+        let mut gated = Stylus::default();
+        gated.update(&[
+            ev(1, egui::TouchPhase::Start, android_touch_force(AndroidTouchTool::Finger, 0.3)),
+            ev(2, egui::TouchPhase::Start, android_touch_force(AndroidTouchTool::Finger, 0.45)),
+        ]);
+        assert!(!gated.has_active_stylus());
+        assert_eq!(gated.active_finger_count(), 2);
+        assert_eq!(gated.pointer_origin(), PointerOrigin::Finger);
+        assert!(gated.landed().is_none());
+
+        gated.update(&[ev(1, egui::TouchPhase::End, None), ev(2, egui::TouchPhase::End, None)]);
+        gated.update(&[ev(3, egui::TouchPhase::Start, android_touch_force(AndroidTouchTool::Stylus, 0.6))]);
+        assert!(gated.has_active_stylus());
+        assert_eq!(gated.pointer_origin(), PointerOrigin::Stylus);
+        assert_eq!(gated.sample().pressure, 0.6);
     }
 }

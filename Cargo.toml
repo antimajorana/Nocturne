@@ -80,6 +80,11 @@ mermaid-rs-renderer = { path = "vendor/mermaid-rs-renderer" }
 # surfaces from the full window. See vendor/eframe/NOCTURNE.md.
 egui-wgpu = { path = "vendor/egui-wgpu" }
 eframe = { path = "vendor/eframe" }
+# winit 0.30.13 attaches a normalized force to every Android MotionEvent pointer, fingers included,
+# causing Nocturne's stylus classifier to treat fingers as pens and disable touch navigation.
+# This vendored copy reports force on Android only for ToolType::Stylus and ToolType::Eraser.
+# See vendor/winit/NOCTURNE.md.
+winit = { path = "vendor/winit" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
