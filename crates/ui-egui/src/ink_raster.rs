@@ -120,7 +120,7 @@ pub fn render_png(strokes: &[Stroke]) -> Option<Picture> {
     }
 
     let mut rgba = vec![0u8; w * h * 4];
-    for (src, dst) in canvas.chunks_exact(4).zip(rgba.chunks_exact_mut(4)) {
+    for (src, dst) in canvas.as_chunks::<4>().0.iter().zip(rgba.as_chunks_mut::<4>().0.iter_mut()) {
         let a = src[3].clamp(0.0, 1.0);
         if a > 1e-5 {
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
