@@ -626,45 +626,130 @@ const GROUP_NAME_Y: f32 = 10.0;
 /// How far the tool in use sinks into the rack.
 const DROP: f32 = 4.0;
 
+/// Result of drawing the ribbon band, including its horizontal scroll state.
+#[derive(Debug, Default)]
+pub struct Shown {
+    pub acts: Vec<Act>,
+    pub scroll_x: f32,
+    pub max_scroll_x: f32,
+}
+
+/// Draws a scroll-overflow chevron button anchored over the left or right edge of the ribbon.
+fn scroll_chevron(ctx: &egui::Context, id: egui::Id, rect: egui::Rect, left: bool, label: &str, t: &Tokens) -> bool {
+    let mut clicked = false;
+    egui::Area::new(id).order(egui::Order::Foreground).fixed_pos(rect.min).constrain(false).movable(false).show(ctx, |ui| {
+        let (r, resp) = ui.allocate_exact_size(rect.size(), Sense::click());
+        let painter = ui.painter_at(r);
+        let fill = if resp.hovered() { t.row_hover } else { t.panel.gamma_multiply(0.96) };
+        painter.rect_filled(r, 2.0, fill);
+        let edge_x = if left { r.max.x - 0.5 } else { r.min.x + 0.5 };
+        painter.vline(edge_x, r.y_range(), egui::Stroke::new(1.0, t.border_subtle));
+        let c = r.center();
+        let dx = if left { -3.5 } else { 3.5 };
+        let colour = if resp.hovered() { t.accent } else { t.strong };
+        let stroke = egui::Stroke::new(1.75, colour);
+        painter.line_segment([egui::pos2(c.x - dx, c.y - 5.5), egui::pos2(c.x + dx, c.y)], stroke);
+        painter.line_segment([egui::pos2(c.x + dx, c.y), egui::pos2(c.x - dx, c.y + 5.5)], stroke);
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+        if resp.on_hover_text(label).clicked() {
+            clicked = true;
+        }
+    });
+    clicked
+}
+
 /// Draws the ribbon. `tab` is the chosen tab, `source` whether the page source is shown.
 /// Returns every act the user asked for this frame (usually none or one).
 pub fn show(ui: &mut Ui, tab: &str, source: bool, view: &View<'_>, format: Option<PageFormat>, t: &Tokens) -> Vec<Act> {
+    show_with_scroll(ui, tab, source, view, format, t).acts
+}
+
+/// Like [`show`], also reporting the ribbon's horizontal scroll offset and maximum scroll range.
+pub fn show_with_scroll(ui: &mut Ui, tab: &str, source: bool, view: &View<'_>, format: Option<PageFormat>, t: &Tokens) -> Shown {
     let mut acts = Vec::new();
     ui.add_space(3.0);
     let chosen = resolve_tab(tab, source, view.in_table);
+    let target_id = egui::Id::new(("ribbon-scroll-target", chosen));
+    let pending_target: Option<f32> = ui.ctx().data_mut(|d| d.remove_temp(target_id));
     // A tab with many groups is wider than a narrow window: the Draw tab alone has eleven,
     // as OneNote's does. Rather than clipping the last of them, the groups scroll sideways.
     // A mouse drag must not scroll: the controls here are clicked and dragged themselves, and a
     // drag that scrolled the ribbon instead would take the pen out of the user's hand. On a
     // touch screen a finger drag is the only way to reach the groups past the edge, so there
     // it scrolls (egui's OnTouch); a control under the finger still takes its own drag.
-    egui::ScrollArea::horizontal()
+    let prev_fade = ui.spacing().scroll.fade;
+    ui.spacing_mut().scroll.fade = egui::style::ScrollFadeStyle { strength: 0.9, size: 32.0 };
+    let mut scroll_area = egui::ScrollArea::horizontal()
         .id_salt(("ribbon", chosen))
         // The ribbon is an Office-style command band, not a document scroller.  A
         // visible horizontal scrollbar is painted across its bottom edge when a tab
         // is wider than the window, which looks like a stray black artifact.  Keep
         // the scroll area (overflow tabs still scroll) but do not paint that bar.
         .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-        .scroll_source(egui::scroll_area::ScrollSource { drag: egui::scroll_area::DragScroll::OnTouch, ..egui::scroll_area::ScrollSource::default() })
-        .show(ui, |ui| {
-            ui.horizontal_top(|ui| {
-                ui.add_space(4.0);
-                match chosen {
-                    "Insert" => insert_tab(ui, view, t, &mut acts),
-                    "Draw" => draw_tab(ui, view, t, &mut acts),
-                    "History" => history_tab(ui, view, t, &mut acts),
-                    "View" => view_tab(ui, source, view, t, &mut acts),
-                    TABLE_TAB => table_tab(ui, view, t, &mut acts),
-                    SOURCE_TAB => source_tab(ui, format, t, &mut acts),
-                    _ => home_tab(ui, view, t, &mut acts),
-                }
-            });
+        .scroll_source(egui::scroll_area::ScrollSource {
+            drag: egui::scroll_area::DragScroll::OnTouch,
+            ..egui::scroll_area::ScrollSource::default()
         });
+    if let Some(target) = pending_target {
+        let area_id = ui.make_persistent_id(("ribbon", chosen));
+        egui::scroll_area::State::default().store(ui.ctx(), area_id);
+        scroll_area = scroll_area.horizontal_scroll_offset(target.max(0.0));
+    }
+    let out = scroll_area.show(ui, |ui| {
+        ui.horizontal_top(|ui| {
+            ui.add_space(4.0);
+            match chosen {
+                "Insert" => insert_tab(ui, view, t, &mut acts),
+                "Draw" => draw_tab(ui, view, t, &mut acts),
+                "History" => history_tab(ui, view, t, &mut acts),
+                "View" => view_tab(ui, source, view, t, &mut acts),
+                TABLE_TAB => table_tab(ui, view, t, &mut acts),
+                SOURCE_TAB => source_tab(ui, format, t, &mut acts),
+                _ => home_tab(ui, view, t, &mut acts),
+            }
+        });
+    });
+    ui.spacing_mut().scroll.fade = prev_fade;
+    let max_scroll_x = (out.content_size.x - out.inner_rect.width()).max(0.0);
+    let offset_x = out.state.offset().x;
+    if max_scroll_x <= 0.5 && offset_x > 0.5 {
+        ui.ctx().data_mut(|d| d.insert_temp(target_id, 0.0_f32));
+        ui.ctx().request_repaint();
+    } else if max_scroll_x > 0.5 {
+        const CHEVRON_W: f32 = 22.0;
+        const STEP_X: f32 = 180.0;
+        let left_hidden = offset_x > 0.5;
+        let right_hidden = offset_x < max_scroll_x - 0.5;
+        if left_hidden {
+            let rect = egui::Rect::from_min_size(out.inner_rect.left_top(), vec2(CHEVRON_W, out.inner_rect.height()));
+            if scroll_chevron(ui.ctx(), egui::Id::new(("ribbon-scroll-left", chosen)), rect, true, crate::tl_id!("ui.more_commands_to_the_left"), t) {
+                ui.ctx().data_mut(|d| d.insert_temp(target_id, (offset_x - STEP_X).max(0.0)));
+                ui.ctx().request_repaint();
+            }
+        }
+        if right_hidden {
+            let rect = egui::Rect::from_min_size(
+                egui::pos2(out.inner_rect.max.x - CHEVRON_W, out.inner_rect.min.y),
+                vec2(CHEVRON_W, out.inner_rect.height()),
+            );
+            if scroll_chevron(
+                ui.ctx(),
+                egui::Id::new(("ribbon-scroll-right", chosen)),
+                rect,
+                false,
+                crate::tl_id!("ui.more_commands_to_the_right"),
+                t,
+            ) {
+                ui.ctx().data_mut(|d| d.insert_temp(target_id, (offset_x + STEP_X).min(max_scroll_x)));
+                ui.ctx().request_repaint();
+            }
+        }
+    }
     let line_w = ui.available_width().max(1.0);
     let (sep_rect, _) = ui.allocate_exact_size(vec2(line_w, 1.0), Sense::hover());
     let y = sep_rect.center().y.round() + 0.5;
     ui.painter().hline(sep_rect.min.x..=sep_rect.max.x, y, egui::Stroke::new(1.0, t.border_subtle));
-    acts
+    Shown { acts, scroll_x: offset_x, max_scroll_x }
 }
 
 /// The tab that is really shown: the Source tab disappears with the source pane.

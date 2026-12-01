@@ -58,12 +58,12 @@ returns `{}`); later requests on the same connection may leave it out. Replies:
 | `ui.theme` | `mode` (`light`, `dark`, `system`), `accent` | `{theme, modePref}` |
 | `ui.click` | `x`, `y`, `button`, `count`, `alt`, `ctrl`, `shift` | `{}` (events are queued one per frame) |
 | `ui.move`, `ui.press`, `ui.release` | `x`, `y`, `button` | `{}` |
-| `ui.key` | `key` (an egui key name), modifiers | `{}` |
+| `ui.key` | `key` (an egui key name), modifiers, `raw` (optional bool) | `{}` (`Ctrl+C` / `Ctrl+X` and `Copy` / `Cut` are delivered as egui `Copy` / `Cut` events, as the native window does, unless `raw: true`) |
 | `ui.text` | `text` | `{}` (typed into the focused widget) |
 | `ui.paste` | `text` | `{}` (pasted, so a tab-separated table becomes a table) |
 | `ui.scroll` | `y` (required), `x`, `shift` | `{}` (scrolls the canvas; negative `y` moves down it, and `shift: true` maps vertical wheel movement to horizontal canvas movement) |
 | `ui.resize` | `width`, `height` | `{}` |
-| `ui.screenshot` | `path` (optional) | the PNG saved to `path`, or returned as base64 |
+| `ui.screenshot` | `path` (optional, confined to the notebooks folder) | the PNG saved to `path` inside the notebooks folder, or returned as base64 |
 | `app.quit` | none | `{}` (saves first) |
 
 Coordinates are in points, not pixels. Middle-button drag pans the canvas in both directions.

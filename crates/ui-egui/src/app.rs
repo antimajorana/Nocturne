@@ -1109,6 +1109,9 @@ pub struct NocturneApp {
     code: crate::codeview::State,
     /// Which ribbon tab is open.
     ribbon_tab: String,
+    /// Horizontal scroll offset and maximum scroll range of the ribbon from last frame.
+    ribbon_scroll_x: f32,
+    ribbon_max_scroll_x: f32,
     /// What the pen is reporting, where the platform reports anything.
     stylus: crate::stylus::Stylus,
     /// Where the page's words were drawn last frame, which is where its ink goes.
@@ -1459,6 +1462,8 @@ impl NocturneApp {
             painter: None,
             ribbon_collapsed: session_ribbon_collapsed,
             ribbon_peek: false,
+            ribbon_scroll_x: 0.0,
+            ribbon_max_scroll_x: 0.0,
             band_bottom: 0.0,
             zoom_percent: 100,
             zoom_exact: 100.0,
@@ -1993,6 +1998,43 @@ impl NocturneApp {
         } else if n <= self.rack.len() {
             self.ribbon_act(ribbon::Act::InkPen(n - 1));
             self.say(crate::i18n::format_message_id("ui.pen_keys_picked", &[("number", &n.to_string())]));
+        }
+    }
+
+    /// OneNote's tag shortcuts: Ctrl+1 to Ctrl+9 toggle the first nine tags (`Tag::ALL[0..9]`)
+    /// on the line holding the caret, matching `Tag::shortcut()`.
+    fn tag_keys(&mut self, ctx: &Context) {
+        if self.dialog.is_some()
+            || self.backstage.is_some()
+            || self.show_source
+            || !self.editor.as_ref().is_some_and(|ed| ed.writable && ed.caret.is_some() && !ed.title_focused)
+        {
+            return;
+        }
+        let title_focused = ctx.memory(|m| m.focused() == Some(egui::Id::unique(PAGE_TITLE_FIELD)));
+        if title_focused {
+            return;
+        }
+        const DIGITS: [Key; 9] = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
+        let matched = ctx.input_mut(|input| {
+            let mut found = None;
+            input.events.retain(|event| {
+                if found.is_none()
+                    && let egui::Event::Key { key, pressed: true, modifiers, .. } = event
+                    && modifiers.matches_exact(Modifiers::COMMAND)
+                    && let Some(idx) = DIGITS.iter().position(|k| k == key)
+                {
+                    found = Some(idx);
+                    return false;
+                }
+                true
+            });
+            found
+        });
+        if let Some(idx) = matched
+            && let Some(&tag) = nocturne_model::Tag::ALL.get(idx)
+        {
+            self.apply_tag(tag);
         }
     }
 
@@ -3749,7 +3791,7 @@ impl NocturneApp {
                     // Selecting a container must also move the editor. Leaving the old
                     // page open here made the navigator and page column describe one
                     // location while the editor showed another.
-                    if let Some(page) = first_page(self.session.tree(), &p) {
+                    if let Some(page) = first_page_under(self.session.tree(), &p) {
                         self.open_page(&page);
                         // A phone-width window keeps the list up, so the next level can be
                         // picked; only a page chosen for itself takes the window.
@@ -5275,13 +5317,18 @@ impl NocturneApp {
         };
         let format = self.editor.as_ref().map(|e| e.format);
         let mut acts = Vec::new();
+        self.ribbon_scroll_x = 0.0;
+        self.ribbon_max_scroll_x = 0.0;
         if !self.ribbon_folded() {
             egui::Panel::top("ribbon")
                 .exact_size(ribbon::GROUP_H + 8.0)
                 .frame(egui::Frame::new().fill(tokens.panel).inner_margin(egui::Margin::symmetric(4, 0)))
                 .show_separator_line(false)
                 .show(ui, |ui| {
-                    acts = ribbon::show(ui, &tab, source, &view, format, &tokens);
+                    let shown = ribbon::show_with_scroll(ui, &tab, source, &view, format, &tokens);
+                    acts = shown.acts;
+                    self.ribbon_scroll_x = shown.scroll_x;
+                    self.ribbon_max_scroll_x = shown.max_scroll_x;
                 });
         } else if self.ribbon_peek {
             // Folded, with a tab clicked: the tab's commands over the top of the page, as Office
@@ -5299,7 +5346,10 @@ impl NocturneApp {
                         .show(ui, |ui| {
                             ui.set_width(screen.width() - 8.0);
                             ui.set_height(ribbon::GROUP_H + 8.0);
-                            acts = ribbon::show(ui, &tab, source, &view, format, &tokens);
+                            let shown = ribbon::show_with_scroll(ui, &tab, source, &view, format, &tokens);
+                            acts = shown.acts;
+                            self.ribbon_scroll_x = shown.scroll_x;
+                            self.ribbon_max_scroll_x = shown.max_scroll_x;
                         });
                 })
                 .response;
@@ -9530,7 +9580,11 @@ impl NocturneApp {
                     ui.add(egui::Image::from_bytes("bytes://nocturne-logo", crate::LOGO_PNG).fit_to_exact_size(vec2(128.0, 128.0)));
                     ui.add_space(8.0);
                     ui.heading(crate::tl_id!("ui.nocturne"));
-                    ui.label(crate::tl_id!("ui.notes_as_plain_folders_open_a_page_or_create_a_notebook_to_start"));
+                    if self.session.tree().is_empty() {
+                        ui.label(crate::tl_id!("ui.notes_as_plain_folders_open_a_page_or_create_a_notebook_to_start"));
+                    } else {
+                        ui.label(crate::tl_id!("ui.notes_as_plain_folders_pick_a_page_to_start"));
+                    }
                     ui.add_space(4.0);
                     let folder = self.shown(self.session.root());
                     let message = crate::i18n::format_message_id("ui.notebooks_folder_folder", &[("folder", &folder)]);
@@ -11487,7 +11541,7 @@ impl NocturneApp {
                             // the Add page button above them) are what the page list shows next
                             // (issue #139).
                             self.selected = Some(dir.clone());
-                            if let Some(page) = first_page(self.session.tree(), &dir) {
+                            if let Some(page) = first_page_under(self.session.tree(), &dir) {
                                 self.open_page(&page);
                             }
                         }
@@ -12498,7 +12552,16 @@ impl NocturneApp {
     /// Answers one control request. Methods: see `docs/control-protocol.md`.
     pub fn handle_control(&mut self, ctx: &Context, req: ControlRequest) {
         if req.method == "ui.screenshot" {
-            let path = req.params.get("path").and_then(Value::as_str).map(PathBuf::from);
+            let path = match req.params.get("path").and_then(Value::as_str) {
+                Some(raw) => match confine_screenshot_path(self.session.root(), raw) {
+                    Ok(p) => Some(p),
+                    Err(error) => {
+                        req.respond(Err(error));
+                        return;
+                    }
+                },
+                None => None,
+            };
             ctx.request_screenshot(move |image| {
                 req.respond(encode_screenshot(&image, path.as_deref()));
             });
@@ -12668,8 +12731,30 @@ impl NocturneApp {
                 let name = text("key").ok_or("missing key")?;
                 let key = egui::Key::from_name(name).ok_or_else(|| format!("unknown key '{name}'"))?;
                 let modifiers = egui::Modifiers { alt: flag("alt"), ctrl: flag("ctrl"), shift: flag("shift"), mac_cmd: false, command: flag("ctrl") };
-                for pressed in [true, false] {
-                    self.event_frames.push_back(vec![egui::Event::Key { key, physical_key: Some(key), pressed, repeat: false, modifiers }]);
+                let clip = if flag("raw") {
+                    None
+                } else if modifiers.command_only() {
+                    match key {
+                        egui::Key::C => Some(egui::Event::Copy),
+                        egui::Key::X => Some(egui::Event::Cut),
+                        _ => None,
+                    }
+                } else if modifiers.is_none() {
+                    match key {
+                        egui::Key::Copy => Some(egui::Event::Copy),
+                        egui::Key::Cut => Some(egui::Event::Cut),
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
+                if let Some(event) = clip {
+                    self.event_frames.push_back(vec![event]);
+                    self.event_frames.push_back(vec![egui::Event::Key { key, physical_key: Some(key), pressed: false, repeat: false, modifiers }]);
+                } else {
+                    for pressed in [true, false] {
+                        self.event_frames.push_back(vec![egui::Event::Key { key, physical_key: Some(key), pressed, repeat: false, modifiers }]);
+                    }
                 }
                 ctx.request_repaint();
                 Ok(json!({}))
@@ -12801,7 +12886,13 @@ impl NocturneApp {
             "windowFrame": if self.frameless { "own" } else { "system" },
             "quickAccess": {"shown": self.qat.show, "below": self.qat.below, "hidden": self.qat.hidden},
             // Folded to its tab names (Ctrl+F1), and whether a clicked tab shows it over the page.
-            "ribbon": {"collapsed": self.ribbon_collapsed, "shown": !self.ribbon_folded() || self.ribbon_peek, "tab": self.ribbon_tab},
+            "ribbon": {
+                "collapsed": self.ribbon_collapsed,
+                "shown": !self.ribbon_folded() || self.ribbon_peek,
+                "tab": self.ribbon_tab,
+                "scrollX": self.ribbon_scroll_x,
+                "maxScrollX": self.ribbon_max_scroll_x,
+            },
             // Whether a dialog is up over the window (Android's Back closes it first).
             "dialogOpen": self.dialog.is_some(),
             "formattingBarVisible": self.formatting_bar_visible(),
@@ -13096,6 +13187,7 @@ impl NocturneApp {
         self.replay_typing(ctx);
         self.switch_by_device(ctx);
         self.pen_keys(ctx);
+        self.tag_keys(ctx);
         self.direction_keys(ctx);
         self.hierarchy_keys(ctx);
         self.restore_last_page();
@@ -13293,6 +13385,59 @@ pub(crate) fn open_file_for_viewer(file: &Path) -> std::io::Result<()> {
     }
 }
 
+/// Resolves a `ui.screenshot` target path and confines it to the notebooks root folder,
+/// matching the engine/MCP path confinement promise in `docs/mcp.md`.
+fn confine_screenshot_path(root: &Path, raw: &str) -> Result<PathBuf, String> {
+    if raw.trim().is_empty() || raw.contains('\0') {
+        return Err("screenshot path must not be empty".into());
+    }
+    let canonical_root = std::fs::canonicalize(root).map_err(|e| format!("cannot resolve notebooks root: {e}"))?;
+    let candidate = Path::new(raw);
+    let joined = if candidate.is_absolute() { candidate.to_path_buf() } else { canonical_root.join(candidate) };
+    // Normalize lexically first so `..` components are evaluated against the root.
+    let mut normalized = PathBuf::new();
+    for component in joined.components() {
+        match component {
+            std::path::Component::Prefix(prefix) => normalized.push(prefix.as_os_str()),
+            std::path::Component::RootDir => normalized.push(component.as_os_str()),
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                if !normalized.pop() {
+                    return Err("screenshot path escapes the notebooks folder".into());
+                }
+            }
+            std::path::Component::Normal(part) => normalized.push(part),
+        }
+    }
+    // Check the deepest existing ancestor after canonicalization so symlinks cannot escape `root`.
+    let mut probe = normalized.as_path();
+    let mut tail: Vec<std::ffi::OsString> = Vec::new();
+    let canonical_ancestor = loop {
+        if probe.exists() {
+            break std::fs::canonicalize(probe).map_err(|e| format!("cannot resolve screenshot path: {e}"))?;
+        }
+        let Some(name) = probe.file_name() else {
+            return Err("screenshot path escapes the notebooks folder".into());
+        };
+        tail.push(name.to_os_string());
+        let Some(parent) = probe.parent() else {
+            return Err("screenshot path escapes the notebooks folder".into());
+        };
+        probe = parent;
+    };
+    if !canonical_ancestor.starts_with(&canonical_root) {
+        return Err("screenshot path must stay inside the notebooks folder".into());
+    }
+    let mut resolved = canonical_ancestor;
+    for part in tail.into_iter().rev() {
+        resolved.push(part);
+    }
+    if resolved == canonical_root || resolved.is_dir() {
+        return Err("screenshot path must name a file inside the notebooks folder".into());
+    }
+    Ok(resolved)
+}
+
 /// Saves a screenshot to `path`, or returns it as base64 PNG in the reply.
 fn encode_screenshot(image: &egui::ColorImage, path: Option<&Path>) -> Result<Value, String> {
     let [w, h] = image.size;
@@ -13385,6 +13530,29 @@ mod alert_tests {
         settings.set("telemetry_level", "usage").expect("usage");
         assert_eq!(initial_telemetry_level(&settings, false), "usage");
         assert_eq!(initial_telemetry_level(&settings, true), "usage");
+    }
+
+    #[test]
+    fn confine_screenshot_path_blocks_escapes_and_allows_paths_inside_root() {
+        let t = nocturne_store::testing::TempDir::new("screenshot-confinement");
+        let root = t.path().join("notebooks");
+        std::fs::create_dir_all(root.join("sub")).expect("mkdir");
+
+        // Relative and absolute paths inside root succeed.
+        let rel = confine_screenshot_path(&root, "shot.png").expect("relative path inside root");
+        assert!(rel.starts_with(std::fs::canonicalize(&root).expect("canon")));
+        let nested = confine_screenshot_path(&root, "sub/shot.png").expect("nested path inside root");
+        assert!(nested.ends_with("shot.png"));
+        let abs = root.join("sub").join("abs.png");
+        let abs_res = confine_screenshot_path(&root, &abs.to_string_lossy()).expect("absolute path inside root");
+        assert!(abs_res.ends_with("abs.png"));
+
+        // Escapes via `..`, outside absolute paths, empty paths, and directories are rejected.
+        assert!(confine_screenshot_path(&root, "../escape.png").is_err());
+        assert!(confine_screenshot_path(&root, "sub/../../escape.png").is_err());
+        assert!(confine_screenshot_path(&root, &t.path().join("outside.png").to_string_lossy()).is_err());
+        assert!(confine_screenshot_path(&root, "").is_err());
+        assert!(confine_screenshot_path(&root, "sub").is_err());
     }
 
     #[test]

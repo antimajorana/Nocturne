@@ -32,6 +32,7 @@ fn forward_copies(h: &mut Harness<'_, NocturneApp>, board: &MemoryBoard) {
 /// Presses Ctrl+`key` and lets the frames it takes run, forwarding what was copied.
 fn press_copy(h: &mut Harness<'_, NocturneApp>, board: &MemoryBoard, key: &str) {
     ask(h, "ui.key", json!({"key": key, "ctrl": true})).expect("ctrl key");
+    forward_copies(h, board);
     for _ in 0..8 {
         pump(h);
         forward_copies(h, board);
@@ -11310,7 +11311,7 @@ fn vertical_wheel_scrolls_consistently_across_tools_and_reports_scroll_y() {
     let (_t, mut app, s) = sample_app("ui-d6-vertical-scroll");
     let page = s.md_page.to_string_lossy().to_string();
     let long_body = (1..=60).map(|i| format!("Line {i} of a tall page for scroll verification.")).collect::<Vec<_>>().join("\n\n");
-    std::fs::write(s.md_page.join("page.md"), format!("# Tall Page\n\n{long_body}\n")).expect("write tall page");
+    std::fs::write(s.md_page.join("index.md"), format!("# Tall Page\n\n{long_body}\n")).expect("write tall page");
     app.open_path(&page);
     let mut h = harness(app, LIGHT);
     settle(&mut h);
@@ -11380,7 +11381,7 @@ fn lasso_drag_does_not_scroll_page_vertically() {
         let (_t, mut app, s) = sample_app(label);
         let page = s.md_page.to_string_lossy().to_string();
         let long_body = (1..=60).map(|i| format!("Paragraph {i} with enough text to scroll vertically on screen.")).collect::<Vec<_>>().join("\n\n");
-        std::fs::write(s.md_page.join("page.md"), format!("# Lasso Scroll Check\n\n{long_body}\n")).expect("write tall page");
+        std::fs::write(s.md_page.join("index.md"), format!("# Lasso Scroll Check\n\n{long_body}\n")).expect("write tall page");
         app.open_path(&page);
         let mut h = harness(app, LIGHT);
         settle(&mut h);
@@ -11440,4 +11441,266 @@ fn lasso_drag_does_not_scroll_page_vertically() {
             "{label}: lasso drag must not move page origin: {origin_y_before} -> {origin_y_after}"
         );
     }
+}
+
+#[test]
+fn ctrl_1_to_9_toggle_tags_on_the_caret_line() {
+    let (_t, mut app, s) = sample_app("ui-t107-tag-keys");
+    let page = s.md_page.to_string_lossy().to_string();
+    std::fs::write(s.md_page.join("index.md"), "# Tags\n\nFollow up with Alice\n").expect("write page");
+    app.open_path(&page);
+    let mut h = harness(app, LIGHT);
+    settle(&mut h);
+
+    ask(&mut h, "ui.caret", json!({"block": 1})).expect("caret");
+    settle(&mut h);
+
+    // Ctrl+1 applies To Do; pressing Ctrl+1 again toggles it off.
+    ask(&mut h, "ui.key", json!({"key": "1", "ctrl": true})).expect("ctrl+1 on");
+    settle(&mut h);
+    let body_todo = h.state().body().unwrap_or_default();
+    assert!(body_todo.contains("- [ ] Follow up with Alice"), "Ctrl+1 should apply To Do tag: {body_todo:?}");
+
+    ask(&mut h, "ui.key", json!({"key": "1", "ctrl": true})).expect("ctrl+1 off");
+    settle(&mut h);
+    let body_plain = h.state().body().unwrap_or_default();
+    assert!(!body_plain.contains("- [ ]"), "second Ctrl+1 should remove To Do tag: {body_plain:?}");
+
+    // Ctrl+2 applies Important.
+    ask(&mut h, "ui.key", json!({"key": "2", "ctrl": true})).expect("ctrl+2");
+    settle(&mut h);
+    let body_important = h.state().body().unwrap_or_default();
+    assert!(body_important.contains("#important Follow up with Alice"), "Ctrl+2 should apply Important tag: {body_important:?}");
+
+    // Ctrl+Shift+1 must NOT toggle To Do (exact modifier check).
+    ask(&mut h, "ui.key", json!({"key": "1", "ctrl": true, "shift": true})).expect("ctrl+shift+1");
+    settle(&mut h);
+    let body_after_shift = h.state().body().unwrap_or_default();
+    assert!(body_after_shift.contains("#important Follow up with Alice"), "Ctrl+Shift+1 must not trigger tag shortcut: {body_after_shift:?}");
+}
+
+#[test]
+fn clicking_a_section_or_section_group_opens_its_first_page() {
+    let t = TempDir::new("ui-t051-section-click");
+    let mut sess = session(&t);
+    let nb = match sess.run("notebook.create", &params(&[("name", "Work")])).expect("nb") {
+        Output::Path(p) => p,
+        other => panic!("{other:?}"),
+    };
+    let sec_a = match sess.run("node.create", &params(&[("parent", &nb.to_string_lossy()), ("kind", "section"), ("title", "Alpha")])).expect("sec_a")
+    {
+        Output::Path(p) => p,
+        other => panic!("{other:?}"),
+    };
+    let page_a =
+        match sess.run("node.create", &params(&[("parent", &sec_a.to_string_lossy()), ("kind", "page"), ("title", "Alpha One")])).expect("p_a") {
+            Output::Path(p) => p,
+            other => panic!("{other:?}"),
+        };
+    let sec_b = match sess.run("node.create", &params(&[("parent", &nb.to_string_lossy()), ("kind", "section"), ("title", "Beta")])).expect("sec_b") {
+        Output::Path(p) => p,
+        other => panic!("{other:?}"),
+    };
+    let _page_b = sess.run("node.create", &params(&[("parent", &sec_b.to_string_lossy()), ("kind", "page"), ("title", "Beta One")])).expect("p_b");
+    let group =
+        match sess.run("node.create", &params(&[("parent", &nb.to_string_lossy()), ("kind", "section-group"), ("title", "Archive")])).expect("grp") {
+            Output::Path(p) => p,
+            other => panic!("{other:?}"),
+        };
+    let sec_g = match sess.run("node.create", &params(&[("parent", &group.to_string_lossy()), ("kind", "section"), ("title", "Old")])).expect("sec_g")
+    {
+        Output::Path(p) => p,
+        other => panic!("{other:?}"),
+    };
+    let _page_g =
+        sess.run("node.create", &params(&[("parent", &sec_g.to_string_lossy()), ("kind", "page"), ("title", "Archived First")])).expect("p_g");
+
+    let mut app = NocturneApp::new(sess);
+    app.open_path(&page_a.to_string_lossy());
+    let mut h = harness(app, LIGHT);
+    settle(&mut h);
+    assert_eq!(ask(&mut h, "ui.inspect", json!({})).expect("inspect").pointer("/page/title").and_then(Value::as_str), Some("Alpha One"));
+
+    // Clicking Section "Beta" opens its first page "Beta One".
+    h.get_by_label("Beta").click();
+    settle(&mut h);
+    assert_eq!(ask(&mut h, "ui.inspect", json!({})).expect("inspect beta").pointer("/page/title").and_then(Value::as_str), Some("Beta One"));
+
+    // Clicking Section Group "Archive" opens the first page nested under it ("Archived First").
+    h.get_by_label("Archive").click();
+    settle(&mut h);
+    assert_eq!(ask(&mut h, "ui.inspect", json!({})).expect("inspect archive").pointer("/page/title").and_then(Value::as_str), Some("Archived First"));
+}
+
+#[test]
+fn ui_screenshot_confines_output_path_to_notebooks_root() {
+    let (t, mut app, s) = sample_app("ui-t010-screenshot-confine");
+    app.open_path(&s.md_page.to_string_lossy());
+    let mut h = harness(app, LIGHT);
+    settle(&mut h);
+
+    let outside = t.path().join("escaped.png");
+    let err_rel = ask(&mut h, "ui.screenshot", json!({"path": "../escaped.png"}));
+    assert!(err_rel.is_err(), "relative escape must be rejected: {err_rel:?}");
+    let err_abs = ask(&mut h, "ui.screenshot", json!({"path": outside.to_string_lossy()}));
+    assert!(err_abs.is_err(), "outside absolute path must be rejected: {err_abs:?}");
+    assert!(!outside.exists(), "no file may be written outside notebooks root");
+}
+
+#[test]
+fn narrow_ribbon_shows_scroll_chevrons_and_scrolls_back_to_undo() {
+    let (_t, mut app, s) = sample_app("ui-d8-ribbon-narrow");
+    app.open_path(&s.md_page.to_string_lossy());
+    let mut h = sized_harness(app, LIGHT, egui::vec2(640.0, 800.0));
+    settle(&mut h);
+
+    let initial = ask(&mut h, "ui.inspect", json!({})).expect("inspect narrow ribbon");
+    let max_scroll = initial.pointer("/ribbon/maxScrollX").and_then(Value::as_f64).unwrap_or(0.0);
+    assert!(max_scroll > 50.0, "640px Home ribbon should overflow horizontally: {initial}");
+    assert!(h.query_by_label("More commands to the left").is_none(), "no left chevron at scrollX=0");
+    assert!(h.query_by_label("More commands to the right").is_some(), "right chevron shown when overflowed");
+
+    // Scroll ribbon right via Shift+wheel over the ribbon.
+    let ribbon_undo_rect = |h: &Harness<'_, NocturneApp>| {
+        h.get_all_by_label("Undo").map(|n| n.rect()).max_by(|a, b| a.min.y.total_cmp(&b.min.y)).expect("ribbon Undo button")
+    };
+    let undo_rect = ribbon_undo_rect(&h);
+    ask(&mut h, "ui.move", json!({"x": undo_rect.center().x + 60.0, "y": undo_rect.center().y})).expect("hover ribbon");
+    settle(&mut h);
+    ask(&mut h, "ui.scroll", json!({"y": -600.0, "shift": true})).expect("scroll ribbon right");
+    settle(&mut h);
+
+    let scrolled = ask(&mut h, "ui.inspect", json!({})).expect("inspect scrolled ribbon");
+    let scroll_x = scrolled.pointer("/ribbon/scrollX").and_then(Value::as_f64).unwrap_or(0.0);
+    assert!(scroll_x > 10.0, "ribbon scrolled right: {scrolled}");
+    assert!(h.query_by_label("More commands to the left").is_some(), "left chevron appears once scrolled");
+
+    // Click the left chevron until scrolled back to 0.
+    for _ in 0..8 {
+        if let Some(btn) = h.query_by_label("More commands to the left") {
+            btn.click();
+            settle(&mut h);
+        } else {
+            break;
+        }
+    }
+    let back = ask(&mut h, "ui.inspect", json!({})).expect("inspect returned ribbon");
+    assert!(back.pointer("/ribbon/scrollX").and_then(Value::as_f64).unwrap_or(99.0) <= 0.5, "returned to scrollX=0: {back}");
+    assert!(h.query_by_label("More commands to the left").is_none(), "left chevron disappears at scrollX=0");
+    assert!(ribbon_undo_rect(&h).min.x >= 0.0, "Undo is visible again");
+
+    // Negative control: wide window where Home tab fits completely shows no chevrons.
+    let (_t2, mut app2, s2) = sample_app("ui-d8-ribbon-wide");
+    app2.open_path(&s2.md_page.to_string_lossy());
+    let mut h_wide = sized_harness(app2, LIGHT, egui::vec2(1800.0, 800.0));
+    settle(&mut h_wide);
+    let wide_state = ask(&mut h_wide, "ui.inspect", json!({})).expect("inspect wide ribbon");
+    assert_eq!(wide_state.pointer("/ribbon/maxScrollX").and_then(Value::as_f64), Some(0.0));
+    assert!(h_wide.query_by_label("More commands to the left").is_none());
+    assert!(h_wide.query_by_label("More commands to the right").is_none());
+}
+
+#[test]
+fn empty_state_wording_distinguishes_existing_notebooks_from_empty_root() {
+    // Non-empty notebooks root with no page open: tells user to pick a page, not create a notebook.
+    let (_t, app, _s) = sample_app("ui-d11-nonempty");
+    let mut h = harness(app, LIGHT);
+    settle(&mut h);
+    assert!(h.query_by_label_contains("create a notebook").is_none(), "should not suggest creating a notebook when notebooks exist");
+    let _ = h.get_by_label_contains("Pick a page");
+
+    // Empty notebooks root: suggests creating a notebook.
+    let t_empty = TempDir::new("ui-d11-empty");
+    let app_empty = NocturneApp::new(session(&t_empty));
+    let mut h_empty = harness(app_empty, LIGHT);
+    settle(&mut h_empty);
+    let _ = h_empty.get_by_label_contains("create a notebook");
+}
+
+#[test]
+fn control_ui_key_copy_cut_and_paste_work_for_ltr_text_and_held_ink() {
+    let board = MemoryBoard::new();
+    let (_t, app, s) = sample_app("ui-d13-d4-clipboard");
+    let mut app = app.with_clipboard(Box::new(board.clone()));
+    let page = s.md_page.to_string_lossy().to_string();
+    std::fs::write(s.md_page.join("index.md"), "# Clip\n\nHello Nocturne clipboard\n").expect("write page");
+    app.open_path(&page);
+    let mut h = harness(app, LIGHT);
+    settle(&mut h);
+
+    // 1. D13: LTR text copy, cut, and paste through control ui.key.
+    ask(&mut h, "ui.caret", json!({"block": 1})).expect("caret");
+    settle(&mut h);
+    ask(&mut h, "ui.key", json!({"key": "A", "ctrl": true})).expect("ctrl+a");
+    settle(&mut h);
+    press_copy(&mut h, &board, "C");
+    settle(&mut h);
+    assert_eq!(board.read_text(), "Hello Nocturne clipboard", "ui.key Ctrl+C copies LTR paragraph");
+
+    board.put_text("");
+    press_copy(&mut h, &board, "X");
+    settle(&mut h);
+    assert_eq!(board.read_text(), "Hello Nocturne clipboard", "ui.key Ctrl+X cuts LTR paragraph");
+    assert!(!h.state().body().unwrap_or_default().contains("Hello Nocturne clipboard"), "cut removed paragraph text");
+
+    ask(&mut h, "ui.key", json!({"key": "V", "ctrl": true})).expect("ctrl+v");
+    settle(&mut h);
+    assert!(h.state().body().unwrap_or_default().contains("Hello Nocturne clipboard"), "Ctrl+V pasted paragraph back");
+
+    // 2. D4 + D13: draw a stroke, lasso it, verify pill Cut/Duplicate and Ctrl+C/X/V on held ink.
+    h.get_by_label("Draw").click();
+    settle(&mut h);
+    h.get_by_label("Pen red").click();
+    settle(&mut h);
+    let orig = page_origin(&mut h);
+    let sx = orig.x + 120.0;
+    let sy = orig.y + 180.0;
+    ask(&mut h, "ui.press", json!({"x": sx, "y": sy})).expect("pen down");
+    pump(&mut h);
+    ask(&mut h, "ui.move", json!({"x": sx + 80.0, "y": sy + 12.0})).expect("pen move");
+    pump(&mut h);
+    ask(&mut h, "ui.release", json!({"x": sx + 80.0, "y": sy + 12.0})).expect("pen up");
+    settle(&mut h);
+    assert_eq!(ask(&mut h, "ui.inspect", json!({})).expect("inspect").pointer("/ink/strokes").and_then(Value::as_u64), Some(1));
+
+    let lasso_around = |h: &mut Harness<'_, NocturneApp>, x0: f32, y0: f32, x1: f32, y1: f32| {
+        let pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)];
+        ask(h, "ui.press", json!({"x": pts[0].0, "y": pts[0].1})).expect("lasso down");
+        pump(h);
+        for &(x, y) in &pts[1..] {
+            ask(h, "ui.move", json!({"x": x, "y": y})).expect("lasso move");
+            pump(h);
+        }
+        ask(h, "ui.release", json!({"x": pts[0].0, "y": pts[0].1})).expect("lasso up");
+        settle(h);
+    };
+
+    h.get_by_label("Lasso Select").click();
+    settle(&mut h);
+    lasso_around(&mut h, sx - 25.0, sy - 25.0, sx + 105.0, sy + 40.0);
+    assert_eq!(ask(&mut h, "ui.inspect", json!({})).expect("inspect held").pointer("/ink/holding").and_then(Value::as_u64), Some(1));
+
+    // Pill has Copy, Cut, Duplicate, Delete; Duplicate adds a stroke.
+    let _ = h.get_by_label("Cut");
+    h.get_by_label("Duplicate").click();
+    settle(&mut h);
+    assert_eq!(ask(&mut h, "ui.inspect", json!({})).expect("inspect dup").pointer("/ink/strokes").and_then(Value::as_u64), Some(2));
+
+    // Ctrl+C on held ink writes Editable SVG + PNG to clipboard; Ctrl+V pastes a 3rd stroke.
+    board.put_text("");
+    press_copy(&mut h, &board, "C");
+    settle(&mut h);
+    assert!(board.read_text().contains("nc:dabs"), "Ctrl+C copied held ink SVG");
+    assert!(board.read_ink_png().is_some_and(|(png, w, h)| w > 0 && h > 0 && png.starts_with(&[0x89, b'P', b'N', b'G'])), "Ctrl+C also offered PNG");
+    ask(&mut h, "ui.key", json!({"key": "V", "ctrl": true})).expect("paste ink");
+    settle(&mut h);
+    assert_eq!(ask(&mut h, "ui.inspect", json!({})).expect("inspect pasted").pointer("/ink/strokes").and_then(Value::as_u64), Some(3));
+
+    // Ctrl+X on held ink cuts it without altering the page's text paragraph.
+    board.put_text("");
+    press_copy(&mut h, &board, "X");
+    settle(&mut h);
+    assert!(board.read_text().contains("nc:dabs"), "Ctrl+X copied cut ink SVG");
+    assert_eq!(ask(&mut h, "ui.inspect", json!({})).expect("inspect cut").pointer("/ink/strokes").and_then(Value::as_u64), Some(2));
+    assert!(h.state().body().unwrap_or_default().contains("Hello Nocturne clipboard"), "Ctrl+X on held ink did not alter page text");
 }
