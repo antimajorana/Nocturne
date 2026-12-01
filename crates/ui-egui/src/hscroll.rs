@@ -60,12 +60,37 @@ pub struct Shown {
     pub pan: f32,
 }
 
+/// Clamps a horizontal canvas pan delta `pan` against `content` seen through `view`, allowing
+/// up to `margin` points of open canvas past either end of `content`. A view that is already
+/// outside that range can still pan back toward `content`, never further away.
+pub fn clamp_pan_with_margin(pan: f32, content: (f32, f32), view: (f32, f32), margin: f32) -> f32 {
+    if !(pan.is_finite() && content.0.is_finite() && content.1.is_finite() && view.0.is_finite() && view.1.is_finite() && margin.is_finite()) {
+        return 0.0;
+    }
+    let m = margin.max(0.0);
+    let expanded = (content.0 - m, content.1 + m);
+    let (v0, v1) = view;
+    if v1 <= v0 {
+        return 0.0;
+    }
+    let lo = expanded.0.min(v0);
+    let hi = expanded.1.max(v1);
+    let shift = (-pan).clamp((lo - v0).min(0.0), (hi - v1).max(0.0));
+    if shift == 0.0 { 0.0 } else { -shift }
+}
+
 /// Draws the bar along the bottom of `view` when `content` is wider than it, and returns how far
 /// the canvas should move. `reserve_right` keeps the corner free for the vertical bar.
 ///
 /// The bar is an area of its own above the page, so a pen in hand, whose ink layer covers the
 /// whole page, does not draw where the bar is pressed.
 pub fn show(ctx: &egui::Context, id: Id, view: Rect, content: (f32, f32), reserve_right: f32) -> Shown {
+    show_with_pan(ctx, id, view, content, reserve_right, 0.0)
+}
+
+/// Like [`show`], also applying an extra horizontal scroll delta (such as Shift+wheel) through
+/// the same [`clamp_pan`] bound so wheel and bar stop at the exact same content ends.
+pub fn show_with_pan(ctx: &egui::Context, id: Id, view: Rect, content: (f32, f32), reserve_right: f32, extra_pan_x: f32) -> Shown {
     let style = ctx.global_style().spacing.scroll;
     let height = style.bar_width.max(6.0);
     let track = Rect::from_min_max(
@@ -84,7 +109,7 @@ pub fn show(ctx: &egui::Context, id: Id, view: Rect, content: (f32, f32), reserv
     let handle = Rect::from_min_max(pos2(x, track.min.y), pos2(x + len, track.max.y));
     // Canvas points per point of thumb travel.
     let scale = (t.scale * track.width() * free) / travel;
-    let mut pan = 0.0;
+    let mut pan = if extra_pan_x.is_finite() { extra_pan_x } else { 0.0 };
     egui::Area::new(id).order(egui::Order::Foreground).fixed_pos(track.min).constrain(false).movable(false).show(ctx, |ui| {
         let (_, response) = ui.allocate_exact_size(track.size(), Sense::click_and_drag());
         response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ScrollBar, true, crate::tl_id!("ui.scroll_the_page_sideways")));
@@ -169,5 +194,19 @@ mod tests {
         assert_eq!(thumb((f32::NAN, 10.0), (0.0, 800.0), 800.0), None);
         assert_eq!(thumb((0.0, 1600.0), (0.0, 0.0), 800.0), None);
         assert_eq!(thumb((0.0, 1600.0), (0.0, 800.0), 0.0), None);
+    }
+
+    #[test]
+    fn clamp_pan_with_margin_stops_at_content_plus_margin_and_allows_returning() {
+        // Content 0..1600 in view 0..800 with 200 pt margin: right room is 1000, left room is -200.
+        assert_eq!(clamp_pan_with_margin(-5000.0, (0.0, 1600.0), (0.0, 800.0), 200.0), -1000.0);
+        assert_eq!(clamp_pan_with_margin(500.0, (0.0, 1600.0), (0.0, 800.0), 200.0), 200.0);
+        assert_eq!(clamp_pan_with_margin(-120.0, (0.0, 1600.0), (0.0, 800.0), 200.0), -120.0);
+        // Zero margin matches strict content bounds.
+        assert_eq!(clamp_pan_with_margin(-5000.0, (0.0, 1600.0), (0.0, 800.0), 0.0), -800.0);
+        assert_eq!(clamp_pan_with_margin(500.0, (0.0, 1600.0), (0.0, 800.0), 0.0), 0.0);
+        // Already panned far past content: can return, cannot go further away.
+        assert_eq!(clamp_pan_with_margin(-100.0, (-2000.0, -1200.0), (0.0, 800.0), 200.0), 0.0);
+        assert_eq!(clamp_pan_with_margin(5000.0, (-2000.0, -1200.0), (0.0, 800.0), 200.0), 2200.0);
     }
 }

@@ -1889,6 +1889,10 @@ pub fn show_ink_view(
             vec2(container.width * zoom, area.height()),
         );
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(*ui.layout()));
+        // Ink tools (Draw, Erase, Lasso, Pick, Shape, Pan) own drags over the page; disabling
+        // selectable labels prevents egui's label text-selection handler from auto-scrolling the
+        // page ScrollArea via `scroll_to_rect` when a tool drag crosses off-screen text (D7).
+        child.style_mut().interaction.selectable_labels = false;
         child.set_width(container.width * zoom);
         let child_id = child.id();
         for index in range {

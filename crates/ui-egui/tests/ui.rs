@@ -11210,3 +11210,234 @@ fn draw_tab_pressure_curve_popup_updates_curve_without_widening_ribbon() {
     settle(&mut h);
     assert_eq!(h.get_by_label("Soft").accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
 }
+
+#[test]
+fn engine_execute_reloads_open_page_and_preserves_disk_changes_on_next_save() {
+    let (t, mut app, s) = sample_app("ui-d12-reload");
+    let page = s.md_page.to_string_lossy().to_string();
+    app.open_path(&page);
+    let mut h = harness(app, LIGHT);
+    settle(&mut h);
+    let blocks = ask(&mut h, "ui.inspect", json!({})).expect("inspect").pointer("/page/blocks").and_then(Value::as_u64).unwrap_or(0);
+    assert!(blocks >= 3, "sample page needs at least 3 blocks: {blocks}");
+
+    // D12: rewrite containers via engine.execute WITHOUT calling ui.open.
+    let line = format!("0,0,320,2; 360,30,300,{}", blocks - 2);
+    ask(&mut h, "engine.execute", json!({"command": "page.containers", "params": {"path": page.clone(), "boxes": line}})).expect("arrange");
+    settle(&mut h);
+    let inspect = ask(&mut h, "ui.inspect", json!({})).expect("inspect after containers");
+    let boxes = inspect.pointer("/page/containers").and_then(Value::as_array).cloned().unwrap_or_default();
+    assert_eq!(boxes.len(), 2, "open page reloaded into 2 boxes without ui.open: {boxes:?}");
+    assert_eq!(boxes[0].get("width").and_then(Value::as_f64), Some(320.0));
+    assert_eq!(boxes[1].get("y").and_then(Value::as_f64), Some(30.0));
+
+    // Edit and save: must NOT revert the engine-written containers on disk.
+    ask(&mut h, "ui.caret", json!({"block": 0})).expect("caret");
+    settle(&mut h);
+    ask(&mut h, "ui.text", json!({"text": " edited"})).expect("type");
+    settle(&mut h);
+    ask(&mut h, "ui.key", json!({"key": "S", "ctrl": true})).expect("save");
+    settle(&mut h);
+    let on_disk = ask(&mut h, "engine.execute", json!({"command": "page.containers", "params": {"path": page.clone()}})).expect("read containers");
+    let disk_text = on_disk.to_string();
+    assert!(disk_text.contains("320") && disk_text.contains("300"), "containers survived save: {disk_text}");
+
+    // D12: page.paper updates live without ui.open.
+    ask(&mut h, "engine.execute", json!({"command": "page.paper", "params": {"path": page.clone(), "paper": "grid-small"}})).expect("paper");
+    settle(&mut h);
+    let after_paper = ask(&mut h, "ui.inspect", json!({})).expect("inspect paper");
+    assert_eq!(after_paper.pointer("/paper").and_then(Value::as_str), Some("grid-small"));
+
+    // D12: page.attach refreshes attachments count without ui.open.
+    let before_att = after_paper.pointer("/page/attachments").and_then(Value::as_u64).unwrap_or(0);
+    let src = t.path().join("note-attachment.txt");
+    std::fs::write(&src, b"hello attachment").expect("write attachment");
+    ask(&mut h, "engine.execute", json!({"command": "page.attach", "params": {"path": page, "source": src.to_string_lossy()}})).expect("attach");
+    settle(&mut h);
+    let after_att = ask(&mut h, "ui.inspect", json!({})).expect("inspect attach").pointer("/page/attachments").and_then(Value::as_u64).unwrap_or(0);
+    assert_eq!(after_att, before_att + 1, "attachment count refreshed without ui.open");
+}
+
+#[test]
+fn shift_wheel_stops_at_content_ends_in_both_directions() {
+    let (_t, mut app, s) = sample_app("ui-d5-shift-wheel");
+    let page = s.md_page.to_string_lossy().to_string();
+    app.open_path(&page);
+    let mut h = harness(app, LIGHT);
+    settle(&mut h);
+    let blocks = ask(&mut h, "ui.inspect", json!({})).expect("inspect").pointer("/page/blocks").and_then(Value::as_u64).unwrap_or(0);
+    ask(&mut h, "engine.execute", json!({"command": "page.containers", "params": {"path": page, "boxes": format!("4000,20,400,{blocks}")}}))
+        .expect("arrange far box");
+    settle(&mut h);
+
+    let (track, _) = horizontal_bar(&mut h).expect("horizontal bar for far box");
+    let hover = egui::pos2(track.center().x, track.min.y - 120.0);
+    ask(&mut h, "ui.move", json!({"x": hover.x, "y": hover.y})).expect("hover page");
+    settle(&mut h);
+
+    for _ in 0..40 {
+        ask(&mut h, "ui.scroll", json!({"y": -400.0, "shift": true})).expect("shift scroll right");
+        pump(&mut h);
+    }
+    settle(&mut h);
+
+    let (track_end, thumb_end) = horizontal_bar(&mut h).expect("horizontal bar at right end");
+    assert!((thumb_end.max.x - track_end.max.x).abs() < 1.5, "thumb should stop at right end: {thumb_end:?} in {track_end:?}");
+    let at_right = view_offset_x(&mut h);
+    assert!(at_right > -5000.0, "viewOffset.x must not run off to -8000: {at_right}");
+    let origin_at_right = page_origin(&mut h);
+    assert!(origin_at_right.x + 4400.0 >= track_end.min.x, "box right edge should stay visible: origin={} track={track_end:?}", origin_at_right.x);
+
+    // Extra Shift+wheel right leaves viewOffset.x unchanged.
+    ask(&mut h, "ui.scroll", json!({"y": -400.0, "shift": true})).expect("extra shift scroll right");
+    settle(&mut h);
+    assert!((view_offset_x(&mut h) - at_right).abs() < 0.5, "further shift+wheel right must stop dead");
+
+    // Mirror leftwards: return to the start and never overshoot past 0.
+    for _ in 0..40 {
+        ask(&mut h, "ui.scroll", json!({"y": 400.0, "shift": true})).expect("shift scroll left");
+        pump(&mut h);
+    }
+    settle(&mut h);
+    let at_left = view_offset_x(&mut h);
+    assert!(at_left.abs() < 1.0, "returning left must stop at 0, got {at_left}");
+    let (track_start, thumb_start) = horizontal_bar(&mut h).expect("horizontal bar at left end");
+    assert!((thumb_start.min.x - track_start.min.x).abs() < 1.5, "thumb should stop at left end: {thumb_start:?} in {track_start:?}");
+}
+
+#[test]
+fn vertical_wheel_scrolls_consistently_across_tools_and_reports_scroll_y() {
+    let (_t, mut app, s) = sample_app("ui-d6-vertical-scroll");
+    let page = s.md_page.to_string_lossy().to_string();
+    let long_body = (1..=60).map(|i| format!("Line {i} of a tall page for scroll verification.")).collect::<Vec<_>>().join("\n\n");
+    std::fs::write(s.md_page.join("page.md"), format!("# Tall Page\n\n{long_body}\n")).expect("write tall page");
+    app.open_path(&page);
+    let mut h = harness(app, LIGHT);
+    settle(&mut h);
+
+    let scroll_y = |h: &mut Harness<'_, NocturneApp>| -> (f64, f64, f64) {
+        let v = ask(h, "ui.inspect", json!({})).expect("inspect");
+        (
+            v.pointer("/canvas/scrollY").and_then(Value::as_f64).expect("scrollY"),
+            v.pointer("/canvas/effectiveScrollY").and_then(Value::as_f64).expect("effectiveScrollY"),
+            v.pointer("/page/origin/1").and_then(Value::as_f64).expect("origin y"),
+        )
+    };
+    let initial = ask(&mut h, "ui.inspect", json!({})).expect("inspect initial");
+    let content_h = initial.pointer("/canvas/contentHeight").and_then(Value::as_f64).unwrap_or(0.0);
+    let view_h = initial.pointer("/canvas/viewHeight").and_then(Value::as_f64).unwrap_or(0.0);
+    assert!(content_h > view_h + 400.0, "page must be taller than view: content={content_h}, view={view_h}");
+
+    let (y0, eff0, orig0) = scroll_y(&mut h);
+    assert_eq!(y0, 0.0);
+    assert_eq!(eff0, 0.0);
+
+    // Move inside page and verify scrolling up at top stays at 0 (negative control).
+    ask(&mut h, "ui.move", json!({"x": 700.0, "y": 420.0})).expect("hover page");
+    settle(&mut h);
+    ask(&mut h, "ui.scroll", json!({"y": 5000.0})).expect("scroll up at top");
+    settle(&mut h);
+    let (y_top, eff_top, _) = scroll_y(&mut h);
+    assert_eq!(y_top, 0.0, "scrolling up at top keeps scrollY at 0");
+    assert_eq!(eff_top, 0.0, "scrolling up at top never shows empty space above page");
+
+    // Write tool scrolls down via page-main and reports scrollY + effectiveScrollY.
+    ask(&mut h, "ui.scroll", json!({"y": -300.0})).expect("scroll down in Write");
+    settle(&mut h);
+    let (y_write, eff_write, orig_write) = scroll_y(&mut h);
+    assert!(y_write > 150.0, "Write mode scrollY increased: {y_write}");
+    assert!((eff_write - y_write).abs() < 0.5, "effectiveScrollY tracks scrollY: {eff_write} vs {y_write}");
+    assert!(orig0 - orig_write > 150.0, "page origin moved up with scrollY: {orig0} -> {orig_write}");
+
+    // Draw tool scrolls vertically by the same mechanism.
+    h.get_by_label("Draw").click();
+    settle(&mut h);
+    h.get_by_label("Pen red").click();
+    settle(&mut h);
+    ask(&mut h, "ui.move", json!({"x": 700.0, "y": 420.0})).expect("hover page");
+    settle(&mut h);
+    ask(&mut h, "ui.scroll", json!({"y": -300.0})).expect("scroll down in Draw");
+    settle(&mut h);
+    let (y_draw, eff_draw, _) = scroll_y(&mut h);
+    assert!(y_draw > y_write + 150.0, "Draw mode scrollY increased: {y_write} -> {y_draw}");
+    assert!((eff_draw - y_draw).abs() < 0.5);
+
+    // Lasso tool also scrolls vertically by the same mechanism.
+    h.get_by_label("Lasso Select").click();
+    settle(&mut h);
+    ask(&mut h, "ui.move", json!({"x": 700.0, "y": 420.0})).expect("hover page");
+    settle(&mut h);
+    ask(&mut h, "ui.scroll", json!({"y": -300.0})).expect("scroll down in Lasso");
+    settle(&mut h);
+    let (y_lasso, eff_lasso, _) = scroll_y(&mut h);
+    assert!(y_lasso > y_draw + 150.0, "Lasso mode scrollY increased: {y_draw} -> {y_lasso}");
+    assert!((eff_lasso - y_lasso).abs() < 0.5);
+}
+
+#[test]
+fn lasso_drag_does_not_scroll_page_vertically() {
+    for (label, far_box) in [("ui-d7-lasso-normal", false), ("ui-d7-lasso-wide", true)] {
+        let (_t, mut app, s) = sample_app(label);
+        let page = s.md_page.to_string_lossy().to_string();
+        let long_body = (1..=60).map(|i| format!("Paragraph {i} with enough text to scroll vertically on screen.")).collect::<Vec<_>>().join("\n\n");
+        std::fs::write(s.md_page.join("page.md"), format!("# Lasso Scroll Check\n\n{long_body}\n")).expect("write tall page");
+        app.open_path(&page);
+        let mut h = harness(app, LIGHT);
+        settle(&mut h);
+
+        if far_box {
+            let blocks = ask(&mut h, "ui.inspect", json!({})).expect("inspect").pointer("/page/blocks").and_then(Value::as_u64).unwrap_or(0);
+            ask(&mut h, "engine.execute", json!({"command": "page.containers", "params": {"path": page, "boxes": format!("4000,20,400,{blocks}")}}))
+                .expect("arrange far box");
+            settle(&mut h);
+        }
+
+        // Scroll to the middle of the page first.
+        ask(&mut h, "ui.move", json!({"x": 620.0, "y": 420.0})).expect("hover page");
+        settle(&mut h);
+        ask(&mut h, "ui.scroll", json!({"y": -400.0})).expect("scroll to middle");
+        settle(&mut h);
+
+        h.get_by_label("Draw").click();
+        settle(&mut h);
+        h.get_by_label("Lasso Select").click();
+        settle(&mut h);
+
+        let before = ask(&mut h, "ui.inspect", json!({})).expect("inspect before lasso");
+        assert_eq!(before.pointer("/ink/pointer").and_then(Value::as_str), Some("lasso"));
+        let scroll_before = before.pointer("/canvas/scrollY").and_then(Value::as_f64).expect("scrollY");
+        let origin_y_before = before.pointer("/page/origin/1").and_then(Value::as_f64).expect("origin y");
+        assert!(scroll_before > 100.0, "{label}: should be scrolled before lasso: {scroll_before}");
+
+        // Drag a closed lasso loop, including points near the bottom edge of the view.
+        let pts = [
+            (580.0, 430.0),
+            (650.0, 430.0),
+            (710.0, 500.0),
+            (720.0, 620.0),
+            (700.0, 720.0),
+            (630.0, 735.0),
+            (560.0, 710.0),
+            (530.0, 610.0),
+            (540.0, 500.0),
+            (580.0, 435.0),
+        ];
+        ask(&mut h, "ui.press", json!({"x": pts[0].0, "y": pts[0].1})).expect("lasso press");
+        pump(&mut h);
+        for &(x, y) in &pts[1..] {
+            ask(&mut h, "ui.move", json!({"x": x, "y": y})).expect("lasso move");
+            pump(&mut h);
+        }
+        ask(&mut h, "ui.release", json!({"x": pts[0].0, "y": pts[0].1})).expect("lasso release");
+        settle(&mut h);
+
+        let after = ask(&mut h, "ui.inspect", json!({})).expect("inspect after lasso");
+        let scroll_after = after.pointer("/canvas/scrollY").and_then(Value::as_f64).expect("scrollY");
+        let origin_y_after = after.pointer("/page/origin/1").and_then(Value::as_f64).expect("origin y");
+        assert!((scroll_after - scroll_before).abs() <= 0.5, "{label}: lasso drag must not scroll page: {scroll_before} -> {scroll_after}");
+        assert!(
+            (origin_y_after - origin_y_before).abs() <= 0.5,
+            "{label}: lasso drag must not move page origin: {origin_y_before} -> {origin_y_after}"
+        );
+    }
+}

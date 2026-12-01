@@ -55,6 +55,17 @@ fn default_telemetry_level(debug_build: bool) -> &'static str {
     if debug_build { "debug" } else { "none" }
 }
 
+/// Resolves the active local logging level from saved settings, falling back to the build-aware
+/// default (`"none"` in release builds, `"debug"` in debug builds) when unset, empty, or unknown.
+fn initial_telemetry_level(settings: &nocturne_store::Settings, debug_build: bool) -> String {
+    const VALID: &[&str] = &["none", "usage", "warning", "error", "debug"];
+    settings
+        .get("telemetry_level")
+        .map(|v| v.trim().to_ascii_lowercase())
+        .filter(|v| VALID.contains(&v.as_str()))
+        .unwrap_or_else(|| default_telemetry_level(debug_build).to_string())
+}
+
 const ROW_HEIGHT: f32 = 24.0;
 
 /// Space between the end of a page name and its format label in the page list.
@@ -1116,6 +1127,16 @@ pub struct NocturneApp {
     collect_pending: bool,
     /// The page's sideways scroll bar and its thumb, when one was drawn last frame (issue #188).
     page_hbar: Option<(egui::Rect, egui::Rect)>,
+    /// Horizontal content span in screen points from last frame, used to bound canvas pan.
+    page_last_span: Option<(f32, f32)>,
+    /// Vertical scroll offset of the outer page `ScrollArea` (`page-main`) from last frame.
+    page_scroll_y: f32,
+    /// Total content height reported by `page-main` last frame.
+    page_content_height: f32,
+    /// Visible viewport height reported by `page-main` last frame.
+    page_view_height: f32,
+    /// Vertical scroll offset pinned while an ink tool drag (lasso, stroke, grab) is active.
+    tool_drag_scroll_lock_y: Option<f32>,
     /// The page ScrollArea's vertical bar hit strip from last frame, kept out of the ink layer.
     page_scroll_strip: Option<egui::Rect>,
     /// True while Insert Space is in hand: the next drag on the page adds or takes away room.
@@ -1308,7 +1329,7 @@ impl NocturneApp {
         let qat = quickaccess::Config::load(|k| session.settings.get(k));
         // `--first-use` clears the key to an empty value, which counts as not seen.
         let privacy_welcome = session.settings.get("privacy_welcome_seen").is_none_or(|v| v.trim().is_empty());
-        let telemetry_level = session.settings.get("telemetry_level").unwrap_or_else(|| default_telemetry_level(cfg!(debug_assertions)).to_string());
+        let telemetry_level = initial_telemetry_level(&session.settings, cfg!(debug_assertions));
         log::info!("privacy welcome modal state: show={} telemetry_level={:?}", privacy_welcome, telemetry_level);
         let wizard_format = session.settings.global_format().0;
         let ui_scale = session
@@ -1317,7 +1338,7 @@ impl NocturneApp {
             .and_then(|v| v.trim().parse::<u16>().ok())
             .filter(|percent| backstage::UI_SCALES.contains(percent))
             .unwrap_or(100);
-        let wizard_level = session.settings.get("telemetry_level").unwrap_or_else(|| "debug".to_string());
+        let wizard_level = telemetry_level;
         let last_tablet_studio = match session.layout_mode() {
             nocturne_engine::UiLayoutMode::TabletStudio => true,
             nocturne_engine::UiLayoutMode::ClassicRibbon => false,
@@ -1399,6 +1420,11 @@ impl NocturneApp {
             canvas_pan: egui::Vec2::ZERO,
             collect_pending: false,
             page_hbar: None,
+            page_last_span: None,
+            page_scroll_y: 0.0,
+            page_content_height: 0.0,
+            page_view_height: 0.0,
+            tool_drag_scroll_lock_y: None,
             page_scroll_strip: None,
             space_tool: false,
             canvas_drag: None,
@@ -1487,7 +1513,7 @@ impl NocturneApp {
     fn first_use_wizard(&self) -> Dialog {
         Dialog::FirstUseWizard {
             step: 0,
-            level: self.session.settings.get("telemetry_level").unwrap_or_else(|| "debug".to_string()),
+            level: initial_telemetry_level(&self.session.settings, cfg!(debug_assertions)),
             format: self.session.settings.global_format().0,
             add_demo: true,
             error: None,
@@ -2240,12 +2266,55 @@ impl NocturneApp {
         self.sync_tool_state_from_session();
     }
 
+    fn horizontal_pan_margin(&self, view_width: f32) -> f32 {
+        if self.editor.as_ref().is_none_or(|ed| ed.canvas_layout == nocturne_store::page::CanvasLayout::Infinite) {
+            (view_width * 0.5).max(0.0)
+        } else {
+            0.0
+        }
+    }
+
+    fn pan_canvas_x_with_margin(&mut self, dx: f32) {
+        if !dx.is_finite() || dx == 0.0 {
+            return;
+        }
+        if let (Some(span), Some(view)) = (self.page_last_span, self.page_view_rect) {
+            let margin = self.horizontal_pan_margin(view.width());
+            let clamped = crate::hscroll::clamp_pan_with_margin(dx, span, (view.min.x, view.max.x), margin);
+            self.canvas_pan.x = (self.canvas_pan.x + clamped).clamp(-1.0e6, 1.0e6);
+            if clamped != 0.0 {
+                self.page_last_span = Some((span.0 + clamped, span.1 + clamped));
+            }
+        } else {
+            self.canvas_pan.x = (self.canvas_pan.x + dx).clamp(-1.0e6, 1.0e6);
+        }
+    }
+
+    fn pan_canvas_y_with_margin(&mut self, dy: f32) {
+        if !dy.is_finite() || dy == 0.0 {
+            return;
+        }
+        let is_infinite = self.editor.as_ref().is_none_or(|ed| ed.canvas_layout == nocturne_store::page::CanvasLayout::Infinite);
+        let view_h = self.page_view_height.max(self.page_view_rect.map_or(0.0, |r| r.height()));
+        let content_h = self.page_content_height.max(view_h);
+        if view_h > 0.0 {
+            let margin = if is_infinite { view_h * 0.5 } else { 0.0 };
+            let min_pan = -(content_h - view_h).max(0.0) - margin;
+            let max_pan = margin;
+            let lo = min_pan.min(self.canvas_pan.y);
+            let hi = max_pan.max(self.canvas_pan.y);
+            self.canvas_pan.y = (self.canvas_pan.y + dy).clamp(lo, hi);
+        } else {
+            self.canvas_pan.y = (self.canvas_pan.y + dy).clamp(-1.0e6, 1.0e6);
+        }
+    }
+
     /// Applies an external pan delta in logical points (e.g. from native UIKit pan recognizers).
     pub fn apply_external_pan(&mut self, delta_points: egui::Vec2) {
         if !delta_points.is_finite() || self.external_gesture_blocked() {
             return;
         }
-        self.canvas_pan.x = (self.canvas_pan.x + delta_points.x).clamp(-1.0e6, 1.0e6);
+        self.pan_canvas_x_with_margin(delta_points.x);
         if self.pointer == ribbon::Pointer::Write {
             let mut rem_y = delta_points.y;
             if self.canvas_pan.y < 0.0 && rem_y > 0.0 {
@@ -2261,7 +2330,7 @@ impl NocturneApp {
                 self.pending_external_scroll_y = (self.pending_external_scroll_y + rem_y).clamp(-1.0e6, 1.0e6);
             }
         } else {
-            self.canvas_pan.y = (self.canvas_pan.y + delta_points.y).clamp(-1.0e6, 1.0e6);
+            self.pan_canvas_y_with_margin(delta_points.y);
         }
     }
 
@@ -3215,6 +3284,11 @@ impl NocturneApp {
             self.sync_ink_reference();
             if switching_page {
                 self.canvas_pan = egui::Vec2::ZERO;
+                self.page_last_span = None;
+                self.page_scroll_y = 0.0;
+                self.page_content_height = 0.0;
+                self.page_view_height = 0.0;
+                self.tool_drag_scroll_lock_y = None;
                 self.pending_scroll_offset_y = Some(0.0);
                 self.pending_external_scroll_y = 0.0;
                 self.pending_fit_bounds = None;
@@ -4640,7 +4714,7 @@ impl NocturneApp {
         let mut acts = Vec::new();
         egui::CentralPanel::default().show(ui, |ui| {
             let telemetry_root = self.session.settings.path().parent().unwrap_or(std::path::Path::new(".")).join("telemetry");
-            let telemetry_level = self.session.settings.get("telemetry_level").unwrap_or_else(|| "none".into());
+            let telemetry_level = initial_telemetry_level(&self.session.settings, cfg!(debug_assertions));
             let session_id = self.session.settings.get("telemetry_session_id");
             let update = self.update.lock().map(|s| s.clone()).unwrap_or_default();
             acts = backstage::show(
@@ -9439,6 +9513,11 @@ impl NocturneApp {
                 // page's rect must not linger for the platform's gestures to aim at.
                 self.page_rect = None;
                 self.page_view_rect = None;
+                self.page_last_span = None;
+                self.page_scroll_y = 0.0;
+                self.page_content_height = 0.0;
+                self.page_view_height = 0.0;
+                self.tool_drag_scroll_lock_y = None;
                 self.pencil_pill_rect = None;
                 crate::containers::clear_touch_handles(ui.ctx());
                 crate::inkpad::clear_held_hit_cache(ui.ctx());
@@ -9470,7 +9549,7 @@ impl NocturneApp {
         if modifiers.shift {
             return egui::vec2(delta.y, 0.0);
         }
-        if canvas_pan_enabled { delta } else { egui::Vec2::ZERO }
+        if canvas_pan_enabled { delta } else { egui::vec2(delta.x, 0.0) }
     }
 
     fn editor_ui(&mut self, ui: &mut Ui) {
@@ -9623,7 +9702,7 @@ impl NocturneApp {
             }
         }
         if finger_pan_delta.x != 0.0 && finger_pan_delta.x.is_finite() {
-            self.canvas_pan.x = (self.canvas_pan.x + finger_pan_delta.x).clamp(-1.0e6, 1.0e6);
+            self.pan_canvas_x_with_margin(finger_pan_delta.x);
         }
         let held_ink_touch_drag = matches!(self.pointer, ribbon::Pointer::Write | ribbon::Pointer::Lasso | ribbon::Pointer::Pick)
             && (self.finger_handle_drag.is_some() || finger_handle_ended);
@@ -9639,7 +9718,10 @@ impl NocturneApp {
                 || (pointer_origin == crate::stylus::PointerOrigin::Finger && (self.stylus.finger_ended_this_frame() || was_scrolling)));
 
         let page_input_rect = self.page_view_rect.or(self.page_rect);
-        let wheel_canvas_pan_enabled = self.pointer != ribbon::Pointer::Write;
+        let mut extra_wheel_pan_x = 0.0_f32;
+        let mut wheel_y = 0.0_f32;
+        let mut wheel_scroll_y = 0.0_f32;
+        let mut scroll_area_takes_wheel = !ui.input(|i| i.modifiers.shift);
         if self.editor.is_some() && !self.show_source {
             // Draw > Panning Hand: the main button drags the page as the middle one always does
             // (issue #270), but not from the scroll bar, which keeps its own drag.
@@ -9647,17 +9729,21 @@ impl NocturneApp {
                 && !multi_touch_active
                 && (pointer_origin == crate::stylus::PointerOrigin::Mouse || finger_drawing || stylus_active);
             let bar = self.page_scroll_strip;
-            let (pointer, middle_pressed, middle_down, wheel) = ui.input(|i| {
+            let (pointer, middle_pressed, middle_down, wheel, any_shift_wheel) = ui.input(|i| {
                 let pointer = page_input_rect.and_then(|rect| i.pointer.interact_pos().filter(|p| rect.contains(*p)));
+                let mut shift_wheel = false;
                 let wheel = if page_input_rect.is_some_and(|rect| i.pointer.hover_pos().is_some_and(|p| rect.contains(p))) {
                     i.events.iter().fold(egui::Vec2::ZERO, |sum, event| match event {
                         egui::Event::MouseWheel { unit, delta, modifiers, .. } => {
+                            if modifiers.shift {
+                                shift_wheel = true;
+                            }
                             let scaled = match unit {
                                 egui::MouseWheelUnit::Point => *delta,
                                 egui::MouseWheelUnit::Line => *delta * 24.0,
                                 egui::MouseWheelUnit::Page => *delta * 240.0,
                             };
-                            sum + Self::wheel_canvas_pan_delta(scaled, *modifiers, wheel_canvas_pan_enabled)
+                            sum + Self::wheel_canvas_pan_delta(scaled, *modifiers, true)
                         }
                         _ => sum,
                     })
@@ -9667,18 +9753,37 @@ impl NocturneApp {
                 let pointer = pointer.filter(|p| !(hand && bar.is_some_and(|b| b.contains(*p))));
                 let pressed = i.pointer.button_pressed(egui::PointerButton::Middle) || (hand && i.pointer.primary_pressed());
                 let down = i.pointer.button_down(egui::PointerButton::Middle) || (hand && i.pointer.primary_down());
-                (pointer, pressed, down, wheel)
+                (pointer, pressed, down, wheel, shift_wheel)
             });
-            if wheel != egui::Vec2::ZERO {
-                self.canvas_pan += wheel;
-                self.canvas_pan.x = self.canvas_pan.x.clamp(-1.0e6, 1.0e6);
-                self.canvas_pan.y = self.canvas_pan.y.clamp(-1.0e6, 1.0e6);
+            if any_shift_wheel {
+                scroll_area_takes_wheel = false;
+            }
+            if wheel.x != 0.0 && wheel.x.is_finite() {
+                extra_wheel_pan_x = wheel.x;
+            }
+            if wheel.y != 0.0 && wheel.y.is_finite() {
+                wheel_y = wheel.y;
+                // If the canvas was middle-dragged away from vertical zero, unwind that offset
+                // toward zero first before handing any remaining vertical scroll to `page-main`.
+                if self.canvas_pan.y > 0.0 && wheel.y < 0.0 {
+                    let take = (-wheel.y).min(self.canvas_pan.y);
+                    self.canvas_pan.y -= take;
+                    wheel_scroll_y = wheel.y + take;
+                    scroll_area_takes_wheel = false;
+                } else if self.canvas_pan.y < 0.0 && wheel.y > 0.0 {
+                    let take = wheel.y.min(-self.canvas_pan.y);
+                    self.canvas_pan.y += take;
+                    wheel_scroll_y = wheel.y - take;
+                    scroll_area_takes_wheel = false;
+                }
             }
             if middle_pressed {
                 self.canvas_drag = pointer;
             } else if middle_down {
                 if let (Some(last), Some(now)) = (self.canvas_drag, pointer) {
-                    self.canvas_pan += now - last;
+                    let drag = now - last;
+                    self.pan_canvas_x_with_margin(drag.x);
+                    self.pan_canvas_y_with_margin(drag.y);
                     self.canvas_drag = Some(now);
                 }
             } else {
@@ -10056,10 +10161,11 @@ impl NocturneApp {
                                 }
                             }
                             // The page's column, its boxes and its ink: what the sideways bar
-                            // has to reach.
+                            // has to reach. Include `content_rect.min.x` so returning leftwards
+                            // always reaches home (`canvas_pan.x == 0`) even with centering margin.
                             {
                                 let left = moved.origin.x;
-                                let mut span = (left, (left + moved.right * zoom_scale).max(left + ui.min_rect().width()));
+                                let mut span = (content_rect.min.x.min(left), (left + moved.right * zoom_scale).max(left + ui.min_rect().width()));
                                 if let Some([x0, _, x1, _]) = pad.as_ref().and_then(|p| p.bounds()) {
                                     span = (span.0.min(top.x + x0 * zoom_scale), span.1.max(top.x + x1 * zoom_scale));
                                 }
@@ -10243,6 +10349,8 @@ impl NocturneApp {
             };
             if show_source {
                 self.pencil_pill_rect = None;
+                self.page_last_span = None;
+                self.tool_drag_scroll_lock_y = None;
                 // The code view: the page's files on the left, the one picked on the
                 // right. The page itself is not drawn while it is open, so there is only
                 // ever one editable copy of the page on screen.
@@ -10254,12 +10362,13 @@ impl NocturneApp {
             } else {
                 let scroll = egui::containers::scroll_area::ScrollSource {
                     drag: egui::containers::scroll_area::DragScroll::Never,
-                    mouse_wheel: !wheel_canvas_pan_enabled,
+                    mouse_wheel: scroll_area_takes_wheel,
                     ..egui::containers::scroll_area::ScrollSource::default()
                 };
                 let page_outer = ui.available_rect_before_wrap();
                 let ext_scroll_y = std::mem::take(&mut self.pending_external_scroll_y);
-                let total_scroll_y = ext_scroll_y + finger_pan_delta.y;
+                let total_scroll_y = ext_scroll_y + finger_pan_delta.y + wheel_scroll_y;
+                let prev_scroll_y = self.page_scroll_y;
                 let mut scroll_area = egui::ScrollArea::vertical().id_salt("page-main").auto_shrink([false, false]).scroll_source(scroll);
                 if let Some(target_y) = self.pending_scroll_offset_y.take() {
                     let scroll_id = ui.make_persistent_id("page-main");
@@ -10289,6 +10398,21 @@ impl NocturneApp {
                 let max_cross = scroll_edge - scroll_style.bar_outer_margin;
                 self.page_scroll_strip = (scroll.scroll_bar && shown.content_size.y > shown.inner_rect.height() + 0.5)
                     .then(|| egui::Rect::from_x_y_ranges((max_cross - scroll_style.bar_width)..=max_cross, shown.inner_rect.y_range()));
+                self.page_scroll_y = shown.state.offset().y;
+                self.page_content_height = shown.content_size.y;
+                self.page_view_height = shown.inner_rect.height();
+                let tool_drag_active = pad.as_ref().is_some_and(crate::inkpad::Pad::is_tool_drag_active);
+                let explicit_vertical_scroll = total_scroll_y != 0.0 || wheel_y != 0.0;
+                if tool_drag_active && !explicit_vertical_scroll {
+                    let locked_y = *self.tool_drag_scroll_lock_y.get_or_insert(prev_scroll_y);
+                    if (self.page_scroll_y - locked_y).abs() > 0.5 {
+                        self.pending_scroll_offset_y = Some(locked_y);
+                        self.page_scroll_y = locked_y;
+                        ui.ctx().request_repaint();
+                    }
+                } else {
+                    self.tool_drag_scroll_lock_y = None;
+                }
                 // Sideways the page is a canvas: when what is on it reaches past the view's
                 // sides, a bar along the bottom shows it and moves the canvas (issue #188).
                 let view = shown.inner_rect;
@@ -10296,7 +10420,19 @@ impl NocturneApp {
                 let vertical = shown.content_size.y > view.height() + 0.5;
                 let reserve = if vertical { ui.spacing().scroll.bar_width + ui.spacing().scroll.bar_outer_margin } else { 0.0 };
                 if let Some(span) = page_span {
-                    hbar = crate::hscroll::show(ui.ctx(), egui::Id::new("page-hscroll"), view, span, reserve);
+                    self.page_last_span = Some(span);
+                    hbar = crate::hscroll::show_with_pan(ui.ctx(), egui::Id::new("page-hscroll"), view, span, reserve, extra_wheel_pan_x);
+                    if hbar.track.is_none() && extra_wheel_pan_x != 0.0 && extra_wheel_pan_x.is_finite() {
+                        // Content fits in the view: allow Shift+wheel only to return a previously
+                        // panned canvas back toward 0, never further away into empty space.
+                        if self.canvas_pan.x > 0.0 && extra_wheel_pan_x < 0.0 {
+                            hbar.pan = extra_wheel_pan_x.max(-self.canvas_pan.x);
+                        } else if self.canvas_pan.x < 0.0 && extra_wheel_pan_x > 0.0 {
+                            hbar.pan = extra_wheel_pan_x.min(-self.canvas_pan.x);
+                        }
+                    }
+                } else {
+                    self.page_last_span = None;
                 }
                 // Second frame of Fit All Content: now that `ed.origin` reflects the new zoom,
                 // center `bounds_page.center()` inside `view`.
@@ -12388,6 +12524,10 @@ impl NocturneApp {
                 {
                     let _ = pad.save();
                 }
+                let open_before = self.editor.as_ref().map(|ed| {
+                    let file = nocturne_store::tree::page_file(&ed.dir).and_then(|(_, f)| std::fs::read(&f).ok().map(|b| (f, b)));
+                    (ed.dir.clone(), file)
+                });
                 let out = self.session.run(id, &params).map_err(|e| e.to_string())?;
                 if id == "sync.configure" {
                     self.sync_has_token = None;
@@ -12397,19 +12537,28 @@ impl NocturneApp {
                     if self.tablet_tools_minimized {
                         self.tool_settings_open = false;
                     }
-                } else if id == "page.canvas_layout" && params.contains_key("layout") {
-                    if let Some(ed) = self.editor.as_mut()
-                        && let Ok(layout) = nocturne_store::page::canvas_layout(&ed.dir)
-                    {
-                        ed.canvas_layout = layout;
-                    }
-                    self.sync_dirty_since_last = true;
-                    self.last_local_edit_at = Some(Instant::now());
                 } else if id == "sync.now"
                     && let Some(dir) = self.editor.as_ref().map(|ed| ed.dir.clone())
                     && dir.is_dir()
                 {
                     self.open_page(&dir);
+                } else if let Some((dir, before_file)) = open_before
+                    && self.editor.as_ref().is_some_and(|ed| ed.dir == dir)
+                    && dir.is_dir()
+                {
+                    let file_changed =
+                        before_file.as_ref().is_some_and(|(file, bytes)| std::fs::read(file).ok().as_deref() != Some(bytes.as_slice()));
+                    if file_changed {
+                        self.open_page_inner(&dir);
+                        self.sync_dirty_since_last = true;
+                        self.last_local_edit_at = Some(Instant::now());
+                    } else if matches!(id, "page.attach" | "page.detach") {
+                        if let Some(ed) = self.editor.as_mut() {
+                            ed.attachments = nocturne_store::assets::list(&dir);
+                        }
+                        self.sync_dirty_since_last = true;
+                        self.last_local_edit_at = Some(Instant::now());
+                    }
                 }
                 if self.editor.as_ref().is_some_and(|ed| !ed.dir.exists()) {
                     self.editor = None;
@@ -12611,6 +12760,10 @@ impl NocturneApp {
             "window": {"width": screen.width(), "height": screen.height(), "pixelsPerPoint": ctx.pixels_per_point()},
             "canvas": {
                 "viewOffset": [self.canvas_pan.x, self.canvas_pan.y],
+                "scrollY": self.page_scroll_y,
+                "effectiveScrollY": self.page_scroll_y - self.canvas_pan.y,
+                "contentHeight": self.page_content_height,
+                "viewHeight": self.page_view_height,
                 // The sideways scroll bar along the page's bottom and its thumb, as
                 // [left, top, right, bottom] in screen points, or null when everything fits.
                 "horizontalBar": self.page_hbar.map(|(track, _)| [track.min.x, track.min.y, track.max.x, track.max.y]),
@@ -13212,6 +13365,26 @@ mod alert_tests {
     fn release_builds_default_local_collection_to_off() {
         assert_eq!(default_telemetry_level(false), "none");
         assert_eq!(default_telemetry_level(true), "debug");
+    }
+
+    #[test]
+    fn initial_telemetry_level_respects_build_default_and_saved_setting() {
+        let t = nocturne_store::testing::TempDir::new("wizard-telemetry-default");
+        let settings = nocturne_store::Settings::at(t.path().join("settings.toml"));
+        assert_eq!(initial_telemetry_level(&settings, false), "none");
+        assert_eq!(initial_telemetry_level(&settings, true), "debug");
+
+        settings.set("telemetry_level", "   ").expect("blank");
+        assert_eq!(initial_telemetry_level(&settings, false), "none");
+        assert_eq!(initial_telemetry_level(&settings, true), "debug");
+
+        settings.set("telemetry_level", "invalid").expect("invalid");
+        assert_eq!(initial_telemetry_level(&settings, false), "none");
+        assert_eq!(initial_telemetry_level(&settings, true), "debug");
+
+        settings.set("telemetry_level", "usage").expect("usage");
+        assert_eq!(initial_telemetry_level(&settings, false), "usage");
+        assert_eq!(initial_telemetry_level(&settings, true), "usage");
     }
 
     #[test]

@@ -611,6 +611,12 @@ impl Pad {
         self.drawing_now.is_some() || matches!(self.grabbed, Some((_, _, _, true))) || self.eraser_last.is_some()
     }
 
+    /// True while any ink tool drag (lasso loop, active grab, stroke, or erase) is in flight.
+    #[must_use]
+    pub fn is_tool_drag_active(&self) -> bool {
+        !self.loop_now.is_empty() || self.grabbed.is_some() || self.drawing_now.is_some() || self.eraser_last.is_some()
+    }
+
     fn with_kept(mut self) -> Pad {
         self.kept = self.drawing.strokes.clone();
         self
@@ -1289,6 +1295,12 @@ pub fn show_with_input_and_handles(
 
     clear_held_hit_cache(ui.ctx());
     if !allow_stroke {
+        if matches!(pen.pointer, Pointer::Lasso | Pointer::Pick) {
+            // Keep the ink layer claiming pointer presses even when stroke input is disabled
+            // (for example, finger origin without finger-drawing or a blocking overlay), so
+            // presses never fall through to page labels underneath and trigger text-selection scroll.
+            let _ = ui.interact(hit, ui.id().with("ink-layer"), Sense::click_and_drag());
+        }
         let mut changed = false;
         let had_stroke = if let Some(stroke) = pad.drawing_now.take() {
             changed = pad.add_stroke(stroke);
