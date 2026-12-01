@@ -284,5 +284,5 @@
 # Anchored on the once-a-frame copy in `update`, where `ctx` is a `&Context`, not on
 # `flush_pending_copy`, which comes first in the file and takes an `Option<&Context>`.
 - file: crates/ui-egui/src/app.rs
-  find: 'if\s+let\s+Some\(\s*text\s*\)\s*=\s*self\.pending_copy\.take\(\)\s*\{\s*if\s+let\s+Some\(\s*html\s*\)\s*=\s*self\.pending_copy_html\.take\(\)'
+  find: 'if\s+self\.pending_copy\.is_some\(\)\s*\{\s*self\.flush_pending_copy\(Some\(ctx\)\);'
   before: "#[cfg(target_arch = \"wasm32\")] if crate::clipboard::arboard::arrived(ctx) { self.paste_here(None); }\n        "

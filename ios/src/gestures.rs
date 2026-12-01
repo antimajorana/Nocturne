@@ -810,9 +810,9 @@ pub fn filter_pure_events_with_stylus_ids(
 pub mod ios {
     use super::{
         EventKind, GestureBridgeState, GestureHistoryAction, GestureRect, PureTouchPhase, ReleaseEventFns, SharedGestureState,
-        egui_overlay_blocks_native_gesture, egui_overlay_blocks_native_pinch, filter_events_core, should_begin_native_multi_finger_tap,
-        should_begin_native_pan_for_input, should_begin_native_pinch_for_touches, should_receive_gesture_touch, should_receive_pinch_touch,
-        uikit_point_to_egui,
+        egui_overlay_blocks_native_gesture, egui_overlay_blocks_native_gesture_with_held_body, egui_overlay_blocks_native_pinch, filter_events_core,
+        should_begin_native_multi_finger_tap, should_begin_native_pan_for_input, should_begin_native_pinch_for_touches, should_receive_gesture_touch,
+        should_receive_pinch_touch, uikit_point_to_egui,
     };
     use objc2::rc::Retained;
     use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol, ProtocolObject};
