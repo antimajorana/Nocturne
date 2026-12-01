@@ -480,3 +480,167 @@ fn background_sync_flushes_dirty_open_page_and_uploads_cleanly() {
         "on one line"
     );
 }
+
+#[test]
+fn held_ink_copies_and_cuts_from_platform_edit_action_page_menu_and_pill_with_png_and_cropped_svg() {
+    use nocturne_ink::{Rgb, svg};
+    use nocturne_ui_egui::PlatformEditAction;
+
+    let board = support::clipboard::MemoryBoard::new();
+    let (_tmp, _, app, _page) = make_ipad_app("tablet-ink-all-copy-paths");
+    let mut h = harness(app.with_clipboard(Box::new(board.clone())));
+    let origin = draw_ink(&mut h);
+    h.state_mut().ribbon_act_for_test(ribbon::Act::InkPointer(ribbon::Pointer::Lasso));
+    h.run();
+    let outline = [vec2(110.0, 125.0), vec2(230.0, 125.0), vec2(230.0, 180.0), vec2(110.0, 180.0), vec2(110.0, 125.0)];
+    pointer(&mut h, origin + outline[0], Some(true));
+    for point in &outline[1..] {
+        pointer(&mut h, origin + *point, None);
+    }
+    pointer(&mut h, origin + outline[0], Some(false));
+    h.run();
+    assert_eq!(h.state().held_ink_count(), 1);
+    let blue = Rgb(0x18, 0x55, 0xc4);
+    click_label(&mut h, "Colour");
+    click_label(&mut h, &blue.hex());
+
+    // 1) T2: PlatformEditAction::Copy (iOS native edit menu / Magic Keyboard copy:) copies held ink + PNG.
+    board.put_text("");
+    h.state_mut().apply_platform_edit_action(PlatformEditAction::Copy);
+    h.run();
+    let copied_xml = board.read_text();
+    let (copied, flat) = svg::read(&copied_xml).expect("PlatformEditAction::Copy must write editable ink");
+    assert_eq!(flat, 0);
+    assert_eq!(copied.strokes.len(), 1);
+    assert!(copied_xml.contains("nc:origin="), "cropped selection SVG must carry nc:origin");
+    assert!(copied.view_x > 50.0 && copied.view_y > 50.0, "selection viewBox must be cropped, got ({}, {})", copied.view_x, copied.view_y);
+    let (png, pw, ph) = board.read_ink_png().expect("D3: set_ink must also attach a rendered PNG");
+    let decoded = image::load_from_memory(&png).expect("valid PNG").to_rgba8();
+    assert_eq!(decoded.dimensions(), (pw, ph));
+    assert!(
+        decoded.pixels().any(|p| p.0[3] > 200 && p.0[0].abs_diff(blue.0) <= 4 && p.0[2].abs_diff(blue.2) <= 4),
+        "clipboard PNG must contain the stroke's colour"
+    );
+
+    // 2) T8: Secondary-click page menu Copy copies held ink (not text-only fallback).
+    board.put_text("stale");
+    let outside = origin + vec2(450.0, 320.0);
+    h.input_mut().events.push(egui::Event::PointerMoved(outside));
+    h.input_mut().events.push(egui::Event::PointerButton {
+        pos: outside,
+        button: egui::PointerButton::Secondary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.step();
+    h.input_mut().events.push(egui::Event::PointerButton {
+        pos: outside,
+        button: egui::PointerButton::Secondary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.run();
+    assert!(nocturne_ui_egui::pagemenu::is_open(&h.ctx), "page menu must open on secondary click");
+    // Trigger Act::Clipboard("copy") directly as the page menu row does.
+    h.state_mut().ribbon_act_for_test(ribbon::Act::Clipboard("copy"));
+    h.run();
+    assert!(svg::is_ink(&board.read_text()), "page menu Copy must copy held ink");
+    assert_eq!(h.state().held_ink_count(), 1);
+
+    // 3) D4: Pill Duplicate duplicates without touching clipboard, and Cut copies then deletes.
+    click_label(&mut h, "Duplicate");
+    assert_eq!(h.state().ink_stroke_count(), 2, "Duplicate must add a second stroke");
+    assert_eq!(h.state().held_ink_count(), 1);
+    board.put_text("");
+    click_label(&mut h, "Cut");
+    assert!(svg::is_ink(&board.read_text()), "Cut must write held ink to clipboard");
+    assert_eq!(h.state().ink_stroke_count(), 1, "Cut must remove the held stroke");
+
+    // 4) T2: PlatformEditAction::Cut cuts remaining held ink when selected.
+    h.state_mut().ribbon_act_for_test(ribbon::Act::InkPaste);
+    h.run();
+    assert_eq!(h.state().held_ink_count(), 1);
+    let before_cut = h.state().ink_stroke_count();
+    board.put_text("");
+    h.state_mut().apply_platform_edit_action(PlatformEditAction::Cut);
+    h.run();
+    assert!(svg::is_ink(&board.read_text()), "PlatformEditAction::Cut must copy held ink");
+    assert_eq!(h.state().ink_stroke_count(), before_cut - 1, "PlatformEditAction::Cut must delete held ink");
+}
+
+#[test]
+fn unavailable_clipboard_keeps_in_app_ink_copy_and_paste_working() {
+    let (_tmp, _, app, _page) = make_ipad_app("android-unavailable-ink-clip");
+    let mut h = harness(app.with_clipboard(Box::new(nocturne_ui_egui::clipboard::Unavailable)));
+    let origin = draw_ink(&mut h);
+    h.state_mut().ribbon_act_for_test(ribbon::Act::InkPointer(ribbon::Pointer::Lasso));
+    h.run();
+    let outline = [vec2(110.0, 125.0), vec2(230.0, 125.0), vec2(230.0, 180.0), vec2(110.0, 180.0), vec2(110.0, 125.0)];
+    pointer(&mut h, origin + outline[0], Some(true));
+    for point in &outline[1..] {
+        pointer(&mut h, origin + *point, None);
+    }
+    pointer(&mut h, origin + outline[0], Some(false));
+    h.run();
+    assert_eq!(h.state().ink_stroke_count(), 1);
+
+    h.state_mut().ribbon_act_for_test(ribbon::Act::InkCopySelection);
+    h.run();
+    assert!(!h.state().status_banner_showing(), "in-app ink fallback must not show an error: {:?}", h.state().status());
+    assert_eq!(h.state().status(), "Copied", "in-app ink fallback must report Copied");
+    h.state_mut().ribbon_act_for_test(ribbon::Act::InkPaste);
+    h.run();
+    assert_eq!(h.state().ink_stroke_count(), 2, "in-app ink paste must double the stroke count");
+}
+
+#[test]
+fn paste_ink_reports_specific_reasons_for_non_editable_svg_and_full_page() {
+    use nocturne_ink::{Dab, Drawing, Rgb, Stroke, Tool, svg};
+
+    let board = support::clipboard::MemoryBoard::new();
+    let (_tmp, _, app, page) = make_ipad_app("tablet-ink-paste-reasons");
+
+    // Seed ink.svg with MAX_STROKES strokes so the page is full.
+    let mut full = Drawing::new(800.0, 600.0);
+    for i in 0..nocturne_ink::MAX_STROKES {
+        let mut s = Stroke::new(Tool::Pen, Rgb::BLACK, 2.0);
+        let x = (i % 200) as f32 * 3.0;
+        let y = (i / 200) as f32 * 3.0;
+        s.add(Dab::new(x, y, 1.0));
+        s.add(Dab::new(x + 1.0, y, 1.0));
+        full.strokes.push(s);
+    }
+    // Write a compact full ink file directly (nc:dabs only) so setup is instant.
+    let mut xml =
+        format!("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:nc=\"{}\" width=\"800\" height=\"600\" viewBox=\"0 0 800 600\">\n", svg::NS);
+    for s in &full.strokes {
+        xml.push_str(&format!(
+            "  <path nc:tool=\"pen\" nc:width=\"2\" nc:dabs=\"{},{},1 {},{},1\" fill=\"#000000\"/>\n",
+            s.dabs[0].x, s.dabs[0].y, s.dabs[1].x, s.dabs[1].y
+        ));
+    }
+    xml.push_str("</svg>\n");
+    std::fs::write(page.join("ink.svg"), &xml).expect("seed full ink.svg");
+
+    let mut h = harness(app.with_clipboard(Box::new(board.clone())));
+    // Reopen page so Pad loads the seeded ink.svg.
+    let rel = page.strip_prefix(h.state().session().root()).expect("rel").to_string_lossy().replace('\\', "/");
+    h.state_mut().open_path(&rel);
+    h.run();
+    assert_eq!(h.state().ink_stroke_count(), nocturne_ink::MAX_STROKES);
+
+    // 1) Page-full refusal states the exact stroke count and cap.
+    let mut one = Stroke::new(Tool::Pen, Rgb::BLACK, 3.0);
+    one.add(Dab::new(10.0, 10.0, 1.0));
+    one.add(Dab::new(40.0, 10.0, 1.0));
+    board.put_text(&svg::write_selection(&[one]));
+    h.state_mut().ribbon_act_for_test(ribbon::Act::InkPaste);
+    h.run();
+    assert!(h.state().status().contains("20000"), "page-full message must mention the 20000 limit, got: {:?}", h.state().status());
+
+    // 2) Non-editable SVG (has xmlns:nc but a plain <path> with no nc:dabs) gives specific message.
+    board.put_text(&format!("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:nc=\"{}\"><path d=\"M0 0 L10 10\"/></svg>", svg::NS));
+    h.state_mut().ribbon_act_for_test(ribbon::Act::InkPaste);
+    h.run();
+    assert!(h.state().status().contains("not editable"), "non-editable SVG paste must say so specifically, got: {:?}", h.state().status());
+}

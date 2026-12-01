@@ -185,6 +185,9 @@ pub struct Pad {
     /// Where the pointer was when a move or a stretch began, the box as it was then, the grab kind,
     /// and whether the pointer has actually moved since the grab started.
     grabbed: Option<(egui::Pos2, (f32, f32, f32, f32), Grab, bool)>,
+    /// Minimum pointer travel (in screen points) required before a finger grab moves or scales
+    /// held ink. Mouse and stylus grabs set this to `0.0` so desktop/Pencil grabs stay immediate.
+    grab_touch_slop: f32,
     /// How far held ink was moved by hand in the ordinary pointer since the window last asked,
     /// in page points: the boxes picked up with it follow ([`Pad::take_shift`]).
     shift: (f32, f32),
@@ -350,6 +353,7 @@ impl Pad {
             erased_since_press: false,
             finished_erase_gesture: false,
             grabbed: None,
+            grab_touch_slop: 0.0,
             shift: (0.0, 0.0),
             kept: Vec::new(),
             undo_steps: Vec::new(),
@@ -587,10 +591,24 @@ impl Pad {
         self.predict_history.clear();
     }
 
+    /// Sets the pointer travel threshold (in screen points) required before a grab begins moving
+    /// held ink. Pass `0.0` for mouse/stylus input and `LONG_PRESS_MOVE_TOLERANCE_PTS` for fingers.
+    pub fn set_grab_touch_slop(&mut self, slop: f32) {
+        self.grab_touch_slop = if slop.is_finite() { slop.max(0.0) } else { 0.0 };
+    }
+
+    /// Cancels an active held-ink grab without committing a move, e.g. when a stationary long
+    /// press on held ink opens the context menu instead of dragging.
+    pub fn cancel_grab(&mut self) {
+        if let Some((_, _, _, false)) = self.grabbed {
+            self.grabbed = None;
+        }
+    }
+
     /// True while an ink stroke, erase drag, or held-ink grab is still in progress.
     #[must_use]
     pub fn gesture_active(&self) -> bool {
-        self.drawing_now.is_some() || self.grabbed.is_some() || self.eraser_last.is_some()
+        self.drawing_now.is_some() || matches!(self.grabbed, Some((_, _, _, true))) || self.eraser_last.is_some()
     }
 
     fn with_kept(mut self) -> Pad {
@@ -757,25 +775,37 @@ impl Pad {
         changed
     }
 
-    pub fn paste_strokes(&mut self, mut drawing: Drawing, at: (f32, f32)) -> bool {
-        let indices: Vec<_> = (0..drawing.strokes.len()).collect();
-        let Some((x0, y0, x1, y1)) = pick::bounds(&drawing, &indices) else { return false };
-        if self.drawing.strokes.len() + drawing.strokes.len() > nocturne_ink::MAX_STROKES {
-            return false;
+    pub fn paste_strokes(&mut self, drawing: Drawing, at: (f32, f32)) -> bool {
+        self.paste_strokes_detailed(drawing, at).is_added()
+    }
+
+    /// Pastes as many strokes from `drawing` as fit within [`nocturne_ink::MAX_STROKES`], centred
+    /// on `at`, returning a structured outcome so callers can report page-full or partial pastes.
+    pub fn paste_strokes_detailed(&mut self, mut drawing: Drawing, at: (f32, f32)) -> PasteResult {
+        let total = drawing.strokes.len();
+        let indices: Vec<_> = (0..total).collect();
+        let Some((x0, y0, x1, y1)) = pick::bounds(&drawing, &indices) else {
+            return PasteResult::Empty;
+        };
+        let have = self.drawing.strokes.len();
+        if have >= nocturne_ink::MAX_STROKES {
+            return PasteResult::PageFull { have, max: nocturne_ink::MAX_STROKES };
         }
         pick::move_by(&mut drawing, &indices, at.0 - (x0 + x1) * 0.5, at.1 - (y0 + y1) * 0.5);
         let start = self.drawing.strokes.len();
         for stroke in drawing.strokes {
-            self.add_stroke(stroke);
+            if !self.add_stroke(stroke) && self.drawing.strokes.len() >= nocturne_ink::MAX_STROKES {
+                break;
+            }
         }
         let end = self.drawing.strokes.len();
         if start == end {
-            return false;
+            return PasteResult::Empty;
         }
         self.held = (start..end).collect();
         self.dirty = true;
         self.touched = true;
-        true
+        PasteResult::Added { pasted: end - start, total }
     }
 
     /// The box round the held ink, `[x0, y0, x1, y1]` in page points, when any is held.
@@ -860,12 +890,35 @@ fn held_handles_id() -> egui::Id {
     egui::Id::new("inkpad-held-handles")
 }
 
+/// Outcome of [`Pad::paste_strokes_detailed`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PasteResult {
+    /// Added `pasted` out of `total` clipboard strokes (partial when `pasted < total`).
+    Added { pasted: usize, total: usize },
+    /// The clipboard drawing had no finite strokes to paste.
+    Empty,
+    /// The page is already at [`nocturne_ink::MAX_STROKES`] so nothing could be added.
+    PageFull { have: usize, max: usize },
+}
+
+impl PasteResult {
+    #[must_use]
+    pub fn is_added(self) -> bool {
+        matches!(self, PasteResult::Added { .. })
+    }
+}
+
+/// True when `pos` lands on one of the held-ink selection's four corner resize handles (not the box body).
+pub fn held_corner_at(ctx: &egui::Context, pos: egui::Pos2) -> bool {
+    ctx.data(|d| d.get_temp::<[egui::Rect; 4]>(held_handles_id())).is_some_and(|rects| rects.iter().any(|r| r.contains(pos)))
+}
+
 /// True when `pos` lands on an active held-ink selection box or one of its oversized corner handles.
 pub fn held_handle_at(ctx: &egui::Context, pos: egui::Pos2) -> bool {
     if held_area(ctx).is_some_and(|r| r.contains(pos)) {
         return true;
     }
-    ctx.data(|d| d.get_temp::<[egui::Rect; 4]>(held_handles_id())).is_some_and(|rects| rects.iter().any(|r| r.contains(pos)))
+    held_corner_at(ctx, pos)
 }
 
 pub(crate) fn clear_held_hit_cache(ctx: &egui::Context) {
@@ -946,6 +999,11 @@ fn step_grab(ui: &Ui, pad: &mut Pad, down: bool, here: Option<egui::Pos2>, zoom:
     };
     if down {
         if let Some(here_pos) = here {
+            // For finger grabs, require travel past `grab_touch_slop` before moving or scaling so
+            // a stationary long press (with slight finger jitter) opens the menu without drifting ink.
+            if !moved && pad.grab_touch_slop > 0.0 && here_pos.distance(from) <= pad.grab_touch_slop {
+                return false;
+            }
             // The ink follows the pointer from where it was taken hold of, so a
             // long drag cannot drift away from the hand.
             let z = zoom.max(0.01);
@@ -1284,17 +1342,20 @@ pub fn show_with_input_and_handles(
             pad.pen_on_page = true;
         }
     }
+    let primary_down = ui.input(|i| i.pointer.primary_down());
     if pen.pointer == Pointer::Laser {
-        laser(ui, &painter, body, origin, zoom, resp.is_pointer_button_down_on() && !over_foreground);
+        laser(ui, &painter, body, origin, zoom, resp.is_pointer_button_down_on() && primary_down && !over_foreground);
         return dropped_grab;
     }
 
     // Not egui's drag, which only begins once the pointer has travelled far enough: a pen
     // put down and lifted in one place is a dot, and a dot is ink.
+    // Gate on `primary_down` so a right-click or iPad long-press context click (Secondary)
+    // never starts a stroke or replaces a lasso selection with an empty loop.
     let stroke_in_flight = pad.drawing_now.is_some() || pad.eraser_last.is_some() || !pad.loop_now.is_empty() || pad.grabbed.is_some();
     let (down, here) = match &pen_frame {
         Some(pen) => (pen.down && (pad.pen_on_page || stroke_in_flight), Some(pen.pos)),
-        None => (resp.is_pointer_button_down_on() && (!over_foreground || stroke_in_flight), ui.ctx().pointer_interact_pos()),
+        None => (resp.is_pointer_button_down_on() && primary_down && (!over_foreground || stroke_in_flight), ui.ctx().pointer_interact_pos()),
     };
     if pen_frame.as_ref().is_some_and(|pen| !pen.down) {
         pad.pen_on_page = false;
@@ -2952,5 +3013,89 @@ mod tests {
             assert!(!changed_cancel, "{pointer:?}: canceling an unmoved grab must not report changed");
             assert!(!pad.dirty, "{pointer:?}: canceling an unmoved grab must not mark dirty");
         }
+    }
+
+    #[test]
+    fn paste_strokes_detailed_pastes_what_fits_and_reports_page_full_and_empty() {
+        let t = TempDir::new("ink-paste-limit");
+        let mut pad = Pad::of_page(t.path());
+        let make_stroke = |x: f32| {
+            let mut s = Stroke::new(Tool::Pen, Rgb::BLACK, 3.0);
+            s.add(Dab::new(x, 10.0, 1.0));
+            s.add(Dab::new(x + 5.0, 10.0, 1.0));
+            s
+        };
+        for i in 0..(nocturne_ink::MAX_STROKES - 10) {
+            pad.drawing.strokes.push(make_stroke(i as f32));
+        }
+        let mut clip = Drawing::new(100.0, 100.0);
+        for i in 0..20 {
+            clip.add(make_stroke(i as f32 * 2.0));
+        }
+
+        // 19,990 + 20 -> pastes the 10 that fit and reports partial outcome.
+        assert_eq!(pad.paste_strokes_detailed(clip.clone(), (100.0, 100.0)), PasteResult::Added { pasted: 10, total: 20 });
+        assert_eq!(pad.drawing.strokes.len(), nocturne_ink::MAX_STROKES);
+        assert_eq!(pad.holding(), 10);
+
+        // At 20,000 strokes -> reports PageFull with exact counts.
+        assert_eq!(
+            pad.paste_strokes_detailed(clip, (100.0, 100.0)),
+            PasteResult::PageFull { have: nocturne_ink::MAX_STROKES, max: nocturne_ink::MAX_STROKES }
+        );
+
+        // Empty clipboard drawing -> Empty.
+        let mut fresh = Pad::of_page(t.path());
+        assert_eq!(fresh.paste_strokes_detailed(Drawing::new(10.0, 10.0), (50.0, 50.0)), PasteResult::Empty);
+    }
+
+    #[test]
+    fn touch_slop_keeps_stationary_finger_hold_from_moving_held_ink() {
+        use crate::ribbon::Pointer;
+        let t = TempDir::new("ink-touch-slop");
+        let mut pad = Pad::of_page(t.path());
+        let mut s = Stroke::new(Tool::Pen, Rgb::BLACK, 4.0);
+        s.add(Dab::new(100.0, 100.0, 1.0));
+        s.add(Dab::new(200.0, 200.0, 1.0));
+        pad.drawing.add(s);
+        pad.kept = pad.drawing.strokes.clone();
+        pad.held = vec![0];
+        let before = pick::bounds(&pad.drawing, &pad.held).expect("bounds");
+
+        let body = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(800.0, 600.0));
+        let tokens = crate::theme::Theme::DEFAULT.tokens();
+        let center = egui::pos2(150.0, 150.0);
+        let ctx = egui::Context::default();
+        let pen = Pen { pointer: Pointer::Lasso, ..Pen::default() };
+
+        pad.set_grab_touch_slop(crate::touch_ux::LONG_PRESS_MOVE_TOLERANCE_PTS);
+        let run = |pad: &mut Pad, events: Vec<egui::Event>| -> bool {
+            let input = egui::RawInput { events, screen_rect: Some(body), ..Default::default() };
+            let mut changed = false;
+            let mut out = ctx.run_ui(input, |ui| {
+                changed |= show_with_input_and_handles(ui, body, body, egui::Pos2::ZERO, pad, pen, 1.0, &tokens, 1.0, true, false, true);
+            });
+            out.textures_delta.clear();
+            changed
+        };
+
+        assert!(!run(&mut pad, vec![]));
+        // Finger lands and jitters by 2 pt (within 10 pt touch slop) -> must NOT move ink.
+        assert!(!run(&mut pad, vec![egui::Event::PointerMoved(center), button(center.x, center.y, true)]));
+        assert!(!run(&mut pad, vec![egui::Event::PointerMoved(center + vec2(2.0, -1.5))]));
+        assert_eq!(pick::bounds(&pad.drawing, &pad.held), Some(before), "finger jitter within slop must not move ink");
+        assert!(!pad.gesture_active(), "unmoved grab within slop must not hide the selection pill");
+        // Canceling the grab (as long press does) leaves ink untouched.
+        pad.cancel_grab();
+        assert!(!run(&mut pad, vec![button(center.x + 2.0, center.y - 1.5, false)]));
+        assert_eq!(pick::bounds(&pad.drawing, &pad.held), Some(before));
+
+        // Dragging past slop DOES move the ink.
+        assert!(!run(&mut pad, vec![egui::Event::PointerMoved(center), button(center.x, center.y, true)]));
+        assert!(!run(&mut pad, vec![egui::Event::PointerMoved(center + vec2(30.0, 0.0))]));
+        let moved = run(&mut pad, vec![button(center.x + 30.0, center.y, false)]);
+        assert!(moved, "dragging past touch slop must commit move");
+        let after = pick::bounds(&pad.drawing, &pad.held).expect("bounds after move");
+        assert!((after.0 - (before.0 + 30.0)).abs() < 1.0, "{after:?} vs {before:?}");
     }
 }

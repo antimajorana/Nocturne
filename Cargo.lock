@@ -3351,6 +3351,7 @@ name = "nocturne-ui-egui"
 version = "0.0.13"
 dependencies = [
  "arboard",
+ "clipboard-win",
  "craft-i18n",
  "egui",
  "egui-wgpu",

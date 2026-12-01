@@ -96,14 +96,35 @@ impl Board for IosPasteboard {
         }
     }
 
+    fn has_content(&mut self) -> bool {
+        let Some(_mtm) = MainThreadMarker::new() else {
+            return false;
+        };
+        let board = UIPasteboard::generalPasteboard();
+        #[allow(unsafe_code)]
+        // SAFETY: `MainThreadMarker::new()` above guarantees execution on the UIKit main thread,
+        // and `hasStrings`/`hasImages` inspect only metadata without reading pasteboard content.
+        let has_str_or_img = unsafe { board.hasStrings() || board.hasImages() };
+        if has_str_or_img {
+            return true;
+        }
+        let types = NSArray::from_slice(&[ns_string!("public.html"), ns_string!("public.png")]);
+        board.containsPasteboardTypes(&types)
+    }
+
     fn set_text(&mut self, text: &str) -> Result<(), String> {
         let _mtm = MainThreadMarker::new().ok_or_else(|| "iOS pasteboard requires the main thread".to_string())?;
         let board = UIPasteboard::generalPasteboard();
+        let before = board.changeCount();
         let value = NSString::from_str(text);
         #[allow(unsafe_code)]
         // SAFETY: `MainThreadMarker::new()` above guarantees execution on the UIKit main thread.
-        unsafe {
+        let ok = unsafe {
             board.setString(Some(&value));
+            board.changeCount() != before || text.is_empty() || board.hasStrings()
+        };
+        if !ok {
+            return Err("iOS pasteboard did not accept the copied text".to_string());
         }
         Ok(())
     }
@@ -125,6 +146,39 @@ impl Board for IosPasteboard {
         // (`public.html`, `public.utf8-plain-text`) with `NSData` / `NSString` values.
         unsafe {
             board.setItems(&items);
+        }
+        Ok(())
+    }
+
+    fn set_ink(&mut self, svg: &str, png: Option<&Picture>) -> Result<(), String> {
+        let _mtm = MainThreadMarker::new().ok_or_else(|| "iOS pasteboard requires the main thread".to_string())?;
+        let board = UIPasteboard::generalPasteboard();
+        let before = board.changeCount();
+        let svg_key = ns_string!("public.svg-image");
+        let text_key = ns_string!("public.utf8-plain-text");
+        let svg_data = NSData::with_bytes(svg.as_bytes());
+        let text_value = NSString::from_str(svg);
+        let svg_obj: &AnyObject = svg_data.as_ref();
+        let text_obj: &AnyObject = text_value.as_ref();
+        let png_data = png.map(|pic| NSData::with_bytes(&pic.png));
+        let item: Retained<NSDictionary<NSString, AnyObject>> = if let Some(ref data) = png_data {
+            let png_key = ns_string!("public.png");
+            let png_obj: &AnyObject = data.as_ref();
+            NSDictionary::from_slices(&[svg_key, png_key, text_key], &[svg_obj, png_obj, text_obj])
+        } else {
+            NSDictionary::from_slices(&[svg_key, text_key], &[svg_obj, text_obj])
+        };
+        let items = NSArray::from_slice(&[&*item]);
+        #[allow(unsafe_code)]
+        // SAFETY: `MainThreadMarker::new()` above guarantees execution on the UIKit main thread,
+        // and `items` contains an `NSDictionary<NSString, AnyObject>` keyed by standard UTI strings
+        // (`public.svg-image`, optional `public.png`, `public.utf8-plain-text`).
+        let ok = unsafe {
+            board.setItems(&items);
+            board.changeCount() != before || board.hasStrings()
+        };
+        if !ok {
+            return Err("iOS pasteboard did not accept the copied ink".to_string());
         }
         Ok(())
     }

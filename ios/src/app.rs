@@ -470,9 +470,10 @@ impl eframe::App for Shell {
             let page_rect = self.app.page_rect();
             let canvas_view = self.app.page_view_rect().or(page_rect);
             if gestures::should_inject_canvas_long_press(ctx, canvas_view, self.app.has_canvas_blocking_overlay(), long_press_pos) {
+                self.app.cancel_pending_ink_grab();
                 let caret_rect = self.app.keyboard_caret_rect();
                 let caret_arr = caret_rect.map(|r| [r.min.x, r.min.y, r.width(), r.height()]);
-                let page_arr = page_rect.map(|r| [r.min.x, r.min.y, r.width(), r.height()]);
+                let page_arr = canvas_view.map(|r| [r.min.x, r.min.y, r.width(), r.height()]);
                 let near_caret = edit_menu::is_long_press_near_caret([long_press_pos.x, long_press_pos.y], caret_arr, page_arr);
                 let is_writable = caret_rect.is_some() && !self.app.show_source();
                 // The title is typed through egui's text box, and still gets the native edit menu.
@@ -482,11 +483,9 @@ impl eframe::App for Shell {
                 {
                     let target_arr = edit_menu::compute_menu_target_rect(caret_arr, Some([long_press_pos.x, long_press_pos.y]));
                     let target_rect = egui::Rect::from_min_size(egui::pos2(target_arr[0], target_arr[1]), egui::vec2(target_arr[2], target_arr[3]));
-                    let has_selection = !self.app.selected_text_for_platform().is_empty();
-                    let can_paste = is_writable && {
-                        let mut board = clipboard::IosPasteboard::new();
-                        board.text().is_some() || board.has_picture() || board.html().is_some()
-                    };
+                    let has_selection = !self.app.selected_text_for_platform().is_empty() || self.app.has_ink_selection();
+                    let mut board = clipboard::IosPasteboard::new();
+                    let can_paste = crate::pasteboard_codec::ios_can_paste(&mut board, is_writable);
                     bridge.edit_menu.present_for_long_press(&bridge.view, target_rect, zoom, has_selection, can_paste, is_writable, raw_input);
                 } else {
                     self.long_press.consume_as_context_click(&mut raw_input.events, long_press_pos);
@@ -545,32 +544,31 @@ impl eframe::App for Shell {
         self.egui_wants_ime = text_input::route_ime_to_egui(self.app.title_is_focused(), ime_cursor_rect, caret_rect, self.app.page_rect(), &ctx);
         if !self.egui_wants_ime {
             self.egui_ime_preedit = false;
-        } else {
-            let copied_texts: Vec<String> = ctx.output(|o| {
-                o.commands
-                    .iter()
-                    .filter_map(|cmd| match cmd {
-                        egui::OutputCommand::CopyText(text) => Some(text.clone()),
-                        _ => None,
-                    })
-                    .collect()
-            });
-            if !copied_texts.is_empty() {
-                let mut board = clipboard::IosPasteboard::new();
-                for text in copied_texts {
-                    if let Err(err) = board.set_text(&text) {
-                        log::warn!("failed to copy egui text to iOS pasteboard: {err}");
-                    }
+        }
+        // Forward every egui `OutputCommand::CopyText` to `UIPasteboard`, even when the page owns
+        // input (not only while an egui text field has IME focus).
+        let copied_texts = ctx.output(|o| crate::pasteboard_codec::copy_commands_to_forward(&o.commands));
+        if !copied_texts.is_empty() {
+            let mut board = clipboard::IosPasteboard::new();
+            for text in copied_texts {
+                if let Err(err) = board.set_text(&text) {
+                    log::warn!("failed to copy egui text to iOS pasteboard: {err}");
                 }
             }
         }
+        let has_ink_selection = self.app.has_ink_selection();
         let should_focus = caret_rect.is_some() || self.egui_wants_ime;
         let effective_caret = if self.egui_wants_ime { ime_cursor_rect.or(caret_rect) } else { caret_rect };
-        let resummon = self.resummon_tracker.take_resummon_request(should_focus, effective_caret, self.app.page_rect(), self.egui_wants_ime);
+        let resummon = self.resummon_tracker.take_resummon_request(
+            should_focus,
+            effective_caret,
+            self.app.page_view_rect().or_else(|| self.app.page_rect()),
+            self.egui_wants_ime,
+        );
         if let Some(bridge) = self.bridge.as_ref() {
             let selected_text = if self.egui_wants_ime { String::new() } else { self.app.selected_text_for_platform() };
             let pointer_is_write = caret_rect.is_some() || self.egui_wants_ime;
-            let is_writable = should_focus;
+            let is_writable = should_focus || (has_ink_selection && !self.app.show_source());
             // A one-line field egui owns (a name in a dialog, the page title, search) is shown to
             // the keyboard whole, with its real selection: an empty field cannot be deleted
             // from, and gives the keyboard no words to make suggestions from.
@@ -586,6 +584,7 @@ impl eframe::App for Shell {
                 pending,
                 pointer_is_write,
                 is_writable,
+                has_ink_selection,
                 resummon,
                 self.soft_keyboard_visible,
             );

@@ -800,3 +800,11 @@
 @id	ui.no_ink_on_clipboard	Le presse-papiers ne contient pas d’encre
 @id	ui.cannot_paste_ink	Impossible de coller l’encre copiée
 @id	ui.hold_to_straighten	Maintenir 2 secondes pour ajuster une ligne ou un carré
+@id	ui.duplicate	Dupliquer
+@id	ui.ink_paste_page_full	Cette page contient déjà {have} traits ; une page en accepte au plus {max}.
+@id	ui.ink_paste_partial	{pasted} traits sur {total} collés ; une page en accepte au plus {max}.
+@id	ui.ink_paste_non_editable	Impossible de coller l'encre copiée car le SVG du presse-papiers n'est pas de l'encre Nocturne modifiable.
+@id	ui.ink_paste_empty	Il n'y a aucun trait d'encre à coller.
+@id	ui.notes_as_plain_folders_pick_a_page_to_start	Notes en simples dossiers. Choisissez une page dans la barre latérale pour l'ouvrir.
+@id	ui.more_commands_to_the_left	Plus de commandes à gauche
+@id	ui.more_commands_to_the_right	Plus de commandes à droite

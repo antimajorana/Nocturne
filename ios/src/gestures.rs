@@ -452,6 +452,19 @@ pub fn latest_active_pointer_pos_in_events(events: &[egui::Event]) -> Option<egu
 /// pan/pinch to begin.
 #[must_use]
 pub fn egui_overlay_blocks_native_gesture(ctx: &egui::Context, show_source: bool, touch_pos: Option<egui::Pos2>) -> bool {
+    egui_overlay_blocks_native_gesture_with_held_body(ctx, show_source, touch_pos, true)
+}
+
+/// Like [`egui_overlay_blocks_native_gesture`], with control over whether the held-ink selection
+/// box body blocks the gesture (`false` for long press and two-finger pan so a large selection
+/// never swallows the context menu or prevents panning away; corner resize handles always block).
+#[must_use]
+pub fn egui_overlay_blocks_native_gesture_with_held_body(
+    ctx: &egui::Context,
+    show_source: bool,
+    touch_pos: Option<egui::Pos2>,
+    block_held_body: bool,
+) -> bool {
     if show_source || ctx.any_popup_open() || ctx.memory(|m| m.top_modal_layer().is_some()) {
         return true;
     }
@@ -460,7 +473,9 @@ pub fn egui_overlay_blocks_native_gesture(ctx: &egui::Context, show_source: bool
         if ctx.layer_id_at(pos).is_some_and(|layer| layer.order >= egui::Order::Middle) {
             return true;
         }
-        if nocturne_ui_egui::containers::active_touch_handle_at(ctx, pos) || nocturne_ui_egui::inkpad::held_handle_at(ctx, pos) {
+        let ink_blocks =
+            if block_held_body { nocturne_ui_egui::inkpad::held_handle_at(ctx, pos) } else { nocturne_ui_egui::inkpad::held_corner_at(ctx, pos) };
+        if nocturne_ui_egui::containers::active_touch_handle_at(ctx, pos) || ink_blocks {
             return true;
         }
     }
@@ -520,7 +535,9 @@ pub fn should_inject_canvas_long_press(ctx: &egui::Context, page_rect: Option<eg
     if !rect.contains(pos) {
         return false;
     }
-    !egui_overlay_blocks_native_gesture(ctx, false, Some(pos))
+    // Allow long press inside a held-ink box body (blocking only corner handles and overlays)
+    // so a stationary hold on a lasso selection opens the menu instead of being swallowed.
+    !egui_overlay_blocks_native_gesture_with_held_body(ctx, false, Some(pos), false)
 }
 
 /// Validates an incremental pan delta in logical points matching `NocturneApp::apply_external_pan`.
@@ -1031,7 +1048,13 @@ pub mod ios {
                     return false;
                 };
                 let in_canvas = state.point_in_canvas(ex, ey);
-                let blocked = egui_overlay_blocks_native_gesture(&self.ivars().egui_ctx, state.canvas_overlay_blocked, Some(egui::pos2(ex, ey)));
+                let block_held_body = !(self.is_pan(gesture_recognizer) && touch_count >= 2);
+                let blocked = egui_overlay_blocks_native_gesture_with_held_body(
+                    &self.ivars().egui_ctx,
+                    state.canvas_overlay_blocked,
+                    Some(egui::pos2(ex, ey)),
+                    block_held_body,
+                );
                 if self.is_pan(gesture_recognizer) {
                     should_begin_native_pan_for_input(touch_count, state.finger_drawing, in_canvas, blocked, state.is_stylus_active())
                 } else if self.is_two_finger_tap(gesture_recognizer) {
@@ -1887,5 +1910,37 @@ mod tests {
         assert!(!should_begin_native_pinch_for_touches(1, canvas, &[[300.0, 300.0]], false));
         assert!(!should_begin_native_pinch_for_touches(2, None, &[[300.0, 300.0], [400.0, 300.0]], false));
         assert!(!should_begin_native_pinch_for_touches(2, canvas, &[[f32::NAN, 300.0], [f32::INFINITY, 300.0]], false));
+    }
+
+    #[test]
+    fn canvas_long_press_and_two_finger_pan_are_allowed_inside_held_ink_body_but_blocked_on_corners() {
+        let ctx = egui::Context::default();
+        let view = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1180.0, 820.0));
+        let corner = egui::Rect::from_center_size(egui::pos2(20.0, 20.0), egui::vec2(32.0, 32.0));
+        // Populate the exact `Id::new` keys written by `nocturne_ui_egui::inkpad::update_held_hit_cache`.
+        ctx.data_mut(|d| {
+            d.insert_temp(egui::Id::unique("inkpad-held-area"), view);
+            d.insert_temp(
+                egui::Id::unique("inkpad-held-handles"),
+                [
+                    corner,
+                    egui::Rect::from_center_size(egui::pos2(1160.0, 20.0), egui::vec2(32.0, 32.0)),
+                    egui::Rect::from_center_size(egui::pos2(20.0, 800.0), egui::vec2(32.0, 32.0)),
+                    egui::Rect::from_center_size(egui::pos2(1160.0, 800.0), egui::vec2(32.0, 32.0)),
+                ],
+            );
+        });
+        let center = view.center();
+        assert!(nocturne_ui_egui::inkpad::held_handle_at(&ctx, center));
+        assert!(!nocturne_ui_egui::inkpad::held_corner_at(&ctx, center));
+        assert!(nocturne_ui_egui::inkpad::held_corner_at(&ctx, corner.center()));
+
+        // Long press at the centre of a full-view selection MUST still inject so the menu opens.
+        assert!(should_inject_canvas_long_press(&ctx, Some(view), false, center));
+        // Two-finger pan (`block_held_body = false`) is also unblocked over the body.
+        assert!(!egui_overlay_blocks_native_gesture_with_held_body(&ctx, false, Some(center), false));
+        // Corner handles still block both long press and pan so resize drags stay responsive.
+        assert!(!should_inject_canvas_long_press(&ctx, Some(view), false, corner.center()));
+        assert!(egui_overlay_blocks_native_gesture_with_held_body(&ctx, false, Some(corner.center()), false));
     }
 }

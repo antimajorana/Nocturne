@@ -226,6 +226,8 @@ pub enum Act {
     /// Put back the stroke Undo stroke last took back.
     InkRedo,
     InkCopySelection,
+    InkCutSelection,
+    InkDuplicateSelection,
     InkDeleteSelection,
     InkColourSelection(Rgb),
     InkPaste,

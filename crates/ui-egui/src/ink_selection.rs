@@ -3,15 +3,17 @@ use crate::theme::{RADIUS_PILL, Tokens};
 use egui::{Align2, Color32, Context, Id, Order, Rect, Stroke, pos2, vec2};
 use nocturne_ink::Rgb;
 
-pub(crate) fn selection_actions(ctx: &Context, selection: Rect, view: Rect, tokens: &Tokens, acts: &mut Vec<Act>) {
-    let below = selection.bottom() + 54.0 <= view.bottom();
-    let x = selection.center().x.clamp(view.left(), view.right());
-    let y = if below { selection.bottom() + 10.0 } else { (selection.top() - 10.0).max(view.top() + 46.0) };
+pub(crate) fn selection_actions(ctx: &Context, selection: Rect, view: Rect, top_clearance: f32, tokens: &Tokens, acts: &mut Vec<Act>) -> Rect {
+    let min_top = view.top() + top_clearance.max(8.0);
+    let constrained_view = Rect::from_min_max(pos2(view.left(), min_top.min(view.bottom() - 46.0).max(view.top())), view.max);
+    let below = selection.bottom() + 54.0 <= constrained_view.bottom();
+    let x = selection.center().x.clamp(constrained_view.left(), constrained_view.right());
+    let y = if below { selection.bottom() + 10.0 } else { (selection.top() - 10.0).max(constrained_view.top() + 46.0) };
     egui::Area::new(Id::unique("ink-selection-actions"))
         .order(Order::Foreground)
         .pivot(if below { Align2::CENTER_TOP } else { Align2::CENTER_BOTTOM })
         .fixed_pos(pos2(x, y))
-        .constrain_to(view)
+        .constrain_to(constrained_view)
         .show(ctx, |ui| {
             egui::Frame::NONE
                 .fill(tokens.surface_elevated)
@@ -23,6 +25,12 @@ pub(crate) fn selection_actions(ctx: &Context, selection: Rect, view: Rect, toke
                         ui.spacing_mut().interact_size.y = 34.0;
                         if ui.button(crate::tl_id!("ui.copy")).clicked() {
                             acts.push(Act::InkCopySelection);
+                        }
+                        if ui.button(crate::tl_id!("ui.cut")).clicked() {
+                            acts.push(Act::InkCutSelection);
+                        }
+                        if ui.button(crate::tl_id!("ui.duplicate")).clicked() {
+                            acts.push(Act::InkDuplicateSelection);
                         }
                         if ui.button(crate::tl_id!("ui.delete")).clicked() {
                             acts.push(Act::InkDeleteSelection);
@@ -45,5 +53,7 @@ pub(crate) fn selection_actions(ctx: &Context, selection: Rect, view: Rect, toke
                         });
                     });
                 });
-        });
+        })
+        .response
+        .rect
 }

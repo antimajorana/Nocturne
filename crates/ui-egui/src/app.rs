@@ -1195,6 +1195,8 @@ pub struct NocturneApp {
     pending_copy: Option<String>,
     /// Matching HTML flavor for the same copied item, when one is available.
     pending_copy_html: Option<String>,
+    /// In-process ink clipboard fallback used when the platform board is `Unavailable` (e.g. Android).
+    last_ink_clipboard: Option<String>,
     keyboard_paste: Option<KeyboardPaste>,
     /// The File screen, when it is open, and which of its pages.
     backstage: Option<&'static str>,
@@ -1438,6 +1440,7 @@ impl NocturneApp {
             theme_window: false,
             pending_copy: None,
             pending_copy_html: None,
+            last_ink_clipboard: None,
             keyboard_paste: None,
             backstage: None,
             full_page: false,
@@ -2324,15 +2327,29 @@ impl NocturneApp {
         caret.text.chars().skip(lo).take(hi.saturating_sub(lo)).collect()
     }
 
-    fn flush_pending_copy(&mut self, ctx: Option<&Context>) {
+    /// True when the open page currently holds lasso- or pick-selected ink strokes.
+    #[must_use]
+    pub fn has_ink_selection(&self) -> bool {
+        self.held_ink_count() > 0
+    }
+
+    /// Cancels an unmoved held-ink grab so a stationary long press can open the page menu
+    /// without drifting the selection.
+    pub fn cancel_pending_ink_grab(&mut self) {
+        if let Some(pad) = self.pad.as_mut() {
+            pad.cancel_grab();
+        }
+    }
+
+    fn flush_pending_copy(&mut self, _ctx: Option<&Context>) {
         if let Some(text) = self.pending_copy.take() {
             let html = self.pending_copy_html.take();
-            let ok = match html.as_deref() {
-                Some(html) => self.clipboard.set_html(html, &text).is_ok(),
-                None => self.clipboard.set_text(&text).is_ok(),
+            let result = match html.as_deref() {
+                Some(html) => self.clipboard.set_html(html, &text).or_else(|_| self.clipboard.set_text(&text)),
+                None => self.clipboard.set_text(&text),
             };
-            if !ok && let Some(ctx) = ctx {
-                ctx.copy_text(text);
+            if let Err(error) = result {
+                self.complain(&error);
             }
         }
     }
@@ -2405,16 +2422,17 @@ impl NocturneApp {
             }
             return;
         }
-        if !self.editor.as_ref().is_some_and(|ed| ed.writable) {
+        let writable = self.editor.as_ref().is_some_and(|ed| ed.writable);
+        if !writable && action != PlatformEditAction::Copy {
             return;
         }
         match action {
             PlatformEditAction::Copy => {
-                self.clipboard("copy");
+                self.copy_or_cut_ink_or_text(false);
                 self.flush_pending_copy(None);
             }
             PlatformEditAction::Cut => {
-                self.clipboard("cut");
+                self.copy_or_cut_ink_or_text(true);
                 self.flush_pending_copy(None);
             }
             PlatformEditAction::Paste => self.paste_here(None),
@@ -3061,7 +3079,7 @@ impl NocturneApp {
     /// Whether the keyboard is with one of the open page's own text boxes, its title or a block,
     /// rather than with a box outside the page such as search or a rename in the tree.
     fn page_text_has_focus(&self, ctx: &Context) -> bool {
-        let (Some(page), Some(_)) = (self.page_rect, self.editor.as_ref()) else { return false };
+        let (Some(page), Some(_)) = (self.page_view_rect.or(self.page_rect), self.editor.as_ref()) else { return false };
         if self.show_source {
             return false;
         }
@@ -5746,18 +5764,39 @@ impl NocturneApp {
                 self.status_is_error = false;
             }
             ribbon::Act::Tag(tag) => self.apply_tag(tag),
-            ribbon::Act::Clipboard(which) => self.clipboard(which),
+            ribbon::Act::Clipboard(which) => {
+                let cut = which.eq_ignore_ascii_case("cut") || which == crate::tl_id!("ui.cut_2") || which == crate::tl_id!("ui.cut");
+                if cut || which.eq_ignore_ascii_case("copy") || which == crate::tl_id!("ui.copy") {
+                    self.copy_or_cut_ink_or_text(cut);
+                } else {
+                    self.clipboard(which);
+                }
+            }
             ribbon::Act::Paste => self.paste_here(None),
             ribbon::Act::InkCopySelection => {
-                if let Some(pad) = self.pad.as_ref().filter(|pad| pad.holding() > 0) {
+                let _ = self.copy_held_ink();
+            }
+            ribbon::Act::InkCutSelection => {
+                if self.editor.as_ref().is_some_and(|ed| ed.writable)
+                    && self.copy_held_ink()
+                    && self.pad.as_mut().is_some_and(crate::inkpad::Pad::delete_held)
+                {
+                    self.ink_selection_changed();
+                }
+            }
+            ribbon::Act::InkDuplicateSelection => {
+                if self.editor.as_ref().is_some_and(|ed| ed.writable)
+                    && let Some((strokes, bounds)) =
+                        self.pad.as_ref().filter(|p| p.holding() > 0).and_then(|p| p.held_bounds().map(|b| (p.held_strokes(), b)))
+                {
                     let mut drawing = nocturne_ink::Drawing::new(1.0, 1.0);
-                    for stroke in pad.held_strokes() {
+                    for stroke in strokes {
                         drawing.add(stroke);
                     }
-                    let svg = nocturne_ink::svg::write(&drawing, nocturne_ink::svg::Flavour::Editable);
-                    match self.clipboard.set_text(&svg) {
-                        Ok(()) => self.say(crate::tl_id!("ui.copied")),
-                        Err(error) => self.complain(&error),
+                    let target = ((bounds[0] + bounds[2]) * 0.5 + 12.0, (bounds[1] + bounds[3]) * 0.5 + 12.0);
+                    let outcome = self.pad.as_mut().map(|pad| pad.paste_strokes_detailed(drawing, target));
+                    if let Some(outcome) = outcome {
+                        self.report_ink_paste_outcome(outcome);
                     }
                 }
             }
@@ -5772,7 +5811,8 @@ impl NocturneApp {
                 }
             }
             ribbon::Act::InkPaste => {
-                if !self.clipboard.text().is_some_and(|text| self.paste_ink(&text)) {
+                let text = self.clipboard.text().or_else(|| (!self.clipboard.is_available()).then(|| self.last_ink_clipboard.clone()).flatten());
+                if !text.is_some_and(|text| self.paste_ink(&text)) {
                     self.say(crate::tl_id!("ui.no_ink_on_clipboard"));
                 }
             }
@@ -5986,7 +6026,10 @@ impl NocturneApp {
                 return;
             }
         }
-        match fallback_text.or_else(|| self.clipboard.text()) {
+        match fallback_text
+            .or_else(|| self.clipboard.text())
+            .or_else(|| (!self.clipboard.is_available()).then(|| self.last_ink_clipboard.clone()).flatten())
+        {
             Some(text) => {
                 if self.paste_ink(&text) {
                     return;
@@ -6001,6 +6044,51 @@ impl NocturneApp {
         }
     }
 
+    /// Unified Copy/Cut entry point shared by the page menu, ribbon, native iPad edit menu,
+    /// UIKit responder actions, and keyboard shortcuts. Copies or cuts held ink when ink is
+    /// selected and no text selection takes precedence; otherwise delegates to text clipboard.
+    fn copy_or_cut_ink_or_text(&mut self, cut: bool) {
+        if self.held_ink_count() > 0 && self.selected_text_for_platform().is_empty() {
+            if cut {
+                self.ribbon_act(ribbon::Act::InkCutSelection);
+            } else {
+                let _ = self.copy_held_ink();
+            }
+            return;
+        }
+        self.clipboard(if cut { "cut" } else { "copy" });
+    }
+
+    /// Serializes held ink as a cropped, simplified SVG plus a colour RGBA PNG image and writes
+    /// it to the clipboard (or the in-process fallback when the platform board is `Unavailable`).
+    fn copy_held_ink(&mut self) -> bool {
+        let Some(pad) = self.pad.as_ref().filter(|pad| pad.holding() > 0) else {
+            return false;
+        };
+        let strokes = pad.held_strokes();
+        if strokes.is_empty() {
+            return false;
+        }
+        let svg = nocturne_ink::svg::write_selection(&strokes);
+        if !self.clipboard.is_available() {
+            self.last_ink_clipboard = Some(svg);
+            self.say(crate::tl_id!("ui.copied"));
+            return true;
+        }
+        let png = crate::ink_raster::render_png(&strokes);
+        match self.clipboard.set_ink(&svg, png.as_ref()) {
+            Ok(()) => {
+                self.last_ink_clipboard = Some(svg);
+                self.say(crate::tl_id!("ui.copied"));
+                true
+            }
+            Err(error) => {
+                self.complain(&error);
+                false
+            }
+        }
+    }
+
     /// Handles the editable SVG placed on the clipboard by Copy Ink.
     fn paste_ink(&mut self, text: &str) -> bool {
         use nocturne_ink::svg;
@@ -6010,24 +6098,68 @@ impl NocturneApp {
         let Some(ed) = self.editor.as_ref().filter(|ed| ed.writable) else { return true };
         let centre = self.page_view_rect.or(self.page_rect).map_or(ed.origin + vec2(120.0, 120.0), |view| view.center());
         let at = (centre - ed.origin) / (self.zoom_percent as f32 / 100.0).max(0.05);
-        if let Ok((drawing, 0)) = svg::read(text)
-            && self.pad.as_mut().is_some_and(|pad| pad.paste_strokes(drawing, (at.x, at.y)))
-        {
-            self.ink_selection_changed();
-        } else {
-            self.complain(crate::tl_id!("ui.cannot_paste_ink"));
+        match svg::read(text) {
+            Ok((drawing, 0)) => {
+                if let Some(outcome) = self.pad.as_mut().map(|pad| pad.paste_strokes_detailed(drawing, (at.x, at.y))) {
+                    self.report_ink_paste_outcome(outcome);
+                } else {
+                    self.complain(crate::tl_id!("ui.cannot_paste_ink"));
+                }
+            }
+            Ok((_, _flat)) => {
+                self.complain(crate::tl_id!("ui.ink_paste_non_editable"));
+            }
+            Err(_) => {
+                self.complain(crate::tl_id!("ui.cannot_paste_ink"));
+            }
         }
         true
+    }
+
+    fn report_ink_paste_outcome(&mut self, outcome: crate::inkpad::PasteResult) {
+        match outcome {
+            crate::inkpad::PasteResult::Added { pasted, total } => {
+                self.ink_selection_changed();
+                if pasted < total {
+                    let pasted_s = pasted.to_string();
+                    let total_s = total.to_string();
+                    let max_s = nocturne_ink::MAX_STROKES.to_string();
+                    self.complain(&crate::i18n::format_message_id(
+                        "ui.ink_paste_partial",
+                        &[("pasted", &pasted_s), ("total", &total_s), ("max", &max_s)],
+                    ));
+                }
+            }
+            crate::inkpad::PasteResult::Empty => {
+                self.complain(crate::tl_id!("ui.ink_paste_empty"));
+            }
+            crate::inkpad::PasteResult::PageFull { have, max } => {
+                let have_s = have.to_string();
+                let max_s = max.to_string();
+                self.complain(&crate::i18n::format_message_id("ui.ink_paste_page_full", &[("have", &have_s), ("max", &max_s)]));
+            }
+        }
     }
 
     fn ink_selection_changed(&mut self) {
         let Some(pad) = self.pad.as_mut() else { return };
         pad.settle();
-        let result = pad.save();
         let now = Instant::now();
         self.last_ink_change = Some(now);
         self.sync_dirty_since_last = true;
         self.last_local_edit_at = Some(now);
+        if cfg!(target_os = "ios") {
+            // Avoid synchronous whole-page SVG serialization on the UIKit main thread for
+            // selection edits on large iPad notes; `editor_ui`'s save pass flushes in the
+            // background on the next frame (see app.rs `save_in_background`).
+            if let Some(ed) = self.editor.as_ref() {
+                self.library_grid.invalidate_page(&ed.dir);
+            }
+            self.tell_kept_ink();
+            self.sync_ink_reference();
+            return;
+        }
+        let result = pad.save();
         self.ink_save_completed(result, true);
     }
 
@@ -8098,13 +8230,14 @@ impl NocturneApp {
             return;
         }
         let ours = self.words_are_ours();
-        if copy
-            && self.held_ink_count() > 0
-            && matches!(self.pointer, ribbon::Pointer::Lasso | ribbon::Pointer::Pick)
-            && self.page_owns_clipboard_input(ctx)
-        {
-            ctx.input_mut(|i| i.events.retain(|event| !matches!(event, egui::Event::Copy)));
-            self.ribbon_act(ribbon::Act::InkCopySelection);
+        let ink_held = self.held_ink_count() > 0 && self.selected_text_for_platform().is_empty();
+        if (copy || cut) && ink_held && self.page_owns_clipboard_input(ctx) {
+            ctx.input_mut(|i| i.events.retain(|event| !matches!(event, egui::Event::Copy | egui::Event::Cut)));
+            if cut {
+                self.ribbon_act(ribbon::Act::InkCutSelection);
+            } else {
+                self.ribbon_act(ribbon::Act::InkCopySelection);
+            }
         } else if (copy || cut) && ours && self.page_owns_clipboard_input(ctx) {
             ctx.input_mut(|i| i.events.retain(|event| !matches!(event, egui::Event::Copy | egui::Event::Cut)));
             if copy {
@@ -9657,6 +9790,7 @@ impl NocturneApp {
             || crate::ribbon::any_popup_open_this_pass(ui.ctx());
         let canvas_overlay_open = hide_canvas_chrome || self.tool_settings_open || crate::ribbon::any_popup_open(ui.ctx());
         let mut pill_acts: Vec<ribbon::Act> = Vec::new();
+        let mut copy_error: Option<String> = None;
         let mut start_ocr: Option<nocturne_engine::OcrMode> = None;
         let mut minimap_out = crate::minimap::MinimapOut::default();
         {
@@ -9809,6 +9943,11 @@ impl NocturneApp {
                                     || self.import_job.is_some()
                                     || self.backstage.is_some()
                                     || self.tool_settings_open;
+                                pad.set_grab_touch_slop(if pointer_origin == crate::stylus::PointerOrigin::Finger {
+                                    crate::touch_ux::LONG_PRESS_MOVE_TOLERANCE_PTS
+                                } else {
+                                    0.0
+                                });
                                 ink_changed |= crate::inkpad::show_with_input_and_handles(
                                     &mut ink_ui,
                                     ink_area,
@@ -10002,10 +10141,11 @@ impl NocturneApp {
                                     pad.let_go();
                                 }
                             }
-                            if let Some((html, text)) = moved.copy.take()
-                                && self.clipboard.set_html(&html, &text).is_err()
-                            {
-                                ui.ctx().copy_text(text);
+                            if let Some((html, text)) = moved.copy.take() {
+                                let res = self.clipboard.set_html(&html, &text).or_else(|_| self.clipboard.set_text(&text));
+                                if let Err(error) = res {
+                                    copy_error = Some(error);
+                                }
                             }
                             // The ink of a page sits over its words, anywhere on it, the
                             // way a pen on paper does. It goes on after them so a press
@@ -10027,16 +10167,24 @@ impl NocturneApp {
                                 if want > used {
                                     ui.allocate_space(vec2(ui.available_width(), want - used));
                                 }
-                                let body = viewport;
-                                page_rect = Some(body);
+                                // Keep `page_rect` as the scrolled content viewport (expected by IME
+                                // routing), while hit-testing menus against the visible on-screen
+                                // rect so long-press and right-click menus still open after scrolling.
+                                page_rect = Some(viewport);
+                                let menu_body = viewport.with_max_y(viewport.max.y.max(ui.clip_rect().max.y)).intersect(ui.clip_rect());
                                 // The page's own right-click menu. No widget is laid
                                 // over the page for it: a widget that senses clicks would
                                 // take the primary click away from the words, the ink and
                                 // the caret, and one that does not sense clicks cannot
                                 // carry a context menu at all. So the secondary click is
                                 // watched for directly and the menu drawn where it fell.
-                                crate::imagemenu::show(ui, body, &mut page_acts, &tokens);
-                                crate::pagemenu::show(ui, body, &mut page_acts, &tokens);
+                                crate::imagemenu::show(ui, menu_body, &mut page_acts, &tokens);
+                                crate::pagemenu::show(ui, menu_body, &mut page_acts, &tokens);
+                                if crate::pagemenu::is_open(ui.ctx())
+                                    && let Some(pad) = pad.as_mut()
+                                {
+                                    pad.cancel_grab();
+                                }
                             }
                             if moved.changed.blocks {
                                 ed.rebuild_body();
@@ -10245,9 +10393,27 @@ impl NocturneApp {
                     }
                     if matches!(self.pointer, ribbon::Pointer::Lasso | ribbon::Pointer::Pick)
                         && pad.as_ref().is_some_and(|p| p.holding() > 0 && !p.gesture_active())
-                        && let Some(selection) = crate::inkpad::held_area(ui.ctx()).filter(|rect| rect.intersects(view))
+                        && let Some(selection) = crate::inkpad::held_area(ui.ctx())
                     {
-                        crate::ink_selection::selection_actions(ui.ctx(), selection.intersect(view), view, &tokens, &mut pill_acts);
+                        let anchor = if selection.intersects(view) {
+                            selection.intersect(view)
+                        } else {
+                            let cx = selection.center().x.clamp(view.left() + 40.0, (view.right() - 40.0).max(view.left()));
+                            let cy = selection.center().y.clamp(view.top() + 56.0, (view.bottom() - 56.0).max(view.top()));
+                            egui::Rect::from_center_size(egui::pos2(cx, cy), vec2(2.0, 2.0))
+                        };
+                        let pill_top_clearance = if tablet_studio {
+                            crate::tablet_chrome::canvas_top_clearance(
+                                studio_view_rect,
+                                self.header_pill_rect,
+                                self.pencil_pill_rect,
+                                self.session.studio_options().toolbar_dock,
+                            )
+                            .max(map_top_clearance)
+                        } else {
+                            0.0
+                        };
+                        let _ = crate::ink_selection::selection_actions(ui.ctx(), anchor, view, pill_top_clearance, &tokens, &mut pill_acts);
                     }
                     let ocr_cfg = self.session.ocr_config();
                     if (ocr_cfg.enabled || ocr_cfg.handwriting_enabled)
@@ -10333,6 +10499,9 @@ impl NocturneApp {
             }
         }
         self.cursor = cursor;
+        if let Some(error) = copy_error {
+            self.complain(&error);
+        }
         if let Some((path, line)) = save_cols {
             self.run("page.columns", &params(&[("path", &path), ("widths", &line)]));
         }
@@ -10345,10 +10514,10 @@ impl NocturneApp {
         }
         if let Some(action) = file_action {
             match action {
-                crate::codeview::FileAction::CopyPath(path) => {
-                    ui.ctx().copy_text(path);
-                    self.say(crate::tl_id!("ui.full_path_copied"));
-                }
+                crate::codeview::FileAction::CopyPath(path) => match self.clipboard.set_text(&path) {
+                    Ok(()) => self.say(crate::tl_id!("ui.full_path_copied")),
+                    Err(error) => self.complain(&error),
+                },
                 crate::codeview::FileAction::OpenFolder(path) => match open_folder(&path) {
                     Ok(()) => self.say(crate::tl_id!("ui.opened_the_containing_folder")),
                     Err(e) => {
@@ -12665,14 +12834,8 @@ impl NocturneApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
             self.window_level_pending = false;
         }
-        if let Some(text) = self.pending_copy.take() {
-            if let Some(html) = self.pending_copy_html.take() {
-                if self.clipboard.set_html(&html, &text).is_err() {
-                    ctx.copy_text(text);
-                }
-            } else {
-                ctx.copy_text(text);
-            }
+        if self.pending_copy.is_some() {
+            self.flush_pending_copy(Some(ctx));
         }
         self.last_ctx_is_ios = ctx.os() == egui::os::OperatingSystem::IOS;
         self.compact_layout(ctx);

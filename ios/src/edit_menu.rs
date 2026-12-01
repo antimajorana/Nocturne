@@ -887,4 +887,16 @@ mod tests {
         assert_eq!(release, vec![egui::Event::PointerGone]);
         assert!(!consumer.is_consuming_finger());
     }
+
+    #[test]
+    fn long_press_near_caret_requires_visible_page_rect_not_scrolled_content_rect() {
+        // After scrolling 1500 pt down on a tall page, the scrolled content rect sits above the
+        // screen (`y = -1500`, height `820`, max_y = `-680`), so a caret visible at `y = 600`
+        // would fail if the caller passed the shifted rect, and succeeds with the visible view rect.
+        let caret = Some([500.0, 600.0, 2.0, 20.0]);
+        let scrolled_stale = Some([0.0, -1500.0, 1180.0, 820.0]);
+        let visible_view = Some([0.0, 0.0, 1180.0, 820.0]);
+        assert!(!is_long_press_near_caret([500.0, 610.0], caret, scrolled_stale));
+        assert!(is_long_press_near_caret([500.0, 610.0], caret, visible_view));
+    }
 }

@@ -3,8 +3,31 @@
 //! Kept platform-neutral so host unit tests exercise the exact validation and
 //! decoding logic used by the iOS pasteboard bridge.
 
-use nocturne_ui_egui::clipboard::Picture;
+use nocturne_ui_egui::clipboard::{Board, Picture};
 use std::io::Cursor;
+
+/// Cheap, prompt-free check for whether Paste should be offered in the iOS edit menu.
+///
+/// Delegates to [`Board::has_content`] so `IosPasteboard` probes only pasteboard types
+/// (`hasStrings`, `hasImages`, `containsPasteboardTypes`) without pulling content or
+/// triggering iOS 16+ "Allow Paste" prompts before the user taps Paste.
+#[must_use]
+pub fn ios_can_paste(board: &mut dyn Board, writable: bool) -> bool {
+    writable && board.has_content()
+}
+
+/// Extracts every `egui::OutputCommand::CopyText` payload to forward to `UIPasteboard`,
+/// regardless of whether an egui text field currently owns IME focus.
+#[must_use]
+pub fn copy_commands_to_forward(commands: &[egui::OutputCommand]) -> Vec<String> {
+    commands
+        .iter()
+        .filter_map(|cmd| match cmd {
+            egui::OutputCommand::CopyText(text) => Some(text.clone()),
+            _ => None,
+        })
+        .collect()
+}
 
 /// Maximum width or height accepted from the pasteboard, matching `crates/ui-egui/src/clipboard.rs`.
 const MAX_SIDE: u32 = 20_000;
@@ -97,5 +120,57 @@ mod tests {
         assert_eq!(decode_utf8_html(b"\0\0\0"), None);
         assert_eq!(decode_utf8_html(b"   \n\t\0"), None);
         assert_eq!(decode_utf8_html(b"\xff\xfe<p>bad</p>\0"), None);
+    }
+
+    #[test]
+    fn ios_can_paste_probes_only_has_content_and_skips_when_read_only() {
+        struct CountingBoard {
+            has_content_calls: usize,
+            text_calls: usize,
+            html_calls: usize,
+            picture_calls: usize,
+            available: bool,
+        }
+        impl Board for CountingBoard {
+            fn text(&mut self) -> Option<String> {
+                self.text_calls += 1;
+                Some("heavy".into())
+            }
+            fn html(&mut self) -> Option<String> {
+                self.html_calls += 1;
+                Some("<p>heavy</p>".into())
+            }
+            fn picture(&mut self) -> Option<Picture> {
+                self.picture_calls += 1;
+                None
+            }
+            fn has_picture(&mut self) -> bool {
+                false
+            }
+            fn has_content(&mut self) -> bool {
+                self.has_content_calls += 1;
+                self.available
+            }
+            fn set_text(&mut self, _text: &str) -> Result<(), String> {
+                Ok(())
+            }
+            fn set_html(&mut self, _html: &str, _text: &str) -> Result<(), String> {
+                Ok(())
+            }
+        }
+
+        let mut board = CountingBoard { has_content_calls: 0, text_calls: 0, html_calls: 0, picture_calls: 0, available: true };
+        assert!(!ios_can_paste(&mut board, false));
+        assert_eq!(board.has_content_calls, 0);
+        assert!(ios_can_paste(&mut board, true));
+        assert_eq!(board.has_content_calls, 1);
+        assert_eq!((board.text_calls, board.html_calls, board.picture_calls), (0, 0, 0));
+    }
+
+    #[test]
+    fn copy_commands_to_forward_collects_all_copy_text_payloads() {
+        let commands = vec![egui::OutputCommand::CopyText("first".into()), egui::OutputCommand::CopyText("second".into())];
+        assert_eq!(copy_commands_to_forward(&commands), vec!["first".to_string(), "second".to_string()]);
+        assert!(copy_commands_to_forward(&[]).is_empty());
     }
 }

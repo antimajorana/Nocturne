@@ -791,3 +791,11 @@
 @id	ui.welcome_wizard_finish	Terminar
 @id	ui.welcome_wizard_done_title	Gracias
 @id	ui.welcome_wizard_done_body	Nocturne está listo para usar. Tus opciones están guardadas. Esta configuración solo volverá a aparecer si restableces las preferencias.
+@id	ui.duplicate	Duplicar
+@id	ui.ink_paste_page_full	Esta página ya tiene {have} trazos; las páginas admiten como máximo {max}.
+@id	ui.ink_paste_partial	Se pegaron {pasted} de {total} trazos; las páginas admiten como máximo {max}.
+@id	ui.ink_paste_non_editable	No se pudo pegar la tinta copiada porque el SVG del portapapeles no es tinta editable de Nocturne.
+@id	ui.ink_paste_empty	No hay trazos de tinta para pegar.
+@id	ui.notes_as_plain_folders_pick_a_page_to_start	Notas como carpetas simples. Elige una página en la barra lateral para abrirla.
+@id	ui.more_commands_to_the_left	Más comandos a la izquierda
+@id	ui.more_commands_to_the_right	Más comandos a la derecha
