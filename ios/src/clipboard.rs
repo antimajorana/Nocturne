@@ -115,11 +115,11 @@ impl Board for IosPasteboard {
     fn set_text(&mut self, text: &str) -> Result<(), String> {
         let _mtm = MainThreadMarker::new().ok_or_else(|| "iOS pasteboard requires the main thread".to_string())?;
         let board = UIPasteboard::generalPasteboard();
-        let before = board.changeCount();
         let value = NSString::from_str(text);
         #[allow(unsafe_code)]
         // SAFETY: `MainThreadMarker::new()` above guarantees execution on the UIKit main thread.
         let ok = unsafe {
+            let before = board.changeCount();
             board.setString(Some(&value));
             board.changeCount() != before || text.is_empty() || board.hasStrings()
         };
@@ -153,27 +153,27 @@ impl Board for IosPasteboard {
     fn set_ink(&mut self, svg: &str, png: Option<&Picture>) -> Result<(), String> {
         let _mtm = MainThreadMarker::new().ok_or_else(|| "iOS pasteboard requires the main thread".to_string())?;
         let board = UIPasteboard::generalPasteboard();
-        let before = board.changeCount();
+        let include_svg_image = nocturne_ui_egui::clipboard::svg_has_visible_outlines(svg);
         let svg_key = ns_string!("public.svg-image");
+        let png_key = ns_string!("public.png");
         let text_key = ns_string!("public.utf8-plain-text");
-        let svg_data = NSData::with_bytes(svg.as_bytes());
-        let text_value = NSString::from_str(svg);
-        let svg_obj: &AnyObject = svg_data.as_ref();
-        let text_obj: &AnyObject = text_value.as_ref();
+        let svg_data = include_svg_image.then(|| NSData::with_bytes(svg.as_bytes()));
         let png_data = png.map(|pic| NSData::with_bytes(&pic.png));
-        let item: Retained<NSDictionary<NSString, AnyObject>> = if let Some(ref data) = png_data {
-            let png_key = ns_string!("public.png");
-            let png_obj: &AnyObject = data.as_ref();
-            NSDictionary::from_slices(&[svg_key, png_key, text_key], &[svg_obj, png_obj, text_obj])
-        } else {
-            NSDictionary::from_slices(&[svg_key, text_key], &[svg_obj, text_obj])
+        let text_value = NSString::from_str(svg);
+        let text_obj: &AnyObject = text_value.as_ref();
+        let item: Retained<NSDictionary<NSString, AnyObject>> = match (svg_data.as_ref(), png_data.as_ref()) {
+            (Some(s), Some(p)) => NSDictionary::from_slices(&[svg_key, png_key, text_key], &[s.as_ref(), p.as_ref(), text_obj]),
+            (Some(s), None) => NSDictionary::from_slices(&[svg_key, text_key], &[s.as_ref(), text_obj]),
+            (None, Some(p)) => NSDictionary::from_slices(&[png_key, text_key], &[p.as_ref(), text_obj]),
+            (None, None) => NSDictionary::from_slices(&[text_key], &[text_obj]),
         };
         let items = NSArray::from_slice(&[&*item]);
         #[allow(unsafe_code)]
         // SAFETY: `MainThreadMarker::new()` above guarantees execution on the UIKit main thread,
         // and `items` contains an `NSDictionary<NSString, AnyObject>` keyed by standard UTI strings
-        // (`public.svg-image`, optional `public.png`, `public.utf8-plain-text`).
+        // (optional `public.svg-image`, optional `public.png`, `public.utf8-plain-text`).
         let ok = unsafe {
+            let before = board.changeCount();
             board.setItems(&items);
             board.changeCount() != before || board.hasStrings()
         };

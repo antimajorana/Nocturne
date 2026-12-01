@@ -11253,10 +11253,17 @@ fn engine_execute_reloads_open_page_and_preserves_disk_changes_on_next_save() {
     let before_att = after_paper.pointer("/page/attachments").and_then(Value::as_u64).unwrap_or(0);
     let src = t.path().join("note-attachment.txt");
     std::fs::write(&src, b"hello attachment").expect("write attachment");
-    ask(&mut h, "engine.execute", json!({"command": "page.attach", "params": {"path": page, "source": src.to_string_lossy()}})).expect("attach");
+    ask(&mut h, "engine.execute", json!({"command": "page.attach", "params": {"path": page.clone(), "source": src.to_string_lossy()}}))
+        .expect("attach");
     settle(&mut h);
     let after_att = ask(&mut h, "ui.inspect", json!({})).expect("inspect attach").pointer("/page/attachments").and_then(Value::as_u64).unwrap_or(0);
     assert_eq!(after_att, before_att + 1, "attachment count refreshed without ui.open");
+
+    // D12: node.title updates _node.toml and reloads the open page title without ui.open.
+    ask(&mut h, "engine.execute", json!({"command": "node.title", "params": {"path": page, "title": "Renamed On Disk"}})).expect("rename");
+    settle(&mut h);
+    let after_rename = ask(&mut h, "ui.inspect", json!({})).expect("inspect rename");
+    assert_eq!(after_rename.pointer("/page/title").and_then(Value::as_str), Some("Renamed On Disk"));
 }
 
 #[test]
@@ -11477,6 +11484,17 @@ fn ctrl_1_to_9_toggle_tags_on_the_caret_line() {
     settle(&mut h);
     let body_after_shift = h.state().body().unwrap_or_default();
     assert!(body_after_shift.contains("#important Follow up with Alice"), "Ctrl+Shift+1 must not trigger tag shortcut: {body_after_shift:?}");
+
+    // Focusing Search (Ctrl+F) must block Ctrl+1 from tagging the page line underneath.
+    ask(&mut h, "ui.key", json!({"key": "F", "ctrl": true})).expect("focus search");
+    settle(&mut h);
+    ask(&mut h, "ui.key", json!({"key": "1", "ctrl": true})).expect("ctrl+1 in search");
+    settle(&mut h);
+    let body_after_search = h.state().body().unwrap_or_default();
+    assert!(
+        body_after_search.contains("#important Follow up with Alice"),
+        "Ctrl+1 while Search box has focus must not tag the page line: {body_after_search:?}"
+    );
 }
 
 #[test]
@@ -11573,7 +11591,11 @@ fn narrow_ribbon_shows_scroll_chevrons_and_scrolls_back_to_undo() {
     let scrolled = ask(&mut h, "ui.inspect", json!({})).expect("inspect scrolled ribbon");
     let scroll_x = scrolled.pointer("/ribbon/scrollX").and_then(Value::as_f64).unwrap_or(0.0);
     assert!(scroll_x > 10.0, "ribbon scrolled right: {scrolled}");
-    assert!(h.query_by_label("More commands to the left").is_some(), "left chevron appears once scrolled");
+    let left_chevron_rect = h.get_by_label("More commands to the left").rect();
+    assert!(
+        h.ctx.layer_id_at(left_chevron_rect.center()).is_none_or(|layer| layer.order < egui::Order::Foreground),
+        "ribbon scroll chevron must stay below Foreground popups/modals"
+    );
 
     // Click the left chevron until scrolled back to 0.
     for _ in 0..8 {

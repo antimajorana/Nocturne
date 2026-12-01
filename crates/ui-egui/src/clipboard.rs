@@ -206,6 +206,13 @@ pub fn set_ink(svg: &str, _png: Option<&Picture>) -> Result<(), String> {
     set_text(svg)
 }
 
+/// True when an ink SVG payload carries visible path outlines (`d="..."`) suitable for external
+/// SVG-preferring apps (`image/svg+xml` / `public.svg-image`).
+#[must_use]
+pub fn svg_has_visible_outlines(svg: &str) -> bool {
+    nocturne_ink::svg::has_visible_outlines(svg)
+}
+
 /// The rich HTML flavor for a copied page link.
 pub fn html_link(title: &str, uri: &str) -> String {
     format!("<p><a href=\"{}\">{}</a></p>", nocturne_formats::html::escape(uri), nocturne_formats::html::escape(title))

@@ -15,7 +15,9 @@ pub(crate) fn set_ink(svg: &str, png: Option<&Picture>) -> Result<(), String> {
     let _clip = Clipboard::new_attempts(5).map_err(|e| e.to_string())?;
     raw::empty().map_err(|e| e.to_string())?;
     raw::set_string_with(svg, options::NoClear).map_err(|e| e.to_string())?;
-    if let Some(svg_fmt) = raw::register_format("image/svg+xml") {
+    if nocturne_ink::svg::has_visible_outlines(svg)
+        && let Some(svg_fmt) = raw::register_format("image/svg+xml")
+    {
         let _ = raw::set_without_clear(svg_fmt.get(), svg.as_bytes());
     }
     if let Some(pic) = png {

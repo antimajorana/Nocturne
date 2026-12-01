@@ -473,8 +473,10 @@ impl eframe::App for Shell {
                 self.app.cancel_pending_ink_grab();
                 let caret_rect = self.app.keyboard_caret_rect();
                 let caret_arr = caret_rect.map(|r| [r.min.x, r.min.y, r.width(), r.height()]);
-                let page_arr = canvas_view.map(|r| [r.min.x, r.min.y, r.width(), r.height()]);
-                let near_caret = edit_menu::is_long_press_near_caret([long_press_pos.x, long_press_pos.y], caret_arr, page_arr);
+                let fallback_page_arr = page_rect.map(|r| [r.min.x, r.min.y, r.width(), r.height()]);
+                let view_arr = canvas_view.map(|r| [r.min.x, r.min.y, r.width(), r.height()]);
+                let near_caret =
+                    edit_menu::is_long_press_near_caret_in_view([long_press_pos.x, long_press_pos.y], caret_arr, fallback_page_arr, view_arr);
                 let is_writable = caret_rect.is_some() && !self.app.show_source();
                 // The title is typed through egui's text box, and still gets the native edit menu.
                 let app_caret = caret_rect.is_some() && (!self.egui_wants_ime || self.app.title_is_focused());
@@ -568,7 +570,7 @@ impl eframe::App for Shell {
         if let Some(bridge) = self.bridge.as_ref() {
             let selected_text = if self.egui_wants_ime { String::new() } else { self.app.selected_text_for_platform() };
             let pointer_is_write = caret_rect.is_some() || self.egui_wants_ime;
-            let is_writable = should_focus || (has_ink_selection && !self.app.show_source());
+            let is_writable = should_focus || (has_ink_selection && self.app.page_is_writable() && !self.app.show_source());
             // A one-line field egui owns (a name in a dialog, the page title, search) is shown to
             // the keyboard whole, with its real selection: an empty field cannot be deleted
             // from, and gives the keyboard no words to make suggestions from.

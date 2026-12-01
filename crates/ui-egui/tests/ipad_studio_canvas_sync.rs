@@ -555,6 +555,7 @@ fn held_ink_copies_and_cuts_from_platform_edit_action_page_menu_and_pill_with_pn
     click_label(&mut h, "Cut");
     assert!(svg::is_ink(&board.read_text()), "Cut must write held ink to clipboard");
     assert_eq!(h.state().ink_stroke_count(), 1, "Cut must remove the held stroke");
+    assert_eq!(h.state().status(), "Cut", "Cut ink must report 'Cut' status, not 'Copied'");
 
     // 4) T2: PlatformEditAction::Cut cuts remaining held ink when selected.
     h.state_mut().ribbon_act_for_test(ribbon::Act::InkPaste);
@@ -643,4 +644,53 @@ fn paste_ink_reports_specific_reasons_for_non_editable_svg_and_full_page() {
     h.state_mut().ribbon_act_for_test(ribbon::Act::InkPaste);
     h.run();
     assert!(h.state().status().contains("not editable"), "non-editable SVG paste must say so specifically, got: {:?}", h.state().status());
+}
+
+#[test]
+fn ocr_convert_pill_does_not_overlap_selection_actions_pill_near_top_or_bottom_edges() {
+    let (_tmp, _, mut app, _page) = make_ipad_app("tablet-t10-ocr-pill-no-overlap");
+    app.session_mut().settings.set(nocturne_engine::ocr::MATH_OCR_ENABLED_KEY, "true").expect("enable math ocr");
+    app.session_mut().settings.set(nocturne_engine::ocr::HANDWRITING_OCR_ENABLED_KEY, "true").expect("enable handwriting ocr");
+    let mut h = harness(app);
+
+    let view = h.state().page_view_rect().expect("page view");
+    let origin = h.state().editor_origin().expect("editor origin");
+
+    let draw_stroke = |h: &mut Harness<'_, NocturneApp>, x_screen: f32, y_screen: f32| {
+        h.state_mut().ribbon_act_for_test(ribbon::Act::InkPen(0));
+        h.run();
+        let a = egui::pos2(x_screen, y_screen);
+        let b = egui::pos2(x_screen + 80.0, y_screen + 8.0);
+        pointer(h, a, Some(true));
+        pointer(h, b, None);
+        pointer(h, b, Some(false));
+        h.run();
+    };
+    let lasso_around = |h: &mut Harness<'_, NocturneApp>, x_screen: f32, y_screen: f32| {
+        h.state_mut().ribbon_act_for_test(ribbon::Act::InkPointer(ribbon::Pointer::Lasso));
+        h.run();
+        let pts = [
+            egui::pos2(x_screen - 16.0, y_screen - 14.0),
+            egui::pos2(x_screen + 96.0, y_screen - 14.0),
+            egui::pos2(x_screen + 96.0, y_screen + 22.0),
+            egui::pos2(x_screen - 16.0, y_screen + 22.0),
+            egui::pos2(x_screen - 16.0, y_screen - 14.0),
+        ];
+        pointer(h, pts[0], Some(true));
+        for &pt in &pts[1..] {
+            pointer(h, pt, None);
+        }
+        pointer(h, pts[0], Some(false));
+        h.run();
+    };
+
+    for (label, x_screen, y_screen) in [("top-edge", origin.x + 140.0, view.top() + 24.0), ("bottom-edge", view.left() + 80.0, view.bottom() - 44.0)]
+    {
+        draw_stroke(&mut h, x_screen, y_screen);
+        lasso_around(&mut h, x_screen, y_screen);
+        assert!(h.state().held_ink_count() >= 1, "{label}: stroke should be held");
+        let sel_rect = h.ctx.memory(|m| m.area_rect(egui::Id::unique("ink-selection-actions"))).expect("selection pill");
+        let ocr_rect = h.ctx.memory(|m| m.area_rect(egui::Id::unique("math-ocr-convert"))).expect("ocr convert pill");
+        assert!(!sel_rect.intersects(ocr_rect), "{label}: selection pill {sel_rect:?} and OCR convert pill {ocr_rect:?} must not overlap");
+    }
 }

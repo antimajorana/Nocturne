@@ -635,9 +635,11 @@ pub struct Shown {
 }
 
 /// Draws a scroll-overflow chevron button anchored over the left or right edge of the ribbon.
-fn scroll_chevron(ctx: &egui::Context, id: egui::Id, rect: egui::Rect, left: bool, label: &str, t: &Tokens) -> bool {
+/// Rendered inside the ribbon's own layer (via `UiBuilder::max_rect`) so it sits above the
+/// scrolled ribbon controls while staying cleanly behind modal dialogs and foreground popups.
+fn scroll_chevron(ui: &mut Ui, id: egui::Id, rect: egui::Rect, left: bool, label: &str, t: &Tokens) -> bool {
     let mut clicked = false;
-    egui::Area::new(id).order(egui::Order::Foreground).fixed_pos(rect.min).constrain(false).movable(false).show(ctx, |ui| {
+    ui.scope_builder(egui::UiBuilder::new().id_salt(id).max_rect(rect), |ui| {
         let (r, resp) = ui.allocate_exact_size(rect.size(), Sense::click());
         let painter = ui.painter_at(r);
         let fill = if resp.hovered() { t.row_hover } else { t.panel.gamma_multiply(0.96) };
@@ -722,7 +724,7 @@ pub fn show_with_scroll(ui: &mut Ui, tab: &str, source: bool, view: &View<'_>, f
         let right_hidden = offset_x < max_scroll_x - 0.5;
         if left_hidden {
             let rect = egui::Rect::from_min_size(out.inner_rect.left_top(), vec2(CHEVRON_W, out.inner_rect.height()));
-            if scroll_chevron(ui.ctx(), egui::Id::new(("ribbon-scroll-left", chosen)), rect, true, crate::tl_id!("ui.more_commands_to_the_left"), t) {
+            if scroll_chevron(ui, egui::Id::new(("ribbon-scroll-left", chosen)), rect, true, crate::tl_id!("ui.more_commands_to_the_left"), t) {
                 ui.ctx().data_mut(|d| d.insert_temp(target_id, (offset_x - STEP_X).max(0.0)));
                 ui.ctx().request_repaint();
             }
@@ -732,14 +734,7 @@ pub fn show_with_scroll(ui: &mut Ui, tab: &str, source: bool, view: &View<'_>, f
                 egui::pos2(out.inner_rect.max.x - CHEVRON_W, out.inner_rect.min.y),
                 vec2(CHEVRON_W, out.inner_rect.height()),
             );
-            if scroll_chevron(
-                ui.ctx(),
-                egui::Id::new(("ribbon-scroll-right", chosen)),
-                rect,
-                false,
-                crate::tl_id!("ui.more_commands_to_the_right"),
-                t,
-            ) {
+            if scroll_chevron(ui, egui::Id::new(("ribbon-scroll-right", chosen)), rect, false, crate::tl_id!("ui.more_commands_to_the_right"), t) {
                 ui.ctx().data_mut(|d| d.insert_temp(target_id, (offset_x + STEP_X).min(max_scroll_x)));
                 ui.ctx().request_repaint();
             }

@@ -87,6 +87,16 @@ pub fn is_ink(text: &str) -> bool {
     }
 }
 
+/// True when `svg` contains at least one visible path outline (`d="..."`).
+///
+/// Very large clipboard copies from [`write_selection`] omit path outlines past
+/// [`CLIPBOARD_OUTLINE_BUDGET`] while keeping `nc:dabs` for Nocturne paste. Platform clipboard
+/// writers use this check so SVG-preferring external apps do not receive a blank `image/svg+xml`
+/// or `public.svg-image` item and instead fall back to the rendered PNG.
+pub fn has_visible_outlines(svg: &str) -> bool {
+    svg.contains(" d=\"")
+}
+
 /// Tolerance (in page points) used to simplify SVG stroke ribbon edges.
 /// 0.08 pt is far below one display pixel while removing redundant collinear samples.
 const OUTLINE_SIMPLIFY_TOL: f32 = 0.08;
@@ -786,6 +796,7 @@ mod tests {
         assert!((vb[3] - (expected_bounds.3 - expected_bounds.1)).abs() < 0.05, "viewBox h={:?}", vb);
         assert!(attr(open, "nc:origin").is_some(), "nc:origin must be present on selection SVG");
         assert!(is_ink(&clip_one));
+        assert!(has_visible_outlines(&clip_one), "small selection SVG must carry visible outlines");
 
         // Round-trip via read() preserves dabs, tool, colour, width.
         let (back, flat) = read(&clip_one).expect("read selection");
@@ -824,6 +835,15 @@ mod tests {
         assert_eq!(flat_500, 0);
         assert_eq!(back_500.strokes.len(), 500);
         assert!(clip_500.len() * 4 <= legacy_500, "500-stroke clip {} vs legacy {}", clip_500.len(), legacy_500);
+
+        // An even larger selection whose outlines exceed CLIPBOARD_OUTLINE_BUDGET omits `d="..."`
+        // so clipboard writers skip image/svg+xml and fall back to PNG while read() still round-trips.
+        let huge: Vec<Stroke> = (0..200).map(|_| stroke.clone()).collect();
+        let clip_huge = write_selection(&huge);
+        assert!(!has_visible_outlines(&clip_huge), "over-budget clipboard SVG must omit path outlines");
+        let (back_huge, flat_huge) = read(&clip_huge).expect("read over-budget selection");
+        assert_eq!(flat_huge, 0);
+        assert_eq!(back_huge.strokes.len(), huge.len());
         println!(
             "INK PAYLOAD MEASUREMENTS:\n  1 stroke:    legacy={} B -> page ink.svg={} B -> clipboard={} B\n  500 strokes: legacy={} B -> page ink.svg={} B -> clipboard={} B",
             legacy_one,

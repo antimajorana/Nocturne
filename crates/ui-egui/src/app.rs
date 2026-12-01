@@ -2012,7 +2012,8 @@ impl NocturneApp {
             return;
         }
         let title_focused = ctx.memory(|m| m.focused() == Some(egui::Id::unique(PAGE_TITLE_FIELD)));
-        if title_focused {
+        let typing_elsewhere = ctx.egui_wants_keyboard_input() && !self.page_text_has_focus(ctx);
+        if title_focused || typing_elsewhere {
             return;
         }
         const DIGITS: [Key; 9] = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
@@ -2442,6 +2443,12 @@ impl NocturneApp {
     #[must_use]
     pub fn has_ink_selection(&self) -> bool {
         self.held_ink_count() > 0
+    }
+
+    /// True when an open page exists and is writable.
+    #[must_use]
+    pub fn page_is_writable(&self) -> bool {
+        self.editor.as_ref().is_some_and(|ed| ed.writable)
     }
 
     /// Cancels an unmoved held-ink grab so a stationary long press can open the page menu
@@ -5906,6 +5913,7 @@ impl NocturneApp {
                     && self.pad.as_mut().is_some_and(crate::inkpad::Pad::delete_held)
                 {
                     self.ink_selection_changed();
+                    self.say(crate::tl_id!("ui.cut"));
                 }
             }
             ribbon::Act::InkDuplicateSelection => {
@@ -8444,7 +8452,7 @@ impl NocturneApp {
                     self.save_block_marks((cols, justified));
                 }
             }
-            self.say(if which == crate::tl_id!("ui.cut_2") { crate::tl_id!("ui.cut") } else { crate::tl_id!("ui.copied") });
+            self.say(if which == "cut" || which == crate::tl_id!("ui.cut_2") { crate::tl_id!("ui.cut") } else { crate::tl_id!("ui.copied") });
             return;
         }
         let (block_idx, prev_sel, copied) = {
@@ -8488,7 +8496,7 @@ impl NocturneApp {
             Self::mark_dirty_from_blocks(ed);
             Self::remember_edit(ed);
         }
-        self.say(if which == crate::tl_id!("ui.cut_2") { crate::tl_id!("ui.cut") } else { crate::tl_id!("ui.copied") });
+        self.say(if which == "cut" || which == crate::tl_id!("ui.cut_2") { crate::tl_id!("ui.cut") } else { crate::tl_id!("ui.copied") });
     }
 
     /// More or less indent on the list item the caret is in.
@@ -10128,8 +10136,9 @@ impl NocturneApp {
                             // clear what an earlier one had just set.
                             let ink_owns_canvas = pen.pointer != ribbon::Pointer::Write;
                             let pressed = ui.input(|i| i.pointer.any_pressed().then(|| i.pointer.interact_pos()).flatten());
+                            let visible_page_rect = viewport.with_max_y(viewport.max.y.max(ui.clip_rect().max.y)).intersect(ui.clip_rect());
                             let press_in_page = pressed.is_some_and(|pos| {
-                                viewport.contains(pos) && ui.ctx().layer_id_at(pos).is_none_or(|layer| layer.order < egui::Order::Foreground)
+                                visible_page_rect.contains(pos) && ui.ctx().layer_id_at(pos).is_none_or(|layer| layer.order < egui::Order::Foreground)
                             });
                             if ((press_in_page && !touch_nav_active) || tap_at.is_some()) && !ink_owns_canvas {
                                 ed.across = None;
@@ -10581,29 +10590,46 @@ impl NocturneApp {
                             }
                         }
                     }
+                    let mut selection_pill_rect: Option<egui::Rect> = None;
                     if matches!(self.pointer, ribbon::Pointer::Lasso | ribbon::Pointer::Pick)
                         && pad.as_ref().is_some_and(|p| p.holding() > 0 && !p.gesture_active())
-                        && let Some(selection) = crate::inkpad::held_area(ui.ctx())
                     {
-                        let anchor = if selection.intersects(view) {
-                            selection.intersect(view)
-                        } else {
-                            let cx = selection.center().x.clamp(view.left() + 40.0, (view.right() - 40.0).max(view.left()));
-                            let cy = selection.center().y.clamp(view.top() + 56.0, (view.bottom() - 56.0).max(view.top()));
-                            egui::Rect::from_center_size(egui::pos2(cx, cy), vec2(2.0, 2.0))
-                        };
-                        let pill_top_clearance = if tablet_studio {
-                            crate::tablet_chrome::canvas_top_clearance(
-                                studio_view_rect,
-                                self.header_pill_rect,
-                                self.pencil_pill_rect,
-                                self.session.studio_options().toolbar_dock,
+                        let unclipped_box = pad.as_ref().and_then(|p| p.held_bounds()).map(|[x0, y0, x1, y1]| {
+                            egui::Rect::from_min_max(
+                                ed.origin + vec2(x0 * zoom_scale, y0 * zoom_scale),
+                                ed.origin + vec2(x1 * zoom_scale, y1 * zoom_scale),
                             )
-                            .max(map_top_clearance)
-                        } else {
-                            0.0
-                        };
-                        let _ = crate::ink_selection::selection_actions(ui.ctx(), anchor, view, pill_top_clearance, &tokens, &mut pill_acts);
+                            .expand(3.0)
+                        });
+                        if let Some(selection) = unclipped_box.or_else(|| crate::inkpad::held_area(ui.ctx())) {
+                            let anchor = if selection.intersects(view) {
+                                selection.intersect(view)
+                            } else {
+                                let cx = selection.center().x.clamp(view.left() + 40.0, (view.right() - 40.0).max(view.left()));
+                                let cy = selection.center().y.clamp(view.top() + 56.0, (view.bottom() - 56.0).max(view.top()));
+                                egui::Rect::from_center_size(egui::pos2(cx, cy), vec2(2.0, 2.0))
+                            };
+                            let pill_top_clearance = if tablet_studio {
+                                crate::tablet_chrome::canvas_top_clearance(
+                                    studio_view_rect,
+                                    self.header_pill_rect,
+                                    self.pencil_pill_rect,
+                                    self.session.studio_options().toolbar_dock,
+                                )
+                                .max(map_top_clearance)
+                            } else {
+                                0.0
+                            };
+                            selection_pill_rect = Some(crate::ink_selection::selection_actions(
+                                ui.ctx(),
+                                anchor,
+                                view,
+                                pill_top_clearance,
+                                ed.writable,
+                                &tokens,
+                                &mut pill_acts,
+                            ));
+                        }
                     }
                     let ocr_cfg = self.session.ocr_config();
                     if (ocr_cfg.enabled || ocr_cfg.handwriting_enabled)
@@ -10613,8 +10639,15 @@ impl NocturneApp {
                         && pad.as_ref().is_some_and(|p| p.holding() > 0)
                         && let Some(held_rect) = crate::inkpad::held_area(ui.ctx()).filter(|r| r.width() > 0.0 && r.height() > 0.0)
                     {
-                        start_ocr =
-                            crate::math_ocr::convert_buttons(ui.ctx(), held_rect, view, ocr_cfg.enabled, ocr_cfg.handwriting_enabled, &tokens);
+                        start_ocr = crate::math_ocr::convert_buttons_avoiding(
+                            ui.ctx(),
+                            held_rect,
+                            view,
+                            selection_pill_rect,
+                            ocr_cfg.enabled,
+                            ocr_cfg.handwriting_enabled,
+                            &tokens,
+                        );
                     }
                     if show_minimap {
                         let stroke_bounds =
@@ -12588,8 +12621,12 @@ impl NocturneApp {
                     let _ = pad.save();
                 }
                 let open_before = self.editor.as_ref().map(|ed| {
-                    let file = nocturne_store::tree::page_file(&ed.dir).and_then(|(_, f)| std::fs::read(&f).ok().map(|b| (f, b)));
-                    (ed.dir.clone(), file)
+                    let page_file = nocturne_store::tree::page_file(&ed.dir).and_then(|(_, f)| std::fs::read(&f).ok().map(|b| (f, b)));
+                    let node_toml = ed.dir.join("_node.toml");
+                    let node_bytes = std::fs::read(&node_toml).ok();
+                    let ink_svg = ed.dir.join("ink.svg");
+                    let ink_bytes = std::fs::read(&ink_svg).ok();
+                    (ed.dir.clone(), page_file, (node_toml, node_bytes), (ink_svg, ink_bytes))
                 });
                 let out = self.session.run(id, &params).map_err(|e| e.to_string())?;
                 if id == "sync.configure" {
@@ -12605,12 +12642,14 @@ impl NocturneApp {
                     && dir.is_dir()
                 {
                     self.open_page(&dir);
-                } else if let Some((dir, before_file)) = open_before
+                } else if let Some((dir, before_file, (node_toml, before_node), (ink_svg, before_ink))) = open_before
                     && self.editor.as_ref().is_some_and(|ed| ed.dir == dir)
                     && dir.is_dir()
                 {
                     let file_changed =
-                        before_file.as_ref().is_some_and(|(file, bytes)| std::fs::read(file).ok().as_deref() != Some(bytes.as_slice()));
+                        before_file.as_ref().is_some_and(|(file, bytes)| std::fs::read(file).ok().as_deref() != Some(bytes.as_slice()))
+                            || std::fs::read(&node_toml).ok() != before_node
+                            || std::fs::read(&ink_svg).ok() != before_ink;
                     if file_changed {
                         self.open_page_inner(&dir);
                         self.sync_dirty_since_last = true;
@@ -13409,11 +13448,12 @@ fn confine_screenshot_path(root: &Path, raw: &str) -> Result<PathBuf, String> {
             std::path::Component::Normal(part) => normalized.push(part),
         }
     }
-    // Check the deepest existing ancestor after canonicalization so symlinks cannot escape `root`.
+    // Check the deepest existing ancestor (including dangling symlinks via `symlink_metadata`)
+    // after canonicalization so symlinks cannot escape `root`.
     let mut probe = normalized.as_path();
     let mut tail: Vec<std::ffi::OsString> = Vec::new();
     let canonical_ancestor = loop {
-        if probe.exists() {
+        if probe.symlink_metadata().is_ok() {
             break std::fs::canonicalize(probe).map_err(|e| format!("cannot resolve screenshot path: {e}"))?;
         }
         let Some(name) = probe.file_name() else {
@@ -13547,10 +13587,16 @@ mod alert_tests {
         let abs_res = confine_screenshot_path(&root, &abs.to_string_lossy()).expect("absolute path inside root");
         assert!(abs_res.ends_with("abs.png"));
 
-        // Escapes via `..`, outside absolute paths, empty paths, and directories are rejected.
+        // Escapes via `..`, outside absolute paths, rooted/drive-relative paths, empty paths, and directories are rejected.
         assert!(confine_screenshot_path(&root, "../escape.png").is_err());
         assert!(confine_screenshot_path(&root, "sub/../../escape.png").is_err());
         assert!(confine_screenshot_path(&root, &t.path().join("outside.png").to_string_lossy()).is_err());
+        assert!(confine_screenshot_path(&root, "/escape.png").is_err());
+        #[cfg(windows)]
+        {
+            assert!(confine_screenshot_path(&root, "\\escape.png").is_err());
+            assert!(confine_screenshot_path(&root, "C:escape.png").is_err());
+        }
         assert!(confine_screenshot_path(&root, "").is_err());
         assert!(confine_screenshot_path(&root, "sub").is_err());
     }

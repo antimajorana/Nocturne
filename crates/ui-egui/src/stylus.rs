@@ -45,8 +45,9 @@ pub struct Sample {
 ///
 /// Mirrors `android_activity::input::ToolType` in `vendor/winit/src/platform_impl/android/mod.rs`
 /// so host-side tests can exercise the exact Android force-gating contract.
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AndroidTouchTool {
+pub(crate) enum AndroidTouchTool {
     Unknown,
     Finger,
     Stylus,
@@ -60,7 +61,8 @@ pub enum AndroidTouchTool {
 ///
 /// Only `Stylus` and `Eraser` contacts carry a force; fingers and other tools report `None`
 /// so Nocturne does not misclassify bare fingers as pens.
-pub fn android_touch_force(tool: AndroidTouchTool, pressure: f32) -> Option<f32> {
+#[cfg(test)]
+pub(crate) fn android_touch_force(tool: AndroidTouchTool, pressure: f32) -> Option<f32> {
     matches!(tool, AndroidTouchTool::Stylus | AndroidTouchTool::Eraser).then_some(pressure)
 }
 
