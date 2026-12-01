@@ -1331,11 +1331,34 @@ impl TextDocumentModel {
     }
 }
 
+/// Host-testable decision for `UIResponder::canPerformAction:withSender:`.
+///
+/// Allows `copy:` and `cut:` when held ink is selected even if no text caret has focus, so
+/// Magic Keyboard and native edit actions reach Nocturne's unified ink/text copy/cut path.
+#[must_use]
+pub fn can_perform_edit_action(
+    action: TextEditAction,
+    should_focus: bool,
+    has_text_selection: bool,
+    has_ink_selection: bool,
+    is_writable: bool,
+    has_text: bool,
+    has_pasteboard: bool,
+) -> bool {
+    match action {
+        TextEditAction::Copy => (should_focus && has_text_selection) || has_ink_selection,
+        TextEditAction::Cut => is_writable && ((should_focus && has_text_selection) || has_ink_selection),
+        TextEditAction::Paste => should_focus && is_writable && has_pasteboard,
+        TextEditAction::SelectAll => should_focus,
+        TextEditAction::Delete => should_focus && is_writable && has_text,
+    }
+}
+
 #[cfg(target_os = "ios")]
 pub mod ios {
     use super::{
-        ResponderFocusAction, TextDocumentModel, TextEditAction, TextEditCommand, caret_rect_or_fallback, egui_rect_to_uikit_points,
-        indirect_scribble_target_rect, resolve_responder_focus_action,
+        ResponderFocusAction, TextDocumentModel, TextEditAction, TextEditCommand, can_perform_edit_action, caret_rect_or_fallback,
+        egui_rect_to_uikit_points, indirect_scribble_target_rect, resolve_responder_focus_action,
     };
     use block2::DynBlock;
     use objc2::rc::{Retained, Weak};
@@ -1375,6 +1398,7 @@ pub mod ios {
         commands: Vec<TextEditCommand>,
         should_focus: bool,
         is_writable: bool,
+        has_ink_selection: bool,
         pointer_is_write: bool,
         caret_rect: Option<[f32; 4]>,
         view_bounds: [f32; 4],
@@ -1389,6 +1413,7 @@ pub mod ios {
                 commands: Vec::new(),
                 should_focus: false,
                 is_writable: false,
+                has_ink_selection: false,
                 pointer_is_write: true,
                 caret_rect: None,
                 view_bounds: [0.0, 0.0, 1024.0, 768.0],
@@ -1940,37 +1965,36 @@ pub mod ios {
             fn can_perform_action(&self, action: Sel) -> bool {
                 let _mtm = MainThreadMarker::from(self);
                 let state = self.ivars().state.borrow();
-                if !state.should_focus {
-                    return false;
-                }
+                let should_focus = state.should_focus;
                 let has_selection = !state.document.selected_text().is_empty() || !state.last_selected_text.is_empty();
+                let has_ink_selection = state.has_ink_selection;
                 let is_writable = state.is_writable;
                 let has_text = state.document.has_text() || !state.last_selected_text.is_empty();
                 drop(state);
 
-                if action == sel!(copy:) {
-                    return has_selection;
-                }
-                if action == sel!(cut:) {
-                    return is_writable && has_selection;
-                }
-                if action == sel!(paste:) {
-                    if !is_writable {
-                        return false;
-                    }
+                let edit_action = if action == sel!(copy:) {
+                    TextEditAction::Copy
+                } else if action == sel!(cut:) {
+                    TextEditAction::Cut
+                } else if action == sel!(paste:) {
+                    TextEditAction::Paste
+                } else if action == sel!(selectAll:) {
+                    TextEditAction::SelectAll
+                } else if action == sel!(delete:) {
+                    TextEditAction::Delete
+                } else {
+                    return false;
+                };
+                let has_pasteboard = if edit_action == TextEditAction::Paste && should_focus && is_writable {
                     let board = UIPasteboard::generalPasteboard();
                     let html_types = NSArray::from_slice(&[ns_string!("public.html")]);
                     // SAFETY: `MainThreadMarker::from(self)` above guarantees main-thread execution.
                     let has_str_or_img = unsafe { board.hasStrings() || board.hasImages() };
-                    return has_str_or_img || board.containsPasteboardTypes(&html_types);
-                }
-                if action == sel!(selectAll:) {
-                    return true;
-                }
-                if action == sel!(delete:) {
-                    return is_writable && has_text;
-                }
-                false
+                    has_str_or_img || board.containsPasteboardTypes(&html_types)
+                } else {
+                    false
+                };
+                can_perform_edit_action(edit_action, should_focus, has_selection, has_ink_selection, is_writable, has_text, has_pasteboard)
             }
 
             fn text_in_range(&self, range: &UITextRange) -> Option<Retained<NSString>> {
@@ -2254,6 +2278,7 @@ pub mod ios {
             pending_commands: bool,
             pointer_is_write: bool,
             is_writable: bool,
+            has_ink_selection: bool,
             resummon_requested: bool,
             soft_keyboard_visible: bool,
         ) {
@@ -2272,6 +2297,7 @@ pub mod ios {
                 let prev_focus = state.should_focus;
                 state.should_focus = should_focus;
                 state.is_writable = is_writable;
+                state.has_ink_selection = has_ink_selection;
                 state.pointer_is_write = pointer_is_write;
                 state.caret_rect = caret_arr;
                 state.last_selected_text = selected_text.to_owned();
@@ -3285,5 +3311,23 @@ mod tests {
         }
         assert_eq!(egui_rect_to_uikit_points([f32::NAN, 0.0, 2.0, 18.0], 1.25), None);
         assert_eq!(egui_rect_to_uikit_points([0.0, 0.0, -2.0, 18.0], 1.25), None);
+    }
+
+    #[test]
+    fn can_perform_edit_action_allows_copy_and_cut_for_held_ink_without_caret() {
+        use super::{TextEditAction, can_perform_edit_action};
+
+        // Lasso mode: no text focus, no text selection, ink is held, writable page.
+        assert!(can_perform_edit_action(TextEditAction::Copy, false, false, true, true, false, false));
+        assert!(can_perform_edit_action(TextEditAction::Cut, false, false, true, true, false, false));
+        // Read-only page with held ink: Copy allowed, Cut refused.
+        assert!(can_perform_edit_action(TextEditAction::Copy, false, false, true, false, false, false));
+        assert!(!can_perform_edit_action(TextEditAction::Cut, false, false, true, false, false, false));
+        // Neither text selection nor ink held: Copy/Cut refused.
+        assert!(!can_perform_edit_action(TextEditAction::Copy, false, false, false, true, false, false));
+        assert!(!can_perform_edit_action(TextEditAction::Cut, false, false, false, true, false, false));
+        // Focused text selection still works normally.
+        assert!(can_perform_edit_action(TextEditAction::Copy, true, true, false, true, true, false));
+        assert!(can_perform_edit_action(TextEditAction::Paste, true, false, false, true, false, true));
     }
 }

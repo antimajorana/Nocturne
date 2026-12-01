@@ -118,6 +118,24 @@ pub fn is_long_press_near_caret(long_press_pos: [f32; 2], caret_rect: Option<[f3
     lx >= min_x && lx <= max_x && ly >= min_y && ly <= max_y
 }
 
+/// Like [`is_long_press_near_caret`], separating the scrolled content rect (`fallback_page_rect`,
+/// which `keyboard_caret_rect()` falls back to when no localized caret rect exists) from the
+/// visible on-screen viewport (`visible_view_rect`) so scrolling neither kills the native edit
+/// menu nor breaks whole-page fallback detection.
+#[must_use]
+pub fn is_long_press_near_caret_in_view(
+    long_press_pos: [f32; 2],
+    caret_rect: Option<[f32; 4]>,
+    fallback_page_rect: Option<[f32; 4]>,
+    visible_view_rect: Option<[f32; 4]>,
+) -> bool {
+    let caret = caret_rect.filter(|[cx, cy, cw, ch]| {
+        !fallback_page_rect
+            .is_some_and(|[px, py, pw, ph]| (cx - px).abs() < 0.5 && (cy - py).abs() < 0.5 && (cw - pw).abs() < 0.5 && (ch - ph).abs() < 0.5)
+    });
+    is_long_press_near_caret(long_press_pos, caret, visible_view_rect)
+}
+
 /// Offscreen position used when releasing egui's held primary press before presenting the native
 /// edit menu so lifting the finger never taps through and clears the active text selection.
 pub const EDIT_MENU_OFFSCREEN_RELEASE_POS: egui::Pos2 = egui::pos2(-10_000.0, -10_000.0);
@@ -886,5 +904,27 @@ mod tests {
         consumer.filter_events(&mut release);
         assert_eq!(release, vec![egui::Event::PointerGone]);
         assert!(!consumer.is_consuming_finger());
+    }
+
+    #[test]
+    fn long_press_near_caret_requires_visible_page_rect_not_scrolled_content_rect() {
+        // After scrolling 1500 pt down on a tall page, the scrolled content rect sits above the
+        // screen (`y = -1500`, height `820`, max_y = `-680`), so a caret visible at `y = 600`
+        // would fail if the caller passed the shifted rect, and succeeds with the visible view rect.
+        let caret = Some([500.0, 600.0, 2.0, 20.0]);
+        let scrolled_stale = Some([0.0, -1500.0, 1180.0, 820.0]);
+        let visible_view = Some([0.0, 0.0, 1180.0, 820.0]);
+        assert!(!is_long_press_near_caret([500.0, 610.0], caret, scrolled_stale));
+        assert!(is_long_press_near_caret([500.0, 610.0], caret, visible_view));
+        assert!(super::is_long_press_near_caret_in_view([500.0, 610.0], caret, scrolled_stale, visible_view));
+
+        // When scrolled only 100 pt and `keyboard_caret_rect()` falls back to `page_rect`
+        // (no localized caret), `is_long_press_near_caret_in_view` must still recognize the
+        // whole-page fallback and return false instead of hijacking every canvas long-press.
+        let scrolled_small = Some([0.0, -100.0, 1180.0, 820.0]);
+        assert!(
+            !super::is_long_press_near_caret_in_view([500.0, 400.0], scrolled_small, scrolled_small, visible_view),
+            "scrolled whole-page fallback must not hijack canvas long-presses"
+        );
     }
 }

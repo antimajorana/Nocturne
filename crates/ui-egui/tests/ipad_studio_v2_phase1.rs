@@ -495,3 +495,35 @@ fn a_click_elsewhere_in_a_name_dialog_gives_the_keyboard_back_to_the_name() {
     frames(&ctx, &mut app, 3);
     assert!(app.session().tree().iter().any(|n| n.info.title == "Zeta Two"), "Enter created the notebook that was named");
 }
+
+/// T6: after scrolling down two full screens on a long page, a long press near the bottom of
+/// the screen must still open the page menu (not fail against the scrolled-off `viewport` rect).
+#[test]
+fn long_press_page_menu_works_after_scrolling_two_screens_down() {
+    let (_tmp, ctx, mut app, _page) = ipad_app("p1-long-press-scrolled");
+    app.ribbon_act_for_test(ribbon::Act::InkPointer(ribbon::Pointer::Write));
+    // Populate a tall page (90 paragraphs) so ScrollArea can scroll more than two view heights.
+    let long_body = (1..=90).map(|i| format!("Paragraph line {i}")).collect::<Vec<_>>().join("\n\n");
+    app.set_body(&long_body);
+    frames(&ctx, &mut app, 4);
+
+    let view = app.page_view_rect().expect("page view rect");
+    let origin_before = app.editor_origin().expect("origin before scroll");
+    app.apply_external_pan(vec2(0.0, -2.0 * view.height()));
+    frames(&ctx, &mut app, 5);
+
+    let origin_after = app.editor_origin().expect("origin after scroll");
+    assert!(
+        origin_before.y - origin_after.y > view.height(),
+        "page must actually scroll by more than one screen: before={} after={} view_h={}",
+        origin_before.y,
+        origin_after.y,
+        view.height()
+    );
+    let low = pos2(view.center().x, view.bottom() - 40.0);
+    assert!(view.contains(low), "visible page_view_rect {view:?} must contain low screen point {low:?}");
+
+    let mut lp = TouchLongPress::default();
+    finger_hold_and_lift(&ctx, &mut app, &mut lp, 10, 1.0, low);
+    assert!(nocturne_ui_egui::pagemenu::is_open(&ctx), "long press low on a scrolled page must open the page menu");
+}

@@ -44,6 +44,11 @@ web-time = { workspace = true }
 rfd = { workspace = true }
 arboard = { workspace = true }
 
+[target.'cfg(target_os = "windows")'.dependencies]
+# Already in the dependency graph via arboard; used directly in `clipboard.win.rs` so ink copy
+# can publish CF_UNICODETEXT, image/svg+xml, PNG, and CF_DIBV5 in one OpenClipboard session.
+clipboard-win = "5"
+
 [target.'cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))'.dependencies]
 fontdb = "0.23"
 # File > About > "Check for updates": asks GitHub for the newest release, downloads the file for

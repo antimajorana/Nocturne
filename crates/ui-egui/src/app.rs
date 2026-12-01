@@ -55,6 +55,17 @@ fn default_telemetry_level(debug_build: bool) -> &'static str {
     if debug_build { "debug" } else { "none" }
 }
 
+/// Resolves the active local logging level from saved settings, falling back to the build-aware
+/// default (`"none"` in release builds, `"debug"` in debug builds) when unset, empty, or unknown.
+fn initial_telemetry_level(settings: &nocturne_store::Settings, debug_build: bool) -> String {
+    const VALID: &[&str] = &["none", "usage", "warning", "error", "debug"];
+    settings
+        .get("telemetry_level")
+        .map(|v| v.trim().to_ascii_lowercase())
+        .filter(|v| VALID.contains(&v.as_str()))
+        .unwrap_or_else(|| default_telemetry_level(debug_build).to_string())
+}
+
 const ROW_HEIGHT: f32 = 24.0;
 
 /// Space between the end of a page name and its format label in the page list.
@@ -1098,6 +1109,9 @@ pub struct NocturneApp {
     code: crate::codeview::State,
     /// Which ribbon tab is open.
     ribbon_tab: String,
+    /// Horizontal scroll offset and maximum scroll range of the ribbon from last frame.
+    ribbon_scroll_x: f32,
+    ribbon_max_scroll_x: f32,
     /// What the pen is reporting, where the platform reports anything.
     stylus: crate::stylus::Stylus,
     /// Where the page's words were drawn last frame, which is where its ink goes.
@@ -1116,6 +1130,16 @@ pub struct NocturneApp {
     collect_pending: bool,
     /// The page's sideways scroll bar and its thumb, when one was drawn last frame (issue #188).
     page_hbar: Option<(egui::Rect, egui::Rect)>,
+    /// Horizontal content span in screen points from last frame, used to bound canvas pan.
+    page_last_span: Option<(f32, f32)>,
+    /// Vertical scroll offset of the outer page `ScrollArea` (`page-main`) from last frame.
+    page_scroll_y: f32,
+    /// Total content height reported by `page-main` last frame.
+    page_content_height: f32,
+    /// Visible viewport height reported by `page-main` last frame.
+    page_view_height: f32,
+    /// Vertical scroll offset pinned while an ink tool drag (lasso, stroke, grab) is active.
+    tool_drag_scroll_lock_y: Option<f32>,
     /// The page ScrollArea's vertical bar hit strip from last frame, kept out of the ink layer.
     page_scroll_strip: Option<egui::Rect>,
     /// True while Insert Space is in hand: the next drag on the page adds or takes away room.
@@ -1195,6 +1219,8 @@ pub struct NocturneApp {
     pending_copy: Option<String>,
     /// Matching HTML flavor for the same copied item, when one is available.
     pending_copy_html: Option<String>,
+    /// In-process ink clipboard fallback used when the platform board is `Unavailable` (e.g. Android).
+    last_ink_clipboard: Option<String>,
     keyboard_paste: Option<KeyboardPaste>,
     /// The File screen, when it is open, and which of its pages.
     backstage: Option<&'static str>,
@@ -1306,7 +1332,7 @@ impl NocturneApp {
         let qat = quickaccess::Config::load(|k| session.settings.get(k));
         // `--first-use` clears the key to an empty value, which counts as not seen.
         let privacy_welcome = session.settings.get("privacy_welcome_seen").is_none_or(|v| v.trim().is_empty());
-        let telemetry_level = session.settings.get("telemetry_level").unwrap_or_else(|| default_telemetry_level(cfg!(debug_assertions)).to_string());
+        let telemetry_level = initial_telemetry_level(&session.settings, cfg!(debug_assertions));
         log::info!("privacy welcome modal state: show={} telemetry_level={:?}", privacy_welcome, telemetry_level);
         let wizard_format = session.settings.global_format().0;
         let ui_scale = session
@@ -1315,7 +1341,7 @@ impl NocturneApp {
             .and_then(|v| v.trim().parse::<u16>().ok())
             .filter(|percent| backstage::UI_SCALES.contains(percent))
             .unwrap_or(100);
-        let wizard_level = session.settings.get("telemetry_level").unwrap_or_else(|| "debug".to_string());
+        let wizard_level = telemetry_level;
         let last_tablet_studio = match session.layout_mode() {
             nocturne_engine::UiLayoutMode::TabletStudio => true,
             nocturne_engine::UiLayoutMode::ClassicRibbon => false,
@@ -1397,6 +1423,11 @@ impl NocturneApp {
             canvas_pan: egui::Vec2::ZERO,
             collect_pending: false,
             page_hbar: None,
+            page_last_span: None,
+            page_scroll_y: 0.0,
+            page_content_height: 0.0,
+            page_view_height: 0.0,
+            tool_drag_scroll_lock_y: None,
             page_scroll_strip: None,
             space_tool: false,
             canvas_drag: None,
@@ -1431,6 +1462,8 @@ impl NocturneApp {
             painter: None,
             ribbon_collapsed: session_ribbon_collapsed,
             ribbon_peek: false,
+            ribbon_scroll_x: 0.0,
+            ribbon_max_scroll_x: 0.0,
             band_bottom: 0.0,
             zoom_percent: 100,
             zoom_exact: 100.0,
@@ -1438,6 +1471,7 @@ impl NocturneApp {
             theme_window: false,
             pending_copy: None,
             pending_copy_html: None,
+            last_ink_clipboard: None,
             keyboard_paste: None,
             backstage: None,
             full_page: false,
@@ -1484,7 +1518,7 @@ impl NocturneApp {
     fn first_use_wizard(&self) -> Dialog {
         Dialog::FirstUseWizard {
             step: 0,
-            level: self.session.settings.get("telemetry_level").unwrap_or_else(|| "debug".to_string()),
+            level: initial_telemetry_level(&self.session.settings, cfg!(debug_assertions)),
             format: self.session.settings.global_format().0,
             add_demo: true,
             error: None,
@@ -1967,6 +2001,44 @@ impl NocturneApp {
         }
     }
 
+    /// OneNote's tag shortcuts: Ctrl+1 to Ctrl+9 toggle the first nine tags (`Tag::ALL[0..9]`)
+    /// on the line holding the caret, matching `Tag::shortcut()`.
+    fn tag_keys(&mut self, ctx: &Context) {
+        if self.dialog.is_some()
+            || self.backstage.is_some()
+            || self.show_source
+            || !self.editor.as_ref().is_some_and(|ed| ed.writable && ed.caret.is_some() && !ed.title_focused)
+        {
+            return;
+        }
+        let title_focused = ctx.memory(|m| m.focused() == Some(egui::Id::unique(PAGE_TITLE_FIELD)));
+        let typing_elsewhere = ctx.egui_wants_keyboard_input() && !self.page_text_has_focus(ctx);
+        if title_focused || typing_elsewhere {
+            return;
+        }
+        const DIGITS: [Key; 9] = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
+        let matched = ctx.input_mut(|input| {
+            let mut found = None;
+            input.events.retain(|event| {
+                if found.is_none()
+                    && let egui::Event::Key { key, pressed: true, modifiers, .. } = event
+                    && modifiers.matches_exact(Modifiers::COMMAND)
+                    && let Some(idx) = DIGITS.iter().position(|k| k == key)
+                {
+                    found = Some(idx);
+                    return false;
+                }
+                true
+            });
+            found
+        });
+        if let Some(idx) = matched
+            && let Some(&tag) = nocturne_model::Tag::ALL.get(idx)
+        {
+            self.apply_tag(tag);
+        }
+    }
+
     /// The keys and buttons that move through the pages that were opened. Undo and Redo keys
     /// are the page history's own, taken below.
     fn nav_keys(&mut self, ctx: &Context) {
@@ -2237,12 +2309,55 @@ impl NocturneApp {
         self.sync_tool_state_from_session();
     }
 
+    fn horizontal_pan_margin(&self, view_width: f32) -> f32 {
+        if self.editor.as_ref().is_none_or(|ed| ed.canvas_layout == nocturne_store::page::CanvasLayout::Infinite) {
+            (view_width * 0.5).max(0.0)
+        } else {
+            0.0
+        }
+    }
+
+    fn pan_canvas_x_with_margin(&mut self, dx: f32) {
+        if !dx.is_finite() || dx == 0.0 {
+            return;
+        }
+        if let (Some(span), Some(view)) = (self.page_last_span, self.page_view_rect) {
+            let margin = self.horizontal_pan_margin(view.width());
+            let clamped = crate::hscroll::clamp_pan_with_margin(dx, span, (view.min.x, view.max.x), margin);
+            self.canvas_pan.x = (self.canvas_pan.x + clamped).clamp(-1.0e6, 1.0e6);
+            if clamped != 0.0 {
+                self.page_last_span = Some((span.0 + clamped, span.1 + clamped));
+            }
+        } else {
+            self.canvas_pan.x = (self.canvas_pan.x + dx).clamp(-1.0e6, 1.0e6);
+        }
+    }
+
+    fn pan_canvas_y_with_margin(&mut self, dy: f32) {
+        if !dy.is_finite() || dy == 0.0 {
+            return;
+        }
+        let is_infinite = self.editor.as_ref().is_none_or(|ed| ed.canvas_layout == nocturne_store::page::CanvasLayout::Infinite);
+        let view_h = self.page_view_height.max(self.page_view_rect.map_or(0.0, |r| r.height()));
+        let content_h = self.page_content_height.max(view_h);
+        if view_h > 0.0 {
+            let margin = if is_infinite { view_h * 0.5 } else { 0.0 };
+            let min_pan = -(content_h - view_h).max(0.0) - margin;
+            let max_pan = margin;
+            let lo = min_pan.min(self.canvas_pan.y);
+            let hi = max_pan.max(self.canvas_pan.y);
+            self.canvas_pan.y = (self.canvas_pan.y + dy).clamp(lo, hi);
+        } else {
+            self.canvas_pan.y = (self.canvas_pan.y + dy).clamp(-1.0e6, 1.0e6);
+        }
+    }
+
     /// Applies an external pan delta in logical points (e.g. from native UIKit pan recognizers).
     pub fn apply_external_pan(&mut self, delta_points: egui::Vec2) {
         if !delta_points.is_finite() || self.external_gesture_blocked() {
             return;
         }
-        self.canvas_pan.x = (self.canvas_pan.x + delta_points.x).clamp(-1.0e6, 1.0e6);
+        self.pan_canvas_x_with_margin(delta_points.x);
         if self.pointer == ribbon::Pointer::Write {
             let mut rem_y = delta_points.y;
             if self.canvas_pan.y < 0.0 && rem_y > 0.0 {
@@ -2258,7 +2373,7 @@ impl NocturneApp {
                 self.pending_external_scroll_y = (self.pending_external_scroll_y + rem_y).clamp(-1.0e6, 1.0e6);
             }
         } else {
-            self.canvas_pan.y = (self.canvas_pan.y + delta_points.y).clamp(-1.0e6, 1.0e6);
+            self.pan_canvas_y_with_margin(delta_points.y);
         }
     }
 
@@ -2324,15 +2439,35 @@ impl NocturneApp {
         caret.text.chars().skip(lo).take(hi.saturating_sub(lo)).collect()
     }
 
-    fn flush_pending_copy(&mut self, ctx: Option<&Context>) {
+    /// True when the open page currently holds lasso- or pick-selected ink strokes.
+    #[must_use]
+    pub fn has_ink_selection(&self) -> bool {
+        self.held_ink_count() > 0
+    }
+
+    /// True when an open page exists and is writable.
+    #[must_use]
+    pub fn page_is_writable(&self) -> bool {
+        self.editor.as_ref().is_some_and(|ed| ed.writable)
+    }
+
+    /// Cancels an unmoved held-ink grab so a stationary long press can open the page menu
+    /// without drifting the selection.
+    pub fn cancel_pending_ink_grab(&mut self) {
+        if let Some(pad) = self.pad.as_mut() {
+            pad.cancel_grab();
+        }
+    }
+
+    fn flush_pending_copy(&mut self, _ctx: Option<&Context>) {
         if let Some(text) = self.pending_copy.take() {
             let html = self.pending_copy_html.take();
-            let ok = match html.as_deref() {
-                Some(html) => self.clipboard.set_html(html, &text).is_ok(),
-                None => self.clipboard.set_text(&text).is_ok(),
+            let result = match html.as_deref() {
+                Some(html) => self.clipboard.set_html(html, &text).or_else(|_| self.clipboard.set_text(&text)),
+                None => self.clipboard.set_text(&text),
             };
-            if !ok && let Some(ctx) = ctx {
-                ctx.copy_text(text);
+            if let Err(error) = result {
+                self.complain(&error);
             }
         }
     }
@@ -2405,16 +2540,17 @@ impl NocturneApp {
             }
             return;
         }
-        if !self.editor.as_ref().is_some_and(|ed| ed.writable) {
+        let writable = self.editor.as_ref().is_some_and(|ed| ed.writable);
+        if !writable && action != PlatformEditAction::Copy {
             return;
         }
         match action {
             PlatformEditAction::Copy => {
-                self.clipboard("copy");
+                self.copy_or_cut_ink_or_text(false);
                 self.flush_pending_copy(None);
             }
             PlatformEditAction::Cut => {
-                self.clipboard("cut");
+                self.copy_or_cut_ink_or_text(true);
                 self.flush_pending_copy(None);
             }
             PlatformEditAction::Paste => self.paste_here(None),
@@ -3061,7 +3197,7 @@ impl NocturneApp {
     /// Whether the keyboard is with one of the open page's own text boxes, its title or a block,
     /// rather than with a box outside the page such as search or a rename in the tree.
     fn page_text_has_focus(&self, ctx: &Context) -> bool {
-        let (Some(page), Some(_)) = (self.page_rect, self.editor.as_ref()) else { return false };
+        let (Some(page), Some(_)) = (self.page_view_rect.or(self.page_rect), self.editor.as_ref()) else { return false };
         if self.show_source {
             return false;
         }
@@ -3197,6 +3333,11 @@ impl NocturneApp {
             self.sync_ink_reference();
             if switching_page {
                 self.canvas_pan = egui::Vec2::ZERO;
+                self.page_last_span = None;
+                self.page_scroll_y = 0.0;
+                self.page_content_height = 0.0;
+                self.page_view_height = 0.0;
+                self.tool_drag_scroll_lock_y = None;
                 self.pending_scroll_offset_y = Some(0.0);
                 self.pending_external_scroll_y = 0.0;
                 self.pending_fit_bounds = None;
@@ -3657,7 +3798,7 @@ impl NocturneApp {
                     // Selecting a container must also move the editor. Leaving the old
                     // page open here made the navigator and page column describe one
                     // location while the editor showed another.
-                    if let Some(page) = first_page(self.session.tree(), &p) {
+                    if let Some(page) = first_page_under(self.session.tree(), &p) {
                         self.open_page(&page);
                         // A phone-width window keeps the list up, so the next level can be
                         // picked; only a page chosen for itself takes the window.
@@ -4622,7 +4763,7 @@ impl NocturneApp {
         let mut acts = Vec::new();
         egui::CentralPanel::default().show(ui, |ui| {
             let telemetry_root = self.session.settings.path().parent().unwrap_or(std::path::Path::new(".")).join("telemetry");
-            let telemetry_level = self.session.settings.get("telemetry_level").unwrap_or_else(|| "none".into());
+            let telemetry_level = initial_telemetry_level(&self.session.settings, cfg!(debug_assertions));
             let session_id = self.session.settings.get("telemetry_session_id");
             let update = self.update.lock().map(|s| s.clone()).unwrap_or_default();
             acts = backstage::show(
@@ -5183,13 +5324,18 @@ impl NocturneApp {
         };
         let format = self.editor.as_ref().map(|e| e.format);
         let mut acts = Vec::new();
+        self.ribbon_scroll_x = 0.0;
+        self.ribbon_max_scroll_x = 0.0;
         if !self.ribbon_folded() {
             egui::Panel::top("ribbon")
                 .exact_size(ribbon::GROUP_H + 8.0)
                 .frame(egui::Frame::new().fill(tokens.panel).inner_margin(egui::Margin::symmetric(4, 0)))
                 .show_separator_line(false)
                 .show(ui, |ui| {
-                    acts = ribbon::show(ui, &tab, source, &view, format, &tokens);
+                    let shown = ribbon::show_with_scroll(ui, &tab, source, &view, format, &tokens);
+                    acts = shown.acts;
+                    self.ribbon_scroll_x = shown.scroll_x;
+                    self.ribbon_max_scroll_x = shown.max_scroll_x;
                 });
         } else if self.ribbon_peek {
             // Folded, with a tab clicked: the tab's commands over the top of the page, as Office
@@ -5207,7 +5353,10 @@ impl NocturneApp {
                         .show(ui, |ui| {
                             ui.set_width(screen.width() - 8.0);
                             ui.set_height(ribbon::GROUP_H + 8.0);
-                            acts = ribbon::show(ui, &tab, source, &view, format, &tokens);
+                            let shown = ribbon::show_with_scroll(ui, &tab, source, &view, format, &tokens);
+                            acts = shown.acts;
+                            self.ribbon_scroll_x = shown.scroll_x;
+                            self.ribbon_max_scroll_x = shown.max_scroll_x;
                         });
                 })
                 .response;
@@ -5746,18 +5895,40 @@ impl NocturneApp {
                 self.status_is_error = false;
             }
             ribbon::Act::Tag(tag) => self.apply_tag(tag),
-            ribbon::Act::Clipboard(which) => self.clipboard(which),
+            ribbon::Act::Clipboard(which) => {
+                let cut = which.eq_ignore_ascii_case("cut") || which == crate::tl_id!("ui.cut_2") || which == crate::tl_id!("ui.cut");
+                if cut || which.eq_ignore_ascii_case("copy") || which == crate::tl_id!("ui.copy") {
+                    self.copy_or_cut_ink_or_text(cut);
+                } else {
+                    self.clipboard(which);
+                }
+            }
             ribbon::Act::Paste => self.paste_here(None),
             ribbon::Act::InkCopySelection => {
-                if let Some(pad) = self.pad.as_ref().filter(|pad| pad.holding() > 0) {
+                let _ = self.copy_held_ink();
+            }
+            ribbon::Act::InkCutSelection => {
+                if self.editor.as_ref().is_some_and(|ed| ed.writable)
+                    && self.copy_held_ink()
+                    && self.pad.as_mut().is_some_and(crate::inkpad::Pad::delete_held)
+                {
+                    self.ink_selection_changed();
+                    self.say(crate::tl_id!("ui.cut"));
+                }
+            }
+            ribbon::Act::InkDuplicateSelection => {
+                if self.editor.as_ref().is_some_and(|ed| ed.writable)
+                    && let Some((strokes, bounds)) =
+                        self.pad.as_ref().filter(|p| p.holding() > 0).and_then(|p| p.held_bounds().map(|b| (p.held_strokes(), b)))
+                {
                     let mut drawing = nocturne_ink::Drawing::new(1.0, 1.0);
-                    for stroke in pad.held_strokes() {
+                    for stroke in strokes {
                         drawing.add(stroke);
                     }
-                    let svg = nocturne_ink::svg::write(&drawing, nocturne_ink::svg::Flavour::Editable);
-                    match self.clipboard.set_text(&svg) {
-                        Ok(()) => self.say(crate::tl_id!("ui.copied")),
-                        Err(error) => self.complain(&error),
+                    let target = ((bounds[0] + bounds[2]) * 0.5 + 12.0, (bounds[1] + bounds[3]) * 0.5 + 12.0);
+                    let outcome = self.pad.as_mut().map(|pad| pad.paste_strokes_detailed(drawing, target));
+                    if let Some(outcome) = outcome {
+                        self.report_ink_paste_outcome(outcome);
                     }
                 }
             }
@@ -5772,7 +5943,8 @@ impl NocturneApp {
                 }
             }
             ribbon::Act::InkPaste => {
-                if !self.clipboard.text().is_some_and(|text| self.paste_ink(&text)) {
+                let text = self.clipboard.text().or_else(|| (!self.clipboard.is_available()).then(|| self.last_ink_clipboard.clone()).flatten());
+                if !text.is_some_and(|text| self.paste_ink(&text)) {
                     self.say(crate::tl_id!("ui.no_ink_on_clipboard"));
                 }
             }
@@ -5986,7 +6158,10 @@ impl NocturneApp {
                 return;
             }
         }
-        match fallback_text.or_else(|| self.clipboard.text()) {
+        match fallback_text
+            .or_else(|| self.clipboard.text())
+            .or_else(|| (!self.clipboard.is_available()).then(|| self.last_ink_clipboard.clone()).flatten())
+        {
             Some(text) => {
                 if self.paste_ink(&text) {
                     return;
@@ -6001,6 +6176,51 @@ impl NocturneApp {
         }
     }
 
+    /// Unified Copy/Cut entry point shared by the page menu, ribbon, native iPad edit menu,
+    /// UIKit responder actions, and keyboard shortcuts. Copies or cuts held ink when ink is
+    /// selected and no text selection takes precedence; otherwise delegates to text clipboard.
+    fn copy_or_cut_ink_or_text(&mut self, cut: bool) {
+        if self.held_ink_count() > 0 && self.selected_text_for_platform().is_empty() {
+            if cut {
+                self.ribbon_act(ribbon::Act::InkCutSelection);
+            } else {
+                let _ = self.copy_held_ink();
+            }
+            return;
+        }
+        self.clipboard(if cut { "cut" } else { "copy" });
+    }
+
+    /// Serializes held ink as a cropped, simplified SVG plus a colour RGBA PNG image and writes
+    /// it to the clipboard (or the in-process fallback when the platform board is `Unavailable`).
+    fn copy_held_ink(&mut self) -> bool {
+        let Some(pad) = self.pad.as_ref().filter(|pad| pad.holding() > 0) else {
+            return false;
+        };
+        let strokes = pad.held_strokes();
+        if strokes.is_empty() {
+            return false;
+        }
+        let svg = nocturne_ink::svg::write_selection(&strokes);
+        if !self.clipboard.is_available() {
+            self.last_ink_clipboard = Some(svg);
+            self.say(crate::tl_id!("ui.copied"));
+            return true;
+        }
+        let png = crate::ink_raster::render_png(&strokes);
+        match self.clipboard.set_ink(&svg, png.as_ref()) {
+            Ok(()) => {
+                self.last_ink_clipboard = Some(svg);
+                self.say(crate::tl_id!("ui.copied"));
+                true
+            }
+            Err(error) => {
+                self.complain(&error);
+                false
+            }
+        }
+    }
+
     /// Handles the editable SVG placed on the clipboard by Copy Ink.
     fn paste_ink(&mut self, text: &str) -> bool {
         use nocturne_ink::svg;
@@ -6010,24 +6230,68 @@ impl NocturneApp {
         let Some(ed) = self.editor.as_ref().filter(|ed| ed.writable) else { return true };
         let centre = self.page_view_rect.or(self.page_rect).map_or(ed.origin + vec2(120.0, 120.0), |view| view.center());
         let at = (centre - ed.origin) / (self.zoom_percent as f32 / 100.0).max(0.05);
-        if let Ok((drawing, 0)) = svg::read(text)
-            && self.pad.as_mut().is_some_and(|pad| pad.paste_strokes(drawing, (at.x, at.y)))
-        {
-            self.ink_selection_changed();
-        } else {
-            self.complain(crate::tl_id!("ui.cannot_paste_ink"));
+        match svg::read(text) {
+            Ok((drawing, 0)) => {
+                if let Some(outcome) = self.pad.as_mut().map(|pad| pad.paste_strokes_detailed(drawing, (at.x, at.y))) {
+                    self.report_ink_paste_outcome(outcome);
+                } else {
+                    self.complain(crate::tl_id!("ui.cannot_paste_ink"));
+                }
+            }
+            Ok((_, _flat)) => {
+                self.complain(crate::tl_id!("ui.ink_paste_non_editable"));
+            }
+            Err(_) => {
+                self.complain(crate::tl_id!("ui.cannot_paste_ink"));
+            }
         }
         true
+    }
+
+    fn report_ink_paste_outcome(&mut self, outcome: crate::inkpad::PasteResult) {
+        match outcome {
+            crate::inkpad::PasteResult::Added { pasted, total } => {
+                self.ink_selection_changed();
+                if pasted < total {
+                    let pasted_s = pasted.to_string();
+                    let total_s = total.to_string();
+                    let max_s = nocturne_ink::MAX_STROKES.to_string();
+                    self.complain(&crate::i18n::format_message_id(
+                        "ui.ink_paste_partial",
+                        &[("pasted", &pasted_s), ("total", &total_s), ("max", &max_s)],
+                    ));
+                }
+            }
+            crate::inkpad::PasteResult::Empty => {
+                self.complain(crate::tl_id!("ui.ink_paste_empty"));
+            }
+            crate::inkpad::PasteResult::PageFull { have, max } => {
+                let have_s = have.to_string();
+                let max_s = max.to_string();
+                self.complain(&crate::i18n::format_message_id("ui.ink_paste_page_full", &[("have", &have_s), ("max", &max_s)]));
+            }
+        }
     }
 
     fn ink_selection_changed(&mut self) {
         let Some(pad) = self.pad.as_mut() else { return };
         pad.settle();
-        let result = pad.save();
         let now = Instant::now();
         self.last_ink_change = Some(now);
         self.sync_dirty_since_last = true;
         self.last_local_edit_at = Some(now);
+        if cfg!(target_os = "ios") {
+            // Avoid synchronous whole-page SVG serialization on the UIKit main thread for
+            // selection edits on large iPad notes; `editor_ui`'s save pass flushes in the
+            // background on the next frame (see app.rs `save_in_background`).
+            if let Some(ed) = self.editor.as_ref() {
+                self.library_grid.invalidate_page(&ed.dir);
+            }
+            self.tell_kept_ink();
+            self.sync_ink_reference();
+            return;
+        }
+        let result = pad.save();
         self.ink_save_completed(result, true);
     }
 
@@ -8098,13 +8362,14 @@ impl NocturneApp {
             return;
         }
         let ours = self.words_are_ours();
-        if copy
-            && self.held_ink_count() > 0
-            && matches!(self.pointer, ribbon::Pointer::Lasso | ribbon::Pointer::Pick)
-            && self.page_owns_clipboard_input(ctx)
-        {
-            ctx.input_mut(|i| i.events.retain(|event| !matches!(event, egui::Event::Copy)));
-            self.ribbon_act(ribbon::Act::InkCopySelection);
+        let ink_held = self.held_ink_count() > 0 && self.selected_text_for_platform().is_empty();
+        if (copy || cut) && ink_held && self.page_owns_clipboard_input(ctx) {
+            ctx.input_mut(|i| i.events.retain(|event| !matches!(event, egui::Event::Copy | egui::Event::Cut)));
+            if cut {
+                self.ribbon_act(ribbon::Act::InkCutSelection);
+            } else {
+                self.ribbon_act(ribbon::Act::InkCopySelection);
+            }
         } else if (copy || cut) && ours && self.page_owns_clipboard_input(ctx) {
             ctx.input_mut(|i| i.events.retain(|event| !matches!(event, egui::Event::Copy | egui::Event::Cut)));
             if copy {
@@ -8187,7 +8452,7 @@ impl NocturneApp {
                     self.save_block_marks((cols, justified));
                 }
             }
-            self.say(if which == crate::tl_id!("ui.cut_2") { crate::tl_id!("ui.cut") } else { crate::tl_id!("ui.copied") });
+            self.say(if which == "cut" || which == crate::tl_id!("ui.cut_2") { crate::tl_id!("ui.cut") } else { crate::tl_id!("ui.copied") });
             return;
         }
         let (block_idx, prev_sel, copied) = {
@@ -8231,7 +8496,7 @@ impl NocturneApp {
             Self::mark_dirty_from_blocks(ed);
             Self::remember_edit(ed);
         }
-        self.say(if which == crate::tl_id!("ui.cut_2") { crate::tl_id!("ui.cut") } else { crate::tl_id!("ui.copied") });
+        self.say(if which == "cut" || which == crate::tl_id!("ui.cut_2") { crate::tl_id!("ui.cut") } else { crate::tl_id!("ui.copied") });
     }
 
     /// More or less indent on the list item the caret is in.
@@ -9306,6 +9571,11 @@ impl NocturneApp {
                 // page's rect must not linger for the platform's gestures to aim at.
                 self.page_rect = None;
                 self.page_view_rect = None;
+                self.page_last_span = None;
+                self.page_scroll_y = 0.0;
+                self.page_content_height = 0.0;
+                self.page_view_height = 0.0;
+                self.tool_drag_scroll_lock_y = None;
                 self.pencil_pill_rect = None;
                 crate::containers::clear_touch_handles(ui.ctx());
                 crate::inkpad::clear_held_hit_cache(ui.ctx());
@@ -9318,7 +9588,11 @@ impl NocturneApp {
                     ui.add(egui::Image::from_bytes("bytes://nocturne-logo", crate::LOGO_PNG).fit_to_exact_size(vec2(128.0, 128.0)));
                     ui.add_space(8.0);
                     ui.heading(crate::tl_id!("ui.nocturne"));
-                    ui.label(crate::tl_id!("ui.notes_as_plain_folders_open_a_page_or_create_a_notebook_to_start"));
+                    if self.session.tree().is_empty() {
+                        ui.label(crate::tl_id!("ui.notes_as_plain_folders_open_a_page_or_create_a_notebook_to_start"));
+                    } else {
+                        ui.label(crate::tl_id!("ui.notes_as_plain_folders_pick_a_page_to_start"));
+                    }
                     ui.add_space(4.0);
                     let folder = self.shown(self.session.root());
                     let message = crate::i18n::format_message_id("ui.notebooks_folder_folder", &[("folder", &folder)]);
@@ -9337,7 +9611,7 @@ impl NocturneApp {
         if modifiers.shift {
             return egui::vec2(delta.y, 0.0);
         }
-        if canvas_pan_enabled { delta } else { egui::Vec2::ZERO }
+        if canvas_pan_enabled { delta } else { egui::vec2(delta.x, 0.0) }
     }
 
     fn editor_ui(&mut self, ui: &mut Ui) {
@@ -9490,7 +9764,7 @@ impl NocturneApp {
             }
         }
         if finger_pan_delta.x != 0.0 && finger_pan_delta.x.is_finite() {
-            self.canvas_pan.x = (self.canvas_pan.x + finger_pan_delta.x).clamp(-1.0e6, 1.0e6);
+            self.pan_canvas_x_with_margin(finger_pan_delta.x);
         }
         let held_ink_touch_drag = matches!(self.pointer, ribbon::Pointer::Write | ribbon::Pointer::Lasso | ribbon::Pointer::Pick)
             && (self.finger_handle_drag.is_some() || finger_handle_ended);
@@ -9506,7 +9780,10 @@ impl NocturneApp {
                 || (pointer_origin == crate::stylus::PointerOrigin::Finger && (self.stylus.finger_ended_this_frame() || was_scrolling)));
 
         let page_input_rect = self.page_view_rect.or(self.page_rect);
-        let wheel_canvas_pan_enabled = self.pointer != ribbon::Pointer::Write;
+        let mut extra_wheel_pan_x = 0.0_f32;
+        let mut wheel_y = 0.0_f32;
+        let mut wheel_scroll_y = 0.0_f32;
+        let mut scroll_area_takes_wheel = !ui.input(|i| i.modifiers.shift);
         if self.editor.is_some() && !self.show_source {
             // Draw > Panning Hand: the main button drags the page as the middle one always does
             // (issue #270), but not from the scroll bar, which keeps its own drag.
@@ -9514,17 +9791,21 @@ impl NocturneApp {
                 && !multi_touch_active
                 && (pointer_origin == crate::stylus::PointerOrigin::Mouse || finger_drawing || stylus_active);
             let bar = self.page_scroll_strip;
-            let (pointer, middle_pressed, middle_down, wheel) = ui.input(|i| {
+            let (pointer, middle_pressed, middle_down, wheel, any_shift_wheel) = ui.input(|i| {
                 let pointer = page_input_rect.and_then(|rect| i.pointer.interact_pos().filter(|p| rect.contains(*p)));
+                let mut shift_wheel = false;
                 let wheel = if page_input_rect.is_some_and(|rect| i.pointer.hover_pos().is_some_and(|p| rect.contains(p))) {
                     i.events.iter().fold(egui::Vec2::ZERO, |sum, event| match event {
                         egui::Event::MouseWheel { unit, delta, modifiers, .. } => {
+                            if modifiers.shift {
+                                shift_wheel = true;
+                            }
                             let scaled = match unit {
                                 egui::MouseWheelUnit::Point => *delta,
                                 egui::MouseWheelUnit::Line => *delta * 24.0,
                                 egui::MouseWheelUnit::Page => *delta * 240.0,
                             };
-                            sum + Self::wheel_canvas_pan_delta(scaled, *modifiers, wheel_canvas_pan_enabled)
+                            sum + Self::wheel_canvas_pan_delta(scaled, *modifiers, true)
                         }
                         _ => sum,
                     })
@@ -9534,18 +9815,37 @@ impl NocturneApp {
                 let pointer = pointer.filter(|p| !(hand && bar.is_some_and(|b| b.contains(*p))));
                 let pressed = i.pointer.button_pressed(egui::PointerButton::Middle) || (hand && i.pointer.primary_pressed());
                 let down = i.pointer.button_down(egui::PointerButton::Middle) || (hand && i.pointer.primary_down());
-                (pointer, pressed, down, wheel)
+                (pointer, pressed, down, wheel, shift_wheel)
             });
-            if wheel != egui::Vec2::ZERO {
-                self.canvas_pan += wheel;
-                self.canvas_pan.x = self.canvas_pan.x.clamp(-1.0e6, 1.0e6);
-                self.canvas_pan.y = self.canvas_pan.y.clamp(-1.0e6, 1.0e6);
+            if any_shift_wheel {
+                scroll_area_takes_wheel = false;
+            }
+            if wheel.x != 0.0 && wheel.x.is_finite() {
+                extra_wheel_pan_x = wheel.x;
+            }
+            if wheel.y != 0.0 && wheel.y.is_finite() {
+                wheel_y = wheel.y;
+                // If the canvas was middle-dragged away from vertical zero, unwind that offset
+                // toward zero first before handing any remaining vertical scroll to `page-main`.
+                if self.canvas_pan.y > 0.0 && wheel.y < 0.0 {
+                    let take = (-wheel.y).min(self.canvas_pan.y);
+                    self.canvas_pan.y -= take;
+                    wheel_scroll_y = wheel.y + take;
+                    scroll_area_takes_wheel = false;
+                } else if self.canvas_pan.y < 0.0 && wheel.y > 0.0 {
+                    let take = wheel.y.min(-self.canvas_pan.y);
+                    self.canvas_pan.y += take;
+                    wheel_scroll_y = wheel.y - take;
+                    scroll_area_takes_wheel = false;
+                }
             }
             if middle_pressed {
                 self.canvas_drag = pointer;
             } else if middle_down {
                 if let (Some(last), Some(now)) = (self.canvas_drag, pointer) {
-                    self.canvas_pan += now - last;
+                    let drag = now - last;
+                    self.pan_canvas_x_with_margin(drag.x);
+                    self.pan_canvas_y_with_margin(drag.y);
                     self.canvas_drag = Some(now);
                 }
             } else {
@@ -9657,6 +9957,7 @@ impl NocturneApp {
             || crate::ribbon::any_popup_open_this_pass(ui.ctx());
         let canvas_overlay_open = hide_canvas_chrome || self.tool_settings_open || crate::ribbon::any_popup_open(ui.ctx());
         let mut pill_acts: Vec<ribbon::Act> = Vec::new();
+        let mut copy_error: Option<String> = None;
         let mut start_ocr: Option<nocturne_engine::OcrMode> = None;
         let mut minimap_out = crate::minimap::MinimapOut::default();
         {
@@ -9809,6 +10110,11 @@ impl NocturneApp {
                                     || self.import_job.is_some()
                                     || self.backstage.is_some()
                                     || self.tool_settings_open;
+                                pad.set_grab_touch_slop(if pointer_origin == crate::stylus::PointerOrigin::Finger {
+                                    crate::touch_ux::LONG_PRESS_MOVE_TOLERANCE_PTS
+                                } else {
+                                    0.0
+                                });
                                 ink_changed |= crate::inkpad::show_with_input_and_handles(
                                     &mut ink_ui,
                                     ink_area,
@@ -9830,8 +10136,9 @@ impl NocturneApp {
                             // clear what an earlier one had just set.
                             let ink_owns_canvas = pen.pointer != ribbon::Pointer::Write;
                             let pressed = ui.input(|i| i.pointer.any_pressed().then(|| i.pointer.interact_pos()).flatten());
+                            let visible_page_rect = viewport.with_max_y(viewport.max.y.max(ui.clip_rect().max.y)).intersect(ui.clip_rect());
                             let press_in_page = pressed.is_some_and(|pos| {
-                                viewport.contains(pos) && ui.ctx().layer_id_at(pos).is_none_or(|layer| layer.order < egui::Order::Foreground)
+                                visible_page_rect.contains(pos) && ui.ctx().layer_id_at(pos).is_none_or(|layer| layer.order < egui::Order::Foreground)
                             });
                             if ((press_in_page && !touch_nav_active) || tap_at.is_some()) && !ink_owns_canvas {
                                 ed.across = None;
@@ -9917,10 +10224,11 @@ impl NocturneApp {
                                 }
                             }
                             // The page's column, its boxes and its ink: what the sideways bar
-                            // has to reach.
+                            // has to reach. Include `content_rect.min.x` so returning leftwards
+                            // always reaches home (`canvas_pan.x == 0`) even with centering margin.
                             {
                                 let left = moved.origin.x;
-                                let mut span = (left, (left + moved.right * zoom_scale).max(left + ui.min_rect().width()));
+                                let mut span = (content_rect.min.x.min(left), (left + moved.right * zoom_scale).max(left + ui.min_rect().width()));
                                 if let Some([x0, _, x1, _]) = pad.as_ref().and_then(|p| p.bounds()) {
                                     span = (span.0.min(top.x + x0 * zoom_scale), span.1.max(top.x + x1 * zoom_scale));
                                 }
@@ -10002,10 +10310,11 @@ impl NocturneApp {
                                     pad.let_go();
                                 }
                             }
-                            if let Some((html, text)) = moved.copy.take()
-                                && self.clipboard.set_html(&html, &text).is_err()
-                            {
-                                ui.ctx().copy_text(text);
+                            if let Some((html, text)) = moved.copy.take() {
+                                let res = self.clipboard.set_html(&html, &text).or_else(|_| self.clipboard.set_text(&text));
+                                if let Err(error) = res {
+                                    copy_error = Some(error);
+                                }
                             }
                             // The ink of a page sits over its words, anywhere on it, the
                             // way a pen on paper does. It goes on after them so a press
@@ -10027,16 +10336,24 @@ impl NocturneApp {
                                 if want > used {
                                     ui.allocate_space(vec2(ui.available_width(), want - used));
                                 }
-                                let body = viewport;
-                                page_rect = Some(body);
+                                // Keep `page_rect` as the scrolled content viewport (expected by IME
+                                // routing), while hit-testing menus against the visible on-screen
+                                // rect so long-press and right-click menus still open after scrolling.
+                                page_rect = Some(viewport);
+                                let menu_body = viewport.with_max_y(viewport.max.y.max(ui.clip_rect().max.y)).intersect(ui.clip_rect());
                                 // The page's own right-click menu. No widget is laid
                                 // over the page for it: a widget that senses clicks would
                                 // take the primary click away from the words, the ink and
                                 // the caret, and one that does not sense clicks cannot
                                 // carry a context menu at all. So the secondary click is
                                 // watched for directly and the menu drawn where it fell.
-                                crate::imagemenu::show(ui, body, &mut page_acts, &tokens);
-                                crate::pagemenu::show(ui, body, &mut page_acts, &tokens);
+                                crate::imagemenu::show(ui, menu_body, &mut page_acts, &tokens);
+                                crate::pagemenu::show(ui, menu_body, &mut page_acts, &tokens);
+                                if crate::pagemenu::is_open(ui.ctx())
+                                    && let Some(pad) = pad.as_mut()
+                                {
+                                    pad.cancel_grab();
+                                }
                             }
                             if moved.changed.blocks {
                                 ed.rebuild_body();
@@ -10095,6 +10412,8 @@ impl NocturneApp {
             };
             if show_source {
                 self.pencil_pill_rect = None;
+                self.page_last_span = None;
+                self.tool_drag_scroll_lock_y = None;
                 // The code view: the page's files on the left, the one picked on the
                 // right. The page itself is not drawn while it is open, so there is only
                 // ever one editable copy of the page on screen.
@@ -10106,12 +10425,13 @@ impl NocturneApp {
             } else {
                 let scroll = egui::containers::scroll_area::ScrollSource {
                     drag: egui::containers::scroll_area::DragScroll::Never,
-                    mouse_wheel: !wheel_canvas_pan_enabled,
+                    mouse_wheel: scroll_area_takes_wheel,
                     ..egui::containers::scroll_area::ScrollSource::default()
                 };
                 let page_outer = ui.available_rect_before_wrap();
                 let ext_scroll_y = std::mem::take(&mut self.pending_external_scroll_y);
-                let total_scroll_y = ext_scroll_y + finger_pan_delta.y;
+                let total_scroll_y = ext_scroll_y + finger_pan_delta.y + wheel_scroll_y;
+                let prev_scroll_y = self.page_scroll_y;
                 let mut scroll_area = egui::ScrollArea::vertical().id_salt("page-main").auto_shrink([false, false]).scroll_source(scroll);
                 if let Some(target_y) = self.pending_scroll_offset_y.take() {
                     let scroll_id = ui.make_persistent_id("page-main");
@@ -10141,6 +10461,21 @@ impl NocturneApp {
                 let max_cross = scroll_edge - scroll_style.bar_outer_margin;
                 self.page_scroll_strip = (scroll.scroll_bar && shown.content_size.y > shown.inner_rect.height() + 0.5)
                     .then(|| egui::Rect::from_x_y_ranges((max_cross - scroll_style.bar_width)..=max_cross, shown.inner_rect.y_range()));
+                self.page_scroll_y = shown.state.offset().y;
+                self.page_content_height = shown.content_size.y;
+                self.page_view_height = shown.inner_rect.height();
+                let tool_drag_active = pad.as_ref().is_some_and(crate::inkpad::Pad::is_tool_drag_active);
+                let explicit_vertical_scroll = total_scroll_y != 0.0 || wheel_y != 0.0;
+                if tool_drag_active && !explicit_vertical_scroll {
+                    let locked_y = *self.tool_drag_scroll_lock_y.get_or_insert(prev_scroll_y);
+                    if (self.page_scroll_y - locked_y).abs() > 0.5 {
+                        self.pending_scroll_offset_y = Some(locked_y);
+                        self.page_scroll_y = locked_y;
+                        ui.ctx().request_repaint();
+                    }
+                } else {
+                    self.tool_drag_scroll_lock_y = None;
+                }
                 // Sideways the page is a canvas: when what is on it reaches past the view's
                 // sides, a bar along the bottom shows it and moves the canvas (issue #188).
                 let view = shown.inner_rect;
@@ -10148,7 +10483,19 @@ impl NocturneApp {
                 let vertical = shown.content_size.y > view.height() + 0.5;
                 let reserve = if vertical { ui.spacing().scroll.bar_width + ui.spacing().scroll.bar_outer_margin } else { 0.0 };
                 if let Some(span) = page_span {
-                    hbar = crate::hscroll::show(ui.ctx(), egui::Id::new("page-hscroll"), view, span, reserve);
+                    self.page_last_span = Some(span);
+                    hbar = crate::hscroll::show_with_pan(ui.ctx(), egui::Id::new("page-hscroll"), view, span, reserve, extra_wheel_pan_x);
+                    if hbar.track.is_none() && extra_wheel_pan_x != 0.0 && extra_wheel_pan_x.is_finite() {
+                        // Content fits in the view: allow Shift+wheel only to return a previously
+                        // panned canvas back toward 0, never further away into empty space.
+                        if self.canvas_pan.x > 0.0 && extra_wheel_pan_x < 0.0 {
+                            hbar.pan = extra_wheel_pan_x.max(-self.canvas_pan.x);
+                        } else if self.canvas_pan.x < 0.0 && extra_wheel_pan_x > 0.0 {
+                            hbar.pan = extra_wheel_pan_x.min(-self.canvas_pan.x);
+                        }
+                    }
+                } else {
+                    self.page_last_span = None;
                 }
                 // Second frame of Fit All Content: now that `ed.origin` reflects the new zoom,
                 // center `bounds_page.center()` inside `view`.
@@ -10243,11 +10590,46 @@ impl NocturneApp {
                             }
                         }
                     }
+                    let mut selection_pill_rect: Option<egui::Rect> = None;
                     if matches!(self.pointer, ribbon::Pointer::Lasso | ribbon::Pointer::Pick)
                         && pad.as_ref().is_some_and(|p| p.holding() > 0 && !p.gesture_active())
-                        && let Some(selection) = crate::inkpad::held_area(ui.ctx()).filter(|rect| rect.intersects(view))
                     {
-                        crate::ink_selection::selection_actions(ui.ctx(), selection.intersect(view), view, &tokens, &mut pill_acts);
+                        let unclipped_box = pad.as_ref().and_then(|p| p.held_bounds()).map(|[x0, y0, x1, y1]| {
+                            egui::Rect::from_min_max(
+                                ed.origin + vec2(x0 * zoom_scale, y0 * zoom_scale),
+                                ed.origin + vec2(x1 * zoom_scale, y1 * zoom_scale),
+                            )
+                            .expand(3.0)
+                        });
+                        if let Some(selection) = unclipped_box.or_else(|| crate::inkpad::held_area(ui.ctx())) {
+                            let anchor = if selection.intersects(view) {
+                                selection.intersect(view)
+                            } else {
+                                let cx = selection.center().x.clamp(view.left() + 40.0, (view.right() - 40.0).max(view.left()));
+                                let cy = selection.center().y.clamp(view.top() + 56.0, (view.bottom() - 56.0).max(view.top()));
+                                egui::Rect::from_center_size(egui::pos2(cx, cy), vec2(2.0, 2.0))
+                            };
+                            let pill_top_clearance = if tablet_studio {
+                                crate::tablet_chrome::canvas_top_clearance(
+                                    studio_view_rect,
+                                    self.header_pill_rect,
+                                    self.pencil_pill_rect,
+                                    self.session.studio_options().toolbar_dock,
+                                )
+                                .max(map_top_clearance)
+                            } else {
+                                0.0
+                            };
+                            selection_pill_rect = Some(crate::ink_selection::selection_actions(
+                                ui.ctx(),
+                                anchor,
+                                view,
+                                pill_top_clearance,
+                                ed.writable,
+                                &tokens,
+                                &mut pill_acts,
+                            ));
+                        }
                     }
                     let ocr_cfg = self.session.ocr_config();
                     if (ocr_cfg.enabled || ocr_cfg.handwriting_enabled)
@@ -10257,8 +10639,15 @@ impl NocturneApp {
                         && pad.as_ref().is_some_and(|p| p.holding() > 0)
                         && let Some(held_rect) = crate::inkpad::held_area(ui.ctx()).filter(|r| r.width() > 0.0 && r.height() > 0.0)
                     {
-                        start_ocr =
-                            crate::math_ocr::convert_buttons(ui.ctx(), held_rect, view, ocr_cfg.enabled, ocr_cfg.handwriting_enabled, &tokens);
+                        start_ocr = crate::math_ocr::convert_buttons_avoiding(
+                            ui.ctx(),
+                            held_rect,
+                            view,
+                            selection_pill_rect,
+                            ocr_cfg.enabled,
+                            ocr_cfg.handwriting_enabled,
+                            &tokens,
+                        );
                     }
                     if show_minimap {
                         let stroke_bounds =
@@ -10333,6 +10722,9 @@ impl NocturneApp {
             }
         }
         self.cursor = cursor;
+        if let Some(error) = copy_error {
+            self.complain(&error);
+        }
         if let Some((path, line)) = save_cols {
             self.run("page.columns", &params(&[("path", &path), ("widths", &line)]));
         }
@@ -10345,10 +10737,10 @@ impl NocturneApp {
         }
         if let Some(action) = file_action {
             match action {
-                crate::codeview::FileAction::CopyPath(path) => {
-                    ui.ctx().copy_text(path);
-                    self.say(crate::tl_id!("ui.full_path_copied"));
-                }
+                crate::codeview::FileAction::CopyPath(path) => match self.clipboard.set_text(&path) {
+                    Ok(()) => self.say(crate::tl_id!("ui.full_path_copied")),
+                    Err(error) => self.complain(&error),
+                },
                 crate::codeview::FileAction::OpenFolder(path) => match open_folder(&path) {
                     Ok(()) => self.say(crate::tl_id!("ui.opened_the_containing_folder")),
                     Err(e) => {
@@ -11182,7 +11574,7 @@ impl NocturneApp {
                             // the Add page button above them) are what the page list shows next
                             // (issue #139).
                             self.selected = Some(dir.clone());
-                            if let Some(page) = first_page(self.session.tree(), &dir) {
+                            if let Some(page) = first_page_under(self.session.tree(), &dir) {
                                 self.open_page(&page);
                             }
                         }
@@ -12193,7 +12585,16 @@ impl NocturneApp {
     /// Answers one control request. Methods: see `docs/control-protocol.md`.
     pub fn handle_control(&mut self, ctx: &Context, req: ControlRequest) {
         if req.method == "ui.screenshot" {
-            let path = req.params.get("path").and_then(Value::as_str).map(PathBuf::from);
+            let path = match req.params.get("path").and_then(Value::as_str) {
+                Some(raw) => match confine_screenshot_path(self.session.root(), raw) {
+                    Ok(p) => Some(p),
+                    Err(error) => {
+                        req.respond(Err(error));
+                        return;
+                    }
+                },
+                None => None,
+            };
             ctx.request_screenshot(move |image| {
                 req.respond(encode_screenshot(&image, path.as_deref()));
             });
@@ -12219,6 +12620,14 @@ impl NocturneApp {
                 {
                     let _ = pad.save();
                 }
+                let open_before = self.editor.as_ref().map(|ed| {
+                    let page_file = nocturne_store::tree::page_file(&ed.dir).and_then(|(_, f)| std::fs::read(&f).ok().map(|b| (f, b)));
+                    let node_toml = ed.dir.join("_node.toml");
+                    let node_bytes = std::fs::read(&node_toml).ok();
+                    let ink_svg = ed.dir.join("ink.svg");
+                    let ink_bytes = std::fs::read(&ink_svg).ok();
+                    (ed.dir.clone(), page_file, (node_toml, node_bytes), (ink_svg, ink_bytes))
+                });
                 let out = self.session.run(id, &params).map_err(|e| e.to_string())?;
                 if id == "sync.configure" {
                     self.sync_has_token = None;
@@ -12228,19 +12637,30 @@ impl NocturneApp {
                     if self.tablet_tools_minimized {
                         self.tool_settings_open = false;
                     }
-                } else if id == "page.canvas_layout" && params.contains_key("layout") {
-                    if let Some(ed) = self.editor.as_mut()
-                        && let Ok(layout) = nocturne_store::page::canvas_layout(&ed.dir)
-                    {
-                        ed.canvas_layout = layout;
-                    }
-                    self.sync_dirty_since_last = true;
-                    self.last_local_edit_at = Some(Instant::now());
                 } else if id == "sync.now"
                     && let Some(dir) = self.editor.as_ref().map(|ed| ed.dir.clone())
                     && dir.is_dir()
                 {
                     self.open_page(&dir);
+                } else if let Some((dir, before_file, (node_toml, before_node), (ink_svg, before_ink))) = open_before
+                    && self.editor.as_ref().is_some_and(|ed| ed.dir == dir)
+                    && dir.is_dir()
+                {
+                    let file_changed =
+                        before_file.as_ref().is_some_and(|(file, bytes)| std::fs::read(file).ok().as_deref() != Some(bytes.as_slice()))
+                            || std::fs::read(&node_toml).ok() != before_node
+                            || std::fs::read(&ink_svg).ok() != before_ink;
+                    if file_changed {
+                        self.open_page_inner(&dir);
+                        self.sync_dirty_since_last = true;
+                        self.last_local_edit_at = Some(Instant::now());
+                    } else if matches!(id, "page.attach" | "page.detach") {
+                        if let Some(ed) = self.editor.as_mut() {
+                            ed.attachments = nocturne_store::assets::list(&dir);
+                        }
+                        self.sync_dirty_since_last = true;
+                        self.last_local_edit_at = Some(Instant::now());
+                    }
                 }
                 if self.editor.as_ref().is_some_and(|ed| !ed.dir.exists()) {
                     self.editor = None;
@@ -12350,8 +12770,30 @@ impl NocturneApp {
                 let name = text("key").ok_or("missing key")?;
                 let key = egui::Key::from_name(name).ok_or_else(|| format!("unknown key '{name}'"))?;
                 let modifiers = egui::Modifiers { alt: flag("alt"), ctrl: flag("ctrl"), shift: flag("shift"), mac_cmd: false, command: flag("ctrl") };
-                for pressed in [true, false] {
-                    self.event_frames.push_back(vec![egui::Event::Key { key, physical_key: Some(key), pressed, repeat: false, modifiers }]);
+                let clip = if flag("raw") {
+                    None
+                } else if modifiers.command_only() {
+                    match key {
+                        egui::Key::C => Some(egui::Event::Copy),
+                        egui::Key::X => Some(egui::Event::Cut),
+                        _ => None,
+                    }
+                } else if modifiers.is_none() {
+                    match key {
+                        egui::Key::Copy => Some(egui::Event::Copy),
+                        egui::Key::Cut => Some(egui::Event::Cut),
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
+                if let Some(event) = clip {
+                    self.event_frames.push_back(vec![event]);
+                    self.event_frames.push_back(vec![egui::Event::Key { key, physical_key: Some(key), pressed: false, repeat: false, modifiers }]);
+                } else {
+                    for pressed in [true, false] {
+                        self.event_frames.push_back(vec![egui::Event::Key { key, physical_key: Some(key), pressed, repeat: false, modifiers }]);
+                    }
                 }
                 ctx.request_repaint();
                 Ok(json!({}))
@@ -12442,6 +12884,10 @@ impl NocturneApp {
             "window": {"width": screen.width(), "height": screen.height(), "pixelsPerPoint": ctx.pixels_per_point()},
             "canvas": {
                 "viewOffset": [self.canvas_pan.x, self.canvas_pan.y],
+                "scrollY": self.page_scroll_y,
+                "effectiveScrollY": self.page_scroll_y - self.canvas_pan.y,
+                "contentHeight": self.page_content_height,
+                "viewHeight": self.page_view_height,
                 // The sideways scroll bar along the page's bottom and its thumb, as
                 // [left, top, right, bottom] in screen points, or null when everything fits.
                 "horizontalBar": self.page_hbar.map(|(track, _)| [track.min.x, track.min.y, track.max.x, track.max.y]),
@@ -12479,7 +12925,13 @@ impl NocturneApp {
             "windowFrame": if self.frameless { "own" } else { "system" },
             "quickAccess": {"shown": self.qat.show, "below": self.qat.below, "hidden": self.qat.hidden},
             // Folded to its tab names (Ctrl+F1), and whether a clicked tab shows it over the page.
-            "ribbon": {"collapsed": self.ribbon_collapsed, "shown": !self.ribbon_folded() || self.ribbon_peek, "tab": self.ribbon_tab},
+            "ribbon": {
+                "collapsed": self.ribbon_collapsed,
+                "shown": !self.ribbon_folded() || self.ribbon_peek,
+                "tab": self.ribbon_tab,
+                "scrollX": self.ribbon_scroll_x,
+                "maxScrollX": self.ribbon_max_scroll_x,
+            },
             // Whether a dialog is up over the window (Android's Back closes it first).
             "dialogOpen": self.dialog.is_some(),
             "formattingBarVisible": self.formatting_bar_visible(),
@@ -12665,14 +13117,8 @@ impl NocturneApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
             self.window_level_pending = false;
         }
-        if let Some(text) = self.pending_copy.take() {
-            if let Some(html) = self.pending_copy_html.take() {
-                if self.clipboard.set_html(&html, &text).is_err() {
-                    ctx.copy_text(text);
-                }
-            } else {
-                ctx.copy_text(text);
-            }
+        if self.pending_copy.is_some() {
+            self.flush_pending_copy(Some(ctx));
         }
         self.last_ctx_is_ios = ctx.os() == egui::os::OperatingSystem::IOS;
         self.compact_layout(ctx);
@@ -12780,6 +13226,7 @@ impl NocturneApp {
         self.replay_typing(ctx);
         self.switch_by_device(ctx);
         self.pen_keys(ctx);
+        self.tag_keys(ctx);
         self.direction_keys(ctx);
         self.hierarchy_keys(ctx);
         self.restore_last_page();
@@ -12977,6 +13424,60 @@ pub(crate) fn open_file_for_viewer(file: &Path) -> std::io::Result<()> {
     }
 }
 
+/// Resolves a `ui.screenshot` target path and confines it to the notebooks root folder,
+/// matching the engine/MCP path confinement promise in `docs/mcp.md`.
+fn confine_screenshot_path(root: &Path, raw: &str) -> Result<PathBuf, String> {
+    if raw.trim().is_empty() || raw.contains('\0') {
+        return Err("screenshot path must not be empty".into());
+    }
+    let canonical_root = std::fs::canonicalize(root).map_err(|e| format!("cannot resolve notebooks root: {e}"))?;
+    let candidate = Path::new(raw);
+    let joined = if candidate.is_absolute() { candidate.to_path_buf() } else { canonical_root.join(candidate) };
+    // Normalize lexically first so `..` components are evaluated against the root.
+    let mut normalized = PathBuf::new();
+    for component in joined.components() {
+        match component {
+            std::path::Component::Prefix(prefix) => normalized.push(prefix.as_os_str()),
+            std::path::Component::RootDir => normalized.push(component.as_os_str()),
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                if !normalized.pop() {
+                    return Err("screenshot path escapes the notebooks folder".into());
+                }
+            }
+            std::path::Component::Normal(part) => normalized.push(part),
+        }
+    }
+    // Check the deepest existing ancestor (including dangling symlinks via `symlink_metadata`)
+    // after canonicalization so symlinks cannot escape `root`.
+    let mut probe = normalized.as_path();
+    let mut tail: Vec<std::ffi::OsString> = Vec::new();
+    let canonical_ancestor = loop {
+        if probe.symlink_metadata().is_ok() {
+            break std::fs::canonicalize(probe).map_err(|e| format!("cannot resolve screenshot path: {e}"))?;
+        }
+        let Some(name) = probe.file_name() else {
+            return Err("screenshot path escapes the notebooks folder".into());
+        };
+        tail.push(name.to_os_string());
+        let Some(parent) = probe.parent() else {
+            return Err("screenshot path escapes the notebooks folder".into());
+        };
+        probe = parent;
+    };
+    if !canonical_ancestor.starts_with(&canonical_root) {
+        return Err("screenshot path must stay inside the notebooks folder".into());
+    }
+    let mut resolved = canonical_ancestor;
+    for part in tail.into_iter().rev() {
+        resolved.push(part);
+    }
+    if resolved == canonical_root || resolved.is_dir() {
+        return Err("screenshot path must name a file inside the notebooks folder".into());
+    }
+    Ok(resolved)
+}
+
 /// Saves a screenshot to `path`, or returns it as base64 PNG in the reply.
 fn encode_screenshot(image: &egui::ColorImage, path: Option<&Path>) -> Result<Value, String> {
     let [w, h] = image.size;
@@ -13049,6 +13550,55 @@ mod alert_tests {
     fn release_builds_default_local_collection_to_off() {
         assert_eq!(default_telemetry_level(false), "none");
         assert_eq!(default_telemetry_level(true), "debug");
+    }
+
+    #[test]
+    fn initial_telemetry_level_respects_build_default_and_saved_setting() {
+        let t = nocturne_store::testing::TempDir::new("wizard-telemetry-default");
+        let settings = nocturne_store::Settings::at(t.path().join("settings.toml"));
+        assert_eq!(initial_telemetry_level(&settings, false), "none");
+        assert_eq!(initial_telemetry_level(&settings, true), "debug");
+
+        settings.set("telemetry_level", "   ").expect("blank");
+        assert_eq!(initial_telemetry_level(&settings, false), "none");
+        assert_eq!(initial_telemetry_level(&settings, true), "debug");
+
+        settings.set("telemetry_level", "invalid").expect("invalid");
+        assert_eq!(initial_telemetry_level(&settings, false), "none");
+        assert_eq!(initial_telemetry_level(&settings, true), "debug");
+
+        settings.set("telemetry_level", "usage").expect("usage");
+        assert_eq!(initial_telemetry_level(&settings, false), "usage");
+        assert_eq!(initial_telemetry_level(&settings, true), "usage");
+    }
+
+    #[test]
+    fn confine_screenshot_path_blocks_escapes_and_allows_paths_inside_root() {
+        let t = nocturne_store::testing::TempDir::new("screenshot-confinement");
+        let root = t.path().join("notebooks");
+        std::fs::create_dir_all(root.join("sub")).expect("mkdir");
+
+        // Relative and absolute paths inside root succeed.
+        let rel = confine_screenshot_path(&root, "shot.png").expect("relative path inside root");
+        assert!(rel.starts_with(std::fs::canonicalize(&root).expect("canon")));
+        let nested = confine_screenshot_path(&root, "sub/shot.png").expect("nested path inside root");
+        assert!(nested.ends_with("shot.png"));
+        let abs = root.join("sub").join("abs.png");
+        let abs_res = confine_screenshot_path(&root, &abs.to_string_lossy()).expect("absolute path inside root");
+        assert!(abs_res.ends_with("abs.png"));
+
+        // Escapes via `..`, outside absolute paths, rooted/drive-relative paths, empty paths, and directories are rejected.
+        assert!(confine_screenshot_path(&root, "../escape.png").is_err());
+        assert!(confine_screenshot_path(&root, "sub/../../escape.png").is_err());
+        assert!(confine_screenshot_path(&root, &t.path().join("outside.png").to_string_lossy()).is_err());
+        assert!(confine_screenshot_path(&root, "/escape.png").is_err());
+        #[cfg(windows)]
+        {
+            assert!(confine_screenshot_path(&root, "\\escape.png").is_err());
+            assert!(confine_screenshot_path(&root, "C:escape.png").is_err());
+        }
+        assert!(confine_screenshot_path(&root, "").is_err());
+        assert!(confine_screenshot_path(&root, "sub").is_err());
     }
 
     #[test]
@@ -15000,6 +15550,166 @@ mod m2_regression_tests {
         let new_origin = h.state().editor.as_ref().expect("editor").origin;
         let anchored = new_origin + (old_center - old_origin) * 1.5;
         assert!(anchored.distance(new_center) < 2.0, "{anchored:?} should follow {new_center:?}");
+    }
+
+    #[test]
+    fn android_shaped_touch_navigates_one_finger_pan_two_finger_pan_pinch_and_draws_with_pen_or_finger_mode() {
+        use crate::stylus::{AndroidTouchTool, android_touch_force};
+
+        let make_harness = |name: &str, finger_drawing: bool| {
+            let (_t, mut app, _s) = setup_app(name, "Line one\n\nLine two\n");
+            app.hide_title = true;
+            app.set_finger_drawing(finger_drawing);
+            app.ribbon_act(ribbon::Act::InkPointer(ribbon::Pointer::Write));
+            let mut h: H = egui_kittest::Harness::builder()
+                .with_size(vec2(1180.0, 820.0))
+                .with_accessibility_check(false)
+                .build_ui_state(|ui, app: &mut NocturneApp| app.show(ui), app);
+            settle(&mut h);
+            (_t, h)
+        };
+
+        let device_id = egui::TouchDeviceId(1);
+        let touch = |id: u64, phase, pos, force| egui::Event::Touch { device_id, id: egui::TouchId(id), phase, pos, force };
+
+        // 1) Negative control: an unpatched Android finger carrying raw pressure (Some(0.45)) is
+        // misclassified as a stylus in Write mode, draws ink instead of panning, and blocks pinch.
+        {
+            let (_t, mut h) = make_harness("android-raw-force-negative", false);
+            let center = h.state().page_view_rect.expect("page view").center();
+            let pan_before = h.state().canvas_pan;
+            h.input_mut().events.extend([
+                touch(1, egui::TouchPhase::Start, center, Some(0.45)),
+                egui::Event::PointerMoved(center),
+                egui::Event::PointerButton { pos: center, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE },
+            ]);
+            h.step();
+            let dragged = center + vec2(80.0, 40.0);
+            h.input_mut().events.extend([touch(1, egui::TouchPhase::Move, dragged, Some(0.45)), egui::Event::PointerMoved(dragged)]);
+            h.step();
+            h.input_mut().events.extend([
+                touch(1, egui::TouchPhase::End, dragged, Some(0.45)),
+                egui::Event::PointerButton { pos: dragged, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE },
+            ]);
+            settle(&mut h);
+            assert_eq!(h.state().canvas_pan, pan_before, "unfiltered Android finger force blocks one-finger pan");
+            assert!(h.state().pad.as_ref().map_or(0, crate::inkpad::Pad::strokes) > 0, "unfiltered Android finger force draws as a pen");
+
+            // Two-finger pinch with unfiltered force is also blocked.
+            h.input_mut().events.extend([
+                touch(10, egui::TouchPhase::Start, center - vec2(40.0, 0.0), Some(0.4)),
+                touch(11, egui::TouchPhase::Start, center + vec2(40.0, 0.0), Some(0.4)),
+            ]);
+            h.step();
+            h.input_mut().events.extend([
+                touch(10, egui::TouchPhase::Move, center - vec2(60.0, 0.0), Some(0.4)),
+                touch(11, egui::TouchPhase::Move, center + vec2(60.0, 0.0), Some(0.4)),
+            ]);
+            h.step();
+            assert_eq!(h.state().zoom_percent(), 100, "unfiltered Android finger force blocks pinch zoom");
+        }
+
+        // 2) Patched Android finger (pressure 0.45 filtered by AndroidTouchTool::Finger -> None):
+        // one-finger pan, two-finger pan + pinch all work, and no ink is drawn with finger drawing off.
+        {
+            let (_t, mut h) = make_harness("android-gated-nav", false);
+            let center = h.state().page_view_rect.expect("page view").center();
+            let pan_before = h.state().canvas_pan;
+            let finger_force = android_touch_force(AndroidTouchTool::Finger, 0.45);
+            let dragged = center + vec2(90.0, 0.0);
+            h.input_mut().events.extend([
+                touch(1, egui::TouchPhase::Start, center, finger_force),
+                egui::Event::PointerMoved(center),
+                egui::Event::PointerButton { pos: center, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE },
+            ]);
+            h.step();
+            h.input_mut().events.extend([touch(1, egui::TouchPhase::Move, dragged, finger_force), egui::Event::PointerMoved(dragged)]);
+            h.step();
+            h.input_mut().events.extend([
+                touch(1, egui::TouchPhase::End, dragged, finger_force),
+                egui::Event::PointerButton { pos: dragged, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE },
+            ]);
+            settle(&mut h);
+            assert!(
+                (h.state().canvas_pan - pan_before).length() > 10.0,
+                "Android finger drag must pan the canvas: {:?} -> {:?}",
+                pan_before,
+                h.state().canvas_pan
+            );
+            assert_eq!(h.state().pad.as_ref().map_or(0, crate::inkpad::Pad::strokes), 0, "finger pan must not draw ink");
+
+            // Two-finger pan + pinch zoom in Write mode.
+            let old_center = h.state().page_view_rect.expect("page view").center();
+            h.input_mut().events.push(egui::Event::PointerMoved(old_center - vec2(40.0, 0.0)));
+            h.step();
+            h.input_mut().events.extend([
+                touch(2, egui::TouchPhase::Start, old_center - vec2(40.0, 0.0), finger_force),
+                touch(3, egui::TouchPhase::Start, old_center + vec2(40.0, 0.0), finger_force),
+            ]);
+            h.step();
+            let old_origin = h.state().editor.as_ref().expect("editor").origin;
+            let new_center = old_center + vec2(45.0, -30.0);
+            h.input_mut().events.extend([
+                touch(2, egui::TouchPhase::Move, new_center - vec2(60.0, 0.0), finger_force),
+                touch(3, egui::TouchPhase::Move, new_center + vec2(60.0, 0.0), finger_force),
+            ]);
+            h.step();
+            assert_eq!(h.state().zoom_percent(), 150, "Android two-finger pinch must zoom");
+            h.input_mut().events.extend([
+                touch(2, egui::TouchPhase::End, new_center - vec2(60.0, 0.0), finger_force),
+                touch(3, egui::TouchPhase::End, new_center + vec2(60.0, 0.0), finger_force),
+            ]);
+            settle(&mut h);
+            let new_origin = h.state().editor.as_ref().expect("editor").origin;
+            let anchored = new_origin + (old_center - old_origin) * 1.5;
+            assert!(anchored.distance(new_center) < 3.0, "Android two-finger pan+pinch anchor: {anchored:?} vs {new_center:?}");
+
+            // An Android stylus (S Pen) still carries pressure and draws ink.
+            let pen_force = android_touch_force(AndroidTouchTool::Stylus, 0.6);
+            let p0 = old_center;
+            let p1 = old_center + vec2(60.0, 20.0);
+            h.input_mut().events.extend([
+                touch(4, egui::TouchPhase::Start, p0, pen_force),
+                egui::Event::PointerMoved(p0),
+                egui::Event::PointerButton { pos: p0, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE },
+            ]);
+            h.step();
+            h.input_mut().events.extend([touch(4, egui::TouchPhase::Move, p1, pen_force), egui::Event::PointerMoved(p1)]);
+            h.step();
+            h.input_mut().events.extend([
+                touch(4, egui::TouchPhase::End, p1, pen_force),
+                egui::Event::PointerButton { pos: p1, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE },
+            ]);
+            settle(&mut h);
+            assert!(h.state().pad.as_ref().map_or(0, crate::inkpad::Pad::strokes) > 0, "Android stylus must still draw ink");
+        }
+
+        // 3) Finger drawing ON still lets an Android finger draw ink when a pen tool is selected.
+        {
+            let (_t, mut h) = make_harness("android-finger-drawing-on", true);
+            h.state_mut().ribbon_act(ribbon::Act::InkPen(0));
+            settle(&mut h);
+            let center = h.state().page_view_rect.expect("page view").center();
+            let finger_force = android_touch_force(AndroidTouchTool::Finger, 0.45);
+            let end = center + vec2(70.0, 25.0);
+            h.input_mut().events.extend([
+                touch(5, egui::TouchPhase::Start, center, finger_force),
+                egui::Event::PointerMoved(center),
+                egui::Event::PointerButton { pos: center, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE },
+            ]);
+            h.step();
+            h.input_mut().events.extend([touch(5, egui::TouchPhase::Move, end, finger_force), egui::Event::PointerMoved(end)]);
+            h.step();
+            h.input_mut().events.extend([
+                touch(5, egui::TouchPhase::End, end, finger_force),
+                egui::Event::PointerButton { pos: end, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE },
+            ]);
+            settle(&mut h);
+            assert!(
+                h.state().pad.as_ref().map_or(0, crate::inkpad::Pad::strokes) > 0,
+                "Android finger must still draw ink when finger_drawing is enabled"
+            );
+        }
     }
 
     #[test]

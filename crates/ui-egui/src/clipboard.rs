@@ -21,6 +21,9 @@ mod arboard;
 #[cfg(target_os = "ios")]
 #[path = "clipboard.ios.rs"]
 mod arboard;
+#[cfg(target_os = "windows")]
+#[path = "clipboard.win.rs"]
+mod win_ink;
 
 /// The clipboard as the app uses it. The app holds one of these, made at startup, so that the
 /// system clipboard is the only place a platform's clipboard is reached.
@@ -33,10 +36,24 @@ pub trait Board {
     fn picture(&mut self) -> Option<Picture>;
     /// Whether a picture is on the clipboard now.
     fn has_picture(&mut self) -> bool;
+    /// Whether this backend is connected to an actual clipboard (false for [`Unavailable`]).
+    fn is_available(&self) -> bool {
+        true
+    }
+    /// Cheap check for whether the clipboard holds any pasteable content (text, HTML, or image).
+    /// Platform backends override this to probe pasteboard types without pulling content.
+    fn has_content(&mut self) -> bool {
+        self.text().is_some() || self.has_picture() || self.html().is_some()
+    }
     /// Puts plain text on the clipboard.
     fn set_text(&mut self, text: &str) -> Result<(), String>;
     /// Puts the same item on the clipboard as HTML and as plain text.
     fn set_html(&mut self, html: &str, text: &str) -> Result<(), String>;
+    /// Puts copied ink on the clipboard as editable SVG plus an optional rendered PNG image
+    /// so Nocturne pastes editable strokes while other apps receive a picture.
+    fn set_ink(&mut self, svg: &str, _png: Option<&Picture>) -> Result<(), String> {
+        self.set_text(svg)
+    }
 }
 
 /// The operating system's clipboard. On Windows this is the clipboard the user shares with
@@ -61,6 +78,9 @@ impl Board for System {
     }
     fn set_html(&mut self, html: &str, text: &str) -> Result<(), String> {
         set_html(html, text)
+    }
+    fn set_ink(&mut self, svg: &str, png: Option<&Picture>) -> Result<(), String> {
+        set_ink(svg, png)
     }
 }
 
@@ -87,6 +107,12 @@ impl Board for Unavailable {
         None
     }
     fn has_picture(&mut self) -> bool {
+        false
+    }
+    fn has_content(&mut self) -> bool {
+        false
+    }
+    fn is_available(&self) -> bool {
         false
     }
     fn set_text(&mut self, _text: &str) -> Result<(), String> {
@@ -166,6 +192,25 @@ pub fn set_text(text: &str) -> Result<(), String> {
 /// together lets each receiving application choose the richer form it understands.
 pub fn set_html(html: &str, text: &str) -> Result<(), String> {
     with_writer(|board| board.set().html(html.to_string(), Some(text.to_string())))
+}
+
+/// Put copied ink on the system clipboard as editable SVG alongside rendered image formats
+/// where the platform supports multi-format clipboard writes.
+#[cfg(target_os = "windows")]
+pub fn set_ink(svg: &str, png: Option<&Picture>) -> Result<(), String> {
+    win_ink::set_ink(svg, png)
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn set_ink(svg: &str, _png: Option<&Picture>) -> Result<(), String> {
+    set_text(svg)
+}
+
+/// True when an ink SVG payload carries visible path outlines (`d="..."`) suitable for external
+/// SVG-preferring apps (`image/svg+xml` / `public.svg-image`).
+#[must_use]
+pub fn svg_has_visible_outlines(svg: &str) -> bool {
+    nocturne_ink::svg::has_visible_outlines(svg)
 }
 
 /// The rich HTML flavor for a copied page link.

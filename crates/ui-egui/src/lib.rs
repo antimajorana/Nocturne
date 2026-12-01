@@ -46,6 +46,7 @@ pub mod input_language {
 }
 mod canvas_paper;
 pub mod ink_color;
+pub mod ink_raster;
 mod ink_selection;
 pub mod inkpad;
 pub mod math_ocr;

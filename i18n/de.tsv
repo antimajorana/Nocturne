@@ -791,3 +791,11 @@
 @id	ui.welcome_wizard_finish	Fertig
 @id	ui.welcome_wizard_done_title	Vielen Dank
 @id	ui.welcome_wizard_done_body	Nocturne ist einsatzbereit. Deine Auswahl ist gespeichert. Diese Einrichtung erscheint erst wieder, wenn du die Einstellungen zurücksetzt.
+@id	ui.duplicate	Duplizieren
+@id	ui.ink_paste_page_full	Diese Seite enthält bereits {have} Striche; Seiten fassen höchstens {max}.
+@id	ui.ink_paste_partial	{pasted} von {total} Strichen eingefügt; Seiten fassen höchstens {max}.
+@id	ui.ink_paste_non_editable	Die kopierte Freihandzeichnung konnte nicht eingefügt werden, da das SVG keine bearbeitbare Nocturne-Zeichnung ist.
+@id	ui.ink_paste_empty	Es gibt keine Freihandstriche zum Einfügen.
+@id	ui.notes_as_plain_folders_pick_a_page_to_start	Notizen als einfache Ordner. Wähle eine Seite in der Seitenleiste aus.
+@id	ui.more_commands_to_the_left	Weitere Befehle links
+@id	ui.more_commands_to_the_right	Weitere Befehle rechts

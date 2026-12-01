@@ -15,6 +15,7 @@ pub struct MemoryBoard(Arc<Mutex<Held>>);
 struct Held {
     text: Option<String>,
     html: Option<String>,
+    ink_png: Option<(Vec<u8>, u32, u32)>,
 }
 
 impl MemoryBoard {
@@ -27,11 +28,18 @@ impl MemoryBoard {
         self.0.lock().ok().and_then(|held| held.text.clone()).unwrap_or_default()
     }
 
+    /// The rendered PNG image written by `set_ink`, if any.
+    #[allow(dead_code)]
+    pub fn read_ink_png(&self) -> Option<(Vec<u8>, u32, u32)> {
+        self.0.lock().ok().and_then(|held| held.ink_png.clone())
+    }
+
     /// Puts plain text on the clipboard, as another program would.
     pub fn put_text(&self, text: &str) {
         if let Ok(mut held) = self.0.lock() {
             held.text = Some(text.to_string());
             held.html = None;
+            held.ink_png = None;
         }
     }
 }
@@ -62,6 +70,16 @@ impl Board for MemoryBoard {
         if let Ok(mut held) = self.0.lock() {
             held.text = Some(text.to_string());
             held.html = Some(html.to_string());
+            held.ink_png = None;
+        }
+        Ok(())
+    }
+
+    fn set_ink(&mut self, svg: &str, png: Option<&Picture>) -> Result<(), String> {
+        if let Ok(mut held) = self.0.lock() {
+            held.text = Some(svg.to_string());
+            held.html = None;
+            held.ink_png = png.map(|p| (p.png.clone(), p.width, p.height));
         }
         Ok(())
     }

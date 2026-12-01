@@ -225,6 +225,83 @@ pub fn outline(stroke: &Stroke) -> Vec<(f32, f32)> {
     out
 }
 
+/// Like [`outline`], but simplifies the left and right ribbon edges with Ramer-Douglas-Peucker
+/// at tolerance `tol` (in page points) before joining the untouched round end caps.
+///
+/// Used when writing SVG so curved ribbons stay visually identical while dropping redundant
+/// collinear samples from the `STEP = 0.34` pt centreline resampling.
+pub fn outline_simplified(stroke: &Stroke, tol: f32) -> Vec<(f32, f32)> {
+    if !tol.is_finite() || tol <= 0.0 {
+        return outline(stroke);
+    }
+    let n = centre_len(&stroke.dabs);
+    if n == 0 {
+        return Vec::new();
+    }
+    if n == 1 {
+        let Some(first) = stroke.dabs.first().copied() else { return Vec::new() };
+        return circle(first.x, first.y, width_at(stroke, first.pressure) / 2.0);
+    }
+    let mut left: Vec<(f32, f32)> = Vec::with_capacity(n);
+    let mut right: Vec<(f32, f32)> = Vec::with_capacity(n);
+    let Some((first, second, before_last, last)) = push_sides(stroke, &mut left, &mut right) else {
+        return Vec::new();
+    };
+    let mut out = simplify_polyline(&left, tol);
+    let right_simple = simplify_polyline(&right, tol);
+    out.reserve(right_simple.len() + 2 * (CAP + 1));
+    push_half_circle(&mut out, last, width_at(stroke, last.pressure) / 2.0, before_last, (1.0, 0.0));
+    out.extend(right_simple.into_iter().rev());
+    push_half_circle(&mut out, first, width_at(stroke, first.pressure) / 2.0, second, (-1.0, 0.0));
+    out
+}
+
+fn point_segment_dist_sq(p: (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let len_sq = dx * dx + dy * dy;
+    if len_sq <= f32::EPSILON {
+        let (ex, ey) = (p.0 - a.0, p.1 - a.1);
+        return ex * ex + ey * ey;
+    }
+    let t = (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / len_sq).clamp(0.0, 1.0);
+    let (px, py) = (a.0 + t * dx, a.1 + t * dy);
+    let (ex, ey) = (p.0 - px, p.1 - py);
+    ex * ex + ey * ey
+}
+
+fn simplify_polyline(pts: &[(f32, f32)], tol: f32) -> Vec<(f32, f32)> {
+    if pts.len() <= 2 || !tol.is_finite() || tol <= 0.0 {
+        return pts.to_vec();
+    }
+    let tol_sq = tol * tol;
+    let mut keep = vec![false; pts.len()];
+    keep[0] = true;
+    keep[pts.len() - 1] = true;
+    let mut stack = vec![(0usize, pts.len() - 1)];
+    while let Some((start, end)) = stack.pop() {
+        if end <= start + 1 {
+            continue;
+        }
+        let a = pts[start];
+        let b = pts[end];
+        let mut best_idx = None;
+        let mut best_dist = tol_sq;
+        for (i, &p) in pts.iter().enumerate().take(end).skip(start + 1) {
+            let d = point_segment_dist_sq(p, a, b);
+            if d > best_dist {
+                best_dist = d;
+                best_idx = Some(i);
+            }
+        }
+        if let Some(mid) = best_idx {
+            keep[mid] = true;
+            stack.push((start, mid));
+            stack.push((mid, end));
+        }
+    }
+    pts.iter().enumerate().filter_map(|(i, &p)| keep[i].then_some(p)).collect()
+}
+
 /// A ring of points around a dot, for a stroke that never moved.
 fn circle(x: f32, y: f32, r: f32) -> Vec<(f32, f32)> {
     let n = CAP * 2;

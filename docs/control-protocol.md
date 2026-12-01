@@ -50,7 +50,7 @@ returns `{}`); later requests on the same connection may leave it out. Replies:
 | `auth` | none | `{}` |
 | `engine.commands` | none | every command: `id`, `label`, `params`, `changesTree` |
 | `engine.execute` | `command`, `params` (object) | the command's output; same as `nocturne-cli run` |
-| `ui.inspect` | none | visible tree rows, open page, canvas `viewOffset` in screen points and `horizontalBar` and `horizontalThumb` (the page's sideways scroll bar and its thumb as `[left, top, right, bottom]` in screen points, or null when the page fits the view) (the caret: its block, text, `at` and `anchor` in characters; `containers`: the boxes the blocks are arranged in; `across`: a selection dragged across more than one block, as the block and byte at each end, or null; `selectedContainer`: the index of the box that is selected, or null; `nav` (`back` and `forward` counts and the `current` page), `quickAccess` (which of Back, Forward, Undo and Redo are shown, `below`, `hidden`); `windowFrame` (`own` when the band across the top is the title bar, `system` when the system draws it); and `history`: how many steps of undo the page is keeping, where in them it is, and whether undo and redo have anywhere to go), theme, window size, `pageDiagrams` (the same counts for the Mermaid diagrams of the page as it is drawn, `found`, `drawn`, `drawing`, `failed`), `panes` (whether the side panel is split into organisers and pages, and whether the organisers column is showing), `tagsSummary` (while Home > Find Tags is open: its `scope`, `page`, `section`, `notebook` or `all`, whether it shows only `unchecked` To Do items, and the `lines` it lists, each with its `tag`, `text`, `done` (for a To Do), `page` and `section`; null while it is closed), `paper` (the rule lines behind the pages, by id) and `pen` (see below) |
+| `ui.inspect` | none | visible tree rows, open page, canvas `viewOffset` in screen points, `scrollY`, `effectiveScrollY` (`scrollY - viewOffset[1]`), `contentHeight`, `viewHeight`, `horizontalBar` and `horizontalThumb` (the page's sideways scroll bar and its thumb as `[left, top, right, bottom]` in screen points, or null when the page fits the view) (the caret: its block, text, `at` and `anchor` in characters; `containers`: the boxes the blocks are arranged in; `across`: a selection dragged across more than one block, as the block and byte at each end, or null; `selectedContainer`: the index of the box that is selected, or null; `nav` (`back` and `forward` counts and the `current` page), `quickAccess` (which of Back, Forward, Undo and Redo are shown, `below`, `hidden`); `windowFrame` (`own` when the band across the top is the title bar, `system` when the system draws it); and `history`: how many steps of undo the page is keeping, where in them it is, and whether undo and redo have anywhere to go), theme, window size, `pageDiagrams` (the same counts for the Mermaid diagrams of the page as it is drawn, `found`, `drawn`, `drawing`, `failed`), `panes` (whether the side panel is split into organisers and pages, and whether the organisers column is showing), `tagsSummary` (while Home > Find Tags is open: its `scope`, `page`, `section`, `notebook` or `all`, whether it shows only `unchecked` To Do items, and the `lines` it lists, each with its `tag`, `text`, `done` (for a To Do), `page` and `section`; null while it is closed), `paper` (the rule lines behind the pages, by id) and `pen` (see below) |
 | `ui.open` | `path` (relative to the notebooks folder) | the same as `ui.inspect`, or an error |
 | `ui.expandAll`, `ui.collapseAll` | none | `{}` |
 | `ui.back`, `ui.forward` | none | `{}`; the page before or after in the pages opened, skipping any that are gone |
@@ -58,18 +58,22 @@ returns `{}`); later requests on the same connection may leave it out. Replies:
 | `ui.theme` | `mode` (`light`, `dark`, `system`), `accent` | `{theme, modePref}` |
 | `ui.click` | `x`, `y`, `button`, `count`, `alt`, `ctrl`, `shift` | `{}` (events are queued one per frame) |
 | `ui.move`, `ui.press`, `ui.release` | `x`, `y`, `button` | `{}` |
-| `ui.key` | `key` (an egui key name), modifiers | `{}` |
+| `ui.key` | `key` (an egui key name), modifiers, `raw` (optional bool) | `{}` (`Ctrl+C` / `Ctrl+X` and `Copy` / `Cut` are delivered as egui `Copy` / `Cut` events, as the native window does, unless `raw: true`) |
 | `ui.text` | `text` | `{}` (typed into the focused widget) |
 | `ui.paste` | `text` | `{}` (pasted, so a tab-separated table becomes a table) |
 | `ui.scroll` | `y` (required), `x`, `shift` | `{}` (scrolls the canvas; negative `y` moves down it, and `shift: true` maps vertical wheel movement to horizontal canvas movement) |
 | `ui.resize` | `width`, `height` | `{}` |
-| `ui.screenshot` | `path` (optional) | the PNG saved to `path`, or returned as base64 |
+| `ui.screenshot` | `path` (optional, confined to the notebooks folder) | the PNG saved to `path` inside the notebooks folder, or returned as base64 |
 | `app.quit` | none | `{}` (saves first) |
 
 Coordinates are in points, not pixels. Middle-button drag pans the canvas in both directions.
-Ordinary wheel movement scrolls vertically; Shift+wheel scrolls horizontally. When the page's content reaches past the sides of the view, a scroll bar along the bottom of the page moves the canvas sideways too; it stops at the ends of the content. `engine.execute`
-saves the open page before it runs, so a command sees what the user sees. Paths in replies from
-the headless runner are redacted.
+Ordinary wheel movement scrolls vertically; Shift+wheel scrolls horizontally and stops at the ends
+of the content. When the page's content reaches past the sides of the view, a scroll bar along the
+bottom of the page moves the canvas sideways too; it stops at the ends of the content.
+`engine.execute` saves the open page before it runs and reloads it afterwards if the command changed
+its file (or refreshes attachments for `page.attach` / `page.detach`), so a command sees what the
+user sees and the open editor never overwrites disk changes. Paths in replies from the headless
+runner are redacted.
 
 ### What `pen` reports
 

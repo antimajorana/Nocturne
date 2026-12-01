@@ -1144,3 +1144,11 @@
 @id	ui.paste_ink	$$$Paste ink@@@
 @id	ui.no_ink_on_clipboard	$$$There is no ink on the clipboard@@@
 @id	ui.cannot_paste_ink	$$$Could not paste the copied ink@@@
+@id	ui.duplicate	$$$Duplicate@@@
+@id	ui.ink_paste_page_full	$$$This page already has {have} strokes; pages hold at most {max}.@@@
+@id	ui.ink_paste_partial	$$$Pasted {pasted} of {total} strokes; pages hold at most {max}.@@@
+@id	ui.ink_paste_non_editable	$$$Could not paste the copied ink because the clipboard SVG is not editable Nocturne ink.@@@
+@id	ui.ink_paste_empty	$$$There are no ink strokes to paste.@@@
+@id	ui.notes_as_plain_folders_pick_a_page_to_start	$$$Notes as plain folders. Pick a page in the sidebar to open it.@@@
+@id	ui.more_commands_to_the_left	$$$More commands to the left@@@
+@id	ui.more_commands_to_the_right	$$$More commands to the right@@@

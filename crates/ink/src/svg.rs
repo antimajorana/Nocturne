@@ -87,6 +87,37 @@ pub fn is_ink(text: &str) -> bool {
     }
 }
 
+/// True when `svg` contains at least one visible path outline (`d="..."`).
+///
+/// Very large clipboard copies from [`write_selection`] omit path outlines past
+/// [`CLIPBOARD_OUTLINE_BUDGET`] while keeping `nc:dabs` for Nocturne paste. Platform clipboard
+/// writers use this check so SVG-preferring external apps do not receive a blank `image/svg+xml`
+/// or `public.svg-image` item and instead fall back to the rendered PNG.
+pub fn has_visible_outlines(svg: &str) -> bool {
+    svg.contains(" d=\"")
+}
+
+/// Tolerance (in page points) used to simplify SVG stroke ribbon edges.
+/// 0.08 pt is far below one display pixel while removing redundant collinear samples.
+const OUTLINE_SIMPLIFY_TOL: f32 = 0.08;
+
+/// Soft size budget (in bytes) for clipboard SVG outlines. Above this size, clipboard copies
+/// omit visible path outlines and keep only `nc:dabs` so large selections stay small and fast;
+/// other apps still receive the rasterized PNG/image format on the clipboard.
+const CLIPBOARD_OUTLINE_BUDGET: usize = 256 * 1024;
+
+/// A number rounded to one decimal place for compact relative clipboard outlines.
+fn num1(v: f32) -> String {
+    if !v.is_finite() {
+        return "0".to_string();
+    }
+    let mut s = format!("{:.1}", v);
+    while s.contains('.') && (s.ends_with('0') || s.ends_with('.')) {
+        s.pop();
+    }
+    if s.is_empty() || s == "-0" { "0".to_string() } else { s }
+}
+
 /// The drawing as SVG.
 pub fn write(drawing: &Drawing, flavour: Flavour) -> String {
     let mut out = String::with_capacity(1024);
@@ -107,7 +138,7 @@ pub fn write(drawing: &Drawing, flavour: Flavour) -> String {
         pencil_grain(&mut out, drawing);
     }
     for stroke in &drawing.strokes {
-        let ring = shape::outline(stroke);
+        let ring = shape::outline_simplified(stroke, OUTLINE_SIMPLIFY_TOL);
         if ring.is_empty() {
             continue;
         }
@@ -143,6 +174,114 @@ pub fn write(drawing: &Drawing, flavour: Flavour) -> String {
     }
     out.push_str("</svg>\n");
     out
+}
+
+/// Serializes a lasso/picked ink selection for the clipboard.
+///
+/// Unlike page `ink.svg` files (which stay anchored at the page origin), a copied selection's
+/// `viewBox`, `width`, and `height` are cropped tightly to the selection's bounds, and the
+/// original top-left is recorded in `nc:origin` for future paste-in-place support. Outlines are
+/// simplified and encoded with compact relative path steps; when a very large selection would
+/// exceed [`CLIPBOARD_OUTLINE_BUDGET`], visible outlines are omitted because [`read`] rebuilds
+/// every stroke from `nc:dabs`.
+pub fn write_selection(strokes: &[Stroke]) -> String {
+    let mut drawing = Drawing::new(1.0, 1.0);
+    for stroke in strokes {
+        if !drawing.add(stroke.clone()) {
+            break;
+        }
+    }
+    if let Some((x0, y0, x1, y1)) = drawing.bounds() {
+        drawing.set_view_box(x0, y0, (x1 - x0).max(1.0), (y1 - y0).max(1.0));
+    }
+    let mut out = String::with_capacity(1024);
+    out.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    out.push_str(&format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:nc=\"{NS}\" nc:origin=\"{x},{y}\" width=\"{w}\" height=\"{h}\" viewBox=\"{x} {y} {w} {h}\">\n",
+        x = num(drawing.view_x),
+        y = num(drawing.view_y),
+        w = num(drawing.width),
+        h = num(drawing.height),
+    ));
+    out.push_str("  <title>Ink</title>\n");
+    // Pre-estimate whether including simplified outlines stays comfortably under budget.
+    let mut outlines: Vec<String> = Vec::new();
+    let mut outline_bytes = 0usize;
+    let mut include_outlines = true;
+    for stroke in &drawing.strokes {
+        let ring = shape::outline_simplified(stroke, OUTLINE_SIMPLIFY_TOL);
+        if ring.is_empty() {
+            outlines.push(String::new());
+            continue;
+        }
+        let d = relative_path_d(&ring);
+        outline_bytes += d.len();
+        if outline_bytes > CLIPBOARD_OUTLINE_BUDGET {
+            include_outlines = false;
+            break;
+        }
+        outlines.push(d);
+    }
+    if include_outlines && drawing.strokes.iter().any(|stroke| stroke.tool == Tool::Pencil) {
+        pencil_grain(&mut out, &drawing);
+    }
+    for (i, stroke) in drawing.strokes.iter().enumerate() {
+        if stroke.is_empty() {
+            continue;
+        }
+        out.push_str("  <path");
+        out.push_str(&format!(" nc:tool=\"{}\" nc:width=\"{}\"", stroke.tool.id(), num(stroke.width)));
+        if (stroke.gain - 1.0).abs() > 0.001 {
+            out.push_str(&format!(" nc:gain=\"{}\"", num(stroke.gain)));
+        }
+        if stroke.curve != PressureCurve::Linear {
+            out.push_str(&format!(" nc:curve=\"{}\"", stroke.curve.write()));
+        }
+        out.push_str(&format!(" nc:dabs=\"{}\"", dabs_text(&stroke.dabs)));
+        out.push_str(&format!(" fill=\"{}\"", stroke.colour.hex()));
+        let opacity = stroke.tool.opacity();
+        if opacity < 1.0 {
+            out.push_str(&format!(" fill-opacity=\"{}\"", num(opacity)));
+        }
+        if include_outlines && let Some(d) = outlines.get(i).filter(|d| !d.is_empty()) {
+            if stroke.tool == Tool::Pencil {
+                out.push_str(" mask=\"url(#nc-pencil-grain)\"");
+            }
+            out.push_str(&format!(" d=\"{d}\""));
+        }
+        out.push_str("/>\n");
+    }
+    out.push_str("</svg>\n");
+    out
+}
+
+fn relative_path_d(ring: &[(f32, f32)]) -> String {
+    let mut d = String::with_capacity(ring.len() * 10);
+    let mut prev = (0.0f32, 0.0f32);
+    for (i, &(x, y)) in ring.iter().enumerate() {
+        let rx = (x * 10.0).round() / 10.0;
+        let ry = (y * 10.0).round() / 10.0;
+        if i == 0 {
+            d.push('M');
+            d.push_str(&num1(rx));
+            d.push(' ');
+            d.push_str(&num1(ry));
+            prev = (rx, ry);
+        } else {
+            let dx = rx - prev.0;
+            let dy = ry - prev.1;
+            if dx.abs() < 0.05 && dy.abs() < 0.05 {
+                continue;
+            }
+            d.push('l');
+            d.push_str(&num1(dx));
+            d.push(' ');
+            d.push_str(&num1(dy));
+            prev = (rx, ry);
+        }
+    }
+    d.push('Z');
+    d
 }
 
 fn pencil_grain(out: &mut String, drawing: &Drawing) {
@@ -588,5 +727,159 @@ mod tests {
         assert_eq!(back.strokes[1].curve, PressureCurve::Soft);
         assert_eq!(back.strokes[2].curve, custom_curve);
         assert_eq!(write(&back, Flavour::Editable), xml);
+    }
+
+    fn legacy_unsimplified_editable_len(drawing: &Drawing) -> usize {
+        // Mirrors pre-fix `svg::write(drawing, Flavour::Editable)` using unsimplified `shape::outline`.
+        let mut out = String::new();
+        out.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+        out.push_str(&format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:nc=\"{NS}\" width=\"{w}\" height=\"{h}\" viewBox=\"{x} {y} {w} {h}\">\n",
+            x = num(drawing.view_x),
+            y = num(drawing.view_y),
+            w = num(drawing.width),
+            h = num(drawing.height),
+        ));
+        out.push_str("  <title>Ink</title>\n");
+        for stroke in &drawing.strokes {
+            let ring = shape::outline(stroke);
+            if ring.is_empty() {
+                continue;
+            }
+            let mut d = String::with_capacity(ring.len() * 14);
+            for (i, (x, y)) in ring.iter().enumerate() {
+                d.push_str(if i == 0 { "M" } else { "L" });
+                d.push_str(&num(*x));
+                d.push(' ');
+                d.push_str(&num(*y));
+                d.push(' ');
+            }
+            d.push('Z');
+            out.push_str(&format!(
+                "  <path nc:tool=\"{}\" nc:width=\"{}\" nc:dabs=\"{}\" fill=\"{}\" d=\"{}\"/>\n",
+                stroke.tool.id(),
+                num(stroke.width),
+                dabs_text(&stroke.dabs),
+                stroke.colour.hex(),
+                d.trim_end(),
+            ));
+        }
+        out.push_str("</svg>\n");
+        out.len()
+    }
+
+    #[test]
+    fn write_selection_crops_view_box_records_origin_and_shrinks_payload() {
+        // One ~300 pt curved pen stroke far out on the canvas: (4112..4416, 2998..3055).
+        let mut stroke = Stroke::new(Tool::Pen, Rgb(0x18, 0x30, 0x90), 3.0);
+        for i in 0..150 {
+            let t = i as f32 / 149.0;
+            let x = 4112.0 + t * 304.0;
+            let y = 3025.0 + (t * std::f32::consts::TAU * 2.0).sin() * 26.0;
+            let p = 0.35 + 0.55 * (t * std::f32::consts::PI).sin();
+            stroke.add(Dab::new(x, y, p));
+        }
+        let expected_bounds = stroke.bounds().expect("stroke bounds");
+        let mut legacy_drawing = Drawing::new(1.0, 1.0);
+        legacy_drawing.add(stroke.clone());
+
+        let legacy_one = legacy_unsimplified_editable_len(&legacy_drawing);
+        let page_one = write(&legacy_drawing, Flavour::Editable);
+        let clip_one = write_selection(std::slice::from_ref(&stroke));
+
+        // D1: viewBox is cropped to selection bounds (not anchored at 0,0) and nc:origin is recorded.
+        let open = find_tag(&clip_one, "<svg").expect("svg tag");
+        let vb = attr(open, "viewBox").as_deref().and_then(parse_view_box).expect("viewBox");
+        assert!((vb[0] - expected_bounds.0).abs() < 0.05, "viewBox x={:?} vs bounds={:?}", vb, expected_bounds);
+        assert!((vb[1] - expected_bounds.1).abs() < 0.05, "viewBox y={:?} vs bounds={:?}", vb, expected_bounds);
+        assert!((vb[2] - (expected_bounds.2 - expected_bounds.0)).abs() < 0.05, "viewBox w={:?}", vb);
+        assert!((vb[3] - (expected_bounds.3 - expected_bounds.1)).abs() < 0.05, "viewBox h={:?}", vb);
+        assert!(attr(open, "nc:origin").is_some(), "nc:origin must be present on selection SVG");
+        assert!(is_ink(&clip_one));
+        assert!(has_visible_outlines(&clip_one), "small selection SVG must carry visible outlines");
+
+        // Round-trip via read() preserves dabs, tool, colour, width.
+        let (back, flat) = read(&clip_one).expect("read selection");
+        assert_eq!(flat, 0);
+        assert_eq!(back.strokes.len(), 1);
+        assert_eq!(back.strokes[0].dabs.len(), stroke.dabs.len());
+        assert_eq!(back.strokes[0].colour, stroke.colour);
+        assert_eq!(back.strokes[0].tool, stroke.tool);
+        assert!((back.strokes[0].width - stroke.width).abs() < 0.01);
+
+        // D2: 1-stroke clipboard SVG is drastically smaller than the legacy unsimplified Editable output.
+        assert!(clip_one.len() < 8_192, "1-stroke clipboard payload {} should be under 8 KB (legacy was {})", clip_one.len(), legacy_one);
+        assert!(clip_one.len() * 4 <= legacy_one, "clipboard {} should be at least 4x smaller than legacy {}", clip_one.len(), legacy_one);
+        assert!(page_one.len() * 2 <= legacy_one, "page ink.svg {} should be at least 2x smaller than legacy {}", page_one.len(), legacy_one);
+
+        // 500 strokes far out on a page (near x=4000, y=3000).
+        let mut many_strokes = Vec::with_capacity(500);
+        let mut many_drawing = Drawing::new(1.0, 1.0);
+        for k in 0..500 {
+            let mut s = Stroke::new(Tool::Pen, Rgb(0x20, 0x20, 0x20), 3.0);
+            let row = (k / 20) as f32;
+            let col = (k % 20) as f32;
+            let bx = 4000.0 + col * 40.0;
+            let by = 3000.0 + row * 25.0;
+            for i in 0..30 {
+                let t = i as f32 / 29.0;
+                s.add(Dab::new(bx + t * 32.0, by + (t * std::f32::consts::TAU).sin() * 8.0, 0.4 + 0.4 * t));
+            }
+            many_drawing.add(s.clone());
+            many_strokes.push(s);
+        }
+        let legacy_500 = legacy_unsimplified_editable_len(&many_drawing);
+        let page_500 = write(&many_drawing, Flavour::Editable);
+        let clip_500 = write_selection(&many_strokes);
+        let (back_500, flat_500) = read(&clip_500).expect("read 500-stroke selection");
+        assert_eq!(flat_500, 0);
+        assert_eq!(back_500.strokes.len(), 500);
+        assert!(clip_500.len() * 4 <= legacy_500, "500-stroke clip {} vs legacy {}", clip_500.len(), legacy_500);
+
+        // An even larger selection whose outlines exceed CLIPBOARD_OUTLINE_BUDGET omits `d="..."`
+        // so clipboard writers skip image/svg+xml and fall back to PNG while read() still round-trips.
+        let huge: Vec<Stroke> = (0..200).map(|_| stroke.clone()).collect();
+        let clip_huge = write_selection(&huge);
+        assert!(!has_visible_outlines(&clip_huge), "over-budget clipboard SVG must omit path outlines");
+        let (back_huge, flat_huge) = read(&clip_huge).expect("read over-budget selection");
+        assert_eq!(flat_huge, 0);
+        assert_eq!(back_huge.strokes.len(), huge.len());
+        println!(
+            "INK PAYLOAD MEASUREMENTS:\n  1 stroke:    legacy={} B -> page ink.svg={} B -> clipboard={} B\n  500 strokes: legacy={} B -> page ink.svg={} B -> clipboard={} B",
+            legacy_one,
+            page_one.len(),
+            clip_one.len(),
+            legacy_500,
+            page_500.len(),
+            clip_500.len()
+        );
+    }
+
+    #[test]
+    fn outline_simplified_stays_within_tolerance_of_full_outline() {
+        let mut stroke = Stroke::new(Tool::Pen, Rgb::BLACK, 4.0);
+        for i in 0..80 {
+            let t = i as f32 / 79.0;
+            stroke.add(Dab::new(100.0 + t * 250.0, 200.0 + (t * 6.0).sin() * 40.0, 0.3 + 0.6 * t));
+        }
+        let full = shape::outline(&stroke);
+        let simple = shape::outline_simplified(&stroke, 0.08);
+        assert!(simple.len() < full.len() / 3, "simplified {} should have far fewer vertices than full {}", simple.len(), full.len());
+        // Every point of the full outline lies within 0.1 pt of some segment of the simplified polygon.
+        let mut max_err = 0.0f32;
+        for &p in &full {
+            let mut best = f32::MAX;
+            for i in 0..simple.len() {
+                let a = simple[i];
+                let b = simple[(i + 1) % simple.len()];
+                let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+                let l2 = dx * dx + dy * dy;
+                let t = if l2 > f32::EPSILON { (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+                let d = ((p.0 - (a.0 + t * dx)).powi(2) + (p.1 - (a.1 + t * dy)).powi(2)).sqrt();
+                best = best.min(d);
+            }
+            max_err = max_err.max(best);
+        }
+        assert!(max_err <= 0.1, "max outline deviation {max_err} exceeded 0.1 pt");
     }
 }

@@ -100,6 +100,9 @@ notebooks. They hold no personal data.
   files are used.
 - The vendored `eframe` and `egui-wgpu` crates retain egui's MIT or Apache-2.0
   terms. Each crate includes the original notices from [egui 0.37.0](https://github.com/emilk/egui/tree/0.37.0).
+- The vendored `winit` crate (`vendor/winit`, from winit 0.30.13) retains its Apache-2.0
+  licence (`vendor/winit/LICENSE`), shipped in binary distributions as
+  `licenses/winit-Apache-2.0.txt`.
 - The UI uses the fonts bundled with egui. They carry their own licences, which ship with the
   egui crates. Their terms were not re-read for this file.
 - Dependencies are listed in `Cargo.lock`. A licence audit of them (for example with

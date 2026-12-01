@@ -160,12 +160,49 @@ pub fn convert_buttons(
     handwriting_enabled: bool,
     t: &Tokens,
 ) -> Option<OcrMode> {
+    convert_buttons_avoiding(ctx, held_rect, view_rect, None, math_enabled, handwriting_enabled, t)
+}
+
+/// Like [`convert_buttons`], stacking the OCR pill cleanly outside `avoid` (the ink selection
+/// actions pill) whenever both would otherwise land on the same side of the selection (T10).
+pub fn convert_buttons_avoiding(
+    ctx: &Context,
+    held_rect: Rect,
+    view_rect: Rect,
+    avoid: Option<Rect>,
+    math_enabled: bool,
+    handwriting_enabled: bool,
+    t: &Tokens,
+) -> Option<OcrMode> {
     if !math_enabled && !handwriting_enabled {
         return None;
     }
     let h = crate::touch_ux::TOUCH_PILL_HEIGHT;
-    let above = held_rect.top() - h - 8.0 >= view_rect.top();
-    let at = egui::pos2(held_rect.center().x, if above { held_rect.top() - 8.0 } else { held_rect.bottom() + 8.0 });
+    let mut above = held_rect.top() - h - 8.0 >= view_rect.top();
+    let mut y = if above { held_rect.top() - 8.0 } else { held_rect.bottom() + 8.0 };
+    if let Some(pill) = avoid {
+        let half_w = if math_enabled && handwriting_enabled { 145.0 } else { 80.0 };
+        let cx = held_rect.center().x.clamp(view_rect.left() + half_w, (view_rect.right() - half_w).max(view_rect.left()));
+        let predicted = if above {
+            Rect::from_min_max(egui::pos2(cx - half_w, (y - h).max(view_rect.top())), egui::pos2(cx + half_w, y.max(view_rect.top() + h)))
+        } else {
+            Rect::from_min_max(egui::pos2(cx - half_w, y.min(view_rect.bottom() - h)), egui::pos2(cx + half_w, (y + h).min(view_rect.bottom())))
+        };
+        if predicted.intersects(pill.expand(2.0)) {
+            if above && pill.top() - 6.0 - h >= view_rect.top() {
+                y = pill.top() - 6.0;
+            } else if !above && pill.bottom() + 6.0 + h <= view_rect.bottom() {
+                y = pill.bottom() + 6.0;
+            } else if pill.bottom() + 6.0 + h <= view_rect.bottom() {
+                above = false;
+                y = pill.bottom() + 6.0;
+            } else if pill.top() - 6.0 - h >= view_rect.top() {
+                above = true;
+                y = pill.top() - 6.0;
+            }
+        }
+    }
+    let at = egui::pos2(held_rect.center().x, y);
     let mut chosen = None;
     egui::Area::new(Id::unique("math-ocr-convert"))
         .order(Order::Foreground)

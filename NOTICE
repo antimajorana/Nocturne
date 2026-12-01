@@ -54,6 +54,9 @@ is, where it came from, its license status) is in ATTRIBUTION.md.
 - The vendored eframe and egui-wgpu crates are from egui 0.37.0. Their MIT and
   Apache-2.0 licenses accompany both crate packages and are included in binary
   distributions as licenses/egui-MIT.txt and licenses/egui-Apache-2.0.txt.
+- The vendored winit crate is from winit 0.30.13 (Apache-2.0). Its license
+  accompanies the crate package and is included in binary distributions as
+  licenses/winit-Apache-2.0.txt.
 - The window also uses the fonts bundled with egui, which carry their own licenses; those ship
   with the egui crates.
 - File > Check for updates (desktop builds only) talks to GitHub with the ureq crate (Apache-2.0
