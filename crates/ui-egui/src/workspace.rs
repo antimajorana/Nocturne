@@ -991,6 +991,23 @@ mod tests {
     }
 
     #[test]
+    fn an_unreadable_printout_never_provides_a_placeholder_for_pdf_export() {
+        let (t, sample, mut h) = window("paper-unreadable");
+        let source = "assets/damaged.pdf.printout-001.png";
+        std::fs::create_dir_all(sample.html_page.join("assets")).expect("assets");
+        std::fs::write(sample.html_page.join(source), b"\x89PNG\r\n\x1a\n").expect("truncated image");
+        let app = h.state_mut();
+        let format = app.editor.as_ref().expect("editor").format;
+        app.insert_printout_blocks(&snippets::printout_page(format, source, 1));
+        h.step();
+        assert!(h.state().workspace.sheets.is_empty());
+        let app = h.state_mut();
+        app.export_annotations();
+        assert_eq!(app.status(), tl_id!("ui.pdf_not_ready"));
+        assert!(!t.path().join("notebooks/Annotated-001.pdf").exists());
+    }
+
+    #[test]
     fn annotated_pdf_roundtrip_on_both_page_formats_includes_margin_ink() {
         let (t, sample, mut h) = window("paper-export");
         for (index, path) in [sample.html_page, sample.md_page].iter().enumerate() {
@@ -1003,11 +1020,17 @@ mod tests {
             let body = snippets::printout_page(format, source, 1);
             app.insert_printout_blocks(&body);
             app.set_zoom_percent(125);
-            for _ in 0..8 {
+            let start = Instant::now();
+            let sheet = loop {
                 h.step();
-            }
+                if let Some(sheet) = h.state().workspace.sheets.first() {
+                    break sheet.clone();
+                }
+                assert!(start.elapsed() < std::time::Duration::from_secs(10), "printout did not load");
+                std::thread::yield_now();
+            };
+            assert!((sheet.width - 240.0).abs() < 1.0 && (sheet.height - 140.0).abs() < 1.0, "first exportable sheet: {sheet:?}");
             let app = h.state_mut();
-            let sheet = app.workspace.sheets.first().expect("rendered sheet").clone();
             let pad = app.pad.as_mut().expect("pad");
             pad.drawing.add(ink(sheet.x - 20.0, sheet.y + 40.0));
             pad.dirty = true;
@@ -1017,6 +1040,7 @@ mod tests {
             let rendered = printout::render(&pdf).expect("render the export with Hayro");
             let page = image::open(&rendered.pages()[0]).expect("rasterized page").into_rgb8();
             assert!((335..=337).contains(&page.width()), "20% margins on both sides: {}", page.width());
+            assert!((139..=141).contains(&page.height()), "original printout height: {}", page.height());
             assert!(page.enumerate_pixels().any(|(x, _, p)| x < 48 && p[0] > 200 && p[1] < 50), "red margin ink");
             assert!(page.enumerate_pixels().any(|(x, _, p)| x > 48 && p[0] > 200 && p[1] < 50), "red ink on the printout");
         }

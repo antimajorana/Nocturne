@@ -863,16 +863,21 @@ pub(crate) fn show_block_zoomed(
                 match image_bytes_for_mode(ui.ctx(), page_dir, src, dark_page) {
                     Some((uri, bytes)) => {
                         let image = egui::Image::from_bytes(uri, bytes).sense(egui::Sense::hover());
-                        let response = match (width, height) {
-                            (Some(width), Some(height)) => {
-                                ui.add(image.fit_to_exact_size(vec2(*width * zoom, *height * zoom)).maintain_aspect_ratio(false))
-                            }
+                        let image = match (width, height) {
+                            (Some(width), Some(height)) => image.fit_to_exact_size(vec2(*width * zoom, *height * zoom)).maintain_aspect_ratio(false),
                             // At most its own size times the zoom, so it grows and shrinks with
                             // the words, and never wider than its column.
-                            _ => ui.add(image.max_width(ui.available_width()).max_height(picture_max_height(src, zoom)).fit_to_original_size(zoom)),
+                            _ => image.max_width(ui.available_width()).max_height(picture_max_height(src, zoom)).fit_to_original_size(zoom),
                         };
+                        // Native image decoding is asynchronous. Check before layout so a decode
+                        // finishing mid-frame cannot make egui's loading placeholder an export sheet.
+                        let ready = !is_printout_src(src)
+                            || matches!(image.load_for_size(ui.ctx(), ui.available_size()), Ok(egui::load::TexturePoll::Ready { .. }));
+                        let response = ui.add(image);
                         rendered_object_rect = Some(response.rect);
-                        if object_link(&Block::Image { alt: alt.clone(), src: src.clone(), width: *width, height: *height }, page_dir).is_none() {
+                        if ready
+                            && object_link(&Block::Image { alt: alt.clone(), src: src.clone(), width: *width, height: *height }, page_dir).is_none()
+                        {
                             record_rendered_image(ui.ctx(), i, response.rect, src);
                         }
                         if response.hovered() {
