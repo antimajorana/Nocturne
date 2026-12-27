@@ -3081,6 +3081,7 @@ impl NocturneApp {
         match self.session.run(id, p) {
             Ok(o) => {
                 if id == "sync.configure" {
+                    self.sync_has_token = None;
                     self.cached_sync_config = None;
                 }
                 if !id.starts_with("sync.") && nocturne_engine::registry().iter().any(|spec| spec.id == id && spec.changes_tree) {
@@ -4430,9 +4431,13 @@ impl NocturneApp {
             })
             .unwrap_or_default();
         let sync_busy = self.sync_job.is_some();
-        let sync_configured = *self
-            .sync_has_token
-            .get_or_insert_with(|| self.session.sync_secrets().get_secret(nocturne_engine::KDRIVE_TOKEN_KEY).ok().flatten().is_some());
+        let sync_configured = *self.sync_has_token.get_or_insert_with(|| {
+            nocturne_engine::sync::SyncProvider::load(&self.session.settings).configured(
+                self.session.root(),
+                self.session.sync_http().as_ref(),
+                self.session.sync_secrets().as_ref(),
+            )
+        });
         let show_source = self.show_source;
         let mut out = crate::tablet_chrome::StudioTopBarOut::default();
         // With a page open the bar across the window gives way to a small floating header at the
@@ -4587,22 +4592,26 @@ impl NocturneApp {
         self.was_window_focused = focused;
 
         if self.sync_job.is_none() {
-            let cfg = self.cached_sync_config.get_or_insert_with(|| nocturne_engine::SyncConfig::load(&self.session.settings)).clone();
-            let supported = self.session.sync_http().is_supported() && self.session.sync_secrets().is_supported();
-            let has_tok = if cfg.auto_sync && supported {
-                *self
-                    .sync_has_token
-                    .get_or_insert_with(|| self.session.sync_secrets().get_secret(nocturne_engine::KDRIVE_TOKEN_KEY).ok().flatten().is_some())
+            let cfg =
+                self.cached_sync_config.get_or_insert_with(|| nocturne_engine::sync::SyncProvider::active_config(&self.session.settings)).clone();
+            let has_tok = if cfg.auto_sync {
+                *self.sync_has_token.get_or_insert_with(|| {
+                    nocturne_engine::sync::SyncProvider::load(&self.session.settings).configured(
+                        self.session.root(),
+                        self.session.sync_http().as_ref(),
+                        self.session.sync_secrets().as_ref(),
+                    )
+                })
             } else {
                 false
             };
 
             if !self.auto_sync_started_on_launch {
                 self.auto_sync_started_on_launch = true;
-                if cfg.auto_sync && has_tok && supported {
+                if cfg.auto_sync && has_tok {
                     self.start_background_sync(ctx);
                 }
-            } else if cfg.auto_sync && has_tok && supported {
+            } else if cfg.auto_sync && has_tok {
                 let since_last = self.last_auto_sync_trigger.map_or(std::time::Duration::from_secs(3600), |t| t.elapsed());
                 if regained_focus && since_last >= std::time::Duration::from_secs(30) {
                     self.start_background_sync(ctx);
@@ -9585,9 +9594,13 @@ impl NocturneApp {
     fn studio_library_ui(&mut self, ui: &mut Ui) {
         let tokens = self.tokens;
         let sync_busy = self.sync_job.is_some();
-        let sync_configured = *self
-            .sync_has_token
-            .get_or_insert_with(|| self.session.sync_secrets().get_secret(nocturne_engine::KDRIVE_TOKEN_KEY).ok().flatten().is_some());
+        let sync_configured = *self.sync_has_token.get_or_insert_with(|| {
+            nocturne_engine::sync::SyncProvider::load(&self.session.settings).configured(
+                self.session.root(),
+                self.session.sync_http().as_ref(),
+                self.session.sync_secrets().as_ref(),
+            )
+        });
         let out = self.library_grid.show(ui, &mut self.session, &tokens, sync_busy, sync_configured);
         if let Some(note) = out.notice {
             self.say(&note);
@@ -12386,7 +12399,7 @@ impl NocturneApp {
                     job.cancel();
                 }
                 if out.clear_token && self.run("sync.configure", &params(&[("clear_token", "true")])).is_some() {
-                    self.sync_has_token = Some(false);
+                    self.sync_has_token = None;
                     form.has_saved_token = false;
                     form.token_input.clear();
                     form.last_message = Some((crate::tl_id!("ui.kdrive_token_cleared").to_string(), false));
@@ -12397,9 +12410,35 @@ impl NocturneApp {
                     form.markdown_default = true;
                     form.last_message = Some((crate::tl_id!("ui.kdrive_converted_notebooks_md").to_string(), false));
                 }
-                if out.save_only || out.save_and_sync_now {
+                if out.disconnect_drive {
+                    if self.run("sync.configure", &params(&[("provider", "off")])).is_some() {
+                        form.drive.clear();
+                        form.last_message = Some((crate::tl_id!("ui.drive_disconnected").to_string(), false));
+                    } else {
+                        form.last_message = Some((self.status.clone(), true));
+                    }
+                } else if (out.save_only || out.save_and_sync_now) && form.drive.selected {
+                    if let Some(document) = form.drive.verified() {
+                        self.session.set_drive_selection(form.drive.verification());
+                        let p = params(&[
+                            ("provider", "google_drive"),
+                            ("sync_file", document),
+                            ("auto_sync", if form.drive.auto_sync { "true" } else { "false" }),
+                        ]);
+                        if self.run("sync.configure", &p).is_some() {
+                            form.drive.committed();
+                            form.last_message = Some((crate::tl_id!("ui.drive_saved").to_string(), false));
+                            if out.save_and_sync_now {
+                                self.sync_now(ctx);
+                            }
+                        } else {
+                            form.last_message = Some((self.status.clone(), true));
+                        }
+                    }
+                } else if out.save_only || out.save_and_sync_now {
                     let drive_val = if form.drive_id_input.trim().is_empty() { "auto" } else { form.drive_id_input.trim() };
                     let mut p = params(&[
+                        ("provider", "kdrive"),
                         ("endpoint", form.endpoint.trim()),
                         ("drive_id", drive_val),
                         ("remote_path", form.remote_path.trim()),
@@ -12411,6 +12450,7 @@ impl NocturneApp {
                         p.insert("token".into(), form.token_input.trim().into());
                     }
                     if self.run("sync.configure", &p).is_some() {
+                        form.drive.clear();
                         if !form.token_input.trim().is_empty() {
                             self.sync_has_token = Some(true);
                             form.has_saved_token = true;

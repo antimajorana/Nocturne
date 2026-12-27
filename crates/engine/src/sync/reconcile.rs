@@ -1,4 +1,6 @@
-//! Two-phase 3-way folder reconciler for local-first kDrive sync.
+//! Two-phase three-way reconciliation for local-first notebook sync.
+
+pub(super) mod drive;
 
 use crate::sync::kdrive::{KDriveClient, RemoteEntry};
 use crate::sync::manifest::{
@@ -59,30 +61,34 @@ struct SyncStage {
     _lock: File,
 }
 
+fn lock_sync_file(lock_path: &Path) -> Result<File, SyncError> {
+    let mut options = OpenOptions::new();
+    options.read(true).write(true);
+    let lock = match options.clone().create_new(true).open(lock_path) {
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            let meta = std::fs::symlink_metadata(lock_path).map_err(|e| SyncError::Io(format!("inspect sync lock {}: {e}", lock_path.display())))?;
+            if !meta.is_file() {
+                return Err(SyncError::SafetyRefused(format!("the sync lock must be a regular file: {}", lock_path.display())));
+            }
+            options.open(lock_path)
+        }
+        result => result,
+    }
+    .map_err(|e| SyncError::Io(format!("open sync lock {}: {e}", lock_path.display())))?;
+    match lock.try_lock() {
+        Ok(()) => {}
+        Err(TryLockError::WouldBlock) => return Err(SyncError::SafetyRefused("a sync is already in progress for this notebooks folder".into())),
+        Err(TryLockError::Error(e)) => return Err(SyncError::Io(format!("lock sync file {}: {e}", lock_path.display()))),
+    }
+    Ok(lock)
+}
+
 impl SyncStage {
     fn acquire(local_root: &Path) -> Result<Self, SyncError> {
         let parent = private_sync_dir(local_root, STAGE_DIR_NAME)?;
         // Keep a stable lock file so separate processes always lock the same file.
         let lock_path = parent.join(".lock");
-        let mut options = OpenOptions::new();
-        options.read(true).write(true);
-        let lock = match options.clone().create_new(true).open(&lock_path) {
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                let meta =
-                    std::fs::symlink_metadata(&lock_path).map_err(|e| SyncError::Io(format!("inspect sync lock {}: {e}", lock_path.display())))?;
-                if !meta.is_file() {
-                    return Err(SyncError::SafetyRefused(format!("the sync lock must be a regular file: {}", lock_path.display())));
-                }
-                options.open(&lock_path)
-            }
-            result => result,
-        }
-        .map_err(|e| SyncError::Io(format!("open sync lock {}: {e}", lock_path.display())))?;
-        match lock.try_lock() {
-            Ok(()) => {}
-            Err(TryLockError::WouldBlock) => return Err(SyncError::SafetyRefused("a sync is already in progress for this notebooks folder".into())),
-            Err(TryLockError::Error(e)) => return Err(SyncError::Io(format!("lock sync folder {}: {e}", parent.display()))),
-        }
+        let lock = lock_sync_file(&lock_path)?;
 
         // With the lock held, only a previous interrupted run can have left one of these folders.
         // Earlier Nocturne versions used run-* folders and did not take this lock.
@@ -133,6 +139,17 @@ pub fn stage_sync(
     secrets: &dyn SecretStore,
     cancel: Option<&AtomicBool>,
 ) -> Result<StagedSync, SyncError> {
+    match super::SyncProvider::load(settings) {
+        super::SyncProvider::GoogleDrive { document, library, archive_id, .. } => {
+            if library != super::drive_library_key(local_root) {
+                return Err(SyncError::SafetyRefused("This sync file belongs to another library. Select the file for this library.".into()));
+            }
+            let file = super::provider::open_drive_document(&document, local_root)?;
+            return drive::stage_drive_sync(local_root, settings, file.as_ref(), Some(&archive_id), cancel);
+        }
+        super::SyncProvider::Off => return Err(SyncError::NotConfigured("Choose a provider in Cloud Sync.".into())),
+        super::SyncProvider::KDrive => {}
+    }
     if !http.is_supported() {
         return Err(SyncError::Unsupported("kDrive sync is not available in this build".into()));
     }

@@ -547,16 +547,18 @@ Parameters:
 
 ## `sync.status`
 
-Show Infomaniak kDrive sync settings and last sync summary.
+Show the active cloud sync provider, settings and last sync summary.
 
 No parameters.
 
 ## `sync.configure`
 
-Configure Infomaniak kDrive sync settings and Personal API Token (changes the tree).
+Configure Google Drive file sync or Infomaniak kDrive sync (changes the tree).
 
 Parameters:
 
+- provider (optional): google_drive, kdrive or off. Selecting off keeps the files on both sides
+- sync_file (Google Drive): absolute path to a Nocturne sync document or the system file picker reference
 - endpoint (optional): kDrive API base URL (default https://api.infomaniak.com)
 - drive_id (optional): numeric kDrive ID, or auto to detect automatically
 - remote_path (optional): folder path inside kDrive (default The Oracle/Nocturne)
@@ -569,7 +571,7 @@ Parameters:
 
 ## `sync.now`
 
-Run a two-way kDrive sync for the notebooks folder (changes the tree).
+Run a two-way sync for the notebooks folder using the active provider (changes the tree).
 
 No parameters.
 

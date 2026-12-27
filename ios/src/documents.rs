@@ -34,6 +34,7 @@ unsafe extern "C" {
 }
 
 pub(crate) fn install(_mtm: MainThreadMarker) {
+    crate::drive::install();
     // SAFETY: the C bridge retains only this static function pointer.
     #[allow(unsafe_code)]
     unsafe {
@@ -84,6 +85,9 @@ extern "C" fn on_selection(path: *const c_char, failed: bool) {
 }
 
 pub(crate) fn present_request(view: Option<&UIView>) {
+    if crate::drive::present_request(view) {
+        return;
+    }
     let Some(request) = filepicker::take_request() else { return };
     let Some(view) = view else {
         filepicker::complete(Selection::Failed);

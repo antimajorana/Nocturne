@@ -185,11 +185,20 @@ fn close_button(ui: &mut Ui, t: &Tokens) -> Response {
 
 /// Styled modal button with normal, hover, pressed, disabled, and keyboard-focus ring states.
 pub fn button(ui: &mut Ui, label: &str, kind: ButtonKind, enabled: bool, t: &Tokens) -> Response {
+    sized_button(ui, label, kind, enabled, t, BUTTON_HEIGHT)
+}
+
+pub(crate) fn touch_button(ui: &mut Ui, label: &str, kind: ButtonKind, enabled: bool, t: &Tokens) -> Response {
+    sized_button(ui, label, kind, enabled, t, 44.0)
+}
+
+fn sized_button(ui: &mut Ui, label: &str, kind: ButtonKind, enabled: bool, t: &Tokens, height: f32) -> Response {
+    let enabled = enabled && ui.is_enabled();
     let font = FontId::proportional(13.5);
     let text_w = ui.painter().layout_no_wrap(label.to_owned(), font.clone(), t.text).size().x;
     let width = (text_w + 32.0).max(84.0).min(ui.available_width().max(84.0));
     let sense = if enabled { Sense::click() } else { Sense::hover() };
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, BUTTON_HEIGHT), sense);
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, height), sense);
 
     let dark = t.is_dark();
     let pressed = enabled && resp.is_pointer_button_down_on();

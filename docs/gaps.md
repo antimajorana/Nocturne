@@ -190,6 +190,10 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
     Typed notes and the original PDF text layer are excluded.
   - The Quick Note widget requires app and extension provisioning. The ad-hoc IPA can open
     `nocturne://quick-note` from Shortcuts.
+- **Google Drive sync** uses [a ZIP document](how-to/google-drive.md) in a synced desktop folder or the iPad Files app.
+  Android and web builds lack this file picker. An upload on another device is invisible until the provider delivers it.
+  The document is unencrypted, covers the notebooks folder, and restores missing files. Keep separate backups and let
+  Drive finish uploading before switching devices. Live Google Drive and iPad Files access still need device checks.
 - **Infomaniak kDrive sync (`api.infomaniak.com` on desktop and iPadOS) has only been verified against a loopback server in CI.**
   The kDrive REST v2/v3 client and two-phase 3-way reconciler (`crates/engine/src/sync/`) are
   tested against an in-process loopback HTTP server on desktop, and `ios/src/http.rs`

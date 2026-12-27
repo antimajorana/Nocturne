@@ -1,5 +1,5 @@
 //! Integration tests for iPadOS Tablet Studio mode, 15% zoom + Fit All Content, collapsible
-//! minimap, eraser auto-return on stylus lift, and non-blocking kDrive background sync in `NocturneApp`.
+//! minimap, eraser auto-return on stylus lift, and non-blocking cloud sync in `NocturneApp`.
 
 use egui::os::OperatingSystem;
 use egui::{Pos2, Rect, pos2, vec2};
@@ -465,6 +465,44 @@ fn zoom_15_pinch_focal_fit_all_negative_ink_and_foreground_pill_guard() {
         },
     );
     assert_eq!(app.ink_stroke_count(), strokes_before, "tapping the Foreground Pencil pill must never start an ink stroke underneath");
+}
+
+#[test]
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+fn google_drive_dialog_syncs_the_open_page_and_disconnects_without_removing_files() {
+    use nocturne_engine::sync::{DriveFile, SyncProvider};
+    let (tmp, _, mut app, page) = make_ipad_app("drive-dialog");
+    let zip = tmp.path().join("Class notes.sync.zip");
+    DriveFile::create(&zip, app.session().root()).expect("create document");
+    let params = [("provider".into(), "google_drive".into()), ("sync_file".into(), zip.to_str().expect("path").to_owned())].into_iter().collect();
+    app.session_mut().run("sync.configure", &params).expect("connect");
+    let mut h = harness(app);
+    h.state_mut().set_body("An edit waiting for autosave");
+    h.state_mut().open_cloud_sync_dialog();
+    h.run();
+    assert!(h.query_by_label("Class notes.sync.zip").is_some());
+    for label in ["Create sync file", "Open sync file", "Sync Now", "Save", "Disconnect Drive"] {
+        assert!(h.get_by_label(label).rect().height() >= 44.0, "touch target for {label}");
+    }
+    click_label(&mut h, "Sync Now");
+    for _ in 0..200 {
+        h.step();
+        if h.state().studio_notice().is_some() {
+            break;
+        }
+        thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(h.state().studio_notice().is_some_and(|s| s.contains("Google Drive")), "{}", h.state().status());
+    let mut archive = zip::ZipArchive::new(std::fs::File::open(&zip).expect("file")).expect("archive");
+    let rel = page.strip_prefix(h.state().session().root()).expect("relative page").join("index.md");
+    let mut markdown = String::new();
+    archive.by_name(&rel.to_string_lossy().replace('\\', "/")).expect("page").read_to_string(&mut markdown).expect("contents");
+    assert!(markdown.contains("An edit waiting for autosave"));
+    drop(archive);
+    h.run();
+    click_label(&mut h, "Disconnect Drive");
+    assert!(matches!(SyncProvider::load(&h.state().session().settings), SyncProvider::Off));
+    assert!(page.join("index.md").exists() && zip.is_file());
 }
 
 #[test]

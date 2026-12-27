@@ -1,7 +1,12 @@
 # Sync a notebook
 
-Nocturne has no sync of its own, and does not want any. A notebook is a folder of small files,
-so put your notebooks folder where your sync tool already looks:
+Choose **Cloud Sync** to connect [Google Drive](google-drive.md) or Infomaniak kDrive.
+Google Drive uses a dedicated sync document. kDrive uses a remote folder and a personal API token.
+Choose one sync method for each library to avoid conflicting updates.
+
+## Use a synced folder
+
+If your desktop sync service already manages a local folder, you can put your notebooks there directly.
 
 ```sh
 nocturne --notebooks "C:\Users\you\OneDrive\Notes"

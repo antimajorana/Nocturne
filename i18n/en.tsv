@@ -981,6 +981,25 @@
 @id	ui.fit_all_content	Fit All Content
 @id	ui.fit_all_content_tip	Zoom and pan so every container and ink stroke on this page fits in view
 @id	ui.fit_all_short	Fit
+@id	ui.drive_checking	Checking the sync file…
+@id	ui.drive_create	Create sync file
+@id	ui.drive_disconnect	Disconnect Drive
+@id	ui.drive_disconnected	Drive disconnected. Your notebooks and sync file are unchanged.
+@id	ui.drive_exported	Saved to Files. Choose Open sync file and select the new document in Drive to finish linking.
+@id	ui.drive_import	For a PDF or picture, use Notebook tools and choose the file in Drive.
+@id	ui.drive_in_files	Sync document in Files
+@id	ui.drive_intro_desktop	Choose a folder synced by Google Drive for desktop. Create one sync file, then open that same file on your other devices.
+@id	ui.drive_intro_ios	Choose Drive in Files. Create a file with a new name. Replacing a file erases it. Then open the same sync file on each device.
+@id	ui.drive_kdrive	kDrive
+@id	ui.drive_name	Google Drive
+@id	ui.drive_open	Open sync file
+@id	ui.drive_path_invalid	Choose a file with a name Nocturne can read.
+@id	ui.drive_pending	Choose Save to link this file or Sync Now to start.
+@id	ui.drive_picker_busy	Finish selecting the previous file in Files.
+@id	ui.drive_saved	Google Drive sync settings saved.
+@id	ui.drive_scope	Sync includes all notebooks in this library. The ZIP file is unencrypted. Missing files are restored and conflicting edits are kept as copies.
+@id	ui.drive_summary	Google Drive finished syncing. Uploaded {up}, downloaded {down}, kept {conflicts} conflict copies.
+@id	ui.drive_unavailable	Drive file sync needs the Files app on iPad or a synced folder on a computer.
 @id	ui.kdrive_advanced_section	Advanced sync options
 @id	ui.kdrive_auto_sync_label	Sync automatically (on launch, resume, and after edits)
 @id	ui.kdrive_clear_token	Clear Token
@@ -993,14 +1012,14 @@
 @id	ui.kdrive_propagate_deletes_label	Propagate file deletions (moves deleted files to trash)
 @id	ui.kdrive_remote_folder_label	kDrive folder path
 @id	ui.kdrive_settings_saved	Saved kDrive sync settings.
-@id	ui.kdrive_sync_cancelled	Cancelled kDrive sync.
+@id	ui.kdrive_sync_cancelled	Sync cancelled.
 @id	ui.kdrive_sync_finished_summary	kDrive sync finished: {up} uploaded, {down} downloaded, {conflicts} conflicts
-@id	ui.kdrive_sync_in_progress	Syncing with kDrive...
+@id	ui.kdrive_sync_in_progress	Syncing notebooks…
 @id	ui.kdrive_sync_intro	Syncs plain notebook folders with Infomaniak kDrive (including free kDrive plans) using a Personal API Token with the 'drive' scope.
 @id	ui.kdrive_sync_now_btn	Sync Now
-@id	ui.kdrive_sync_open_btn	Infomaniak kDrive Sync...
-@id	ui.kdrive_sync_tip	Configure or run Infomaniak kDrive notebook sync
-@id	ui.kdrive_sync_title	Infomaniak kDrive Sync
+@id	ui.kdrive_sync_open_btn	Cloud Sync…
+@id	ui.kdrive_sync_tip	Set up or sync notebooks with Google Drive or kDrive
+@id	ui.kdrive_sync_title	Cloud Sync
 @id	ui.kdrive_sync_unsupported_build	kDrive network sync is not available in this browser or runtime build.
 @id	ui.kdrive_token_cleared	Removed the stored kDrive Personal API Token.
 @id	ui.kdrive_token_label	Personal API Token ('drive' scope)

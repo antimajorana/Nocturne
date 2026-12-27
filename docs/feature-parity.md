@@ -31,7 +31,7 @@ side by side. Status words:
 | Retrieval | Links between pages | Partial | Stored as relative links; shown, not clickable yet. |
 | Retrieval | Versions, recycle bin | Later | Left to file history of the synced folder. |
 | Retrieval | OCR, audio search | Later | |
-| Sync | Cloud sync and backup | Done by design | Plain files in a synced folder. Verified once on OneDrive in the prototype; not re-verified for this build. |
+| Sync | Cloud sync and backup | Partial | [Google Drive](how-to/google-drive.md) via Files on iPad and a synced folder on desktop, kDrive and plain folders. Native Google Drive sync requires a writable file provider. |
 | Sync | Section passwords | Later | |
 | Collaboration | Sharing | By design | A shared folder. Live co-authoring is Later. |
 | Output | Export | Later | Export scope is undecided. |

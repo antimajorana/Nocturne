@@ -47,6 +47,7 @@ pub mod input_language {
     pub use nocturne_input_language::{Watcher, is_rtl, watch_changes};
 }
 mod canvas_paper;
+pub mod drive_picker;
 pub mod ink_color;
 pub mod ink_raster;
 mod ink_selection;

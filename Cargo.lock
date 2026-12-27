@@ -3234,8 +3234,10 @@ dependencies = [
  "serde_json",
  "sha2",
  "tract-onnx",
+ "unicode-normalization",
  "ureq",
  "web-time",
+ "zip",
 ]
 
 [[package]]

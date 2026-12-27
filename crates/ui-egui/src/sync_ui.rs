@@ -1,4 +1,4 @@
-//! Non-blocking background kDrive sync job and Cloud Sync configuration modal.
+//! Non-blocking background sync job and Cloud Sync configuration modal.
 
 use crate::theme::Tokens;
 use egui::{Context, RichText};
@@ -30,7 +30,7 @@ impl SyncJob {
         let cancel = Arc::new(AtomicBool::new(false));
         let cancel_bg = Arc::clone(&cancel);
         std::thread::Builder::new()
-            .name("nocturne-kdrive-sync".into())
+            .name("nocturne-cloud-sync".into())
             .spawn(move || {
                 let res = stage_sync(&local_root, &settings, &config, http.as_ref(), secrets.as_ref(), Some(&cancel_bg));
                 let _ = tx.send(res);
@@ -55,6 +55,7 @@ impl SyncJob {
 
 #[derive(Clone, Debug)]
 pub struct CloudSyncForm {
+    pub drive: crate::drive_picker::DriveForm,
     pub token_input: String,
     pub has_saved_token: bool,
     pub drive_id_input: String,
@@ -72,6 +73,7 @@ impl CloudSyncForm {
         let has_saved_token = session.sync_secrets().get_secret(KDRIVE_TOKEN_KEY).ok().flatten().is_some();
         let (_, summary) = SyncConfig::last_sync_info(&session.settings);
         Self {
+            drive: crate::drive_picker::DriveForm::from_session(session, has_saved_token),
             token_input: String::new(),
             has_saved_token,
             drive_id_input: cfg.drive_id.map(|id| id.to_string()).unwrap_or_default(),
@@ -89,6 +91,7 @@ impl CloudSyncForm {
 pub struct CloudSyncDialogOut {
     pub save_only: bool,
     pub save_and_sync_now: bool,
+    pub disconnect_drive: bool,
     pub clear_token: bool,
     pub convert_existing_to_markdown: bool,
     pub cancel_running: bool,
@@ -97,7 +100,7 @@ pub struct CloudSyncDialogOut {
 
 pub fn format_sync_report_summary(report: &SyncReport) -> String {
     crate::i18n::format_message_id(
-        "ui.kdrive_sync_finished_summary",
+        if report.drive_id == 0 && report.remote_path == "Google Drive" { "ui.drive_summary" } else { "ui.kdrive_sync_finished_summary" },
         &[
             ("up", &report.uploaded.len().to_string()),
             ("down", &report.downloaded.len().to_string()),
@@ -110,6 +113,9 @@ pub fn show_sync_dialog(ctx: &Context, form: &mut CloudSyncForm, supported: bool
     use crate::modal::{self, Modal};
 
     let mut out = CloudSyncDialogOut::default();
+    let drive_available = nocturne_engine::sync::drive_available();
+    let active_supported = if form.drive.selected { drive_available } else { supported };
+    let ready = !form.drive.selected || (form.drive.verified().is_some() && !form.drive.picking());
     let res = Modal::new("kdrive-sync-modal", crate::tl_id!("ui.kdrive_sync_title"))
         .backdrop_id("kdrive-sync-modal-backdrop")
         .width(480.0)
@@ -117,6 +123,28 @@ pub fn show_sync_dialog(ctx: &Context, form: &mut CloudSyncForm, supported: bool
             ctx,
             tokens,
             |ui| {
+                ui.add_enabled_ui(!sync_busy && !form.drive.picking(), |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().interact_size.y = 44.0;
+                        let drive = ui.selectable_value(&mut form.drive.selected, true, crate::tl_id!("ui.drive_name"));
+                        let kdrive = ui.selectable_value(&mut form.drive.selected, false, crate::tl_id!("ui.drive_kdrive"));
+                        if drive.changed() || kdrive.changed() {
+                            form.last_message = None;
+                            ui.ctx().request_repaint();
+                        }
+                    });
+                });
+                ui.add_space(8.0);
+                if form.drive.selected {
+                    ui.add_enabled_ui(!sync_busy, |ui| {
+                        out.disconnect_drive = form.drive.draw(ui, tokens, &mut form.last_message);
+                    });
+                    if let Some((ref msg, is_err)) = form.last_message {
+                        ui.add_space(8.0);
+                        ui.label(RichText::new(msg).color(if is_err { tokens.warn } else { tokens.muted }));
+                    }
+                    return;
+                }
                 if !supported {
                     ui.label(RichText::new(crate::tl_id!("ui.kdrive_sync_unsupported_build")).color(tokens.warn));
                     return;
@@ -206,31 +234,31 @@ pub fn show_sync_dialog(ctx: &Context, form: &mut CloudSyncForm, supported: bool
 
                 if let Some((ref msg, is_err)) = form.last_message {
                     ui.add_space(8.0);
-                    ui.label(RichText::new(msg).small().color(if is_err { tokens.warn } else { tokens.muted }));
+                    ui.label(RichText::new(msg).color(if is_err { tokens.warn } else { tokens.muted }));
                 }
             },
             |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    if !supported {
-                        if modal::secondary_button(ui, crate::tl_id!("ui.close"), tokens).clicked() {
+                    if !active_supported {
+                        if modal::touch_button(ui, crate::tl_id!("ui.close"), modal::ButtonKind::Secondary, true, tokens).clicked() {
                             out.close = true;
                         }
                         return;
                     }
                     if sync_busy {
                         ui.label(RichText::new(crate::tl_id!("ui.kdrive_sync_in_progress")).color(tokens.accent_text));
-                        if modal::danger_button(ui, crate::tl_id!("ui.cancel"), tokens).clicked() {
+                        if modal::touch_button(ui, crate::tl_id!("ui.cancel"), modal::ButtonKind::Danger, true, tokens).clicked() {
                             out.cancel_running = true;
                         }
                     } else {
-                        if modal::primary_button(ui, crate::tl_id!("ui.kdrive_sync_now_btn"), tokens).clicked() {
+                        if modal::touch_button(ui, crate::tl_id!("ui.kdrive_sync_now_btn"), modal::ButtonKind::Primary, ready, tokens).clicked() {
                             out.save_and_sync_now = true;
                         }
-                        if modal::secondary_button(ui, crate::tl_id!("ui.save"), tokens).clicked() {
+                        if modal::touch_button(ui, crate::tl_id!("ui.save"), modal::ButtonKind::Secondary, ready, tokens).clicked() {
                             out.save_only = true;
                         }
                     }
-                    if modal::secondary_button(ui, crate::tl_id!("ui.close"), tokens).clicked() {
+                    if modal::touch_button(ui, crate::tl_id!("ui.close"), modal::ButtonKind::Secondary, true, tokens).clicked() {
                         out.close = true;
                     }
                 });
@@ -251,6 +279,7 @@ mod tests {
 
     fn sample_form() -> CloudSyncForm {
         CloudSyncForm {
+            drive: crate::drive_picker::DriveForm::default(),
             token_input: String::new(),
             has_saved_token: true,
             drive_id_input: "12345".into(),
@@ -265,11 +294,12 @@ mod tests {
 
     #[test]
     fn sync_modal_renders_responsively_and_closes_on_escape() {
-        for width in [320.0, 900.0] {
+        for (width, google) in [(320.0, false), (900.0, false), (320.0, true), (900.0, true)] {
             let t = Theme::DEFAULT.tokens();
             let ctx = Context::default();
             ctx.set_visuals(Theme::DEFAULT.visuals());
             let mut form = sample_form();
+            form.drive.selected = google;
             let mut input =
                 egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(width, 640.0))), ..Default::default() };
             input.events.push(egui::Event::Key {

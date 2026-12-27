@@ -9,6 +9,7 @@ Folio is the shared layout on iPad, Android and PC. It opens automatically, even
 - Use the arrows beside the page number to turn pages in a section. Tap the number to go to the library. These controls hide when space is tight.
 - The magnifying glass opens search. You can also press **Ctrl+F** or **Cmd+F**.
 - Choose **More… > All commands** for familiar editing groups such as **Home**, **Insert**, **Draw** and **View**. Scroll sideways to reach additional commands. Press **Ctrl+F1** to toggle the panel, or use **Close commands**. It starts closed each time you open the app.
+- Choose **More… > Cloud Sync…** to [connect Google Drive](google-drive.md) or kDrive. If you have already connected a provider, choose **Sync**. For a single PDF or image, open **Notebook tools** and choose the file in Drive.
 - Open **More… > Settings** to adjust the size of the interface. Use **Tab** and **Shift+Tab** to move between controls, **Enter** to activate a focused button and **Escape** to dismiss a popup. See [Make it yours](make-it-yours.md) for themes and layout choices.
 - The pencil case starts on the left in wide landscape views and along the bottom in smaller or portrait views. Drag its handle to put it on any edge. Nocturne remembers your choice. Tap the **+** on the case for **Tool settings**.
 

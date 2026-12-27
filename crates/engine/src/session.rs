@@ -28,6 +28,7 @@ pub struct Session {
     ink_options: InkOptions,
     studio_options: StudioOptions,
     dock_chosen: bool,
+    pub(crate) drive_selection: Option<crate::sync::VerifiedDrive>,
     sync_http: Arc<dyn SyncHttpClient>,
     sync_secrets: Arc<dyn SecretStore>,
     native_ocr: Option<Arc<dyn NativeOcrBackend>>,
@@ -67,6 +68,7 @@ impl Session {
             ink_options,
             studio_options,
             dock_chosen,
+            drive_selection: None,
             sync_http,
             sync_secrets,
             native_ocr: None,
@@ -80,6 +82,11 @@ impl Session {
     pub fn set_sync_backends(&mut self, http: Arc<dyn SyncHttpClient>, secrets: Arc<dyn SecretStore>) {
         self.sync_http = http;
         self.sync_secrets = secrets;
+    }
+
+    /// Supply the picker result for the upcoming sync.configure command.
+    pub fn set_drive_selection(&mut self, choice: Option<crate::sync::VerifiedDrive>) {
+        self.drive_selection = choice;
     }
 
     pub fn sync_http(&self) -> Arc<dyn SyncHttpClient> {
