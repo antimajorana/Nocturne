@@ -1,0 +1,1024 @@
+//! Tablet and desktop notebook tools. The main canvas is always the only editor.
+//! The other pane and the movable reference have independent navigation.
+use super::*;
+use crate::{inkpad::Pad, library_thumbs, modal::Modal, tl_id};
+use egui::{Rect, Vec2, pos2};
+use nocturne_engine::canvas::{CanvasState, Viewpoint};
+use nocturne_formats::Block;
+use nocturne_model::Container;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Panel {
+    Tools,
+    Bookmarks,
+    Split,
+    Pdf,
+}
+
+#[derive(Default)]
+pub(super) struct Workspace {
+    pub(super) name: String,
+    pub(super) hidden: bool,
+    hide_until: Option<Instant>,
+    before_focus: Option<bool>,
+    tabs: Option<bool>,
+    state: CanvasState,
+    last_change: Option<(Viewpoint, Instant)>,
+    split: Option<Reference>,
+    pin: Option<Reference>,
+    sheets: Vec<nocturne_engine::annotated_pdf::Sheet>,
+    margin: u32,
+    pub(super) pin_rect: Option<Rect>,
+}
+
+impl Workspace {
+    pub(super) fn load(s: &Session) -> Self {
+        Self { tabs: s.settings.get("show_recent_tabs").and_then(|v| v.parse().ok()), margin: 20, ..Self::default() }
+    }
+
+    pub(super) fn relocate(&mut self, from: &Path, to: &Path) {
+        for reference in [&mut self.pin, &mut self.split].into_iter().flatten() {
+            if let Ok(rest) = reference.path.strip_prefix(from) {
+                reference.path = to.join(rest);
+            }
+        }
+    }
+
+    pub(super) fn measure_printouts(&mut self, ui: &Ui, ed: &Editor, zoom: f32, view: Rect, guide: Option<egui::Color32>) {
+        let ctx = ui.ctx();
+        self.sheets.clear();
+        let hits = ctx.data(|d| d.get_temp::<Vec<preview::RenderedImage>>(preview::rendered_images_id())).unwrap_or_default();
+        for hit in hits.into_iter().filter(|h| preview::is_printout_src(&h.src)) {
+            if hit.rect.is_positive() && hit.rect.is_finite() {
+                if let Some(colour) = guide.filter(|_| self.margin > 0) {
+                    let export_area = hit.rect.expand2(vec2(hit.rect.width() * self.margin as f32 / 100.0, 0.0));
+                    ui.painter_at(view).rect_stroke(export_area, 0.0, (1.0, colour.gamma_multiply(0.55)), egui::StrokeKind::Inside);
+                }
+                let r = crate::minimap::viewport_in_page(hit.rect, ed.origin, zoom);
+                self.sheets.push(nocturne_engine::annotated_pdf::Sheet {
+                    src: hit.src,
+                    x: r.left(),
+                    y: r.top(),
+                    width: r.width(),
+                    height: r.height(),
+                });
+            }
+        }
+    }
+
+    pub(super) fn has_pin(&self) -> bool {
+        self.pin.is_some()
+    }
+
+    pub(super) fn has_split(&self) -> bool {
+        self.split.is_some()
+    }
+
+    pub(super) fn focused(&self) -> bool {
+        self.before_focus.is_some()
+    }
+
+    fn tabs_visible(&self) -> bool {
+        self.tabs.unwrap_or(true)
+    }
+}
+
+impl NocturneApp {
+    fn viewpoint(&self) -> Viewpoint {
+        Viewpoint {
+            zoom: self.zoom_percent,
+            pan_x: self.canvas_pan.x,
+            pan_y: self.canvas_pan.y,
+            scroll: self.pending_scroll_offset_y.unwrap_or(self.page_scroll_y),
+            fit_width: self.fit_page_width,
+        }
+    }
+
+    pub(super) fn remember_view(&mut self) {
+        if self.scratchpad.is_some() || self.show_source || self.pending_fit_bounds.is_some() {
+            return;
+        }
+        let Some(ed) = self.editor.as_ref().filter(|ed| ed.origin_in_canvas.is_some()) else { return };
+        let at = self.viewpoint();
+        if self.workspace.state.last == Some(at) || !at.valid() {
+            return;
+        }
+        // A removed page isn't an error when the user has just moved or recycled it.
+        if !ed.dir.is_dir() {
+            return;
+        }
+        let p = params(&[("path", &path_str(&ed.dir)), ("action", "remember"), ("view", &json!(at).to_string())]);
+        match self.session.run("view.canvas", &p) {
+            Ok(out) => self.apply_canvas(&out, false),
+            Err(error) => log::warn!("could not save page view: {error}"),
+        }
+        self.workspace.last_change = None;
+    }
+
+    pub(super) fn apply_canvas(&mut self, out: &Output, restore: bool) {
+        let Output::Json(raw) = out else { return };
+        let Ok(state) = serde_json::from_value::<CanvasState>(raw.clone()) else { return };
+        if restore && let Some(view) = state.last.filter(|v| v.valid()) {
+            self.set_zoom_percent(view.zoom);
+            self.fit_page_width = view.fit_width;
+            self.canvas_pan = vec2(view.pan_x, view.pan_y);
+            self.pending_fit_bounds = None;
+            self.pending_external_scroll_y = 0.0;
+            self.pending_scroll_offset_y = Some(view.scroll);
+        }
+        self.workspace.state = state;
+    }
+
+    pub(super) fn restore_canvas(&mut self, path: &Path) {
+        self.workspace.state = CanvasState::default();
+        self.workspace.sheets.clear();
+        self.workspace.last_change = None;
+        self.workspace.name.clear();
+        if let Ok(out) = self.session.run("view.canvas", &params(&[("path", &path_str(path))])) {
+            self.apply_canvas(&out, true);
+        }
+    }
+
+    fn edit_bookmark(&mut self, action: &str, name: &str) {
+        let Some(ed) = self.editor.as_ref() else { return };
+        let p = params(&[("path", &path_str(&ed.dir)), ("action", action), ("name", name), ("view", &json!(self.viewpoint()).to_string())]);
+        if let Some(out) = self.run("view.canvas", &p) {
+            self.apply_canvas(&out, action == "jump");
+            self.workspace.name.clear();
+        }
+    }
+
+    pub(super) fn leave_writing_focus(&mut self) {
+        if let Some(old) = self.workspace.before_focus.take() {
+            self.full_page = old;
+            self.workspace.hide_until = None;
+            self.workspace.hidden = false;
+        }
+    }
+
+    pub(super) fn workspace_before_page(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx().clone();
+        self.workspace.hidden = false;
+        if self.editor.is_none() {
+            self.workspace.before_focus = None;
+            return;
+        }
+        let now = Instant::now();
+        if !self.show_source && self.pending_scroll_offset_y.is_none() && self.pending_fit_bounds.is_none() {
+            let at = self.viewpoint();
+            if self.workspace.state.last != Some(at) && self.editor.as_ref().is_some_and(|ed| ed.origin_in_canvas.is_some()) {
+                let (previous, start) = self.workspace.last_change.get_or_insert((at, now));
+                if *previous != at {
+                    *previous = at;
+                    *start = now;
+                }
+                let wait = Duration::from_millis(800).saturating_sub(now.duration_since(*start));
+                if wait.is_zero() { self.remember_view() } else { ctx.request_repaint_after(wait) }
+            }
+        }
+        if self.workspace.before_focus.is_some() {
+            if self.dialog.is_none() && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+                self.workspace_action(&ctx, "focus", None, Some(false));
+            } else {
+                // Keep the content origin fixed while the pen is down. Removing a panel
+                // mid-stroke would translate the page and kink the line.
+                if self.pad.as_ref().is_some_and(Pad::is_tool_drag_active) || (self.stylus.sample().down && self.stylus.sample().pen) {
+                    self.workspace.hide_until = Some(now + Duration::from_millis(1100));
+                }
+                if let Some(until) = self.workspace.hide_until.filter(|t| *t > now) {
+                    self.workspace.hidden = self.dialog.is_none();
+                    ctx.request_repaint_after(until.duration_since(now));
+                }
+                return;
+            }
+        }
+        if !self.workspace.tabs_visible() || self.compact_list_fills() || self.compact_pane_fills() {
+            return;
+        }
+        let paths = self.library_grid.recent_paths();
+        if paths.len() < 2 {
+            return;
+        }
+        let mut clicked = None;
+        egui::Panel::top("recent-page-tabs").show(ui, |ui| {
+            ui.add_enabled_ui(self.dialog.is_none(), |ui| {
+                egui::ScrollArea::horizontal().id_salt("recent-pages").auto_shrink([false, true]).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().interact_size.y = 44.0;
+                        for path in paths {
+                            let Some(node) = library_thumbs::find_node(self.session.tree(), path) else { continue };
+                            let active = self.editor.as_ref().is_some_and(|ed| ed.dir == *path);
+                            ui.push_id(path, |ui| {
+                                let label = egui::Button::selectable(active, &node.info.title).truncate();
+                                if ui.add_sized(vec2(145.0, 44.0), label).on_hover_text(&node.info.title).clicked() && !active {
+                                    clicked = Some(path.clone());
+                                }
+                            });
+                        }
+                    });
+                });
+            });
+        });
+        if let Some(path) = clicked {
+            self.open_from_workspace(&path);
+        }
+    }
+
+    /// A tab, backlink or history entry can also open the page in the reading
+    /// pane. Keep both pages available and avoid a stale duplicate of the editor.
+    pub(super) fn exchange_split_if_opening(&mut self, path: &Path) {
+        if self.workspace.split.as_ref().is_some_and(|other| other.path == path) {
+            self.workspace.split = self.editor.as_ref().filter(|ed| ed.dir != path && ed.dir.is_dir()).map(|ed| Reference::current(self, ed, false));
+        }
+    }
+
+    fn open_from_workspace(&mut self, path: &Path) {
+        if self.editor.as_ref().is_some_and(|ed| ed.dir == path) {
+            return;
+        }
+        self.save_now();
+        if self.is_dirty() {
+            return;
+        }
+        self.expand_to(path);
+        self.open_page(path);
+    }
+
+    pub(super) fn workspace_action(&mut self, ctx: &Context, action: &str, path: Option<&Path>, enabled: Option<bool>) {
+        let mut p = params(&[("action", action)]);
+        if let Some(dir) = path.or_else(|| self.editor.as_ref().map(|ed| ed.dir.as_path())) {
+            p.insert("path".into(), path_str(dir));
+        }
+        if let Some(on) = enabled {
+            p.insert("enabled".into(), on.to_string());
+        }
+        if let Some(out) = self.run("view.workspace", &p) {
+            self.apply_workspace_action(ctx, &out);
+        }
+    }
+
+    pub(super) fn apply_workspace_action(&mut self, ctx: &Context, out: &Output) {
+        let Output::Json(data) = out else { return };
+        let path = data["path"].as_str().map(PathBuf::from);
+        let on = data["enabled"].as_bool().unwrap_or_default();
+        let action = data["action"].as_str().unwrap_or_default();
+        if self.scratchpad.is_some() && !matches!(action, "discard_scratchpad" | "save_scratchpad" | "scratchpad") {
+            return;
+        }
+        match action {
+            "tabs" => self.workspace.tabs = Some(on),
+            "focus" => {
+                if on {
+                    self.workspace.before_focus.get_or_insert(self.full_page);
+                    self.full_page = true;
+                    self.set_show_source(false);
+                } else {
+                    self.leave_writing_focus();
+                }
+            }
+            "last_stroke" => {
+                if let Some(path) = path {
+                    self.open_from_workspace(&path);
+                }
+                if let Some(dab) = self.pad.as_ref().and_then(|pad| pad.drawing.strokes.last()).and_then(|s| s.dabs.last()) {
+                    self.pending_fit_bounds = Some(Rect::from_center_size(pos2(dab.x, dab.y), Vec2::splat(1.0)));
+                }
+            }
+            "split" | "pin" => {
+                let Some(path) = path else { return };
+                let active = self.editor.as_ref().is_some_and(|ed| ed.dir == path);
+                let mut reference = if active {
+                    let Some(ed) = self.editor.as_ref() else { return };
+                    Reference::current(self, ed, action == "pin")
+                } else {
+                    match Reference::load(path) {
+                        Ok(view) => view,
+                        Err(err) => {
+                            self.complain(&err.to_string());
+                            return;
+                        }
+                    }
+                };
+                if action == "pin" {
+                    self.workspace.pin = Some(reference);
+                    super::folio_navigation::reveal_reference(ctx);
+                } else {
+                    reference.viewport = None;
+                    self.workspace.split = Some(reference);
+                }
+            }
+            "unsplit" => self.workspace.split = None,
+            "unpin" => self.workspace.pin = None,
+            "scratchpad" => self.toggle_scratchpad(ctx),
+            "save_scratchpad" => self.save_scratchpad(ctx),
+            "discard_scratchpad" => self.discard_scratchpad(ctx),
+            _ => return,
+        }
+        ctx.request_repaint();
+    }
+
+    pub(super) fn notebook_tools(&mut self, ctx: &Context, panel: Panel) -> bool {
+        let title = match panel {
+            Panel::Tools => tl_id!("ui.notebook_tools"),
+            Panel::Bookmarks => tl_id!("ui.canvas_bookmarks"),
+            Panel::Split => tl_id!("ui.split_choose"),
+            Panel::Pdf => tl_id!("ui.export_pdf"),
+        };
+        let mut action = None;
+        let mut chosen = None;
+        let mut bookmark = None;
+        let focused = self.workspace.before_focus.is_some();
+        let writable = self.page_is_writable() && !self.show_source;
+        let mut tabs = self.workspace.tabs_visible();
+        let tokens = self.tokens;
+        let res = Modal::new(("notebook-tools", panel as u8), title).width(536.0).show(ctx, &tokens, |ui| {
+            ui.spacing_mut().interact_size.y = 44.0;
+            ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
+            match panel {
+                Panel::Tools => {
+                    let has_printout = self.editor.as_ref().is_some_and(|e| e.blocks.iter().any(is_printout));
+                    let mut group = |heading: &str, items: &[(&str, &str, bool)]| {
+                        ui.label(egui::RichText::new(heading).color(tokens.strong).strong());
+                        let n = if ui.available_width() >= 430.0 { 2 } else { 1 };
+                        for row in items.chunks(n) {
+                            ui.horizontal(|ui| {
+                                let width = (ui.available_width() - ui.spacing().item_spacing.x * (n - 1) as f32) / n as f32;
+                                for &(id, label, enabled) in row {
+                                    if tool_button(ui, &tokens, width, id, label, enabled).clicked() {
+                                        action = Some(id.to_string());
+                                    }
+                                }
+                            });
+                        }
+                        ui.add_space(6.0);
+                    };
+                    group(
+                        tl_id!("ui.workspace_view"),
+                        &[
+                            ("focus", if focused { tl_id!("ui.stop_writing_focus") } else { tl_id!("ui.writing_focus") }, true),
+                            ("scratchpad", tl_id!("ui.scratchpad"), true),
+                            ("bookmarks", tl_id!("ui.canvas_bookmarks"), !self.show_source),
+                            ("last_stroke", tl_id!("ui.canvas_last_stroke"), self.ink_stroke_count() > 0 && !self.show_source),
+                            ("pin", tl_id!("ui.reference_pin"), !self.show_source),
+                            (
+                                if self.workspace.split.is_some() { "unsplit" } else { "choose" },
+                                if self.workspace.split.is_some() { tl_id!("ui.split_close") } else { tl_id!("ui.split_open") },
+                                !self.show_source,
+                            ),
+                        ],
+                    );
+                    group(
+                        tl_id!("ui.page_links"),
+                        &[
+                            ("move", tl_id!("ui.move_or_copy"), true),
+                            ("backlinks", tl_id!("ui.backlinks"), true),
+                            ("equation", tl_id!("ui.insert_equation_reference"), writable),
+                            ("commands", tl_id!("ui.all_commands"), true),
+                        ],
+                    );
+                    group(
+                        tl_id!("ui.pdf_section"),
+                        &[
+                            ("pdf", tl_id!("ui.annotate_pdf"), writable),
+                            ("export", tl_id!("ui.export_pdf"), has_printout && !self.show_source),
+                            ("photo", tl_id!("ui.picture_insert"), writable),
+                            ("file", tl_id!("ui.file_insert"), writable),
+                        ],
+                    );
+                    if ui.checkbox(&mut tabs, tl_id!("ui.recent_tabs")).changed() {
+                        action = Some("tabs".into())
+                    }
+                }
+                Panel::Bookmarks => {
+                    ui.horizontal(|ui| {
+                        let text = egui::TextEdit::singleline(&mut self.workspace.name)
+                            .id(Id::unique("canvas-bookmark-name"))
+                            .char_limit(80)
+                            .hint_text(tl_id!("ui.bookmark_name"))
+                            .desired_width((ui.available_width() - 135.0).max(60.0));
+                        let field = ui.add(text);
+                        let valid = !self.workspace.name.trim().is_empty();
+                        if ui.add_enabled(valid, egui::Button::new(tl_id!("ui.bookmark_save"))).clicked()
+                            || (valid && field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)))
+                        {
+                            bookmark = Some(("bookmark", self.workspace.name.clone()));
+                        }
+                    });
+                    for (name, point) in &self.workspace.state.bookmarks {
+                        ui.horizontal(|ui| {
+                            let width = (ui.available_width() - 115.0).max(60.0);
+                            if ui.add_sized(vec2(width, 44.0), egui::Button::new(format!("{name}  ·  {}%", point.zoom)).truncate()).clicked() {
+                                bookmark = Some(("jump", name.clone()));
+                            }
+                            if ui.button(tl_id!("ui.delete")).clicked() {
+                                bookmark = Some(("remove", name.clone()));
+                            }
+                        });
+                    }
+                }
+                Panel::Split => {
+                    let mut pages = Vec::new();
+                    for node in self.session.tree() {
+                        library_thumbs::collect_pages(node, &mut pages);
+                    }
+                    if pages.len() < 2 {
+                        ui.label(tl_id!("ui.split_empty"));
+                    }
+                    for (path, name) in pages {
+                        if self.editor.as_ref().is_some_and(|ed| ed.dir == path) {
+                            continue;
+                        }
+                        let folder = path
+                            .parent()
+                            .and_then(|p| p.strip_prefix(self.session.root()).ok())
+                            .map_or_else(String::new, |p| p.display().to_string());
+                        if ui.add_sized(vec2(ui.available_width(), 44.0), egui::Button::new(format!("{name}   ·   {folder}")).truncate()).clicked() {
+                            chosen = Some(path);
+                        }
+                    }
+                }
+                Panel::Pdf => {
+                    ui.label(tl_id!("ui.pdf_ink_hint"));
+                    ui.label(tl_id!("ui.pdf_margin"));
+                    ui.add(egui::Slider::new(&mut self.workspace.margin, 0..=100).suffix("%"));
+                    if ui.button(tl_id!("ui.pdf_continue")).clicked() {
+                        action = Some("annotate".into());
+                    }
+                    if crate::modal::primary_button(ui, tl_id!("ui.export_pdf"), &tokens).clicked() {
+                        action = Some("write".into());
+                    }
+                }
+            }
+        });
+        if let Some((id, name)) = bookmark {
+            self.edit_bookmark(id, &name);
+            return id == "remove" && self.dialog.is_none();
+        }
+        if let Some(path) = chosen {
+            self.workspace_action(ctx, "split", Some(&path), None);
+            return false;
+        }
+        if let Some(action) = action {
+            match action.as_str() {
+                "move" => self.open_move_page_dialog(ctx),
+                "backlinks" => self.open_backlinks(),
+                "equation" => self.open_equation_references(),
+                "commands" => self.set_commands_open(true),
+                "bookmarks" => self.dialog = Some(Dialog::NotebookTools(Panel::Bookmarks)),
+                "choose" => self.dialog = Some(Dialog::NotebookTools(Panel::Split)),
+                "export" => self.dialog = Some(Dialog::NotebookTools(Panel::Pdf)),
+                "pdf" => self.ribbon_act(ribbon::Act::AddPrintout),
+                "photo" => self.ribbon_act(ribbon::Act::AddPicture),
+                "file" => self.ribbon_act(ribbon::Act::AddFile),
+                "annotate" => self.ink_insert(),
+                "write" => self.export_annotations(),
+                "tabs" => self.workspace_action(ctx, "tabs", None, Some(tabs)),
+                "focus" => self.workspace_action(ctx, "focus", None, Some(!focused)),
+                other => self.workspace_action(ctx, other, None, None),
+            }
+            ctx.request_repaint();
+            return false;
+        }
+        !res.closed && !res.backdrop_clicked
+    }
+
+    fn export_annotations(&mut self) {
+        self.save_now();
+        if self.is_dirty() {
+            return;
+        }
+        let Some(ed) = self.editor.as_ref() else { return };
+        if self.workspace.sheets.is_empty() || self.workspace.sheets.len() != ed.blocks.iter().filter(|b| is_printout(b)).count() {
+            self.complain(tl_id!("ui.pdf_not_ready"));
+            return;
+        }
+        let p = params(&[
+            ("path", &path_str(&ed.dir)),
+            ("sheets", &json!(self.workspace.sheets).to_string()),
+            ("margin", &self.workspace.margin.to_string()),
+        ]);
+        if let Some(Output::Path(path)) = self.run("page.annotated_pdf", &p) {
+            let message = crate::i18n::format_message_id("ui.pdf_saved", &[("path", &path.display().to_string())]);
+            self.studio_notice = Some((message.clone(), Instant::now()));
+            self.say(message);
+        }
+    }
+}
+
+/// Keep the entire labelled row clickable. Long translated labels wrap instead
+/// of clipping, and keyboard focus is visible without relying on colour alone.
+fn tool_button(ui: &mut Ui, t: &Tokens, width: f32, action: &str, label: &str, enabled: bool) -> egui::Response {
+    let icon = match action {
+        "focus" => Icon::FullPage,
+        "scratchpad" => Icon::Pen,
+        "bookmarks" => Icon::ListBullet,
+        "last_stroke" => Icon::Replay,
+        "pin" => Icon::Clip,
+        "choose" | "unsplit" => Icon::TableColumn,
+        "move" => Icon::PageStack,
+        "backlinks" => Icon::Link,
+        "equation" => Icon::Equation,
+        "pdf" => Icon::Page,
+        "export" => Icon::Folder,
+        "photo" => Icon::Picture,
+        "file" => Icon::Attach,
+        _ => Icon::Bars,
+    };
+    let text = if enabled { t.text } else { t.disabled };
+    let galley = ui.painter().layout(label.into(), egui::TextStyle::Button.resolve(ui.style()), text, (width - 51.0).max(1.0));
+    let size = vec2(width, (galley.size().y + 14.0).max(46.0));
+    let (rect, response) = ui.allocate_exact_size(size, if enabled { Sense::click() } else { Sense::hover() });
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
+    let painter = ui.painter_at(rect);
+    let fill = if enabled && response.is_pointer_button_down_on() {
+        t.row_selected
+    } else if enabled && response.hovered() {
+        t.row_hover
+    } else {
+        t.faint
+    };
+    let edge = if response.has_focus() { egui::Stroke::new(2.0, t.accent_text) } else { egui::Stroke::new(1.0, t.border_subtle) };
+    painter.rect(rect, 9.0, fill, edge, egui::StrokeKind::Inside);
+    let centre = pos2(rect.min.x + 21.0, rect.center().y);
+    icons::paint(&painter, Rect::from_center_size(centre, Vec2::splat(18.0)), icon, if enabled { t.accent_text } else { t.disabled });
+    painter.galley(pos2(rect.min.x + 39.0, centre.y - galley.size().y / 2.0), galley, text);
+    if enabled { response.on_hover_cursor(egui::CursorIcon::PointingHand) } else { response }
+}
+
+pub(super) fn is_printout(block: &Block) -> bool {
+    matches!(block,Block::Image{src,..} if preview::is_printout_src(src))
+}
+
+/// A bounded snapshot. Drawing samples are Arc-backed. The editing history, selection,
+/// save machinery and document paths used for writing all stay on the primary canvas.
+struct Reference {
+    path: PathBuf,
+    title: String,
+    blocks: Vec<Block>,
+    boxes: Vec<Container>,
+    dir: Option<nocturne_model::Dir>,
+    columns: nocturne_model::tablecols::Widths,
+    justified: nocturne_model::justify::Justified,
+    pad: Pad,
+    viewport: Option<Rect>,
+    visible: Option<Rect>,
+    zoom: f32,
+    pan: Vec2,
+    passage: Option<String>,
+    selection: bool,
+}
+
+impl Reference {
+    fn current(app: &NocturneApp, ed: &Editor, pin: bool) -> Self {
+        let scale = app.zoom_percent as f32 / 100.0;
+        let mut pad = Pad::temporary();
+        let held = app.pad.as_ref().and_then(Pad::held_bounds);
+        let viewport = if pin && let Some([l, t, r, b]) = held {
+            Some(Rect::from_min_max(pos2(l, t), pos2(r, b)).expand(6.0))
+        } else {
+            app.page_view_rect.map(|r| crate::minimap::viewport_in_page(r, ed.origin, scale))
+        };
+        let passage = (pin && held.is_none()).then(|| app.selected_text_for_platform()).filter(|s| !s.trim().is_empty());
+        if let Some(active) = &app.pad {
+            pad.drawing = active.drawing.clone();
+        }
+        Self {
+            path: ed.dir.clone(),
+            title: ed.title.clone(),
+            blocks: ed.blocks.clone(),
+            boxes: ed.boxes.clone(),
+            dir: ed.page_dir,
+            columns: ed.columns.clone(),
+            justified: ed.justified.clone(),
+            pad,
+            viewport,
+            visible: None,
+            zoom: 0.0,
+            pan: Vec2::ZERO,
+            passage,
+            selection: pin && held.is_some(),
+        }
+    }
+
+    fn load(path: PathBuf) -> Result<Self, nocturne_store::StoreError> {
+        let page = nocturne_store::page::load_page(&path)?;
+        let (blocks, boxes) = nocturne_formats::boxes::read(page.format, &page.body);
+        let boxes = boxes.unwrap_or_else(|| nocturne_store::page::containers(&path).unwrap_or_default());
+        let columns = nocturne_store::page::table_columns(&path).unwrap_or_default();
+        let justified = nocturne_store::page::justified(&path).unwrap_or_default();
+        let pad = Pad::of_page(&path);
+        Ok(Self {
+            path,
+            title: page.title,
+            blocks,
+            boxes,
+            dir: page.dir,
+            columns,
+            justified,
+            pad,
+            viewport: None,
+            visible: None,
+            zoom: 0.0,
+            pan: Vec2::ZERO,
+            passage: None,
+            selection: false,
+        })
+    }
+
+    fn show(&mut self, ui: &mut Ui, tokens: &Tokens, floating: bool) -> (bool, bool) {
+        let (mut jump, mut close, mut factor) = (false, false, 1.0);
+        ui.spacing_mut().interact_size.y = 44.0;
+        let control = |ui: &mut Ui, symbol: &str, label: &str| {
+            let response = ui.add(egui::Button::new(symbol).min_size(Vec2::splat(44.0)));
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+            response.on_hover_text(label).clicked()
+        };
+        if !floating {
+            ui.horizontal(|ui| {
+                ui.add_sized(
+                    vec2((ui.available_width() - 56.0).max(40.0), 34.0),
+                    egui::Label::new(egui::RichText::new(&self.title).strong()).truncate(),
+                );
+                close = control(ui, tl_id!("ui.reference_close_symbol"), tl_id!("ui.split_close"));
+            });
+        }
+        ui.horizontal_wrapped(|ui| {
+            if control(ui, tl_id!("ui.reference_zoom_out"), tl_id!("ui.zoom_out")) {
+                factor = 1.0 / 1.2
+            }
+            if control(ui, tl_id!("ui.reference_zoom_in"), tl_id!("ui.zoom_in")) {
+                factor = 1.2
+            }
+            if control(ui, tl_id!("ui.reference_fit"), tl_id!("ui.fit_all_content")) {
+                self.zoom = 0.0;
+                self.pan = Vec2::ZERO;
+            }
+            jump = ui.button(if floating { tl_id!("ui.reference_source") } else { tl_id!("ui.reference_swap") }).clicked();
+        });
+        let size = ui.available_size().max(vec2(32.0, 48.0));
+        if let Some(text) = &self.passage {
+            if self.zoom == 0.0 {
+                self.zoom = 1.0;
+            }
+            self.zoom = (self.zoom * factor).clamp(0.5, 3.0);
+            egui::ScrollArea::vertical().id_salt("passage").auto_shrink([false, false]).show(ui, |ui| {
+                ui.add(egui::Label::new(egui::RichText::new(text).size(18.0 * self.zoom)).wrap());
+            });
+            return (jump, close);
+        }
+        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+        let clip = rect.intersect(ui.clip_rect());
+        if !clip.is_positive() {
+            return (jump, close);
+        }
+        if self.zoom == 0.0 {
+            let frame = self.viewport.unwrap_or_else(|| {
+                let b = self.pad.bounds().unwrap_or([0.0; 4]);
+                let left = self.boxes.iter().map(|c| c.x).fold(b[0].min(0.0), f32::min);
+                let top = self.boxes.iter().map(|c| c.y).fold(b[1].min(0.0), f32::min);
+                let right = self.boxes.iter().map(|c| c.x + c.width).fold(b[2].max(780.0), f32::max);
+                Rect::from_min_max(pos2(left, top), pos2(right, top + 1.0))
+            });
+            self.zoom = ((rect.width() - 12.0) / frame.width().max(1.0)).min((rect.height() - 12.0) / frame.height().max(1.0)).clamp(0.05, 4.0);
+            // Start a large pinned viewport at a readable scale. Fit still shows
+            // the entire area, and a lasso always starts with its complete selection.
+            self.pan = if floating && self.visible.is_none() && !self.selection && self.zoom < 0.7 {
+                self.zoom = 0.7;
+                let b = self.pad.bounds().unwrap_or([0.0; 4]);
+                let start = frame.min.max(pos2(b[0].min(0.0), b[1].min(0.0)));
+                Vec2::splat(6.0) - start.to_vec2() * self.zoom
+            } else if self.viewport.is_some() {
+                size * 0.5 - frame.center().to_vec2() * self.zoom
+            } else {
+                Vec2::splat(6.0) - frame.min.to_vec2() * self.zoom
+            };
+        }
+        let resp = ui.interact(rect, ui.id().with("reference-canvas"), Sense::click_and_drag());
+        let multi = ui.input(|i| i.multi_touch()).filter(|touch| clip.contains(touch.center_pos));
+        if let Some(touch) = multi {
+            self.pan += touch.translation_delta;
+            factor *= touch.zoom_delta;
+        } else if resp.dragged() {
+            self.pan += resp.drag_delta();
+        } else if resp.hovered() {
+            let (scroll, zoom) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta()));
+            self.pan += scroll;
+            factor *= zoom;
+        }
+        if factor != 1.0 && factor.is_finite() {
+            let new_zoom = (self.zoom * factor).clamp(0.05, 4.0);
+            let anchor = multi.map(|t| t.center_pos).or_else(|| resp.hover_pos()).unwrap_or(rect.center()) - rect.min;
+            self.pan = anchor - (anchor - self.pan) * (new_zoom / self.zoom);
+            self.zoom = new_zoom;
+        }
+        let origin = rect.min + self.pan;
+        self.visible = Some(crate::minimap::viewport_in_page(clip, origin, self.zoom));
+        ui.painter_at(clip).rect_filled(rect, 4.0, tokens.editor);
+        let area = Rect::from_min_size(origin, vec2(780.0 * self.zoom, rect.height()));
+        let mut body = ui.new_child(egui::UiBuilder::new().max_rect(area).layout(egui::Layout::top_down(egui::Align::Min)));
+        body.set_clip_rect(clip);
+        body.spacing_mut().interact_size = vec2(40.0, 18.0);
+        let hits = preview::rendered_images_id();
+        let saved = ui.data_mut(|d| d.remove_temp::<Vec<preview::RenderedImage>>(hits));
+        preview::record_equation_numbers(&body, &self.path, &self.blocks);
+        crate::containers::show_reference(
+            &mut body,
+            &self.blocks,
+            &mut self.boxes,
+            &self.path,
+            tokens,
+            self.dir,
+            &self.justified,
+            &self.columns,
+            &self.title,
+            self.zoom,
+        );
+        ui.data_mut(|d| {
+            d.remove::<Vec<preview::RenderedImage>>(hits);
+            if let Some(saved) = saved {
+                d.insert_temp(hits, saved);
+            }
+        });
+        self.pad.paint_background(&body, clip, origin, self.zoom, tokens);
+        (jump, close)
+    }
+}
+
+impl NocturneApp {
+    pub(super) fn side_reference(&mut self, ui: &mut Ui) {
+        if self.editor.is_none() || self.show_source || self.compact_list_fills() || self.compact_pane_fills() {
+            return;
+        }
+        let Some(reference) = self.workspace.split.as_mut() else { return };
+        let room = ui.available_size();
+        let panel = if room.x < 560.0 {
+            egui::Panel::bottom("reference-bottom").default_size(room.y * 0.4).size_range(100.0..=(room.y * 0.6).max(100.0))
+        } else {
+            egui::Panel::right("reference-right").default_size(room.x * 0.44).size_range(220.0..=(room.x - 285.0).max(220.0))
+        };
+        let out = panel.resizable(true).show(ui, |ui| ui.add_enabled_ui(self.dialog.is_none(), |ui| reference.show(ui, &self.tokens, false)).inner);
+        let (jump, close) = out.inner;
+        if close {
+            self.workspace_action(ui.ctx(), "unsplit", None, None);
+        } else if jump {
+            let path = reference.path.clone();
+            let anchor = reference.visible;
+            self.open_from_workspace(&path);
+            if self.editor.as_ref().is_some_and(|ed| ed.dir == path) {
+                self.pending_fit_bounds = anchor;
+            }
+        }
+    }
+
+    pub(super) fn floating_reference(&mut self, ctx: &Context) {
+        self.workspace.pin_rect = None;
+        if !super::folio_navigation::reference_is_open(ctx)
+            || self.workspace.focused()
+            || self.editor.is_none()
+            || self.dialog.is_some()
+            || self.show_source
+            || self.compact_list_fills()
+            || self.compact_pane_fills()
+        {
+            return;
+        }
+        let Some(reference) = self.workspace.pin.as_mut() else { return };
+        let screen = ctx.content_rect();
+        let mut open = true;
+        let mut jump = false;
+        let shown = egui::Window::new(format!("{} · {}", tl_id!("ui.reference_title"), reference.title))
+            .id(Id::new("notebook-floating-reference"))
+            .order(egui::Order::Foreground)
+            .default_pos(pos2((screen.right() - 456.0).max(screen.left() + 10.0), screen.top() + 138.0))
+            .default_size(vec2(430.0, 350.0))
+            .min_size(vec2(195.0, 110.0))
+            .max_size((screen.size() - Vec2::splat(45.0)).max(vec2(195.0, 110.0)))
+            .constrain_to(screen)
+            .open(&mut open)
+            .show(ctx, |ui| {
+                jump = reference.show(ui, &self.tokens, true).0;
+            });
+        self.workspace.pin_rect = shown.map(|out| out.response.rect);
+        if !open {
+            super::folio_navigation::dismiss_reference(ctx);
+        } else if jump {
+            let path = reference.path.clone();
+            let target = reference.viewport;
+            self.open_from_workspace(&path);
+            if self.editor.as_ref().is_some_and(|ed| ed.dir == path) {
+                self.pending_fit_bounds = target;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui_kittest::{Harness, kittest::Queryable as _};
+    use nocturne_ink::{Dab, Rgb, Stroke, Tool};
+    use nocturne_store::{Settings, testing::TempDir};
+
+    type Window = Harness<'static, NocturneApp>;
+    fn window(fixture: &str) -> (TempDir, nocturne_engine::sample::Sample, Window) {
+        let t = TempDir::new(fixture);
+        let settings = Settings::at(t.path().join("settings.toml"));
+        settings.set("privacy_welcome_seen", "true").expect("settings");
+        let mut session = Session::new(&t.path().join("notebooks"), settings).expect("session");
+        let sample = nocturne_engine::sample::create_sample(&mut session, Some(crate::LOGO_PNG)).expect("sample");
+        let mut app = NocturneApp::new(session);
+        app.open_page(&sample.html_page);
+        let mut h = Harness::builder()
+            .with_size(vec2(1180.0, 820.0))
+            .with_accessibility_check(false)
+            .build_ui_state(|ui, app: &mut NocturneApp| app.show(ui), app);
+        h.ctx.set_os(egui::os::OperatingSystem::IOS);
+        for _ in 0..6 {
+            h.step();
+        }
+        (t, sample, h)
+    }
+
+    fn ink(x: f32, y: f32) -> Stroke {
+        let mut stroke = Stroke::new(Tool::Pen, Rgb(255, 0, 0), 6.0);
+        stroke.add(Dab::new(x, y, 1.0));
+        stroke.add(Dab::new(x + 45.0, y, 1.0));
+        stroke
+    }
+
+    #[test]
+    fn finishing_an_autosave_preserves_clipboard_feedback() {
+        let (_t, sample, mut h) = window("autosave-clipboard");
+        let app = h.state_mut();
+        let body = app.editor.as_ref().expect("editor").saved_body.clone();
+        app.saver.submit(&sample.html_page, &body);
+        app.say(tl_id!("ui.copied"));
+        app.take_saves(true);
+        assert!(app.editor.as_ref().expect("editor").last_saved.is_some());
+        assert_eq!(app.status(), tl_id!("ui.copied"));
+    }
+
+    #[test]
+    fn canvas_bookmarks_and_tabs_resume_after_navigation_and_restart() {
+        let (t, sample, mut h) = window("recent-canvas");
+        let app = h.state_mut();
+        app.set_zoom_percent(171);
+        app.canvas_pan = vec2(-100.0, 35.0);
+        let saved = app.viewpoint();
+        app.edit_bookmark("bookmark", "First equation");
+        app.open_page(&sample.md_page);
+        assert!(app.workspace.state.bookmarks.is_empty());
+        for _ in 0..5 {
+            h.step();
+        }
+        let app = h.state_mut();
+        app.set_zoom_percent(88);
+        app.open_page(&sample.html_page);
+        assert_eq!(app.viewpoint(), saved);
+        app.set_zoom_percent(44);
+        app.edit_bookmark("jump", "First equation");
+        assert_eq!(app.viewpoint(), saved);
+        let settings = Settings::at(t.path().join("settings.toml"));
+        let mut other = NocturneApp::new(Session::new(&t.path().join("notebooks"), settings).expect("reopen"));
+        other.restore_last_page();
+        assert_eq!(other.viewpoint(), saved);
+        other.edit_bookmark("remove", "First equation");
+        assert!(other.workspace.state.bookmarks.is_empty());
+        let ctx = h.ctx.clone();
+        h.state_mut().workspace_action(&ctx, "tabs", None, Some(true));
+        for _ in 0..4 {
+            h.step();
+        }
+        h.get_by_label("Format ideas").click();
+        for _ in 0..6 {
+            h.step();
+        }
+        assert_eq!(h.state().editor.as_ref().expect("editor").dir, sample.md_page);
+        assert_eq!(h.state().zoom_percent, 88);
+    }
+
+    #[test]
+    fn small_screens_keep_the_header_clear_and_commands_reachable() {
+        let (_t, _, mut h) = window("narrow-studio");
+        for (os, width) in [(egui::os::OperatingSystem::IOS, 320.0), (egui::os::OperatingSystem::Android, 390.0)] {
+            h.ctx.set_os(os);
+            h.set_size(vec2(width, 800.0));
+            h.state_mut().minimap_override = None;
+            for _ in 0..6 {
+                h.step();
+            }
+            assert!(!h.state().minimap_visible_now());
+            assert!(!h.state().commands_open);
+            let header = h.state().header_pill_rect.expect("header");
+            for label in ["Notebook tools", "Search all pages", "More..."] {
+                let rect = h.get_by_label(label).rect();
+                assert!(rect.width() >= 43.9 && rect.height() >= 43.9, "{label} at {rect:?}");
+                assert!(header.expand(1.0).contains_rect(rect));
+            }
+            h.state_mut().minimap_override = Some(true);
+            for _ in 0..5 {
+                h.step();
+            }
+            let map = h.ctx.memory(|m| m.area_rect(Id::new("infinite-canvas-minimap"))).expect("map");
+            assert!(!map.intersects(header), "{map:?} overlaps {header:?}");
+            h.get_by_label("More...").click();
+            for _ in 0..5 {
+                h.step();
+            }
+            h.get_by_label("All commands").click();
+            for _ in 0..5 {
+                h.step();
+            }
+            assert!(h.state().commands_open);
+            assert!(h.state_mut().system_back());
+            assert!(!h.state().commands_open);
+        }
+        assert!(h.state_mut().system_back());
+        assert!(h.state().editor.is_none());
+    }
+
+    #[test]
+    fn notebook_tools_open_from_header_and_restore_focus_mode() {
+        let (_t, _, mut h) = window("open-tablet-workspace");
+        h.get_by_label("Notebook tools").click();
+        for _ in 0..6 {
+            h.step();
+        }
+        assert!(matches!(h.state().dialog, Some(Dialog::NotebookTools(Panel::Tools))));
+        h.get_by_label("Full screen writing").click();
+        for _ in 0..6 {
+            h.step();
+        }
+        assert!(h.state().full_page && h.state().workspace.focused());
+        h.key_press(Key::Escape);
+        h.step();
+        assert!(!h.state().workspace.focused());
+    }
+
+    #[test]
+    fn reference_and_split_have_their_own_view_and_keep_the_primary_editable() {
+        let (_t, sample, mut h) = window("reference-split");
+        let ctx = h.ctx.clone();
+        let wide = h.state().page_view_rect.expect("primary").width();
+        let app = h.state_mut();
+        let pad = app.pad.as_mut().expect("pad");
+        pad.drawing.add(ink(120.0, 350.0));
+        pad.hold_touching((100.0, 300.0, 190.0, 380.0));
+        app.workspace_action(&ctx, "pin", None, None);
+        app.workspace_action(&ctx, "split", Some(&sample.md_page), None);
+        for _ in 0..8 {
+            h.step();
+        }
+        let app = h.state_mut();
+        let pin = app.workspace.pin.as_ref().expect("pin");
+        assert!(pin.viewport.expect("selection").width() < 90.0);
+        assert!(app.page_view_rect.expect("narrow").width() < wide);
+        assert!(app.workspace.split.as_ref().expect("split").zoom > 0.0);
+        assert!(app.page_is_writable());
+        app.workspace_action(&ctx, "last_stroke", None, None);
+        assert_eq!(app.pending_fit_bounds.expect("target").center(), pos2(165.0, 350.0));
+        app.open_page(&sample.deep_page);
+        assert_eq!(app.workspace.pin.as_ref().expect("pin").path, sample.html_page);
+        assert_eq!(app.workspace.split.as_ref().expect("split").path, sample.md_page);
+        app.open_page(&sample.md_page);
+        assert_eq!(app.workspace.split.as_ref().expect("split after swap").path, sample.deep_page);
+        app.workspace_action(&ctx, "unsplit", None, None);
+        app.workspace_action(&ctx, "unpin", None, None);
+        for _ in 0..4 {
+            h.step();
+        }
+        assert_eq!(h.state().page_view_rect.expect("wide").width(), wide);
+    }
+
+    #[test]
+    fn annotated_pdf_roundtrip_on_both_page_formats_includes_margin_ink() {
+        let (t, sample, mut h) = window("paper-export");
+        for (index, path) in [sample.html_page, sample.md_page].iter().enumerate() {
+            let app = h.state_mut();
+            app.open_page(path);
+            let format = app.editor.as_ref().expect("editor").format;
+            let source = "assets/worksheet.pdf.printout-001.png";
+            std::fs::create_dir_all(path.join("assets")).expect("assets");
+            image::RgbImage::from_pixel(240, 140, image::Rgb([255, 255, 255])).save(path.join(source)).expect("image");
+            let body = snippets::printout_page(format, source, 1);
+            app.insert_printout_blocks(&body);
+            app.set_zoom_percent(125);
+            for _ in 0..8 {
+                h.step();
+            }
+            let app = h.state_mut();
+            let sheet = app.workspace.sheets.first().expect("rendered sheet").clone();
+            let pad = app.pad.as_mut().expect("pad");
+            pad.drawing.add(ink(sheet.x - 20.0, sheet.y + 40.0));
+            pad.dirty = true;
+            app.export_annotations();
+            let pdf = t.path().join("notebooks").join(format!("Annotated-{:03}.pdf", index + 1));
+            assert!(pdf.exists(), "{}", app.status());
+            let rendered = printout::render(&pdf).expect("render the export with Hayro");
+            let page = image::open(&rendered.pages()[0]).expect("rasterized page").into_rgb8();
+            assert!((335..=337).contains(&page.width()), "20% margins on both sides: {}", page.width());
+            assert!(page.enumerate_pixels().any(|(x, _, p)| x < 48 && p[0] > 200 && p[1] < 50), "red margin ink");
+            assert!(page.enumerate_pixels().any(|(x, _, p)| x > 48 && p[0] > 200 && p[1] < 50), "red ink on the printout");
+        }
+    }
+}

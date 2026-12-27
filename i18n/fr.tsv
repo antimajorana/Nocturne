@@ -114,7 +114,7 @@
 @id	ui.click_a_stroke_to_pick_it_up_then_move_stretch_or_delete_it	Cliquez sur un trait pour le sélectionner, puis déplacez-le, redimensionnez-le ou supprimez-le
 @id	ui.click_in_a_table_first	Cliquez d'abord dans un tableau
 @id	ui.click_in_the_page_first	Cliquez d'abord dans la page
-@id	ui.click_in_the_page_first_then_use_the_ribbon	Cliquez d'abord dans la page, puis utilisez le ruban
+@id	ui.click_in_the_page_first_then_use_the_ribbon	Placez d’abord le curseur sur la page.
 @id	ui.click_in_the_table_first	Cliquez d'abord dans le tableau
 @id	ui.clipboard	Presse-papiers
 @id	ui.close	Fermer
@@ -313,7 +313,7 @@
 @id	ui.interface_language	Langue de l’interface
 @id	ui.interface_language_language	Langue de l’interface : {language}
 @id	ui.interface_size	Taille de l’interface
-@id	ui.interface_size_hint	Agrandit ou réduit le ruban, les menus et la page sur cet écran.
+@id	ui.interface_size_hint	Ajuste la taille des commandes, des menus et des pages sur cet écran.
 @id	ui.interface_size_percent	{percent} %
 @id	ui.issues_the_roadmap_and_the_documentation_are_all_the_2beb6e100f	Les tickets, la feuille de route et la documentation s’y trouvent. Nocturne ne communique de lui-même ni avec ce dépôt ni avec aucun autre service.
 @id	ui.it_is_listed_so_the_page_s_folder_is_not_a_secret	Il est répertorié afin que le dossier de la page ne soit pas un secret.
@@ -576,7 +576,7 @@
 @id	ui.reset_app_preferences_2	Réinitialiser les préférences…
 @id	ui.reset_nocturne_s_saved_preferences_to_their_built_in_defaults	Réinitialiser les préférences enregistrées de Nocturne par défaut ?
 @id	ui.reset_preferences	Réinitialiser les préférences
-@id	ui.reset_themes_layout_ribbon_choices_and_other_saved_n_61cc3d1cfb	Rétablir les thèmes, la disposition, les choix du ruban et les autres préférences enregistrées de Nocturne à leurs valeurs par défaut.
+@id	ui.reset_themes_layout_ribbon_choices_and_other_saved_n_61cc3d1cfb	Rétablir le thème, les outils et les autres préférences par défaut.
 @id	ui.restore	Restaurer
 @id	ui.restore_pages_sections_and_groups_removed_from_this_notebook	Restaurer les pages, sections et groupes supprimés de ce carnet
 @id	ui.restored_the_saved_page_version	Version enregistrée de la page restaurée
@@ -808,3 +808,14 @@
 @id	ui.notes_as_plain_folders_pick_a_page_to_start	Notes en simples dossiers. Choisissez une page dans la barre latérale pour l'ouvrir.
 @id	ui.more_commands_to_the_left	Plus de commandes à gauche
 @id	ui.more_commands_to_the_right	Plus de commandes à droite
+@id	ui.notebook_tools	Outils du carnet
+@id	ui.all_commands	Toutes les commandes
+@id	ui.close_commands	Fermer les commandes
+@id	ui.folio_reference	Référence
+@id	ui.folio_previous_page	Page précédente
+@id	ui.folio_next_page	Page suivante
+@id	ui.folio_page_position	Page {current} sur {total}
+@id	ui.folio_show_reference	Afficher la référence
+@id	ui.folio_remove_reference	Retirer la référence
+@id	ui.folio_focus	Concentration
+@id	ui.folio_exit	Quitter le mode

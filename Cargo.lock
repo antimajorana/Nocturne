@@ -3224,11 +3224,13 @@ dependencies = [
 name = "nocturne-engine"
 version = "0.0.13"
 dependencies = [
+ "flate2",
  "image",
  "nocturne-formats",
  "nocturne-ink",
  "nocturne-model",
  "nocturne-store",
+ "serde",
  "serde_json",
  "sha2",
  "tract-onnx",
@@ -3270,6 +3272,7 @@ name = "nocturne-ios"
 version = "0.0.13"
 dependencies = [
  "block2 0.6.2",
+ "cc",
  "eframe",
  "egui",
  "image",
@@ -3288,6 +3291,7 @@ dependencies = [
  "objc2-vision",
  "raw-window-handle",
  "time",
+ "winit",
 ]
 
 [[package]]

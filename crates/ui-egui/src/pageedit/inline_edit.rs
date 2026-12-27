@@ -342,7 +342,8 @@ impl InlineEdit {
         let spans = self.parse_tagged(text, tag);
         match block {
             Block::Heading { spans: value, .. } | Block::Paragraph(value) | Block::Quote(value) | Block::Item { spans: value, .. } => *value = spans,
-            Block::Code { text: value, .. } | Block::MathBlock(value) => *value = text.to_owned(),
+            Block::Code { text: value, .. } => *value = text.to_owned(),
+            Block::MathBlock(value) => *value = super::edited_equation(value, text),
             Block::Image { alt, .. } => *alt = text.to_owned(),
             Block::Table { .. } | Block::Rule => {}
         }

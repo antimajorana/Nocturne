@@ -88,6 +88,11 @@ fn settle(h: &mut Harness<'_, NocturneApp>) {
     pump(h);
 }
 
+fn open_commands(h: &mut Harness<'_, NocturneApp>) {
+    h.state_mut().set_commands_open(true);
+    settle(h);
+}
+
 fn ask(h: &mut Harness<'_, NocturneApp>, method: &str, p: Value) -> Result<Value, String> {
     let (req, rx) = ControlRequest::new(method, p);
     let ctx = h.ctx.clone();
@@ -236,28 +241,29 @@ fn click_finger_drawing_toggle(h: &mut Harness<'_, NocturneApp>) {
 
 fn find_docked_bar_button(h: &Harness<'_, NocturneApp>, candidates: &[&str], keyboard_bottom: f32) -> egui::Rect {
     let ppp = h.ctx.pixels_per_point();
-    let viewport_h = h.ctx.viewport_rect().height();
-    let keyboard_top = viewport_h - keyboard_bottom;
-    let min_bar_top = viewport_h * 0.35;
-    let mut found = Vec::new();
-    for node in h.query_all(egui_kittest::kittest::by()) {
-        let Some(label) = node.accesskit_node().label() else { continue };
-        let lower = label.trim().to_ascii_lowercase();
-        let matched = candidates.iter().any(|c| {
-            let c_low = c.to_ascii_lowercase();
-            lower == c_low || lower.starts_with(&format!("{c_low} ("))
-        });
-        if !matched {
-            continue;
-        }
-        let Some(b) = node.accesskit_node().bounding_box() else { continue };
-        let rect = egui::Rect::from_min_max(egui::pos2(b.x0 as f32 / ppp, b.y0 as f32 / ppp), egui::pos2(b.x1 as f32 / ppp, b.y1 as f32 / ppp));
-        if rect.is_positive() && rect.center().y >= min_bar_top && rect.max.y <= keyboard_top + 2.0 {
-            found.push(rect);
-        }
-    }
-    assert!(!found.is_empty(), "docked formatting bar button matching {candidates:?} not found in region y=[{min_bar_top}, {keyboard_top}]");
-    let rect = found.into_iter().max_by(|a, b| a.center().y.total_cmp(&b.center().y)).expect("at least one rect");
+    let keyboard_top = h.ctx.viewport_rect().max.y - keyboard_bottom;
+    // The accessory sits immediately above the keyboard. A matching command-panel button
+    // elsewhere on screen is a different widget, even if it has the same accessible name.
+    let docked_bottom = (keyboard_top - 16.0)..=(keyboard_top + 2.0);
+    let bounds: Vec<_> = h
+        .query_all(egui_kittest::kittest::by())
+        .filter_map(|node| {
+            let label = node.accesskit_node().label()?.trim().to_ascii_lowercase();
+            let matches = candidates.iter().any(|candidate| {
+                let name = candidate.to_ascii_lowercase();
+                label == name || label.starts_with(&format!("{name} ("))
+            });
+            let b = node.accesskit_node().bounding_box().filter(|_| matches)?;
+            let rect = egui::Rect::from_min_max(egui::pos2(b.x0 as f32 / ppp, b.y0 as f32 / ppp), egui::pos2(b.x1 as f32 / ppp, b.y1 as f32 / ppp));
+            rect.is_positive().then_some(rect)
+        })
+        .collect();
+    let rect = bounds
+        .iter()
+        .copied()
+        .filter(|rect| docked_bottom.contains(&rect.max.y))
+        .max_by(|a, b| a.center().y.total_cmp(&b.center().y))
+        .unwrap_or_else(|| panic!("no docked {candidates:?} with a bottom edge in {docked_bottom:?}; matching bounds: {bounds:?}"));
     assert!(
         rect.height() >= TABLET_MIN_INTERACT_HEIGHT - 0.5,
         "formatting bar target height must be >= {TABLET_MIN_INTERACT_HEIGHT}pt, got {rect:?}"
@@ -370,6 +376,7 @@ fn f1_t1_engine_toggle_eraser_syncs_ui_pointer_to_erase_and_back() {
     let mut h = desktop_harness(app);
     settle(&mut h);
 
+    open_commands(&mut h);
     h.get_by_label("Draw").click();
     settle(&mut h);
     h.get_by_label("Pen red").click();
@@ -396,6 +403,7 @@ fn f1_t1_toggle_eraser_preserves_pen_highlighter_and_pencil_nibs() {
     app.open_path(&s.md_page.to_string_lossy());
     let mut h = desktop_harness(app);
     settle(&mut h);
+    open_commands(&mut h);
     h.get_by_label("Draw").click();
     settle(&mut h);
 
@@ -426,6 +434,7 @@ fn f1_t1_ui_eraser_button_and_command_toggle_round_trip() {
     let mut h = desktop_harness(app);
     settle(&mut h);
 
+    open_commands(&mut h);
     h.get_by_label("Draw").click();
     settle(&mut h);
     h.get_by_label("Highlighter mint").click();
@@ -451,6 +460,7 @@ fn f1_t1_eraser_erases_drawn_ink_and_toggle_back_draws_again() {
     app.open_path(&s.md_page.to_string_lossy());
     let mut h = desktop_harness(app);
     settle(&mut h);
+    open_commands(&mut h);
     h.get_by_label("Draw").click();
     settle(&mut h);
     h.get_by_label("Pen black").click();
@@ -482,6 +492,7 @@ fn f1_t1_explicit_mode_eraser_and_pen_via_engine_execute() {
     app.open_path(&s.md_page.to_string_lossy());
     let mut h = desktop_harness(app);
     settle(&mut h);
+    open_commands(&mut h);
     h.get_by_label("Draw").click();
     settle(&mut h);
     h.get_by_label("Pen green").click();
@@ -509,6 +520,7 @@ fn f1_t2_toggle_eraser_from_write_lasso_pick_and_pan_modes() {
     app.open_path(&s.md_page.to_string_lossy());
     let mut h = desktop_harness(app);
     settle(&mut h);
+    open_commands(&mut h);
     h.get_by_label("Draw").click();
     settle(&mut h);
     h.get_by_label("Pen red").click();
@@ -538,6 +550,7 @@ fn f1_t2_invalid_mode_param_returns_error_and_leaves_ui_pointer_unchanged() {
     app.open_path(&s.md_page.to_string_lossy());
     let mut h = desktop_harness(app);
     settle(&mut h);
+    open_commands(&mut h);
     h.get_by_label("Draw").click();
     settle(&mut h);
     h.get_by_label("Pen blue").click();
@@ -578,6 +591,7 @@ fn f1_t2_rapid_repeated_eraser_toggles_preserve_nib_and_existing_strokes() {
     app.open_path(&s.md_page.to_string_lossy());
     let mut h = desktop_harness(app);
     settle(&mut h);
+    open_commands(&mut h);
     h.get_by_label("Draw").click();
     settle(&mut h);
     h.get_by_label("Highlighter yellow").click();
@@ -658,6 +672,7 @@ fn f2_t1_ui_finger_drawing_toolbar_toggle_switches_state() {
     let mut h = desktop_harness(app);
     settle(&mut h);
 
+    open_commands(&mut h);
     h.get_by_label("Draw").click();
     settle(&mut h);
     assert!(!require_finger_drawing(&inspect(&mut h)));
@@ -750,6 +765,7 @@ fn f2_t2_finger_drawing_setting_survives_page_switch_and_ribbon_tab_change() {
     ask(&mut h, "engine.execute", json!({"command": "ink.finger_drawing", "params": {"enabled": "true"}})).expect("enable");
     settle(&mut h);
 
+    open_commands(&mut h);
     h.get_by_label("View").click();
     settle(&mut h);
     assert!(require_finger_drawing(&inspect(&mut h)));
@@ -1188,6 +1204,7 @@ fn f3_t2_stylus_landed_on_ribbon_does_not_draw_on_page() {
     let mut h = desktop_harness(app);
     settle(&mut h);
 
+    open_commands(&mut h);
     let draw_rect = h.get_by_label("Draw").rect();
     let from = draw_rect.center() + egui::vec2(40.0, 30.0);
     let to = from + egui::vec2(60.0, 0.0);
@@ -1249,6 +1266,7 @@ fn f3_t2_zoom_percent_clamping_consistency_at_min_and_max_bounds() {
     let mut h = desktop_harness(app);
     settle(&mut h);
 
+    open_commands(&mut h);
     h.get_by_label("View").click();
     settle(&mut h);
     for _ in 0..20 {
@@ -1414,6 +1432,7 @@ fn f4_t1_tap_into_text_block_from_draw_mode_enters_write_and_focuses_caret() {
     settle(&mut h);
     page_of(&mut h, &s, "TapDraw", LINE);
 
+    open_commands(&mut h);
     h.get_by_label("Draw").click();
     settle(&mut h);
     h.get_by_label("Pen black").click();
@@ -1437,6 +1456,7 @@ fn f4_t1_tap_into_text_block_from_pan_mode_enters_write_mode() {
     settle(&mut h);
     page_of(&mut h, &s, "TapPan", LINE);
 
+    open_commands(&mut h);
     h.get_by_label("Draw").click();
     settle(&mut h);
     h.get_by_label("Panning Hand").click();
@@ -1547,7 +1567,7 @@ fn f4_t2_keyboard_caret_rect_is_none_when_modal_dialog_is_open() {
     settle(&mut h);
     assert!(h.state().keyboard_caret_rect().is_some());
 
-    h.get_by_label("New notebook").click();
+    h.state_mut().open_new_notebook_dialog();
     settle(&mut h);
     assert_eq!(inspect(&mut h)["dialogOpen"], json!(true));
     assert_eq!(h.state().keyboard_caret_rect(), None, "modal dialog must suppress keyboard_caret_rect");
@@ -1556,6 +1576,8 @@ fn f4_t2_keyboard_caret_rect_is_none_when_modal_dialog_is_open() {
 #[test]
 fn f4_t2_keyboard_caret_rect_is_none_in_compact_list_view() {
     let (_t, mut app, s) = sample_app("f4-t2-compact-list");
+    // The notebook tree keeps the editor open while its compact notebook list fills the window.
+    app.session_mut().set_library_view(nocturne_engine::LibraryView::ClassicTree);
     app.open_path(&s.md_page.to_string_lossy());
     let mut h = sized_harness(app, LIGHT, egui::vec2(390.0, 800.0));
     settle(&mut h);
@@ -1604,19 +1626,24 @@ fn f5_t1_formatting_bar_appears_above_keyboard_inset_with_touch_targets() {
     ask(&mut h, "ui.caret", json!({"block": 1})).expect("caret");
     settle(&mut h);
 
-    let state = inspect(&mut h);
-    assert!(require_formatting_bar_visible(&state), "formatting bar must appear when keyboard inset > 0 and caret is focused: {state}");
-
-    for group in [
-        &["Indent", "Increase indentation"][..],
-        &["Outdent", "Decrease indentation"][..],
-        &["Undo"][..],
-        &["Redo"][..],
-        &["Bold"][..],
-        &["Checkbox", "To Do", "To-do", "To Do Tag"][..],
-    ] {
-        let rect = find_docked_bar_button(&h, group, KEYBOARD_INSET_BOTTOM);
-        assert!(rect.max.y <= 768.0 - KEYBOARD_INSET_BOTTOM + 2.0, "{group:?} must sit above keyboard inset: {rect:?}");
+    for commands_open in [false, true] {
+        if commands_open {
+            open_commands(&mut h);
+        }
+        let state = inspect(&mut h);
+        assert!(require_formatting_bar_visible(&state), "formatting bar must appear when keyboard inset > 0 and caret is focused: {state}");
+        assert_eq!(state["ribbon"]["shown"], json!(commands_open));
+        for group in [
+            &["Indent", "Increase indentation"][..],
+            &["Outdent", "Decrease indentation"][..],
+            &["Undo"][..],
+            &["Redo"][..],
+            &["Bold"][..],
+            &["Checkbox", "To Do", "To-do", "To Do Tag"][..],
+        ] {
+            let rect = find_docked_bar_button(&h, group, KEYBOARD_INSET_BOTTOM);
+            assert!(rect.max.y <= 768.0 - KEYBOARD_INSET_BOTTOM + 2.0, "{group:?} must sit above keyboard inset: {rect:?}");
+        }
     }
     let img = support::gpu::render(&mut h).expect("offscreen GPU render of docked formatting bar");
     assert!(img.width() > 0 && img.height() > 0);
@@ -1741,7 +1768,7 @@ fn f5_t2_formatting_bar_hidden_or_blocked_when_modal_dialog_is_open() {
     let bar_rect = find_docked_bar_button(&h, &["Bold"], KEYBOARD_INSET_BOTTOM);
     let before = h.state().body().unwrap_or_default().to_string();
 
-    h.get_by_label("New notebook").click();
+    h.state_mut().open_new_notebook_dialog();
     settle(&mut h);
     assert_eq!(inspect(&mut h)["dialogOpen"], json!(true));
     assert!(!require_formatting_bar_visible(&inspect(&mut h)), "formatting bar must hide behind modal dialog");
@@ -2022,6 +2049,7 @@ fn f6_t2_windows_touchscreen_finger_drawing_parity_with_mouse_selection() {
     assert_eq!(ink_strokes(&inspect(&mut h)), 1);
 
     // Switch back to Write and verify mouse left-drag still selects text cleanly.
+    open_commands(&mut h);
     h.get_by_label("Draw").click();
     settle(&mut h);
     h.get_by_label("Type").click();
@@ -2042,6 +2070,7 @@ fn f6_t2_desktop_panning_hand_button_still_pans_and_toggles_back_to_write() {
     let mut h = desktop_harness(app);
     settle(&mut h);
 
+    open_commands(&mut h);
     h.get_by_label("Draw").click();
     settle(&mut h);
     h.get_by_label("Panning Hand").click();
@@ -2070,6 +2099,7 @@ fn f6_t2_ctrl_b_in_draw_mode_keeps_pen_and_alt_shortcut_does_not_type() {
     settle(&mut h);
     let before = h.state().body().unwrap_or_default().to_string();
 
+    open_commands(&mut h);
     h.get_by_label("Draw").click();
     settle(&mut h);
     h.get_by_label("Pen black").click();
@@ -2159,6 +2189,7 @@ fn t3_f1_f4_tap_text_from_eraser_switches_to_write_and_toggle_eraser_recovers_ni
     settle(&mut h);
     page_of(&mut h, &s, "PairF1F4", LINE);
 
+    open_commands(&mut h);
     h.get_by_label("Draw").click();
     settle(&mut h);
     h.get_by_label("Highlighter yellow").click();
@@ -2193,9 +2224,12 @@ fn t3_f4_f5_tap_to_edit_from_draw_shows_docked_formatting_bar_and_formats() {
     settle(&mut h);
     page_of(&mut h, &s, "PairF4F5", LINE);
 
+    open_commands(&mut h);
     h.get_by_label("Draw").click();
     settle(&mut h);
     h.get_by_label("Pen black").click();
+    settle(&mut h);
+    h.get_by_label("Close commands").click();
     settle(&mut h);
     set_keyboard_inset(&mut h, KEYBOARD_INSET_BOTTOM);
 
@@ -2371,6 +2405,7 @@ fn t4_s1_lecture_note_taking_tap_type_stylus_eraser_undo_save_reload() {
     settle(&mut h);
 
     // 4. Undo/redo stroke via ribbon, save, and reload in a fresh app instance.
+    open_commands(&mut h);
     h.get_by_label("Draw").click();
     settle(&mut h);
     h.get_by_label("Undo stroke").click();
@@ -2526,6 +2561,7 @@ fn t4_s4_windows_2in1_hybrid_mouse_stylus_zoom_and_shortcuts() {
     settle(&mut h);
 
     // 3. View zoom + Ctrl+Z / Ctrl+Y.
+    open_commands(&mut h);
     h.get_by_label("View").click();
     settle(&mut h);
     h.get_by_label("Zoom In").click();
@@ -2546,6 +2582,7 @@ fn t4_s6_multi_tool_palette_round_trip_pen_highlighter_pencil_eraser() {
     app.open_path(&s.md_page.to_string_lossy());
     let mut h = desktop_harness(app);
     settle(&mut h);
+    open_commands(&mut h);
     h.get_by_label("Draw").click();
     settle(&mut h);
 

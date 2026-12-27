@@ -2,7 +2,7 @@
 
 Tags mark a line as something: a thing to do, something important, a question to answer.
 
-Click in the line, then **Home**, and either the Tags box or the arrow beside it for the whole
+Click or tap in the line, then open **More… > All commands > Home**. Use the Tags box or its arrow for the whole
 list: To Do, Important, Question, Remember for later, Definition, Highlight, Contact, Address,
 Phone number, Web site to visit, Idea and Critical. Asking for the same tag again takes it off.
 

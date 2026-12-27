@@ -265,11 +265,12 @@
 # no browser clipboard (it does not compile for wasm32: "cannot find `Clipboard` in `platform`"). The web build drops
 # the crate and gives that module crates/ui-egui/src/playground_clipboard.rs (web.diff) under the name `arboard`,
 # which reads navigator.clipboard. The browser hands it over asynchronously (it may ask the person first), so the
-# ribbon's Paste asks for it and stops, and the window runs that Paste again in the frame it arrives. Copy, Cut and
+# Paste asks for it and stops, and the window runs that Paste again in the frame it arrives. Copy, Cut and
 # Ctrl+V never go through this module: egui and the browser carry them as before.
-# Verify: build.mjs check; in the browser, copy words (or a picture) and click Home > Paste in a page: they go in at
-# the caret. If upstream reads more of arboard (set_text, set_image...), give playground_clipboard.rs the same
-# methods; if it moves the dependency or renames paste_here / pending_copy, anchor on the new spelling.
+# Verify with build.mjs check. In the browser, copy words or a picture, place the caret on a page, then
+# choose More… > All commands > Home > Paste. If upstream uses more arboard methods, give
+# playground_clipboard.rs the same methods. Update the anchors if the dependency, paste_here,
+# or pending_copy moves or changes name.
 # The dependency, kept for every target but wasm (a new table at the end, with the stand-in's web dependencies).
 - file: crates/ui-egui/Cargo.toml
   find: '^(arboard\s*=[^\n]*\n)([\s\S]*)'

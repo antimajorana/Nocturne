@@ -504,7 +504,7 @@ fn bottom_plus_buttons_open_dialogs_and_more_menu_switches_between_studio_grid_a
 
     let more = named(&h, "More...").expect("Library sidebar More... button").center();
     click(&mut h, more);
-    let use_tree = named(&h, "Use classic tree").expect("Use classic tree menu item").center();
+    let use_tree = named(&h, "Use notebook tree").expect("Use notebook tree menu item").center();
     click(&mut h, use_tree);
 
     assert_eq!(h.state().session().library_view(), LibraryView::ClassicTree);

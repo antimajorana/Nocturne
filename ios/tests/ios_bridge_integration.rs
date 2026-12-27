@@ -428,29 +428,9 @@ fn long_press_away_from_caret_opens_pagemenu_while_near_caret_presents_edit_menu
     let (_dir, mut app, _clip) = make_test_app("ios-bridge-long-press");
     let ctx = egui::Context::default();
 
-    // Initial layout frame to populate page_rect.
-    step_app_frame(&ctx, &mut app, egui::RawInput::default());
+    ctx.set_os(egui::os::OperatingSystem::IOS);
+    focus_block_zero(&ctx, &mut app);
     let page = app.page_rect().expect("page_rect populated");
-
-    // Click inside block 0 to focus the text caret.
-    let tap_pos = Pos2::new(page.min.x + 24.0, page.min.y + 64.0);
-    let mut click_raw = egui::RawInput::default();
-    click_raw.events.push(egui::Event::PointerMoved(tap_pos));
-    click_raw.events.push(egui::Event::PointerButton {
-        pos: tap_pos,
-        button: egui::PointerButton::Primary,
-        pressed: true,
-        modifiers: egui::Modifiers::NONE,
-    });
-    click_raw.events.push(egui::Event::PointerButton {
-        pos: tap_pos,
-        button: egui::PointerButton::Primary,
-        pressed: false,
-        modifiers: egui::Modifiers::NONE,
-    });
-    step_app_frame(&ctx, &mut app, click_raw);
-    step_app_frame(&ctx, &mut app, egui::RawInput::default());
-
     let caret = app.keyboard_caret_rect().expect("caret focused after clicking block 0");
     let caret_arr = [caret.min.x, caret.min.y, caret.width(), caret.height()];
     let page_arr = [page.min.x, page.min.y, page.width(), page.height()];
@@ -460,8 +440,8 @@ fn long_press_away_from_caret_opens_pagemenu_while_near_caret_presents_edit_menu
     assert!(is_long_press_near_caret(near_pos, Some(caret_arr), Some(page_arr)));
     assert!(should_present_native_edit_menu(true, true));
 
-    // Long-press on empty canvas 280pt below caret -> NOT near caret -> Secondary click opens pagemenu.
-    let canvas_pos = Pos2::new(page.center().x, (page.max.y - 40.0).max(caret.max.y + 200.0));
+    // Long-press on empty canvas above the dock, away from the caret.
+    let canvas_pos = Pos2::new(page.center().x, page.max.y - 148.0);
     assert!(!is_long_press_near_caret([canvas_pos.x, canvas_pos.y], Some(caret_arr), Some(page_arr)));
 
     let mut secondary_raw = egui::RawInput::default();
@@ -487,26 +467,8 @@ fn multiline_insert_text_and_marked_composition_preserve_blocks_in_nocturne_app(
     let (_dir, mut app, _clip) = make_test_app("ios-bridge-multiline-ime");
     let ctx = egui::Context::default();
 
-    step_app_frame(&ctx, &mut app, egui::RawInput::default());
-    let page = app.page_rect().expect("page_rect populated");
-    let tap_pos = Pos2::new(page.min.x + 24.0, page.min.y + 64.0);
-    let mut click_raw = egui::RawInput::default();
-    click_raw.events.push(egui::Event::PointerMoved(tap_pos));
-    click_raw.events.push(egui::Event::PointerButton {
-        pos: tap_pos,
-        button: egui::PointerButton::Primary,
-        pressed: true,
-        modifiers: egui::Modifiers::NONE,
-    });
-    click_raw.events.push(egui::Event::PointerButton {
-        pos: tap_pos,
-        button: egui::PointerButton::Primary,
-        pressed: false,
-        modifiers: egui::Modifiers::NONE,
-    });
-    step_app_frame(&ctx, &mut app, click_raw);
-    step_app_frame(&ctx, &mut app, egui::RawInput::default());
-    assert!(app.keyboard_caret_rect().is_some());
+    ctx.set_os(egui::os::OperatingSystem::IOS);
+    focus_block_zero(&ctx, &mut app);
 
     // SelectAll + Delete to start with an empty block 0, then dispatch "Alpha\nBeta".
     let mut doc = TextDocumentModel::new();
@@ -809,6 +771,28 @@ fn step_app_frame_with_shell_ime(ctx: &egui::Context, app: &mut NocturneApp, mut
     (ime_cursor_rect, egui_wants_ime, copied_texts)
 }
 
+fn painted_text_rect(shape: &egui::Shape, label: &str) -> Option<Rect> {
+    match shape {
+        egui::Shape::Text(text) if text.galley.text() == label => Some(text.galley.rect.translate(text.pos.to_vec2())),
+        egui::Shape::Vec(children) => children.iter().find_map(|child| painted_text_rect(child, label)),
+        _ => None,
+    }
+}
+
+// Use the measured control bounds. The page title also appears in the header in a smaller font.
+fn text_bounds(ctx: &egui::Context, app: &mut NocturneApp, label: &str) -> Rect {
+    let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1024.0, 768.0))), ..Default::default() };
+    let mut frame = ctx.run_ui(input, |ui| app.show(ui));
+    frame.textures_delta.clear();
+    frame
+        .shapes
+        .iter()
+        .filter_map(|painted| painted_text_rect(&painted.shape, label).map(|rect| rect.intersect(painted.clip_rect)))
+        .filter(Rect::is_positive)
+        .max_by(|a, b| a.height().total_cmp(&b.height()))
+        .unwrap_or_else(|| panic!("expected visible control with text {label}"))
+}
+
 #[test]
 fn shell_ui_ime_routing_preserves_edit_menu_selection_copy_and_routes_external_widgets() {
     let (_dir, mut app, clip) = make_test_app("ios-bridge-shell-ime-routing");
@@ -838,7 +822,7 @@ fn shell_ui_ime_routing_preserves_edit_menu_selection_copy_and_routes_external_w
     assert_eq!(clip.0.borrow().as_deref(), Some("Start"));
 
     // 2. Steady-state Page Title (frame 1 fallback cr == page_rect & frame 2 localized) keeps egui_wants_ime == false.
-    let title_pos = Pos2::new(page.min.x + 24.0, page.min.y + 18.0);
+    let title_pos = text_bounds(&ctx, &mut app, "Scratch").center();
     let mut title_click = egui::RawInput::default();
     title_click.events.push(egui::Event::PointerMoved(title_pos));
     title_click.events.push(egui::Event::PointerButton {
@@ -864,7 +848,7 @@ fn shell_ui_ime_routing_preserves_edit_menu_selection_copy_and_routes_external_w
     app.apply_platform_edit_action(PlatformEditAction::Copy);
     assert_eq!(clip.0.borrow().as_deref(), Some("Scratch"));
 
-    // 3. Re-focus block 0, then trigger top-bar Search (`Cmd+F`) -> ed.caret stays parked, Search sits outside page_rect -> egui_wants_ime == true.
+    // 3. Re-focus block 0, then trigger top-bar Search (`Cmd+F`) -> ed.caret stays parked, Search floats over the canvas -> egui_wants_ime == true.
     focus_block_zero(&ctx, &mut app);
     let mut find_raw = egui::RawInput::default();
     find_raw.events.push(egui::Event::Key {
@@ -884,7 +868,7 @@ fn shell_ui_ime_routing_preserves_edit_menu_selection_copy_and_routes_external_w
     let _ = step_app_frame_with_shell_ime(&ctx, &mut app, find_raw);
     let (ime_search, wants_ime_search, _) = step_app_frame_with_shell_ime(&ctx, &mut app, egui::RawInput::default());
     assert!(ime_search.is_some(), "expected Search TextEdit to populate PlatformOutput.ime after Cmd+F");
-    assert!(wants_ime_search, "top-bar Search TextEdit outside page_rect must set egui_wants_ime == true");
+    assert!(wants_ime_search, "floating Search TextEdit must set egui_wants_ime == true");
 
     // 4. Open Link dialog -> Order::Middle dialog sets egui_wants_ime == true.
     focus_block_zero(&ctx, &mut app);
@@ -899,6 +883,7 @@ fn shell_ui_ime_routing_preserves_edit_menu_selection_copy_and_routes_external_w
 fn scrolled_long_page_routes_cmd_f_search_to_egui_and_returns_cleanly_to_block() {
     let (_dir, mut app, _clip) = make_test_app("ios-bridge-scrolled-search-ime");
     let ctx = egui::Context::default();
+    ctx.set_os(egui::os::OperatingSystem::IOS);
 
     let long_body: String = (0..120).map(|i| format!("Paragraph {i}\n\n")).collect();
     app.set_body(&long_body);
@@ -920,7 +905,7 @@ fn scrolled_long_page_routes_cmd_f_search_to_egui_and_returns_cleanly_to_block()
     let scrolled_page = app.page_rect().expect("scrolled page_rect");
     assert!(scrolled_page.min.y < 20.0, "expected scrolled page_rect.min.y < 20.0, got {:?}", scrolled_page);
 
-    // Trigger Cmd+F Search while block 0 caret is still parked; Search sits in top bar (y < 30).
+    // Trigger Cmd+F Search while block 0 caret is still parked; Search is in the floating header.
     let mut find_raw = egui::RawInput::default();
     find_raw.events.push(egui::Event::Key {
         key: egui::Key::F,
@@ -960,33 +945,45 @@ fn scrolled_long_page_routes_cmd_f_search_to_egui_and_returns_cleanly_to_block()
     assert_eq!(copied, vec!["query".to_owned()]);
     assert_eq!(first_block_text(&app).as_deref(), Some("Paragraph 0"));
 
-    // While still scrolled (page_rect.min.y < 20.0), tapping the Font Size ribbon TextEdit also
-    // routes IME to egui instead of falling back to scrolled page_rect containment.
-    let font_size_pos = Pos2::new(415.4, 71.0);
-    let mut ribbon_click = egui::RawInput::default();
-    ribbon_click.events.push(egui::Event::PointerMoved(font_size_pos));
-    ribbon_click.events.push(egui::Event::PointerButton {
+    // Measure the actual Font size box in Studio's command panel while the note is still scrolled.
+    // The test page is unformatted and has no other standalone "11" labels.
+    app.set_commands_open(true);
+    step_app_frame(&ctx, &mut app, egui::RawInput::default());
+    let field = text_bounds(&ctx, &mut app, "11");
+    let font_size_pos = field.center();
+    let mut font_size_click = egui::RawInput::default();
+    font_size_click.events.push(egui::Event::PointerMoved(font_size_pos));
+    font_size_click.events.push(egui::Event::PointerButton {
         pos: font_size_pos,
         button: egui::PointerButton::Primary,
         pressed: true,
         modifiers: egui::Modifiers::NONE,
     });
-    ribbon_click.events.push(egui::Event::PointerButton {
+    font_size_click.events.push(egui::Event::PointerButton {
         pos: font_size_pos,
         button: egui::PointerButton::Primary,
         pressed: false,
         modifiers: egui::Modifiers::NONE,
     });
-    let _ = step_app_frame_with_shell_ime(&ctx, &mut app, ribbon_click);
-    let (ime_ribbon, wants_ribbon, _) = step_app_frame_with_shell_ime(&ctx, &mut app, egui::RawInput::default());
-    let ime_ribbon_rect = ime_ribbon.expect("Font Size ribbon TextEdit must emit PlatformOutput.ime");
+    let _ = step_app_frame_with_shell_ime(&ctx, &mut app, font_size_click);
+    let (ime_font_size, wants_font_size, _) = step_app_frame_with_shell_ime(&ctx, &mut app, egui::RawInput::default());
+    let ime_font_size_rect = ime_font_size.expect("the Studio font size TextEdit emits PlatformOutput.ime");
     assert!(
-        ime_ribbon_rect.center().y > scrolled_page.min.y,
-        "test precondition: scrolled page_rect ({scrolled_page:?}) moved above ribbon Font Size ({ime_ribbon_rect:?})"
+        field.expand(12.0).contains(ime_font_size_rect.center()),
+        "font size supplied the IME caret ({ime_font_size_rect:?}) in the measured field ({field:?})"
     );
-    assert!(wants_ribbon, "ribbon Font Size TextEdit on scrolled page must set egui_wants_ime == true");
+    assert!(app.page_rect().expect("scrolled canvas below the controls").min.y < 20.0);
+    assert!(wants_font_size, "the Studio font size TextEdit on a scrolled page routes IME to egui");
+    let mut copy_size = egui::RawInput::default();
+    nocturne_ios::text_input::push_edit_action_to_egui(&mut copy_size.events, PlatformEditAction::SelectAll, None);
+    nocturne_ios::text_input::push_edit_action_to_egui(&mut copy_size.events, PlatformEditAction::Copy, None);
+    let (_, wants_after_size_copy, copied_size) = step_app_frame_with_shell_ime(&ctx, &mut app, copy_size);
+    assert!(wants_after_size_copy);
+    assert_eq!(copied_size, ["11"]);
+    assert_eq!(first_block_text(&app).as_deref(), Some("Paragraph 0"));
 
     // Scroll back to top and return focus to block 0 -> egui_wants_ime returns to false.
+    app.set_commands_open(false);
     for _ in 0..20 {
         app.apply_external_pan(Vec2::new(0.0, 50.0));
         let _ = step_app_frame_with_shell_ime(&ctx, &mut app, egui::RawInput::default());
@@ -1202,7 +1199,9 @@ fn scrolled_page_view_rect_and_foreground_pill_do_not_steal_or_poison_native_ges
 
     // Touching directly on the floating Order::Foreground Pencil pill MUST block native pan,
     // and once released (`None` touch_pos on next idle frame), open canvas MUST NOT remain poisoned!
-    let pill_pos = Pos2::new(view_page.center().x, view_page.max.y - 24.0);
+    let pill = ctx.memory(|m| m.area_rect(egui::Id::unique("studio-apple-pencil-pill"))).expect("Folio pencil case");
+    assert!(view_page.contains_rect(pill));
+    let pill_pos = pill.center();
     assert!(
         nocturne_ios::gestures::egui_overlay_blocks_native_gesture(&ctx, app.has_canvas_blocking_overlay(), Some(pill_pos)),
         "touching the floating Foreground Pencil pill must block UIKit native pan"
@@ -1243,9 +1242,10 @@ fn scrolled_page_view_rect_and_foreground_pill_do_not_steal_or_poison_native_ges
 
     // A 2-finger pinch straddling the floating Foreground Pencil pill (midpoint on pill, fingers on canvas)
     // must NOT be blocked, and placing one finger near the canvas edge + one on canvas must begin pinch.
-    let pinch_left = Pos2::new((view_page.min.x + 24.0).min(pill_pos.x - 160.0), pill_pos.y);
-    let pinch_right = Pos2::new((view_page.max.x - 24.0).max(pill_pos.x + 160.0), pill_pos.y);
-    let pinch_blocked = nocturne_ios::gestures::egui_overlay_blocks_native_pinch(&ctx, app.has_canvas_blocking_overlay(), &[pinch_left, pinch_right]);
+    let span = if pill.height() > pill.width() { Vec2::new(0.0, pill.height() / 2.0 + 12.0) } else { Vec2::new(pill.width() / 2.0 + 12.0, 0.0) };
+    let touches = [pill_pos - span, pill_pos + span];
+    assert!(touches.iter().all(|pos| view_page.contains(*pos) && !pill.contains(*pos)));
+    let pinch_blocked = nocturne_ios::gestures::egui_overlay_blocks_native_pinch(&ctx, app.has_canvas_blocking_overlay(), &touches);
     assert!(!pinch_blocked, "2-finger pinch straddling the floating Foreground pill must not be blocked");
     assert!(
         nocturne_ios::gestures::should_begin_native_pinch_for_touches(

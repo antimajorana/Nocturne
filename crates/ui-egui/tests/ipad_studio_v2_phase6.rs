@@ -8,7 +8,7 @@
 #[allow(dead_code)]
 mod support;
 
-use egui::accesskit::Role;
+use egui::accesskit::{Role, Toggled};
 use egui::os::OperatingSystem;
 use egui::{Color32, Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;
@@ -18,7 +18,7 @@ use nocturne_engine::{Session, ToolbarDock};
 use nocturne_store::Settings;
 use nocturne_store::testing::TempDir;
 use nocturne_ui_egui::tablet_chrome::{
-    ACTIVE_NIB_RAISE, NIB_COLOURS, NibColors, UiLayoutMode, canvas_top_clearance, nearest_dock, nib_colors_for_theme, nib_visual_rect,
+    ACTIVE_NIB_RAISE, NIB_COLOURS, NibColors, UiLayoutMode, canvas_top_clearance, nearest_dock, nib_colors_for_theme, nib_slot_size, nib_visual_rect,
 };
 use nocturne_ui_egui::theme::{Accent, Mode, Theme, Tokens, contrast};
 use nocturne_ui_egui::{NocturneApp, ribbon};
@@ -150,7 +150,12 @@ fn dock_pen_rects(h: &Harness<'_, NocturneApp>, dock: ToolbarDock) -> Vec<Rect> 
             }
             let b = node.accesskit_node().bounding_box()?;
             let rect = Rect::from_min_max(pos2(b.x0 as f32 / ppp, b.y0 as f32 / ppp), pos2(b.x1 as f32 / ppp, b.y1 as f32 / ppp));
-            (rect.is_positive() && bar.expand(2.0).contains(rect.center())).then_some(rect)
+            if !rect.is_positive() || !bar.expand(2.0).contains(rect.center()) {
+                return None;
+            }
+            assert!(rect.width() >= 43.5 && rect.height() >= 43.5, "a dock pen has a full touch target: {rect:?}");
+            let active = node.accesskit_node().toggled() == Some(Toggled::True);
+            Some(nib_visual_rect(Rect::from_center_size(rect.center(), nib_slot_size(dock)), dock, active))
         })
         .collect();
     rects.sort_by(|a, b| if dock.is_vertical() { a.center().y.total_cmp(&b.center().y) } else { a.center().x.total_cmp(&b.center().x) });
@@ -254,21 +259,18 @@ fn floating_header_never_overlaps_page_title_across_docks_search_and_rtl() {
 
     // Expand "Search all pages" inside the floating header pill and verify non-overlap.
     run(&mut h, "ui.toolbar_dock", &[("edge", "bottom")]);
-    let more = in_rect(&h, "More...", header_pill(&h)).or_else(|| named(&h, "More...")).expect("More... on header pill").center();
-    click(&mut h, more);
-    let search_item = named(&h, "Search all pages").expect("Search all pages menu item").center();
-    click(&mut h, search_item);
+    let before_search = header_pill(&h);
+    let search = in_rect(&h, "Search all pages", before_search).expect("search button on header pill").center();
+    click(&mut h, search);
     steps(&mut h, 3);
-    let wide_header = header_pill(&h);
+    let search_header = header_pill(&h);
     let title_while_searching = page_title_rect(&h, title);
-    assert!(wide_header.width() > 300.0, "opening search widens the floating header pill: {wide_header:?}");
-    assert!(!wide_header.intersects(title_while_searching), "expanded search header {wide_header:?} overlaps title {title_while_searching:?}");
-    assert!(title_while_searching.min.y >= wide_header.max.y + 4.0);
+    assert!(search_header.height() >= before_search.height() + 40.0, "search adds a dedicated field row: {search_header:?}");
+    assert!(!search_header.intersects(title_while_searching), "expanded search header {search_header:?} overlaps title {title_while_searching:?}");
+    assert!(title_while_searching.min.y >= search_header.max.y + 4.0);
 
     // Close search, switch to an Arabic RTL title, and verify non-overlap on the bidi title path.
-    let more_again = in_rect(&h, "More...", header_pill(&h)).or_else(|| named(&h, "More...")).expect("More... on header pill").center();
-    click(&mut h, more_again);
-    let close_search = named(&h, "Search all pages").expect("Search all pages toggle").center();
+    let close_search = in_rect(&h, "Clear search", search_header).expect("close search in the header").center();
     click(&mut h, close_search);
 
     let rtl_title = "\u{0645}\u{0639}\u{0627}\u{062f}\u{0644}\u{0627}\u{062a} \u{0627}\u{0644}\u{062d}\u{0631}\u{0643}\u{0629}";
@@ -365,6 +367,7 @@ fn upright_nibs_pass_all_fourteen_themes_and_render_banded_upright_pixels() {
     }
 
     let (_tmp, mut h, _page) = studio_with_title("p6-upright-gpu", "Harmonic Oscillator Notes", true);
+    run(&mut h, "ui.toolbar_dock", &[("edge", "bottom")]);
     // Select Theme::DEFAULT (Light) and slot 1 (red pen #d02121 on fresh rack) so active pen has unmistakable red ink bands.
     h.state_mut().set_theme(Theme::DEFAULT);
     h.state_mut().ribbon_act_for_test(ribbon::Act::InkPen(1));
@@ -442,6 +445,7 @@ fn upright_nibs_pass_all_fourteen_themes_and_render_banded_upright_pixels() {
 #[test]
 fn picture_and_math_ocr_are_configurable_dock_tools_with_deterministic_actions() {
     let (_tmp, mut h, _page) = studio_with_title("p6-dock-picture-ocr", "Harmonic Oscillator Notes", false);
+    run(&mut h, "ui.toolbar_dock", &[("edge", "bottom")]);
 
     run(&mut h, "ink.configure_tools", &[("tools", "picture,math_ocr,-shapes")]);
     let saved_roster = h.state().session().studio_options().roster.write();
@@ -509,6 +513,7 @@ fn tablet_chrome_modules_and_phase6_test_stay_under_600_lines() {
     assert_eq!(nearest_dock(view, pos2(590.0, 10.0)), ToolbarDock::Top);
     assert_eq!(nearest_dock(view, pos2(10.0, 410.0)), ToolbarDock::Left);
     assert_eq!(nearest_dock(view, pos2(1170.0, 410.0)), ToolbarDock::Right);
-    assert_eq!(UiLayoutMode::parse("tablet"), UiLayoutMode::TabletStudio);
-    assert!(UiLayoutMode::Auto.is_tablet_studio(OperatingSystem::IOS, false));
+    assert_eq!(UiLayoutMode::parse("tablet"), Some(UiLayoutMode::TabletStudio));
+    assert_eq!(UiLayoutMode::parse("auto"), Some(UiLayoutMode::TabletStudio));
+    assert_eq!(UiLayoutMode::default(), UiLayoutMode::TabletStudio);
 }

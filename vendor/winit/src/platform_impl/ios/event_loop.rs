@@ -13,7 +13,7 @@ use core_foundation::runloop::{
 };
 use objc2::rc::Retained;
 use objc2::{msg_send_id, ClassType};
-use objc2_foundation::{MainThreadMarker, NSNotificationCenter, NSObject};
+use objc2_foundation::{MainThreadMarker, NSNotificationCenter, NSObject, NSString};
 use objc2_ui_kit::{
     UIApplication, UIApplicationDidBecomeActiveNotification,
     UIApplicationDidEnterBackgroundNotification, UIApplicationDidFinishLaunchingNotification,
@@ -135,6 +135,7 @@ fn map_user_event<T: 'static>(
 
 pub struct EventLoop<T: 'static> {
     mtm: MainThreadMarker,
+    application_delegate: Option<&'static str>,
     sender: Sender<T>,
     receiver: Receiver<T>,
     window_target: RootActiveEventLoop,
@@ -153,11 +154,13 @@ pub struct EventLoop<T: 'static> {
 }
 
 #[derive(Default, Debug, Copy, Clone, PartialEq, Eq, Hash)]
-pub(crate) struct PlatformSpecificEventLoopAttributes {}
+pub(crate) struct PlatformSpecificEventLoopAttributes {
+    pub application_delegate: Option<&'static str>,
+}
 
 impl<T: 'static> EventLoop<T> {
     pub(crate) fn new(
-        _: &PlatformSpecificEventLoopAttributes,
+        attributes: &PlatformSpecificEventLoopAttributes,
     ) -> Result<EventLoop<T>, EventLoopError> {
         let mtm = MainThreadMarker::new()
             .expect("On iOS, `EventLoop` must be created on the main thread");
@@ -257,6 +260,7 @@ impl<T: 'static> EventLoop<T> {
 
         Ok(EventLoop {
             mtm,
+            application_delegate: attributes.application_delegate,
             sender,
             receiver,
             window_target: RootActiveEventLoop { p: ActiveEventLoop { mtm }, _marker: PhantomData },
@@ -302,14 +306,13 @@ impl<T: 'static> EventLoop<T> {
             fn _NSGetArgv() -> *mut *mut *mut c_char;
         }
 
+        let application_delegate = self.application_delegate.map(NSString::from_str);
         unsafe {
             UIApplicationMain(
                 *_NSGetArgc(),
                 NonNull::new(*_NSGetArgv()).unwrap(),
-                // We intentionally override neither the application nor the delegate, to allow the
-                // user to do so themselves!
                 None,
-                None,
+                application_delegate.as_deref(),
             )
         };
         unreachable!()

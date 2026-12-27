@@ -1,7 +1,6 @@
 # Write a page
 
-Click a page in the tree and it opens. Click anywhere on the page and the caret lands where you
-clicked. Type.
+Open a page from your library. Click or tap where you want to write, then type.
 
 The page is shown the way it will be read: headings in heading type, bold and links in their own
 colours, lists with their bullets. The marks that make them (`**`, `#`, `-`) stay in the text but
@@ -34,7 +33,10 @@ notebooks folder.
 | Escape | Leave the line |
 | Ctrl+S | Save now (the page saves itself about a second after you stop typing anyway) |
 
-## The ribbon
+## Find the page commands
+
+Open **More… > All commands** in the floating header. The command panel opens at the bottom of
+the window. **Ctrl+F1** on Windows and Linux or **Cmd+F1** on Mac toggles the same panel.
 
 **Home** has the marks and the blocks: bold, italic, strikethrough, code, a link, bullets,
 numbering, indent, quote and clear formatting; a Styles gallery for Heading 1 to 6, Page Title,
@@ -48,7 +50,7 @@ A style or a tag you ask for twice turns itself off again, as it does elsewhere.
 
 ## Font controls
 
-Select the words first, then use the Home font name or size box. A selection can contain
+Select the words first, then use the font name or size box in **All commands > Home**. A selection can contain
 different sizes and other marks. Changing its size keeps its words, bold/italic marks and
 unselected text. Safely mapped text selections across paragraphs are supported too.
 At a plain caret, a chosen size applies to the next text you type.
@@ -69,15 +71,14 @@ Some table-cell, raw-markup and ambiguous selections also remain unsupported; se
 
 ## Equations
 
-Insert, then **Equation**, or type TeX between dollar signs: `$E = mc^2$` inline, or a block
-between `$$` lines. Nocturne draws it itself, in real maths fonts: fractions, roots, sums,
-integrals, matrices, cases, accents and the rest. Anything it cannot read stays visible as text
-rather than disappearing. See [Write equations](write-equations.md).
+Choose **All commands > Insert > Equation** or type TeX between dollar signs. Write inline
+equations like `$E = mc^2$` or put a display equation between `$$` lines. Nocturne draws
+fractions, roots, sums, integrals, matrices, cases, and accents in maths fonts. It keeps
+unrecognized formulas visible as text. [Write equations](write-equations.md)
 
 ## The page source
 
-The page's files are one click away: the **`< >`** button beside the page, or **View**, then
-**Source**. The code view lists every file the page owns and shows the one you pick. The page file's
+Open **More… > Show the page source**. The code view lists every file the page owns and shows the one you pick. The page file's
 body can be typed in, and the page is drawn again from it when you close the view. See
 [Look inside a page](look-inside-a-page.md).
 

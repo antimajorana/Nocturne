@@ -114,7 +114,7 @@
 @id	ui.click_a_stroke_to_pick_it_up_then_move_stretch_or_delete_it	روی یک ضربه کلیک کنید تا آن را انتخاب کنید، سپس جابه‌جا، کشیدن یا حذف کنید
 @id	ui.click_in_a_table_first	ابتدا در جدول کلیک کنید
 @id	ui.click_in_the_page_first	ابتدا در صفحه کلیک کنید
-@id	ui.click_in_the_page_first_then_use_the_ribbon	ابتدا در صفحه کلیک کنید، سپس از نوار ابزار استفاده کنید
+@id	ui.click_in_the_page_first_then_use_the_ribbon	ابتدا مکان‌نما را روی صفحه قرار دهید.
 @id	ui.click_in_the_table_first	ابتدا در جدول کلیک کنید
 @id	ui.clipboard	کلیپ‌بورد
 @id	ui.close	بستن
@@ -313,7 +313,7 @@
 @id	ui.interface_language	زبان رابط کاربری
 @id	ui.interface_language_language	زبان رابط کاربری: {language}
 @id	ui.interface_size	اندازهٔ رابط
-@id	ui.interface_size_hint	نوار ابزار، منوها و صفحه را در این نمایشگر بزرگ‌تر یا کوچک‌تر می‌کند.
+@id	ui.interface_size_hint	اندازهٔ کنترل‌ها، منوها و صفحه‌ها را روی این نمایشگر تنظیم می‌کند.
 @id	ui.interface_size_percent	{percent}٪
 @id	ui.issues_the_roadmap_and_the_documentation_are_all_the_2beb6e100f	مشکلات، نقشه راه و مستندات همه آنجا هستند. Nocturne به خودی خود با هیچ سرویس دیگری ارتباط برقرار نمی‌کند.
 @id	ui.it_is_listed_so_the_page_s_folder_is_not_a_secret	این مورد فهرست شده است تا پوشه صفحه مخفی نماند.
@@ -576,7 +576,7 @@
 @id	ui.reset_app_preferences_2	بازنشانی تنظیمات برنامه…
 @id	ui.reset_nocturne_s_saved_preferences_to_their_built_in_defaults	تنظیمات ذخیره شده Nocturne به پیش‌فرض‌های داخلی بازنشانی شود؟
 @id	ui.reset_preferences	بازنشانی تنظیمات
-@id	ui.reset_themes_layout_ribbon_choices_and_other_saved_n_61cc3d1cfb	تم‌ها، چیدمان، انتخاب‌های نوار ابزار و سایر تنظیمات ذخیره شده Nocturne را به پیش‌فرض‌ها بازنشانی کنید.
+@id	ui.reset_themes_layout_ribbon_choices_and_other_saved_n_61cc3d1cfb	پوسته، ابزارها و دیگر تنظیمات را به حالت پیش‌فرض برگردانید.
 @id	ui.restore	بازیابی
 @id	ui.restore_pages_sections_and_groups_removed_from_this_notebook	صفحات، بخش‌ها و گروه‌های حذف شده از این دفترچه را بازیابی کنید
 @id	ui.restored_the_saved_page_version	نسخه ذخیره شده صفحه بازیابی شد
@@ -799,3 +799,14 @@
 @id	ui.notes_as_plain_folders_pick_a_page_to_start	Notes as plain folders. Pick a page in the sidebar to open it.
 @id	ui.more_commands_to_the_left	More commands to the left
 @id	ui.more_commands_to_the_right	More commands to the right
+@id	ui.notebook_tools	ابزارهای دفترچه
+@id	ui.all_commands	همهٔ فرمان‌ها
+@id	ui.close_commands	بستن فرمان‌ها
+@id	ui.folio_reference	مرجع
+@id	ui.folio_previous_page	صفحهٔ قبل
+@id	ui.folio_next_page	صفحهٔ بعد
+@id	ui.folio_page_position	صفحهٔ {current} از {total}
+@id	ui.folio_show_reference	نمایش مرجع
+@id	ui.folio_remove_reference	حذف مرجع
+@id	ui.folio_focus	تمرکز
+@id	ui.folio_exit	خروج از تمرکز

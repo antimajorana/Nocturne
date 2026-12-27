@@ -13,7 +13,10 @@ use nocturne_formats::markdown::{self, Block, Span};
 use nocturne_model::Dir;
 use nocturne_model::PageFormat;
 use nocturne_model::justify::{Justified, Strength};
-use std::path::Path;
+use std::borrow::Cow;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// Blocks to draw for the editable part of a page in `format`.
 pub fn blocks_for(format: PageFormat, body: &str) -> Vec<Block> {
@@ -543,6 +546,75 @@ pub fn show(ui: &mut Ui, blocks: &[Block], page_dir: &Path, tokens: &Tokens, pag
     show_zoomed(ui, blocks, page_dir, tokens, page, justified, 1.0)
 }
 
+fn reference_caption_id() -> egui::Id {
+    egui::Id::new("page-reference-captions")
+}
+
+pub(crate) fn record_reference_captions(ui: &Ui, captions: BTreeMap<String, String>) {
+    ui.data_mut(|data| data.insert_temp(reference_caption_id(), Arc::new(captions)));
+}
+
+/// A caption is projected for reading and hit-testing. Editing and serialization keep the
+/// original spans, so another page's changes never dirty this one.
+pub(crate) fn project_reference_block<'a>(ui: &Ui, block: &'a Block) -> Cow<'a, Block> {
+    let Some(captions) = ui.data(|data| data.get_temp::<Arc<BTreeMap<String, String>>>(reference_caption_id())) else {
+        return Cow::Borrowed(block);
+    };
+    if captions.is_empty() {
+        return Cow::Borrowed(block);
+    }
+    let project = |spans: &[Span]| {
+        let caption = |span: &Span| {
+            let href = span.link.as_ref()?;
+            captions.get(href).filter(|text| **text != span.text && nocturne_formats::equations::has_default_caption(href, &span.text))
+        };
+        if !spans.iter().any(|span| caption(span).is_some()) {
+            return None;
+        }
+        let mut spans = spans.to_vec();
+        for span in &mut spans {
+            if let Some(text) = caption(span) {
+                span.text.clone_from(text);
+            }
+        }
+        Some(spans)
+    };
+    let projected = match block {
+        Block::Paragraph(spans) => project(spans).map(Block::Paragraph),
+        Block::Heading { level, spans } => project(spans).map(|spans| Block::Heading { level: *level, spans }),
+        Block::Quote(spans) => project(spans).map(Block::Quote),
+        Block::Item { ordered, number, task, depth, spans } => {
+            project(spans).map(|spans| Block::Item { ordered: *ordered, number: *number, task: *task, depth: *depth, spans })
+        }
+        _ => None,
+    };
+    projected.map_or(Cow::Borrowed(block), Cow::Owned)
+}
+
+pub(crate) fn equation_jump_id() -> egui::Id {
+    egui::Id::new("notebook-equation-jump")
+}
+
+fn equation_numbers_id() -> egui::Id {
+    egui::Id::new("page-equation-numbers")
+}
+
+pub(crate) fn record_equation_numbers(ui: &Ui, page: &Path, blocks: &[Block]) {
+    let mut count = 0;
+    let numbers: Arc<[usize]> = blocks
+        .iter()
+        .map(|block| {
+            if matches!(block, Block::MathBlock(_)) {
+                count += 1;
+                count
+            } else {
+                0
+            }
+        })
+        .collect();
+    ui.data_mut(|data| data.insert_temp(equation_numbers_id(), (page.to_path_buf(), numbers)));
+}
+
 /// Draws blocks at a page zoom while keeping the surrounding window unchanged.
 pub fn show_zoomed(
     ui: &mut Ui,
@@ -553,6 +625,7 @@ pub fn show_zoomed(
     justified: &Justified,
     zoom: f32,
 ) -> Option<String> {
+    record_equation_numbers(ui, page_dir, blocks);
     let mut link = None;
     for (i, block) in blocks.iter().enumerate() {
         let out = show_block_zoomed(ui, block, i, page_dir, tokens, false, page, justified.strength_of(i), None, ui.id().with(("block", i)), zoom);
@@ -610,6 +683,8 @@ pub(crate) fn show_block_zoomed(
     id: egui::Id,
     zoom: f32,
 ) -> BlockResponse {
+    let displayed = if selected.is_none() { project_reference_block(ui, block) } else { Cow::Borrowed(block) };
+    let block = displayed.as_ref();
     let start = ui.cursor().min;
     let body = ui.style().visuals.text_color();
     let mut task_set = None;
@@ -736,7 +811,28 @@ pub(crate) fn show_block_zoomed(
             Block::MathBlock(tex) => {
                 egui::Frame::new().fill(tokens.code_bg).corner_radius(6.0).inner_margin(8.0).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    crate::mathview::display(ui, tex, 22.0 * zoom, tokens.strong);
+                    let formula = nocturne_formats::equations::split_label(tex).0;
+                    let number = ui.data(|data| {
+                        data.get_temp::<(PathBuf, Arc<[usize]>)>(equation_numbers_id())
+                            .filter(|(dir, _)| dir == page_dir)
+                            .and_then(|(_, numbers)| numbers.get(i).copied())
+                    });
+                    if let Some(number) = number.filter(|number| *number > 0) {
+                        ui.horizontal(|ui| {
+                            let available = ui.available_width();
+                            let label = format!("({number})");
+                            let size = 14.5 * zoom;
+                            let galley = ui.painter().layout_no_wrap(label.clone(), FontId::proportional(size), tokens.muted);
+                            let width = (available - galley.size().x - ui.spacing().item_spacing.x).max(1.0);
+                            ui.scope(|ui| {
+                                ui.set_width(width);
+                                crate::mathview::display(ui, formula, 22.0 * zoom, tokens.strong);
+                            });
+                            ui.label(RichText::new(label).size(size).color(tokens.muted));
+                        });
+                    } else {
+                        crate::mathview::display(ui, formula, 22.0 * zoom, tokens.strong);
+                    }
                 });
                 ui.add_space(4.0);
             }
@@ -834,6 +930,27 @@ pub(crate) fn show_block_zoomed(
         );
     }
     let response = ui.interact(rect, id, egui::Sense::click());
+    if matches!(block, Block::MathBlock(_)) {
+        let now = ui.input(|input| input.time);
+        let highlight_id = equation_jump_id().with("highlight");
+        let (jump, highlight) = ui.data_mut(|data| {
+            let jump = data.get_temp::<(PathBuf, usize)>(equation_jump_id()).is_some_and(|(path, index)| path == page_dir && index == i);
+            if jump {
+                data.remove::<(PathBuf, usize)>(equation_jump_id());
+                data.insert_temp(highlight_id, (page_dir.to_path_buf(), i, now + 1.25));
+            }
+            let highlight =
+                data.get_temp::<(PathBuf, usize, f64)>(highlight_id).filter(|(path, index, until)| path == page_dir && *index == i && *until > now);
+            (jump, highlight)
+        });
+        if jump {
+            response.scroll_to_me(Some(egui::Align::Center));
+        }
+        if let Some((_, _, until)) = highlight {
+            ui.painter().rect_stroke(response.rect, 6.0, Stroke::new(1.5, tokens.accent), egui::StrokeKind::Inside);
+            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(until - now));
+        }
+    }
     if let Some(kind) = object_kind(block) {
         // Read every response flag before `data_mut`: `clicked` and
         // `double_clicked` take the context lock that `data_mut` holds.
@@ -975,6 +1092,41 @@ fn with_tag(ui: &mut Ui, tag: nocturne_model::Tag, tokens: &Tokens, body: impl F
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn numbered_equations_render_the_same_in_each_page_format() {
+        let blocks = [
+            Block::MathBlock(nocturne_formats::equations::with_label(r"\frac{x}{y}=z", "test-equation")),
+            Block::Paragraph(vec![Span { text: "See Equation 1".into(), link: Some("#eq-test-equation".into()), ..Default::default() }]),
+            Block::MathBlock("x+y=z".into()),
+        ];
+        let render = |format| {
+            let body = nocturne_formats::boxes::write(format, &blocks, None);
+            let loaded = nocturne_formats::boxes::read(format, &body).0;
+            let ctx = egui::Context::default();
+            crate::fonts::install(&ctx);
+            let tokens = crate::theme::Theme::DEFAULT.tokens();
+            let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(640.0, 480.0))), ..Default::default() };
+            let mut output = ctx.run_ui(input, |ui| {
+                ui.set_width(480.0);
+                assert!(show(ui, &loaded, Path::new("equation-parity"), &tokens, None, &Justified::default()).is_none());
+            });
+            output.textures_delta.clear();
+            output.shapes
+        };
+        let html = render(PageFormat::Html);
+        let markdown = render(PageFormat::Cmgfm);
+        let labels: Vec<_> = html
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) => Some(text.galley.text()),
+                _ => None,
+            })
+            .collect();
+        assert!(labels.contains(&"(1)"));
+        assert!(labels.contains(&"(2)"));
+        assert_eq!(html, markdown);
+    }
+
     /// A printout's page is drawn as wide as its box, the way a sheet of paper fills the page
     /// it is put on; other pictures stay no taller than 480 points.
     #[test]

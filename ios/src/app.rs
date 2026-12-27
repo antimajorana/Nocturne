@@ -1,6 +1,6 @@
 //! Native iOS / iPadOS application entry and `eframe::App` shell for Nocturne.
 
-use crate::{clipboard, diagnostics, edit_menu, gestures, http, inbox, keyboard, keychain, pencil, storage, text_input, vision_ocr};
+use crate::{clipboard, diagnostics, documents, edit_menu, gestures, http, inbox, keyboard, keychain, pencil, storage, text_input, vision_ocr};
 use nocturne_engine::Session;
 use nocturne_store::Settings;
 use nocturne_ui_egui::clipboard::Board as _;
@@ -134,20 +134,30 @@ fn bundle_resources_dir() -> Option<PathBuf> {
     (!path.is_empty()).then(|| PathBuf::from(path))
 }
 
-fn apply_ingest_report(app: &mut NocturneApp, report: inbox::IngestReport) {
+fn apply_ingest_report(app: &mut NocturneApp, inbox_dir: &std::path::Path, report: inbox::IngestReport) {
     if let Some(path) = report.last_opened {
         app.open_path(&path.to_string_lossy());
     }
-    if !report.notices.is_empty() {
-        for notice in &report.notices {
+    let mut notices = report.notices;
+    for path in report.printouts {
+        notices.extend(inbox::import_printout(inbox_dir, &path, app).notices);
+    }
+    if !notices.is_empty() {
+        for notice in &notices {
             log::info!("inbox: {notice}");
         }
-        app.say(report.notices.join(" · "));
+        app.say(notices.join(" · "));
     }
 }
 
 fn native_options() -> eframe::NativeOptions {
-    let mut options = eframe::NativeOptions::default();
+    use winit::platform::ios::EventLoopBuilderExtIOS;
+    let mut options = eframe::NativeOptions {
+        event_loop_builder: Some(Box::new(|builder| {
+            builder.with_application_delegate(documents::DELEGATE);
+        })),
+        ..Default::default()
+    };
     if let eframe::egui_wgpu::WgpuSetup::CreateNew(ref mut create_new) = options.wgpu_options.wgpu_setup {
         create_new.device_descriptor = Arc::new(|adapter| {
             let base_limits = if adapter.get_info().backend == eframe::wgpu::Backend::Gl {
@@ -240,6 +250,7 @@ pub(crate) fn run() -> Result<(), String> {
     let root = nocturne_store::settings::configured_notebooks_dir(&settings).filter(|p| p.is_dir()).unwrap_or_else(|| layout.notebooks.clone());
     let mut session = Session::new(&root, settings).map_err(|e| format!("cannot open the notebooks folder {}: {e}", root.display()))?;
     if let Some(mtm) = MainThreadMarker::new() {
+        documents::install(mtm);
         session.set_sync_backends(Arc::new(http::NsUrlSessionClient::new(mtm)), Arc::new(keychain::IosKeychainStore::new(mtm)));
     }
     session.set_native_ocr_backend(Arc::new(vision_ocr::IosVisionOcr::new()));
@@ -256,8 +267,9 @@ pub(crate) fn run() -> Result<(), String> {
         Box::new(move |cc| {
             cc.egui_ctx.all_styles_mut(apply_mobile_touch_style);
             cc.egui_ctx.options_mut(apply_mobile_touch_input_options);
+            documents::set_context(&cc.egui_ctx);
             let mut app = NocturneApp::new(session).with_clipboard(Box::new(clipboard::IosPasteboard::new()));
-            apply_ingest_report(&mut app, initial_ingest);
+            apply_ingest_report(&mut app, &inbox_dir, initial_ingest);
 
             if let Some(welcome_dir) = welcome_payload {
                 app = app.with_welcome_notebook_setup(move |notebooks_root, format| {
@@ -289,6 +301,7 @@ pub(crate) fn run() -> Result<(), String> {
                 app,
                 focused: true,
                 inbox: inbox_dir,
+                pending_incoming: documents::Incoming::default(),
                 keyboard,
                 bridge,
                 long_press: TouchLongPress::default(),
@@ -325,6 +338,7 @@ struct Shell {
     app: NocturneApp,
     focused: bool,
     inbox: PathBuf,
+    pending_incoming: documents::Incoming,
     keyboard: Option<keyboard::KeyboardObserver>,
     bridge: Option<IosNativeBridge>,
     long_press: TouchLongPress,
@@ -469,7 +483,9 @@ impl eframe::App for Shell {
         if let Some(long_press_pos) = self.long_press.update(now_secs, &raw_input.events) {
             let page_rect = self.app.page_rect();
             let canvas_view = self.app.page_view_rect().or(page_rect);
-            if gestures::should_inject_canvas_long_press(ctx, canvas_view, self.app.has_canvas_blocking_overlay(), long_press_pos) {
+            if !self.app.scratchpad_active()
+                && gestures::should_inject_canvas_long_press(ctx, canvas_view, self.app.has_canvas_blocking_overlay(), long_press_pos)
+            {
                 self.app.cancel_pending_ink_grab();
                 let caret_rect = self.app.keyboard_caret_rect();
                 let caret_arr = caret_rect.map(|r| [r.min.x, r.min.y, r.width(), r.height()]);
@@ -531,13 +547,36 @@ impl eframe::App for Shell {
             self.resummon_tracker.reset();
             self.app.save_page_now();
             export_current_diagnostics_log();
-        } else if !self.focused && focused {
-            let report = inbox::ingest_inbox(&self.inbox, self.app.session_mut());
-            apply_ingest_report(&mut self.app, report);
-            export_current_diagnostics_log();
+        }
+        let incoming = documents::take_incoming();
+        self.pending_incoming.quick_notes += incoming.quick_notes;
+        self.pending_incoming.inbox_changed |= (!self.focused && focused) || incoming.inbox_changed;
+        if self.app.scratchpad_active() {
+            if incoming.inbox_changed || incoming.quick_notes > 0 {
+                self.app.alert("incoming-scratchpad", "Nocturne", nocturne_ui_egui::tl_id!("ui.ios_finish_scratchpad_to_open_item"));
+            }
+        } else {
+            let pending = std::mem::take(&mut self.pending_incoming);
+            if pending.inbox_changed {
+                let report = inbox::ingest_inbox(&self.inbox, self.app.session_mut());
+                apply_ingest_report(&mut self.app, &self.inbox, report);
+                export_current_diagnostics_log();
+            }
+            for _ in 0..pending.quick_notes {
+                match inbox::create_quick_note(self.app.session_mut()) {
+                    Ok(page) => {
+                        self.app.open_quick_ink_note(&page);
+                    }
+                    Err(error) => self.app.alert("quick-note", "Nocturne", &error),
+                }
+            }
+        }
+        if incoming.failed {
+            self.app.alert("shared-document", "Nocturne", nocturne_ui_egui::tl_id!("ui.ios_shared_file_failed"));
         }
         self.focused = focused;
         self.app.show(ui);
+        documents::present_request(self.bridge.as_ref().map(|bridge| &*bridge.view));
 
         // Consume `PlatformOutput.ime` so `egui-winit` never calls `WinitView.becomeFirstResponder()`
         // and steals focus from `NocturneTextInputView`.

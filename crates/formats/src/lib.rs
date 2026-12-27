@@ -12,6 +12,7 @@
 
 pub mod boxes;
 pub mod csv;
+pub mod equations;
 pub mod frontmatter;
 pub mod html;
 pub mod markdown;

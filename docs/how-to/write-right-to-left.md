@@ -16,7 +16,7 @@ ships too, for Hindi; it reads left to right.)
 
 ## Three directions, three controls
 
-They are three different things, and Word and OneNote keep them apart too:
+Open **More… > All commands > Home** to find the direction controls.
 
 | Control | Where it is | What it sets | Shortcut |
 |---|---|---|---|
@@ -63,8 +63,8 @@ path=work/notes dir=rtl` does the page one from a script.
 the arrows, or double click a word, in Arabic as in English. A selection that runs from one
 paragraph into the next is not built for any language yet.
 
-**A mirrored window.** The tree stays on the left and the ribbon reads left to right,
-whatever the page says. An Arabic interface is its own piece of work.
+**A mirrored window.** The command panel reads left to right even when the page reads
+right to left.
 
 **The direction of a run.** The Run buttons in **More...** write the right Unicode isolate
 into the file, so the text is correct and other editors honour it, but Nocturne does not yet

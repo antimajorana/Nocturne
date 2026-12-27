@@ -18,6 +18,9 @@ Tablet Studio offers separate eraser sizes from 2 to 80 points.
 
 ## Pressure
 
+Set **Pressure sensitivity** in a pen's settings to change how that pen responds. A pen
+keeps its setting when you switch tools, reorder the rack, or reopen Nocturne.
+
 The selected thickness is the baseline full-pressure width at neutral sensitivity. Above neutral,
 the sensitivity control also expands the available full-pressure range to 4x at 100, matching
 the pressure canvas's 12 px diagnostic maximum against a 3 px pen baseline. Sensitivity changes

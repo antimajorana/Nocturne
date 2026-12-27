@@ -50,8 +50,8 @@ fn params(pairs: &[(&str, &str)]) -> Params {
 fn session(t: &TempDir) -> Session {
     let settings = Settings::at(t.path().join("settings.toml"));
     settings.set("privacy_welcome_seen", "true").expect("test settings");
-    // Most UI tests exercise the single-tree interactions explicitly. The production default
-    // is the OneNote-style split layout; tests that cover that default opt in below.
+    // The tree fixture uses a single pane. Tests for split navigation opt in below.
+    settings.set("show_recent_tabs", "false").expect("tree fixture");
     settings.set("split_panes", "false").expect("test navigation setting");
     // These tests use synthetic mouse input; keep the hardware-specific pressure warning out
     // of unrelated drawing interaction tests. The warning itself is exercised through the app
@@ -137,6 +137,10 @@ fn harness(app: NocturneApp, theme: Theme) -> Harness<'static, NocturneApp> {
 /// tab has more groups than fit in 1200 points, and a button that is scrolled off cannot
 /// be clicked.
 fn sized_harness(mut app: NocturneApp, theme: Theme, size: egui::Vec2) -> Harness<'static, NocturneApp> {
+    // Exercise the existing tree and grouped commands using the same options
+    // exposed by Studio. Default launches are covered in ipad_studio_canvas_sync.
+    app.session_mut().set_library_view(nocturne_engine::LibraryView::ClassicTree);
+    app.set_commands_open(size.x >= 600.0);
     app.set_theme(theme);
     Harness::builder()
         .with_size(size)
@@ -2399,6 +2403,7 @@ fn a_swatch_overrides_the_system_mode() {
     let t = TempDir::new("ui-swatch-mode");
     let mut app = NocturneApp::new(session(&t));
     app.follow_system_theme(Accent::Default);
+    app.set_commands_open(true);
     assert_eq!(app.mode_pref(), ModePref::System);
     let mut h = Harness::builder().with_size(egui::vec2(1200.0, 760.0)).build_ui_state(|ui, a: &mut NocturneApp| a.show(ui), app);
     h.run();
@@ -2776,9 +2781,11 @@ fn page_file_details_stay_below_the_canvas_and_drop_hint_is_transient() {
             let format = if html { "HTML" } else { "CommonMark + GFM" };
             let details = h.get_by_label(&format!("{format} - Saved")).rect();
             assert!(details.min.y >= canvas.max.y, "file details are in the status bar: {details:?}, canvas {canvas:?}");
-            for label in ["Full page", "Search", "Page source"] {
-                assert!(h.get_by_label(label).rect().max.y <= canvas.min.y, "{label} stays outside the page content");
+            let header = h.ctx.memory(|m| m.area_rect(egui::Id::unique("studio-header-pill"))).expect("Studio header");
+            for label in ["Notebook tools", "Search all pages", "More..."] {
+                assert!(header.contains_rect(h.get_by_label(label).rect()), "{label} stays on the header");
             }
+            assert!(header.bottom() < h.state().editor_origin().expect("text origin").y);
             review(&mut h, &format!("compact_page_chrome_{html}_{}", theme.id()));
             let relative = page_dir.strip_prefix(h.state().session().root()).expect("sample page").to_string_lossy().replace('\\', "/");
             let path = format!("<notebooks>/{relative}");
@@ -2850,9 +2857,17 @@ fn the_laser_pointer_leaves_a_fading_trail_and_nothing_on_the_page() {
     h.state_mut().open_path(&s.html_page.to_string_lossy());
     settle(&mut h);
     let state = |h: &mut Harness<'_, NocturneApp>| ask(h, "ui.inspect", json!({})).expect("inspect");
-    // Red against the page: the ribbon's own red words (Pressure off) are counted before and taken off.
+    // Measure the trail inside the visible page. The rack has its own moving red pen.
+    let viewport = h.state().page_view_rect().expect("visible canvas");
+    let ppp = h.ctx.pixels_per_point();
     let red = |img: &image::RgbaImage| {
-        img.pixels().filter(|p| i32::from(p.0[0]) - i32::from(p.0[1]) > 70 && i32::from(p.0[0]) - i32::from(p.0[2]) > 60).count()
+        img.enumerate_pixels()
+            .filter(|(x, y, p)| {
+                viewport.contains(egui::pos2(*x as f32, *y as f32) / ppp)
+                    && i32::from(p.0[0]) - i32::from(p.0[1]) > 70
+                    && i32::from(p.0[0]) - i32::from(p.0[2]) > 60
+            })
+            .count()
     };
     let body = h.state().body().unwrap_or_default().to_string();
     h.get_by_label("Draw").click();
@@ -2882,8 +2897,11 @@ fn the_laser_pointer_leaves_a_fading_trail_and_nothing_on_the_page() {
     assert!(drawn > 100, "the trail is drawn in red while pointing ({drawn} pixels)");
     let end = from + egui::vec2(240.0, 72.0);
     ask(&mut h, "ui.release", json!({"x": end.x, "y": end.y})).expect("release");
+    // Drain the button-up event before the move. run_steps does not poll the control queue.
+    pump(&mut h);
     // Away from the page, so the dot is not drawn either, and long enough for the trail to fade.
     ask(&mut h, "ui.move", json!({"x": 5.0, "y": 5.0})).expect("away");
+    assert!(h.ctx.pointer_hover_pos().is_some_and(|p| !viewport.contains(p)));
     h.run_steps(90);
     let after = red(&support::gpu::render(&mut h).expect("render")).saturating_sub(base);
     assert!(after < drawn / 10, "the trail faded: {drawn} -> {after} red pixels");
@@ -3222,8 +3240,9 @@ fn ink_can_be_picked_up_moved_and_deleted() {
     settle(&mut h);
     assert_eq!(ink(&mut h)["holding"].as_u64(), Some(1), "one stroke is held: {}", ink(&mut h));
 
-    // Clicking bare page lets go again.
-    ask(&mut h, "ui.click", json!({"x": body.min.x + 300.0, "y": body.min.y + 60.0})).expect("let go");
+    // Click the bare page to the right of the selection toolbar and below the header.
+    let view = h.state().page_view_rect().expect("visible canvas");
+    ask(&mut h, "ui.click", json!({"x": view.right() - 120.0, "y": view.center().y})).expect("let go");
     settle(&mut h);
     assert_eq!(ink(&mut h)["holding"].as_u64(), Some(0), "and bare page lets go");
 
@@ -3875,58 +3894,40 @@ fn a_new_section_button_adds_a_section_to_the_chosen_notebook() {
     }
 }
 
-/// Ctrl+F1 folds the ribbon away to its tab names and puts it back, as in Office, and the
-/// page takes the room; a tab clicked while it is folded shows its commands over the page
-/// until one is used or Escape is pressed. The choice is kept for the next start (issue #136).
+/// The same command panel opens on request, and hides with Escape, Close or Ctrl+F1.
+/// The canvas recovers its height. An old saved preference cannot force this panel on.
 #[test]
-fn ctrl_f1_folds_the_ribbon_and_a_tab_shows_it_over_the_page() {
-    let (t, app, s) = sample_app("ui-ribbon-fold");
+fn command_panel_is_transient_and_keeps_the_canvas_origin() {
+    let (t, app, s) = sample_app("ui-studio-commands");
     let mut h = harness(app, LIGHT);
-    ask(&mut h, "ui.open", json!({"path": s.md_page.to_string_lossy()})).expect("open");
+    h.state_mut().open_path(&s.md_page.to_string_lossy());
     settle(&mut h);
-    let ribbon = |h: &mut Harness<'_, NocturneApp>| ask(h, "ui.inspect", json!({})).expect("inspect")["ribbon"].clone();
-    let top = h.state().page_rect().expect("the page").min.y;
-    assert!(h.query_all_by_label("Bold").next().is_some(), "the Home tab's commands are there to begin with");
-
-    ask(&mut h, "ui.key", json!({"key": "F1", "ctrl": true})).expect("Ctrl+F1");
-    settle(&mut h);
-    assert_eq!(ribbon(&mut h)["collapsed"], json!(true), "Ctrl+F1 folded the ribbon");
-    assert!(h.query_all_by_label("Bold").next().is_none(), "its commands are gone");
-    let folded_top = h.state().page_rect().expect("the page").min.y;
-    assert!(folded_top < top - 60.0, "the page took the ribbon's room: {top} then {folded_top}");
-    assert!(h.query_all_by_label("Insert").next().is_some(), "the tab names stay");
-    review(&mut h, "ribbon_folded");
-
-    // A tab shows its commands over the page, which stays where it is.
-    h.get_by_label("Home").click();
-    settle(&mut h);
-    assert_eq!(ribbon(&mut h)["shown"], json!(true), "a clicked tab shows the ribbon");
-    assert!(h.query_all_by_label("Bold").next().is_some(), "with its commands");
-    review(&mut h, "ribbon_folded_tab_shown");
-    assert_eq!(h.state().page_rect().expect("the page").min.y, folded_top, "over the page, not pushing it down");
-    // Using a command folds it away again.
-    h.get_by_label("Bold").click();
-    settle(&mut h);
-    assert_eq!(ribbon(&mut h)["shown"], json!(false), "using a command folds the ribbon away");
-    // And Escape does too.
+    let controls = |h: &mut Harness<'_, NocturneApp>| ask(h, "ui.inspect", json!({})).expect("inspect")["ribbon"].clone();
+    let toggle = |h: &mut Harness<'_, NocturneApp>| {
+        ask(h, "ui.key", json!({"key": "F1", "ctrl": true})).expect("Ctrl+F1");
+        settle(h);
+    };
+    let initial = h.state().page_view_rect().expect("page");
+    assert!(h.query_by_label("Bold").is_some());
+    toggle(&mut h);
+    assert_eq!(controls(&mut h)["shown"], json!(false));
+    assert!(h.query_by_label("Insert").is_none());
+    let expanded = h.state().page_view_rect().expect("expanded page");
+    assert_eq!(expanded.min.y, initial.min.y);
+    assert!(expanded.height() > initial.height() + 60.0);
+    toggle(&mut h);
     h.get_by_label("View").click();
     settle(&mut h);
-    assert_eq!(ribbon(&mut h)["shown"], json!(true));
-    ask(&mut h, "ui.key", json!({"key": "Escape"})).expect("Escape");
+    assert_eq!(controls(&mut h)["tab"], "View");
+    h.get_by_label("Close commands").click();
     settle(&mut h);
-    assert_eq!(ribbon(&mut h)["shown"], json!(false), "Escape folds it away");
-
-    // Kept for the next start.
-    let kept = Settings::at(t.path().join("settings.toml")).get("ribbon_collapsed");
-    assert_eq!(kept.as_deref(), Some("true"), "the choice is kept");
-
-    // The control at the end of the tab names puts it back, as Ctrl+F1 would.
-    h.get_by_label("Show the ribbon (Ctrl+F1)").click();
+    assert_eq!(controls(&mut h)["shown"], json!(false));
+    toggle(&mut h);
+    assert_eq!(controls(&mut h)["shown"], json!(true));
+    h.key_press(egui::Key::Escape);
     settle(&mut h);
-    assert_eq!(ribbon(&mut h)["collapsed"], json!(false), "the ribbon is back");
-    assert_eq!(h.state().page_rect().expect("the page").min.y, top, "and the page where it was");
-    assert!(h.query_all_by_label("Collapse the ribbon (Ctrl+F1)").next().is_some(), "with the control to fold it again");
-    assert_eq!(Settings::at(t.path().join("settings.toml")).get("ribbon_collapsed").as_deref(), Some("false"));
+    assert_eq!(controls(&mut h)["shown"], json!(false));
+    assert!(Settings::at(t.path().join("settings.toml")).get("ribbon_collapsed").is_none());
 }
 
 /// OneNote's Ctrl+Page Up and Ctrl+Page Down step through the section's page list, from the
@@ -4634,7 +4635,8 @@ fn the_pen_writes_low_in_the_window_once_a_tall_page_is_scrolled() {
     h.get_by_label("Pen red").click();
     h.run();
     // Low in the window, right of the tall box.
-    let (x, y) = (1000.0_f32, 700.0_f32);
+    let view = h.state().page_view_rect().expect("visible canvas");
+    let (x, y) = (view.max.x - 280.0, view.max.y - 36.0);
     ask(&mut h, "ui.press", json!({"x": x, "y": y})).expect("down");
     pump(&mut h);
     for step in 1..=6 {
@@ -4747,7 +4749,7 @@ fn dragging_a_box_to_the_bottom_edge_scrolls_the_page() {
     settle(&mut h);
     ask(&mut h, "ui.press", json!({"x": x, "y": y})).expect("down");
     pump(&mut h);
-    let bottom = 760.0_f32;
+    let bottom = h.state().page_view_rect().expect("visible canvas").bottom() - 12.0;
     for step in 1..=10 {
         let at = y + (bottom - y) * step as f32 / 10.0;
         ask(&mut h, "ui.move", json!({"x": x, "y": at})).expect("drag down");
@@ -4774,7 +4776,7 @@ fn dragging_a_box_to_the_bottom_edge_scrolls_the_page() {
     ask(&mut h, "ui.press", json!({"x": x, "y": y})).expect("down on the strip again");
     pump(&mut h);
     // Above the page's own top: past the top edge of the view, where the scroll is fastest.
-    let top = oy - 60.0;
+    let top = h.state().page_view_rect().expect("visible canvas").top() - 5.0;
     for step in 1..=10 {
         let at = y + (top - y) * step as f32 / 10.0;
         ask(&mut h, "ui.move", json!({"x": x, "y": at})).expect("drag up");
@@ -4785,7 +4787,10 @@ fn dragging_a_box_to_the_bottom_edge_scrolls_the_page() {
     }
     ask(&mut h, "ui.release", json!({"x": x, "y": top})).expect("up");
     settle(&mut h);
-    let back = ask(&mut h, "ui.inspect", json!({})).expect("inspect")["page"].clone();
+    let inspected = ask(&mut h, "ui.inspect", json!({})).expect("inspect");
+    let scroll = inspected["canvas"]["scrollY"].as_f64().expect("canvas scroll offset");
+    assert!(scroll.abs() < 1.0, "dragging back to the top left {scroll} points of the page hidden");
+    let back = &inspected["page"];
     let oy_back = back["origin"][1].as_f64().unwrap_or(0.0) as f32;
     assert!(
         (oy_back - oy).abs() < 2.0,
@@ -5258,6 +5263,32 @@ fn a_box_that_is_copied_and_pasted_comes_back_as_it_was() {
     assert!(!after.contains("# Copy me"), "no Markdown marks showing as words:\n{after}");
     assert!(!after.contains("<code>"), "and no stray code pieces:\n{after}");
     assert!(!after.contains("<p>\n\n") && !after.contains("\n\n\n"), "no blank lines inside a paragraph:\n{after}");
+
+    // Pasting the copied box onto a new page then uses the responsive main sheet.
+    // Tapping the open canvas before pasting would otherwise create a small box there.
+    for format in ["html", "cmgfm"] {
+        let made = ask(&mut h, "engine.execute", json!({"command": "node.create", "params": {"parent": section, "kind": "page", "format": format}}))
+            .expect("new destination");
+        let destination = made.as_str().expect("destination path");
+        ask(&mut h, "ui.open", json!({"path": destination})).expect("open destination");
+        settle(&mut h);
+        let page = ask(&mut h, "ui.inspect", json!({})).expect("new page")["page"].clone();
+        let (x, y) = (page["origin"][0].as_f64().expect("x"), page["origin"][1].as_f64().expect("y"));
+        ask(&mut h, "ui.click", json!({"x": x + 70.0, "y": y + 120.0})).expect("tap open paper");
+        settle(&mut h);
+        h.state_mut().ribbon_act_for_test(nocturne_ui_egui::ribbon::Act::Paste);
+        h.state_mut().save_open_page();
+        settle(&mut h);
+        let destination = nocturne_store::page::load_page(std::path::Path::new(destination)).expect("load pasted page");
+        let (blocks, arrangement) = nocturne_formats::boxes::read(destination.format, &destination.body);
+        assert!(arrangement.is_none(), "main canvas has no positioned boxes: {}", destination.body);
+        assert!(
+            blocks
+                .iter()
+                .any(|block| matches!(block, nocturne_formats::Block::Heading { spans, .. } if spans.iter().any(|span| span.text == "Copy me")))
+        );
+        assert!(destination.body.contains("https://example.org"));
+    }
 }
 
 /// What the page says of its own diagrams, once the threads that draw them have had their say.
@@ -5497,7 +5528,10 @@ fn the_page_can_be_written_in_after_its_source_was_changed() {
     assert!(file.contains("Typed in the source"), "the source change was written:\n{file}");
 
     // Back to the page, as the toolbar button does.
-    h.get_by_label("Page source").click();
+    let source_action = if h.state().show_source() { "Hide the page source" } else { "Show the page source" };
+    h.get_by_label("More...").click();
+    settle(&mut h);
+    h.get_by_label(source_action).click();
     settle(&mut h);
     let state = ask(&mut h, "ui.inspect", json!({})).expect("inspect");
     assert_eq!(state["page"]["writable"], json!(true), "the page can still be written in: {}", state["page"]);
@@ -5739,6 +5773,7 @@ fn view_page_colour_uses_the_existing_palette_and_persists_only_on_its_page() {
             ask(&mut h, "ui.key", json!({"key": "Escape"})).expect("dismiss palette");
             settle(&mut h);
             assert_eq!(h.query_all_by_label("No colour").count(), 0, "Escape dismisses the palette");
+            assert!(h.query_by_label("Close commands").is_some(), "the same Escape must leave the command panel open");
             h.get_by_label("Page colour").click();
             settle(&mut h);
             h.get_by_label("Yellow").click();
@@ -7057,7 +7092,7 @@ fn escape_closes_the_menu_and_its_toolbar() {
     assert!(h.query_all_by_label("Bold").count() >= 2, "the toolbar is open");
     ask(&mut h, "ui.key", json!({"key": "Escape"})).expect("press Escape");
     settle(&mut h);
-    assert_eq!(h.query_all_by_label("Bold").count(), 1, "only the ribbon's Bold is left");
+    assert_eq!(h.query_all_by_label("Bold").count(), 1, "only the command panel's Bold is left");
     assert_eq!(h.query_all_by_label("Table").count(), 0, "and the menu is shut");
 }
 
@@ -7331,10 +7366,10 @@ fn ctrl_z_and_the_undo_button_take_back_a_delete() {
     settle(&mut h);
     assert_eq!(look_at(&mut h).pointer("/page/blocks").and_then(Value::as_u64), Some(blocks - 2), "Ctrl+Y did it again");
 
-    h.query_all_by_label("Undo").last().expect("the Undo button").click();
+    h.query_all_by_label("Undo").find(|n| n.rect().height() >= 24.0).expect("the Undo button").click();
     settle(&mut h);
     assert_eq!(look_at(&mut h).pointer("/page/blocks").and_then(Value::as_u64), Some(blocks), "so did the toolbar's Undo");
-    h.query_all_by_label("Redo").last().expect("the Redo button").click();
+    h.query_all_by_label("Redo").find(|n| n.rect().height() >= 24.0).expect("the Redo button").click();
     settle(&mut h);
     assert_eq!(look_at(&mut h).pointer("/page/blocks").and_then(Value::as_u64), Some(blocks - 2), "and its Redo");
 }
@@ -7347,11 +7382,9 @@ fn the_title_bar_is_a_choice_and_is_remembered() {
     let settings = |t: &TempDir| std::fs::read_to_string(t.path().join("settings.toml")).unwrap_or_default();
     assert_eq!(look_at(&mut h).pointer("/windowFrame").and_then(Value::as_str), Some("system"), "a test window keeps the system's frame");
 
-    // Bare band: left of the title, right of the Quick Access Toolbar.
-    ask(&mut h, "ui.click", json!({"x": 330.0, "y": 14.0, "button": "right"})).expect("right click");
-    for _ in 0..6 {
-        pump(&mut h);
-    }
+    // With system decorations, the option is available in All commands.
+    h.ctx.set_os(egui::os::OperatingSystem::Nix);
+    settle(&mut h);
     h.get_by_label("Use Nocturne's own title bar").click();
     settle(&mut h);
     assert_eq!(look_at(&mut h).pointer("/windowFrame").and_then(Value::as_str), Some("own"));
@@ -7374,17 +7407,18 @@ fn the_title_bar_is_a_choice_and_is_remembered() {
 /// The menu on the arrow: tick buttons off, move the strip, hide it, and the choices are kept.
 #[test]
 fn the_quick_access_menu_hides_moves_and_remembers() {
+    use egui_kittest::kittest::NodeT as _;
     let (t, mut h, _) = three_pages("ui-qat-menu");
     let settings = |t: &TempDir| std::fs::read_to_string(t.path().join("settings.toml")).unwrap_or_default();
     assert!(h.query_all_by_label("Back").count() >= 1, "the strip is there to begin with");
 
-    // Move it below the ribbon.
+    // Place Quick Access on its own row.
     h.get_by_label("Customize Quick Access Toolbar").click();
     for _ in 0..4 {
         pump(&mut h);
     }
     assert!(h.query_all_by_label("Hide Quick Access Toolbar").count() >= 1, "the menu opened");
-    h.get_by_label("Show Below the Ribbon").click();
+    h.get_by_label("Show on a separate row").click();
     settle(&mut h);
     let v = look_at(&mut h);
     assert_eq!(v.pointer("/quickAccess/below").and_then(Value::as_bool), Some(true), "it moved: {v}");
@@ -7398,7 +7432,7 @@ fn the_quick_access_menu_hides_moves_and_remembers() {
     for _ in 0..4 {
         pump(&mut h);
     }
-    h.query_all_by_label("Redo").last().expect("the menu's Redo").click();
+    h.query_all_by_label("Redo").find(|n| n.accesskit_node().toggled().is_some()).expect("the menu's Redo").click();
     settle(&mut h);
     let v = look_at(&mut h);
     assert_eq!(v.pointer("/quickAccess/shown/3").and_then(Value::as_bool), Some(false), "Redo is off the strip: {v}");
@@ -7412,7 +7446,7 @@ fn the_quick_access_menu_hides_moves_and_remembers() {
     h.get_by_label("Hide Quick Access Toolbar").click();
     settle(&mut h);
     assert_eq!(look_at(&mut h).pointer("/quickAccess/hidden").and_then(Value::as_bool), Some(true));
-    assert_eq!(h.query_all_by_label("Back").count(), 0, "no buttons while it is hidden");
+    assert!(h.query_all_by_label("Back").all(|b| b.rect().center().y < h.ctx.content_rect().center().y), "only Studio history remains");
     assert!(h.query_all_by_label("Customize Quick Access Toolbar").count() >= 1, "but the arrow is left to bring it back");
     h.get_by_label("Customize Quick Access Toolbar").click();
     for _ in 0..4 {
@@ -8309,9 +8343,9 @@ fn typed_font_size_case(html: bool, enter: bool) {
     }
 }
 
-/// OneNote: the size list opens under the size box, left-aligned with it, not under the arrow.
+/// The bottom panel's size list opens above its box without covering the value.
 #[test]
-fn the_size_list_opens_under_the_size_box() {
+fn the_size_list_opens_above_the_size_box() {
     let (_t, app, s) = sample_app("ui-font-size-list-position");
     let mut h = sized_harness(app, LIGHT, egui::vec2(2000.0, 900.0));
     h.state_mut().open_path(&s.md_page.to_string_lossy());
@@ -8324,7 +8358,7 @@ fn the_size_list_opens_under_the_size_box() {
     let boxed = h.get_by_label("Font size").rect();
     let item = h.get_by_label("16").rect();
     assert!((item.min.x - boxed.min.x).abs() < 8.0, "the list is left-aligned with the size box: box {boxed:?}, list {item:?}");
-    assert!(item.min.y >= boxed.max.y - 1.0, "the list is below the size box: box {boxed:?}, list {item:?}");
+    assert!(item.max.y <= boxed.min.y + 1.0, "the list is above the size box: box {boxed:?}, list {item:?}");
 }
 
 /// The size box shows the size of the text under the caret, as OneNote's does.
@@ -10174,7 +10208,7 @@ fn a_click_right_of_a_tall_box_still_starts_a_box_once_the_page_is_scrolled() {
     let (ox, oy) = (origin[0].as_f64().unwrap_or(0.0) as f32, origin[1].as_f64().unwrap_or(0.0) as f32);
     assert!(oy < 0.0, "the page is scrolled: its top is above the window ({oy})");
     // Low in the window, beside the box: the box still runs on below.
-    let (x, y) = (ox + 760.0 + 80.0, 700.0);
+    let (x, y) = (ox + 760.0 + 80.0, h.state().page_view_rect().expect("view").bottom() - 70.0);
     ask(&mut h, "ui.click", json!({"x": x, "y": y})).expect("click right of the tall box");
     settle(&mut h);
     let after = ask(&mut h, "ui.inspect", json!({})).expect("inspect")["page"].clone();
@@ -10878,15 +10912,11 @@ fn a_phone_keeps_everything_between_the_status_bar_and_the_navigation_bar() {
             assert!(r.min.y >= top - 0.5, "{:?} at {r:?} is under the status bar", node.accesskit_node().label());
         }
     }
-    // The status bar is the last thing in the window, and it ends where the navigation bar starts.
-    let status = h.get_by_label("Default format").rect();
-    assert!(status.max.y <= 800.0 - bottom + 0.5 && status.max.y > 800.0 - bottom - 30.0, "the status bar sits on the navigation bar: {status:?}");
-    let file = h.get_by_label("File").rect();
-    assert!(file.min.y >= top, "the File tab is below the status bar: {file:?}");
-
-    // The strips under the bars are painted in the title band's colour (kittest's picture
-    // shows only the content area, so the painted shapes are checked).
-    let band = LIGHT.tokens().band;
+    let tools = h.get_by_label("Notebook tools").rect();
+    assert!(tools.min.y >= top, "the header clears the system status bar");
+    let dock = h.get_by_label("Tool settings").rect();
+    assert!(dock.max.y <= content.max.y && dock.max.y > content.max.y - 60.0);
+    let band = LIGHT.tokens().editor;
     let painted = h.state().system_bar_strips(&h.ctx);
     assert_eq!(painted.len(), 2, "one strip under each bar: {painted:?}");
     assert!(painted.iter().all(|(_, colour)| *colour == band));
@@ -10931,10 +10961,10 @@ fn a_phone_width_window_shows_the_notebooks_or_the_page_one_at_a_time() {
     h.get_by_label("Project X").click();
     settle(&mut h);
     assert_eq!(panes(&mut h)["list"], json!(false));
-    // The page's own Full page button is the way back without Android's Back button.
-    h.get_by_label("Full page").click();
+    // The drawer button is also a way back without Android’s Back button.
+    h.get_by_label("Show or hide the notebooks drawer").click();
     settle(&mut h);
-    assert_eq!(panes(&mut h)["list"], json!(true), "the Full page button shows the notebooks");
+    assert_eq!(panes(&mut h)["list"], json!(true), "the drawer button shows the notebooks");
 }
 
 /// Expanding a notebook or a section on a phone keeps the list up, so the next level can be
@@ -10950,22 +10980,21 @@ fn choosing_a_section_on_a_phone_keeps_the_list() {
     assert_eq!(p["list"], json!(true), "a notebook is not a page: {p}");
 }
 
-/// The ribbon stays folded to its tab names on a phone, without changing the saved choice,
-/// and comes back unfolded in a wide window.
+/// Resizing the window keeps the same layout without opening commands.
 #[test]
-fn the_ribbon_is_folded_on_a_phone_and_not_on_the_desktop() {
-    let (_t, app, s) = sample_app("ui-phone-ribbon");
+fn resizing_a_phone_to_desktop_keeps_the_studio_controls() {
+    let (_t, app, s) = sample_app("ui-phone-studio");
     let mut h = phone_harness(app);
     h.state_mut().open_path(&s.md_page.to_string_lossy());
-    settle(&mut h);
-    let ribbon = ask(&mut h, "ui.inspect", json!({})).expect("inspect")["ribbon"].clone();
-    assert_eq!(ribbon["shown"], json!(false), "only the tab names: {ribbon}");
-    assert_eq!(ribbon["collapsed"], json!(false), "the user's own choice is unchanged: {ribbon}");
-
-    h.set_size(egui::vec2(1200.0, 760.0));
-    settle(&mut h);
-    let ribbon = ask(&mut h, "ui.inspect", json!({})).expect("inspect")["ribbon"].clone();
-    assert_eq!(ribbon["shown"], json!(true), "a wide window has the ribbon: {ribbon}");
+    for width in [390.0, 1200.0] {
+        h.set_size(egui::vec2(width, 760.0));
+        settle(&mut h);
+        let state = ask(&mut h, "ui.inspect", json!({})).expect("inspect");
+        assert_eq!(state["layout_mode"], "tablet_studio");
+        assert_eq!(state["ribbon"]["shown"], false);
+        assert!(h.query_by_label("Notebook tools").is_some());
+        assert!(h.query_by_label("Home").is_none());
+    }
     let p = panes(&mut h);
     assert_eq!(p["compact"], json!(false));
     assert_eq!(p["fullPage"], json!(false), "the notebooks come back beside the page: {p}");
@@ -11061,12 +11090,18 @@ fn caret_geometry_and_docked_formatting_bar_safety_guards() {
     // Source view and modal dialogs hide both caret rect and formatting bar.
     h.get_by_label("View").click();
     settle(&mut h);
-    h.get_by_label("Page source").click();
+    let source_action = if h.state().show_source() { "Hide the page source" } else { "Show the page source" };
+    h.get_by_label("More...").click();
+    settle(&mut h);
+    h.get_by_label(source_action).click();
     settle(&mut h);
     assert_eq!(h.state().keyboard_caret_rect(), None);
     assert_eq!(ask(&mut h, "ui.inspect", json!({})).expect("source")["formattingBarVisible"], json!(false));
 
-    h.get_by_label("Page source").click();
+    let source_action = if h.state().show_source() { "Hide the page source" } else { "Show the page source" };
+    h.get_by_label("More...").click();
+    settle(&mut h);
+    h.get_by_label(source_action).click();
     settle(&mut h);
     h.get_by_label("New notebook").click();
     settle(&mut h);

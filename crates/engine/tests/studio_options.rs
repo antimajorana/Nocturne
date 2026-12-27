@@ -21,6 +21,21 @@ fn json_of(out: Output) -> Value {
 }
 
 #[test]
+fn folio_adapts_to_the_pane_until_an_edge_is_chosen() {
+    let t = TempDir::new("folio-automatic-dock");
+    let mut s = session(&t);
+    assert_eq!(s.studio_options_for(true).toolbar_dock, ToolbarDock::Left);
+    assert_eq!(s.studio_options_for(false).toolbar_dock, ToolbarDock::Bottom);
+    assert_eq!(s.settings.get("toolbar_dock"), None);
+    s.set_toolbar_dock(ToolbarDock::Bottom);
+    assert_eq!(s.studio_options_for(true).toolbar_dock, ToolbarDock::Bottom);
+    assert_eq!(session(&t).studio_options_for(true).toolbar_dock, ToolbarDock::Bottom);
+    s.settings.reset().expect("reset preferences");
+    s.reset_studio_options();
+    assert_eq!(s.studio_options_for(true).toolbar_dock, ToolbarDock::Left);
+}
+
+#[test]
 fn a_fresh_session_has_the_bar_at_the_bottom_with_every_tool_in_its_usual_order() {
     let t = TempDir::new("studio-options-fresh");
     let s = session(&t);
@@ -131,36 +146,42 @@ fn the_layout_is_remembered_and_junk_in_the_file_is_the_default() {
 }
 
 #[test]
-fn layout_mode_parses_switches_persists_and_rejects_unknown_values() {
+fn layout_mode_reports_studio_and_accepts_legacy_command_values() {
     use nocturne_engine::UiLayoutMode;
     let t = TempDir::new("studio-options-layout-mode");
     let mut s = session(&t);
     assert!(registry().iter().any(|c| c.id == "ui.layout_mode" && !c.changes_tree));
-    assert_eq!(s.layout_mode(), UiLayoutMode::Auto);
-    assert_eq!(json_of(s.run("ui.layout_mode", &Params::new()).expect("initial")), json!({ "layout_mode": "auto" }));
+    assert_eq!(s.layout_mode(), UiLayoutMode::TabletStudio);
+    let studio = json!({ "layout_mode": "tablet_studio" });
+    assert_eq!(json_of(s.run("ui.layout_mode", &Params::new()).expect("initial")), studio);
 
-    for (raw, expected) in [
-        ("tablet_studio", UiLayoutMode::TabletStudio),
-        ("tablet", UiLayoutMode::TabletStudio),
-        ("CLASSIC_RIBBON", UiLayoutMode::ClassicRibbon),
-        (" classic ", UiLayoutMode::ClassicRibbon),
-        ("auto", UiLayoutMode::Auto),
-    ] {
-        let out = json_of(s.run("ui.layout_mode", &p(&[("mode", raw)])).expect("set mode"));
-        assert_eq!(out, json!({ "layout_mode": expected.id() }));
-        assert_eq!(s.layout_mode(), expected);
-        assert_eq!(s.studio_options().layout_mode, expected);
+    for raw in ["tablet_studio", "tablet", "CLASSIC_RIBBON", " classic ", "auto"] {
+        s.settings.set("ui_layout_mode", raw).expect("legacy setting");
+        let out = json_of(s.run("ui.layout_mode", &p(&[("mode", raw)])).expect("accept mode"));
+        assert_eq!(out, studio);
+        assert_eq!(s.layout_mode(), UiLayoutMode::TabletStudio);
+        assert_eq!(s.settings.get("ui_layout_mode").as_deref(), Some("tablet_studio"));
     }
 
-    s.run("ui.layout_mode", &p(&[("mode", "tablet")])).expect("set tablet");
     assert!(matches!(s.run("ui.layout_mode", &p(&[("mode", "floating")])), Err(EngineError::BadParam(_))));
     assert_eq!(s.layout_mode(), UiLayoutMode::TabletStudio, "refused mode changes nothing");
-    drop(s);
+    assert_eq!(s.settings.get("ui_layout_mode").as_deref(), Some("tablet_studio"));
+    assert_eq!(session(&t).layout_mode(), UiLayoutMode::TabletStudio);
+}
 
-    assert_eq!(session(&t).layout_mode(), UiLayoutMode::TabletStudio, "persisted across sessions");
+#[test]
+fn legacy_layout_preferences_open_studio_and_keep_the_library_view() {
+    let t = TempDir::new("studio-options-legacy-layout");
+    let settings = session(&t).settings;
+    for raw in ["auto", "classic_ribbon", "tablet_studio", "not-a-mode"] {
+        settings.set("ui_layout_mode", raw).expect("legacy layout preference");
+        assert_eq!(session(&t).layout_mode(), nocturne_engine::UiLayoutMode::TabletStudio);
+        assert_eq!(session(&t).library_view(), LibraryView::StudioGrid);
+    }
 
-    let settings = Settings::at(t.path().join("settings").join("s.toml"));
-    settings.set("ui_layout_mode", "not-a-mode").expect("junk layout mode");
-    let reloaded = Session::new(&t.path().join("notebooks"), settings).expect("reloaded");
-    assert_eq!(reloaded.layout_mode(), UiLayoutMode::Auto);
+    settings.set("ui_layout_mode", "classic_ribbon").expect("legacy layout preference");
+    settings.set("library_view", "classic_tree").expect("choose tree library");
+    let reloaded = session(&t);
+    assert_eq!(reloaded.layout_mode(), nocturne_engine::UiLayoutMode::TabletStudio);
+    assert_eq!(reloaded.library_view(), LibraryView::ClassicTree);
 }

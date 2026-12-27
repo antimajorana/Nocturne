@@ -14,6 +14,9 @@ use nocturne_store::{StoreError, assets, check, ops, page, page_templates, recyc
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+#[path = "page_links.rs"]
+mod page_links;
+
 pub type Params = BTreeMap<String, String>;
 
 #[derive(Debug)]
@@ -544,9 +547,9 @@ fn ui_library_view(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
 
 fn ui_layout_mode(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
     if let Some(raw) = p.get("mode") {
-        let mode = crate::UiLayoutMode::parse(raw)
-            .ok_or_else(|| EngineError::BadParam("mode must be auto, tablet_studio (or tablet), or classic_ribbon (or classic)".into()))?;
-        s.set_layout_mode(mode);
+        let mode =
+            crate::UiLayoutMode::parse(raw).ok_or_else(|| EngineError::BadParam("mode must be tablet_studio or a legacy layout name".into()))?;
+        let _ = s.settings.set(crate::StudioOptions::LAYOUT_MODE_KEY, mode.id());
     }
     Ok(Output::Json(serde_json::json!({ "layout_mode": s.layout_mode().id() })))
 }
@@ -922,6 +925,27 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
         run: search_query,
     },
     CommandSpec {
+        id: "page.backlinks",
+        label: "Find pages linking to a page",
+        params: "path (required): the target page",
+        changes_tree: false,
+        run: page_links::backlinks,
+    },
+    CommandSpec {
+        id: "page.equations",
+        label: "List display equations in open pages",
+        params: "",
+        changes_tree: false,
+        run: page_links::list_equations,
+    },
+    CommandSpec {
+        id: "page.equation_reference",
+        label: "Create a link to a display equation",
+        params: "path (required): the equation's page\nkey (required): the equation key from page.equations",
+        changes_tree: false,
+        run: page_links::reference,
+    },
+    CommandSpec {
         id: "tags.find",
         label: "Find tagged notes",
         params: "scope (optional): a page, section, section group or notebook to look in, relative to the notebooks folder; every open notebook when left out\npage (optional): true to look in the scope page alone, without its subpages\ntag (optional): only this tag, by its id (todo, important, question and the rest)\nunchecked (optional): true for only the To Do items not yet ticked\nlimit (optional): at most this many lines (default 500, at most 2000)",
@@ -1064,10 +1088,31 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
     },
     CommandSpec {
         id: "ui.layout_mode",
-        label: "Choose whether Nocturne uses Tablet Studio, Classic Ribbon, or automatic layout",
-        params: "mode (optional): auto, tablet_studio (or tablet), or classic_ribbon (or classic); without it, reports the current mode",
+        label: "Report the Tablet Studio interface layout",
+        params: "mode (optional): tablet_studio, tablet, or a legacy layout name; all accepted values report Tablet Studio",
         changes_tree: false,
         run: ui_layout_mode,
+    },
+    CommandSpec {
+        id: "page.annotated_pdf",
+        label: "Export all printout images with ink to a new PDF in the notebooks folder",
+        params: "path (required): page\nsheets (required): JSON array of printout frames in page points with src, x, y, width, height\nmargin (optional): extra writing space on each side as a percentage of page width, 0 to 100, default 20",
+        changes_tree: false,
+        run: crate::annotated_pdf::export,
+    },
+    CommandSpec {
+        id: "view.canvas",
+        label: "Read a page's local view and bookmarks, remember its position, or manage named views",
+        params: "path (required): page\naction (optional): get, remember, bookmark, jump or remove\nname (for bookmark, jump and remove): bookmark name\nview (for remember and bookmark): JSON object with zoom, pan_x, pan_y, scroll and fit_width",
+        changes_tree: false,
+        run: crate::canvas::canvas,
+    },
+    CommandSpec {
+        id: "view.workspace",
+        label: "Resolve a canvas action for a window, or change the recent tabs preference",
+        params: "action (required): tabs, focus, split, unsplit, pin, unpin, last_stroke, scratchpad, save_scratchpad or discard_scratchpad\nenabled (for tabs and focus): true or false\npath (for split, pin and last_stroke): page",
+        changes_tree: false,
+        run: crate::canvas::workspace,
     },
     CommandSpec {
         id: "sync.status",

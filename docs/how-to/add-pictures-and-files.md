@@ -10,8 +10,8 @@ way you are used to:
 - **Link to the file where it is**: nothing is copied. The page gets a `file:` link to the
   original. The link breaks if the file moves.
 
-**Insert**, then **Picture** or **File** in the ribbon opens a file picker. **File Printout** opens
-the same kind of picker and inserts a PDF or Office document as one picture per page.
+On an open page, choose **More… > All commands > Insert**, then **Picture** or **File** to
+open a picker. **File Printout** inserts a PDF or Office document as one picture per page.
 
 ## Where they go
 
@@ -39,9 +39,8 @@ clipboard carries the rows as text with a tab between cells, and Nocturne turns 
 into a grid. If the richer HTML flavour reaches it, that is used instead, which keeps the
 marks inside the cells. Several lines without tabs become several paragraphs.
 
-Pasting a **picture** from the clipboard is not built: the window's toolkit hands over text
-only, so Nocturne never sees the picture flavour. Drag the file onto the page, or save it
-and use **Insert**. [docs/gaps.md](../gaps.md) says what it would take.
+If the clipboard offers a picture, **Paste** inserts it as a page asset. If the picture does
+not come through, save it and choose **All commands > Insert > Picture**.
 
 ## Printouts
 

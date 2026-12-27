@@ -72,16 +72,30 @@
 //! Winit usually handles everything related to the lifecycle events of the application. Sometimes,
 //! though, you might want to access some of the more niche stuff that [the application
 //! delegate][app-delegate] provides. This functionality is not exposed directly in Winit, since it
-//! would increase the API surface by quite a lot. Instead, Winit guarantees that it will not
-//! register an application delegate, so you can set up a custom one in a nib file instead.
+//! would increase the API surface by quite a lot. The default leaves the application delegate
+//! to UIKit and your nib. You can also supply a delegate class through
+//! [`EventLoopBuilderExtIOS::with_application_delegate`].
 //!
 //! [app-delegate]: https://developer.apple.com/documentation/uikit/uiapplicationdelegate?language=objc
 
 use std::os::raw::c_void;
 
-use crate::event_loop::EventLoop;
+use crate::event_loop::{EventLoop, EventLoopBuilder};
 use crate::monitor::{MonitorHandle, VideoModeHandle};
 use crate::window::{Window, WindowAttributes};
+
+/// Additional methods on [`EventLoopBuilder`] that are specific to iOS.
+pub trait EventLoopBuilderExtIOS {
+    /// Supplies the name of a registered `UIApplicationDelegate` class to UIKit.
+    fn with_application_delegate(&mut self, class_name: &'static str) -> &mut Self;
+}
+
+impl<T> EventLoopBuilderExtIOS for EventLoopBuilder<T> {
+    fn with_application_delegate(&mut self, class_name: &'static str) -> &mut Self {
+        self.platform_specific.application_delegate = Some(class_name);
+        self
+    }
+}
 
 /// Additional methods on [`EventLoop`] that are specific to iOS.
 pub trait EventLoopExtIOS {

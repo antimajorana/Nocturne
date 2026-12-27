@@ -16,9 +16,7 @@ name = "nocturne-ios"
 path = "src/main.rs"
 
 # The workspace forbids unsafe code globally, which cannot be relaxed per item.
-# UIKit `UIPasteboard` accessors in `src/clipboard.rs` are marked `unsafe` in `objc2-ui-kit`
-# for thread-safety checks, so this crate denies unsafe code and allows it only on those
-# main-thread-checked FFI calls.
+# This shell denies unsafe code except at the main-thread-checked native boundaries.
 [lints.rust]
 unsafe_code = "deny"
 
@@ -51,6 +49,10 @@ objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "
 objc2-vision = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "VNObservation", "VNRecognizeTextRequest", "VNRequest", "VNRequestHandler", "VNTypes"] }
 raw-window-handle = "0.6"
 time = { workspace = true }
+winit = { version = "0.30", default-features = false }
+
+[build-dependencies]
+cc = "1"
 
 [dev-dependencies]
 nocturne-store = { workspace = true }

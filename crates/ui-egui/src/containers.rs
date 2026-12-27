@@ -994,7 +994,7 @@ pub fn show_with_touch_and_handles(
             && !resize_drag_active
         {
             let d = response.drag_delta();
-            let pull = scroll_at_edges(ui, area.min.y, zoom);
+            let pull = scroll_at_edges(ui, zoom);
             if let Some(c) = boxes.get_mut(i) {
                 let to = moved_to(ui, ui.id().with(("grab", i)), area.min, (c.x, c.y), response.drag_started(), zoom, pull, snap);
                 *c = Container::new(to.0, to.1, c.width, c.blocks);
@@ -1089,7 +1089,7 @@ pub fn show_with_touch_and_handles(
         }
         if !touch_nav_active && drag.dragged() {
             let d = drag.drag_delta();
-            let pull = scroll_at_edges(ui, area.min.y, zoom);
+            let pull = scroll_at_edges(ui, zoom);
             if let Some(c) = boxes.get_mut(i) {
                 let old = *c;
                 let (requested_x, requested_y) =
@@ -1873,8 +1873,27 @@ pub fn show_ink_view(
     shown_title: &str,
     zoom: f32,
 ) -> Moved {
-    let mut out = Moved::default();
     clear_touch_handles(ui.ctx());
+    show_reference(ui, blocks, boxes, page_dir, t, page, justified, columns, shown_title, zoom)
+}
+
+/// The read-only layout shared by an ink canvas and independent reference panes.
+/// Painting a reference must not clear the active editor's resize handles.
+pub(crate) fn show_reference(
+    ui: &mut Ui,
+    blocks: &[Block],
+    boxes: &mut Vec<Container>,
+    page_dir: &std::path::Path,
+    t: &Tokens,
+    page: Option<nocturne_model::Dir>,
+    justified: &nocturne_model::justify::Justified,
+    // The page's table layout, so a table keeps its widths, borders, shading and alignment
+    // while a pen is in hand (issue #263).
+    columns: &nocturne_model::tablecols::Widths,
+    shown_title: &str,
+    zoom: f32,
+) -> Moved {
+    let mut out = Moved::default();
     let area = ui.available_rect_before_wrap();
     out.origin = area.min;
     *boxes = container::fit(boxes, blocks.len(), (area.width() / zoom - 2.0 * PAD).max(container::MIN_WIDTH));
@@ -2156,25 +2175,29 @@ fn dragged_to(ui: &Ui, id: egui::Id, at: (f32, f32), delta: egui::Vec2, started:
 /// While a box is dragged with the pointer near the top or bottom of the view, scrolls the page
 /// that way, faster the nearer the edge the pointer is, so a box can be taken further than the
 /// window shows. Gives how far the box moves on the page with the scroll, in page points, so it
-/// stays under the pointer. The page does not scroll up past its own top (`page_top`, on screen).
-fn scroll_at_edges(ui: &Ui, page_top: f32, zoom: f32) -> f32 {
+/// stays under the pointer. The page does not scroll up past its own top.
+fn scroll_at_edges(ui: &Ui, zoom: f32) -> f32 {
     /// How near the edge, in points, the pointer starts the page scrolling.
     const BAND: f32 = 48.0;
     /// Points a second, with the pointer at the edge or past it.
     const FASTEST: f32 = 1200.0;
     let view = ui.clip_rect();
     let Some(p) = ui.ctx().pointer_latest_pos() else { return 0.0 };
+    // The box area begins below the floating header and page title. Measure from
+    // the scroll content's actual top so dragging up can reveal the whole title.
+    let Some(content) = ui.stack().iter().find(|node| node.kind() == Some(egui::UiKind::ScrollArea)) else { return 0.0 };
+    let scrolled = (view.top() - content.max_rect.top()).max(0.0);
     let band = BAND.min(view.height() / 4.0);
     let depth = if p.y > view.max.y - band {
         ((p.y - (view.max.y - band)) / band).min(1.0)
-    } else if p.y < view.min.y + band && page_top < view.min.y - 0.5 {
+    } else if p.y < view.min.y + band && scrolled > 0.5 {
         -((view.min.y + band - p.y) / band).min(1.0)
     } else {
         return 0.0;
     };
     let dt = ui.input(|i| i.stable_dt).min(0.1);
     // Down without end, since the page grows under the box; up only as far as the page's top.
-    let step = (depth * FASTEST * dt).max(page_top - view.min.y);
+    let step = (depth * FASTEST * dt).max(-scrolled);
     ui.scroll_with_delta(vec2(0.0, -step));
     ui.ctx().request_repaint();
     step / zoom.max(0.01)

@@ -1,11 +1,9 @@
 # Draw with a pen
 
-Nocturne takes ink on the page itself, anywhere on it, over the words and between them.
-Open the **Draw** tab and pick a pen. That is all: there is no sheet to insert first.
+Pick a pen from the floating drawing toolbar, then write anywhere on the page. A stylus can
+draw over text, pictures, or open space.
 
 ## Write on it
-
-Pick a pen from the rack in **Drawing Tools**, then write anywhere on the page.
 
 - A **pen** swells as you press. At a light touch it is a quarter of its width.
 - A **pencil** varies less, the way a pencil does.
@@ -15,8 +13,9 @@ Pick a pen from the rack in **Drawing Tools**, then write anywhere on the page.
 - A **highlighter** is see-through and does not thin at all, because a chisel tip lays down
   its whole width however you hold it.
 
-**Eraser** rubs out any stroke the pointer passes over. **Undo stroke** takes the last one
-back.
+Choose **Eraser** to remove ink. Select it again to choose the eraser size and switch
+between erasing whole strokes or only the ink you touch. Use **Undo** to take back an edit.
+To draw with your finger, turn on **Tool settings > Draw with finger**.
 
 ## Picking ink up
 
@@ -24,9 +23,9 @@ Ink is its own thing on the page, not part of any paragraph, so it is picked up 
 
 - **Select** then click a stroke to hold it. Drag inside the box to move it, drag a corner
   to stretch it, and press Delete to throw it away. Clicking bare page lets go.
-- **Lasso Select** then draw a loop: everything wholly inside it is picked up. Wholly, not
-  partly, so a loop round two words does not drag in the long line passing through them.
-- **Type** puts the pointer back to the words and the caret.
+- Choose **Lasso** and draw a loop to pick up every stroke wholly inside it. A long stroke
+  crossing the loop stays in place.
+- Choose **Text** to return to writing with the caret.
 
 Moving a paragraph does not move ink that happens to sit near it, and moving ink does not
 disturb the words under it. They are two layers on one sheet.
@@ -35,19 +34,16 @@ disturb the words under it. They are two layers on one sheet.
 
 The rack is yours to arrange, and it is remembered between runs.
 
-- **Add** puts another tool on the end: a pen, pencil, fountain pen, brush pen or
-  highlighter.
-- **Right-click a tool** for Modify Tool, Move Left, Move Right, Add Another and Delete.
-- **The chevron** under the tool in your hand opens the same editor: the stroke it makes,
-  its thickness as dots, and a grid of colours.
-- The last tool cannot be deleted, so there is always something to draw with.
+Open **Tool settings > Pens and colours** to select a pen, change its colour or thickness,
+or add and remove colours for a tool. Select the pen already in hand on the toolbar to open
+its controls directly. To rearrange the full rack, use **More… > All commands > Draw** and
+right-click a tool.
 
 ## Sensitivity
 
-The wedge beside the rack sets how readily the pen answers pressure. It is not thickness:
-thickness is how wide a tool is at a full press, and sensitivity is how hard you have to
-press to get there. Turned up, a light hand already lays down a broad line; turned down, it
-takes a firm press. The middle leaves the readings exactly as the pen gave them.
+In **Tool settings > Pens and colours**, select a pen and adjust **Pressure sensitivity**.
+Higher sensitivity makes a lighter touch produce a broader line. The selected thickness is
+the full-pressure width at the middle setting. Each pen keeps its own sensitivity.
 
 Your pen's own readings are kept whatever this is set to, so a stroke drawn at one setting
 can be re-weighted later rather than having to be drawn again.
@@ -77,9 +73,8 @@ page is rubbed clean.
 If you draw with a pen that reports pressure, the stroke swells and thins as you press.
 A mouse draws an even line, which is the right answer for a mouse.
 
-Pressure is read on Windows today. On macOS and Linux the window layer does not hand it to
-us, so a pen there draws like a mouse; see [gaps](../gaps.md). To see what your pen is
-reporting:
+Pressure depends on what the device and platform report. See the [platform limits](../gaps.md).
+The desktop diagnostic shows the readings your pen sends.
 
 ```sh
 cargo run -p nocturne --example pen_check
@@ -96,15 +91,6 @@ Two things, in one file:
   programs ignore them. Nocturne reads them back, which is what lets it rub out one stroke
   of an old drawing, or redraw it at another size, long after it was made.
 
-**Save picture** writes the ink again next to it, as `ink-picture.svg`, with the readings
-left out. Use it when you are sending the drawing somewhere else and want nothing but the
-picture. In the browser, it also starts a download so you can retrieve the SVG outside
-the in-memory notebook. Exporting again uses a new filename and keeps earlier pictures.
-
-## What is not here yet
-
-Selecting and moving ink, shapes, the ruler, ink replay, and turning handwriting into
-text. The pen rack cannot be added to or rearranged yet, and a tool's colour and thickness
-cannot be changed from its own popup the way OneNote's can. The Draw tab shows those and says
-they are not built. The readings kept in every file are what will make handwriting
-recognition possible later without redrawing anything.
+**More… > All commands > Draw > Save picture** writes a plain copy of the ink beside the
+page as `ink-picture.svg`. The editable strokes stay in the page. In the browser, it also
+downloads the SVG. Exporting again uses a new filename and keeps earlier pictures.

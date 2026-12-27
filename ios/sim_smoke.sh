@@ -190,4 +190,31 @@ fi
 
 cp "$LOG_FILE" "$DIST/ipad-simulator-nocturne.log"
 xcrun simctl io "$UDID" screenshot "$DIST/ipad-simulator-boot.png"
-echo "ok iPadOS Simulator smoke + control E2E passed (log + screenshots written to $DIST)"
+
+WIDGET_PLIST="$APP/PlugIns/NocturneQuickNote.appex/Info.plist"
+[[ "$(plutil -extract NSExtension.NSExtensionPointIdentifier raw "$WIDGET_PLIST")" == "com.apple.widgetkit-extension" ]]
+QUICK_NOTES="$DATA_DIR/Documents/Nocturne/quick-notes/handwritten"
+
+check_quick_note_count() {
+    local expected="$1"
+    local count=0
+    for _ in $(seq 1 25); do
+        if [[ -d "$QUICK_NOTES" ]]; then
+            count="$(find "$QUICK_NOTES" -name 'index.md' | wc -l | tr -d ' ')"
+        fi
+        if [[ "$count" == "$expected" ]]; then
+            return
+        fi
+        sleep 1
+    done
+    echo "::error::Expected $expected handwritten notes, found $count" >&2
+    cat "$LOG_FILE" >&2
+    return 1
+}
+
+xcrun simctl openurl "$UDID" "nocturne://quick-note"
+check_quick_note_count 1
+xcrun simctl terminate "$UDID" io.github.antimajorana.nocturne
+xcrun simctl openurl "$UDID" "nocturne://quick-note"
+check_quick_note_count 2
+echo "ok iPadOS Simulator smoke, control E2E and Quick Note URLs passed (log + screenshots in $DIST)"

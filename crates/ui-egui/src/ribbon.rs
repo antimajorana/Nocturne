@@ -96,8 +96,6 @@ pub enum Act {
     /// Format Painter: pick up the formatting at the caret for the next words picked. True keeps
     /// painting until Escape (a double-click, as in Office).
     FormatPainter(bool),
-    /// Fold the ribbon away to its tab names, or put it back (Ctrl+F1).
-    ToggleRibbon,
     /// Sort the table's rows by the caret's column: true for descending (issue #171).
     TableSort(bool),
     /// One tree, or two columns: the organisers and then the pages, as OneNote has it.
@@ -132,8 +130,6 @@ pub enum Act {
     ToggleEraserAutoReturn,
     /// Open the Infomaniak kDrive sync setup and status dialog.
     OpenCloudSync,
-    /// Switch between Tablet Studio chrome and the Classic Ribbon.
-    ToggleStudioLayout,
     /// Turn handwritten equation recognition on or off (`ink.math_ocr_toggle`).
     ToggleMathOcr,
     /// Turn general handwriting-to-text recognition on or off (`ink.handwriting_ocr_toggle`).
@@ -606,8 +602,6 @@ impl View<'_> {
     }
 }
 
-/// How tall the ribbon is: the tab strip, then the groups.
-pub const TAB_STRIP_H: f32 = 28.0;
 /// The ribbon's own height under the tabs: the buttons, then the group names along the
 /// bottom. Measured against OneNote at 100%, where a group is about 95 pixels tall with
 /// the name taking the last 16 of them.
@@ -770,84 +764,6 @@ pub fn tabs(source: bool, in_table: bool) -> Vec<&'static str> {
         v.push(SOURCE_TAB);
     }
     v
-}
-
-/// The tab names, drawn on the coloured band at the top of the window, File first, as in
-/// Office. The chosen tab is a raised tab in the ribbon's own colour with a bold label and a
-/// crisp 2.5px bottom accent indicator; the others sit on the band above a subtle hairline.
-pub fn tab_strip(ui: &mut Ui, tab: &str, source: bool, in_table: bool, collapsed: bool, t: &Tokens, acts: &mut Vec<Act>) {
-    // Folded, no tab is the raised one: there is no ribbon under it to run into.
-    let chosen = if collapsed { "" } else { resolve_tab(tab, source, in_table) };
-    let strip_rect = egui::Rect::from_min_size(ui.cursor().min, vec2(ui.available_width().max(1.0), TAB_STRIP_H));
-    // Subtle bottom hairline separator across the tab strip (the raised active tab paints over it).
-    let hairline_y = (strip_rect.max.y - 0.5).round() + 0.5;
-    ui.painter().hline(strip_rect.min.x..=strip_rect.max.x, hairline_y, egui::Stroke::new(1.0, t.border_subtle));
-
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 0.0;
-        ui.add_space(4.0);
-        let names = std::iter::once(FILE_TAB).chain(tabs(source, in_table));
-        for name in names {
-            let selected = name == chosen;
-            let display_name = crate::tl!(name);
-            let font = egui::FontId::proportional(13.5);
-            let galley = ui.painter().layout_no_wrap(display_name.to_string(), font.clone(), t.text);
-            let (rect, resp) = ui.allocate_exact_size(vec2(galley.size().x + 26.0, TAB_STRIP_H), Sense::click());
-            let painter = ui.painter_at(rect);
-            if selected {
-                // Raised: the tab and the ribbon are one surface, accented by a crisp 2.5px bar.
-                let top = egui::CornerRadius { nw: crate::theme::RADIUS_CONTROL, ne: crate::theme::RADIUS_CONTROL, sw: 0, se: 0 };
-                painter.rect_filled(egui::Rect::from_min_max(egui::pos2(rect.min.x, rect.min.y + 3.0), rect.max), top, t.panel);
-                let indicator = egui::Rect::from_min_max(egui::pos2(rect.min.x + 6.0, rect.max.y - 2.5), egui::pos2(rect.max.x - 6.0, rect.max.y));
-                painter.rect_filled(indicator, 1.0, t.accent);
-            } else if resp.hovered() {
-                painter.rect_filled(rect.shrink2(vec2(1.0, 3.0)), crate::theme::RADIUS_CONTROL, t.band_hover);
-            }
-            let colour = if selected { t.strong } else { t.band_text };
-            let text_pos = rect.center() + vec2(0.0, 0.5);
-            painter.text(text_pos, Align2::CENTER_CENTER, display_name, font.clone(), colour);
-            if selected {
-                // Subtle bold weight reinforcement so the active tab stands out beyond colour alone.
-                painter.text(text_pos + vec2(0.45, 0.0), Align2::CENTER_CENTER, display_name, font, colour);
-            }
-            let enabled = ui.is_enabled();
-            let label = display_name.to_string();
-            resp.widget_info(move || egui::WidgetInfo::selected(egui::WidgetType::Button, enabled, selected, label.clone()));
-            if resp.clicked() {
-                acts.push(if name == FILE_TAB { Act::File } else { Act::Tab(name.to_string()) });
-            }
-        }
-        // At the far end, the control that folds the ribbon away and puts it back, as Office
-        // has one; Ctrl+F1 does the same (issue #136).
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.add_space(6.0);
-            if ribbon_fold(ui, collapsed, t).clicked() {
-                acts.push(Act::ToggleRibbon);
-            }
-        });
-    });
-}
-
-/// The fold control at the end of the tab names: a chevron up to fold the ribbon away, down
-/// to put it back.
-fn ribbon_fold(ui: &mut Ui, collapsed: bool, t: &Tokens) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(26.0, TAB_STRIP_H - 6.0), Sense::click());
-    if resp.hovered() {
-        ui.painter().rect_filled(rect, crate::theme::RADIUS_CONTROL, t.band_hover);
-    }
-    let c = rect.center();
-    let stroke = egui::Stroke::new(1.6, t.band_text);
-    let points = if collapsed {
-        [egui::pos2(c.x - 4.5, c.y - 2.0), egui::pos2(c.x, c.y + 2.5), egui::pos2(c.x + 4.5, c.y - 2.0)]
-    } else {
-        [egui::pos2(c.x - 4.5, c.y + 2.0), egui::pos2(c.x, c.y - 2.5), egui::pos2(c.x + 4.5, c.y + 2.0)]
-    };
-    ui.painter().add(egui::Shape::line(points.to_vec(), stroke));
-    let label = if collapsed { crate::tl_id!("ui.show_the_ribbon_ctrl_f1") } else { crate::tl_id!("ui.collapse_the_ribbon_ctrl_f1") }.to_string();
-    let enabled = ui.is_enabled();
-    let name = label.clone();
-    resp.widget_info(move || egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, &name));
-    resp.on_hover_text(label)
 }
 
 /// The name of the first tab, which opens the File screen instead of a ribbon.
@@ -1562,11 +1478,12 @@ fn equation_gallery(ui: &mut Ui, t: &Tokens, acts: &mut Vec<Act>) {
     if open {
         mark_popup_open(ui.ctx());
         let mut picked = false;
-        // Under the button, but kept inside the window: the button is far to the right.
+        // Keep the gallery above its button and inside the window.
         const WIDTH: f32 = 330.0;
-        let at = egui::pos2(resp.rect.left().min(ui.ctx().content_rect().right() - WIDTH - 6.0).max(4.0), resp.rect.bottom());
+        let at = egui::pos2(resp.rect.left().min(ui.ctx().content_rect().right() - WIDTH - 6.0).max(4.0), resp.rect.top());
         let area = egui::Area::new(open_id.with("area"))
             .order(egui::Order::Foreground)
+            .pivot(Align2::LEFT_BOTTOM)
             .fixed_pos(at)
             .constrain(true)
             .show(ui.ctx(), |ui| {
@@ -1627,7 +1544,8 @@ fn align_menu(ui: &mut Ui, t: &Tokens, acts: &mut Vec<Act>) {
         let mut picked = false;
         let area = egui::Area::new(open_id.with("area"))
             .order(egui::Order::Foreground)
-            .fixed_pos(resp.rect.left_bottom())
+            .pivot(Align2::LEFT_BOTTOM)
+            .fixed_pos(resp.rect.left_top())
             .constrain(true)
             .show(ui.ctx(), |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
@@ -1710,7 +1628,8 @@ fn run_direction_menu(ui: &mut Ui, t: &Tokens, acts: &mut Vec<Act>) {
         let mut picked = false;
         let area = egui::Area::new(open_id.with("area"))
             .order(egui::Order::Foreground)
-            .fixed_pos(resp.rect.left_bottom())
+            .pivot(Align2::LEFT_BOTTOM)
+            .fixed_pos(resp.rect.left_top())
             .constrain(true)
             .show(ui.ctx(), |ui| {
                 egui::Frame::popup(ui.style()).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
@@ -2104,7 +2023,8 @@ fn shading_menu(ui: &mut Ui, view: &View<'_>, t: &Tokens, acts: &mut Vec<Act>) {
     let mut picked = false;
     let area = egui::Area::new(open_id.with("area"))
         .order(egui::Order::Foreground)
-        .fixed_pos(resp.rect.left_bottom())
+        .pivot(Align2::LEFT_BOTTOM)
+        .fixed_pos(resp.rect.left_top())
         .constrain(true)
         .show(ui.ctx(), |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
@@ -2175,7 +2095,8 @@ fn table_menu(ui: &mut Ui, view: &View<'_>, t: &Tokens, acts: &mut Vec<Act>) {
     let mut picked = false;
     let area = egui::Area::new(open_id.with("area"))
         .order(egui::Order::Foreground)
-        .fixed_pos(resp.rect.left_bottom())
+        .pivot(Align2::LEFT_BOTTOM)
+        .fixed_pos(resp.rect.left_top())
         .constrain(true)
         .show(ui.ctx(), |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
@@ -2277,7 +2198,8 @@ fn rule_lines_menu(ui: &mut Ui, view: &View<'_>, t: &Tokens, acts: &mut Vec<Act>
         let mut picked = false;
         let area = egui::Area::new(open_id.with("area"))
             .order(egui::Order::Foreground)
-            .fixed_pos(resp.rect.left_bottom())
+            .pivot(Align2::LEFT_BOTTOM)
+            .fixed_pos(resp.rect.left_top())
             .constrain(true)
             .show(ui.ctx(), |ui| {
                 egui::Frame::popup(ui.style()).corner_radius(8.0).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
@@ -2426,7 +2348,8 @@ fn sensitivity(ui: &mut Ui, now: u8, curve: nocturne_ink::PressureCurve, pressur
                 let mut picked = false;
                 let area = egui::Area::new(open_id.with("area"))
                     .order(egui::Order::Foreground)
-                    .fixed_pos(pill_rect.left_bottom())
+                    .pivot(Align2::LEFT_BOTTOM)
+                    .fixed_pos(pill_rect.left_top())
                     .constrain(true)
                     .show(ui.ctx(), |ui| {
                         egui::Frame::popup(ui.style()).show(ui, |ui| {
@@ -2489,7 +2412,8 @@ fn add_menu(ui: &mut Ui, t: &Tokens, acts: &mut Vec<Act>) {
         let mut picked = false;
         let area = egui::Area::new(id.with("area"))
             .order(egui::Order::Foreground)
-            .fixed_pos(resp.rect.left_bottom())
+            .pivot(Align2::LEFT_BOTTOM)
+            .fixed_pos(resp.rect.left_top())
             .constrain(true)
             .show(ui.ctx(), |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
@@ -2674,7 +2598,9 @@ fn modify_tool(ui: &mut Ui, id: egui::Id, under: Rect, i: usize, nib: Nib, rack_
     let max_h = (ui.ctx().content_rect().height() - 80.0).max(200.0);
     let area = egui::Area::new(id.with("area"))
         .order(egui::Order::Foreground)
-        .fixed_pos(under.left_bottom())
+        .pivot(Align2::LEFT_BOTTOM)
+        // Keep the command categories visible below the pen palette.
+        .fixed_pos(under.left_top() - vec2(0.0, 60.0))
         .constrain(true)
         .show(ui.ctx(), |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
@@ -2711,11 +2637,12 @@ fn modify_tool(ui: &mut Ui, id: egui::Id, under: Rect, i: usize, nib: Nib, rack_
                             let tip = name.clone();
                             resp.widget_info(move || egui::WidgetInfo::selected(egui::WidgetType::RadioButton, enabled, here, name.clone()));
                             if resp.on_hover_text(tip).clicked() {
-                                acts.push(Act::InkRack(RackEdit::Set(i, Nib::new(nib.tool, nib.colour, tenths))));
+                                acts.push(Act::InkRack(RackEdit::Set(i, Nib { tenths, ..nib })));
                             }
                         }
                     });
 
+                    crate::tool_settings::pressure_slider(ui, i, nib, acts);
                     ui.add_space(2.0);
                     ui.label(egui::RichText::new(crate::tl_id!("ui.colours")).size(11.5).color(t.muted));
                     for row in rack::PALETTE {
@@ -2739,7 +2666,7 @@ fn modify_tool(ui: &mut Ui, id: egui::Id, under: Rect, i: usize, nib: Nib, rack_
                                 );
                                 resp.widget_info(move || egui::WidgetInfo::selected(egui::WidgetType::RadioButton, enabled, here, name.clone()));
                                 if resp.on_hover_text(colour.hex()).clicked() {
-                                    acts.push(Act::InkRack(RackEdit::Set(i, Nib::new(nib.tool, colour, nib.tenths))));
+                                    acts.push(Act::InkRack(RackEdit::Set(i, Nib { colour, ..nib })));
                                 }
                             }
                         });
@@ -2758,7 +2685,7 @@ fn modify_tool(ui: &mut Ui, id: egui::Id, under: Rect, i: usize, nib: Nib, rack_
                         more_colours = !more_colours;
                     }
                     if more_colours && let Some(rgb) = crate::ink_color::show_rgb_picker(ui, id.with("rgb-picker"), nib.colour, t) {
-                        acts.push(Act::InkRack(RackEdit::Set(i, Nib::new(nib.tool, rgb, nib.tenths))));
+                        acts.push(Act::InkRack(RackEdit::Set(i, Nib { colour: rgb, ..nib })));
                     }
                     popup_action_button(ui, crate::tl_id!("ui.eyedropper"), false, t.accent_text, t, crate::tl_id!("ui.eyedropper_not_built"));
                     if popup_action_button(
@@ -2848,7 +2775,8 @@ fn eraser_on_rack(ui: &mut Ui, chosen: bool, auto_return: bool, t: &Tokens, acts
         let mut toggled = false;
         let area = egui::Area::new(popup_id.with("area"))
             .order(egui::Order::Foreground)
-            .fixed_pos(rect.left_bottom())
+            .pivot(Align2::LEFT_BOTTOM)
+            .fixed_pos(rect.left_top())
             .constrain(true)
             .show(ui.ctx(), |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
@@ -3573,19 +3501,6 @@ fn view_tab(ui: &mut Ui, source: bool, view: &View<'_>, t: &Tokens, acts: &mut V
                 .clicked()
                 {
                     acts.push(Act::ToggleMinimap);
-                }
-                if small(
-                    ui,
-                    None,
-                    crate::tl_id!("ui.studio_short"),
-                    crate::tl_id!("ui.toggle_studio_layout_btn"),
-                    crate::tl_id!("ui.toggle_studio_layout_btn"),
-                    false,
-                    t,
-                )
-                .clicked()
-                {
-                    acts.push(Act::ToggleStudioLayout);
                 }
             });
         });

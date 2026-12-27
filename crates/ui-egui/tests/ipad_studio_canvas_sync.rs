@@ -88,6 +88,105 @@ fn draw_ink(h: &mut Harness<'_, NocturneApp>) -> Pos2 {
 }
 
 #[test]
+fn paste_prioritizes_editable_ink_over_its_picture_on_another_page() {
+    use nocturne_ink::{Dab, Drawing, Rgb, Stroke, Tool, svg};
+    use nocturne_ui_egui::clipboard::{Board, Picture};
+
+    let (tmp, _, app, source) = make_ipad_app("tablet-ink-paste-preview");
+    let mut drawing = Drawing::new(200.0, 100.0);
+    let mut stroke = Stroke::new(Tool::Pen, Rgb::BLACK, 3.0);
+    stroke.add(Dab::new(30.0, 40.0, 0.4));
+    stroke.add(Dab::new(150.0, 60.0, 0.8));
+    assert!(drawing.add(stroke));
+    let picture = image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(1, 1, image::Rgba([0, 0, 0, 255])));
+    let mut png = std::io::Cursor::new(Vec::new());
+    picture.write_to(&mut png, image::ImageFormat::Png).expect("PNG preview");
+    let mut board = support::clipboard::MemoryBoard::new();
+    board
+        .set_ink(&svg::write_selection(&drawing.strokes), Some(&Picture { png: png.into_inner(), width: 1, height: 1 }))
+        .expect("clipboard item containing both formats");
+    let settings = Settings::at(tmp.path().join("cfg/settings.toml"));
+    let destination = nocturne_store::ops::create_untitled_page(source.parent().expect("section"), None, None, &settings).expect("destination page");
+    let mut h = harness(app.with_clipboard(Box::new(board)));
+    h.state_mut().open_path(&destination.to_string_lossy());
+    h.run();
+    h.state_mut().apply_platform_edit_action(nocturne_ui_egui::PlatformEditAction::Paste);
+    h.state_mut().save_open_page();
+    let pasted = nocturne_store::page::load_ink_drawing(&destination).expect("editable strokes written to the canvas");
+    assert_eq!(pasted.strokes.len(), 1);
+    assert_eq!(pasted.strokes[0].dabs[0].pressure, 0.4);
+    assert!(nocturne_store::assets::list(&destination).is_empty(), "the PNG preview was not attached");
+}
+
+#[test]
+fn scratchpad_draws_in_memory_then_saves_only_its_own_strokes() {
+    let (_tmp, _, app, page) = make_ipad_app("tablet-scratchpad");
+    let mut h = harness(app);
+    draw_ink(&mut h);
+    h.state_mut().save_open_page();
+    let source_ink = std::fs::read(page.join("ink.svg")).expect("source ink");
+    let source_body = std::fs::read(page.join("index.md")).expect("source body");
+
+    let ctx = h.ctx.clone();
+    let draw_scratchpad = |h: &mut Harness<'_, NocturneApp>| {
+        h.state_mut().toggle_scratchpad(&ctx);
+        h.run();
+        let view = h.state().page_view_rect().expect("scratchpad view");
+        let start = view.center();
+        pointer(h, start, Some(true));
+        pointer(h, start + vec2(45.0, 20.0), None);
+        pointer(h, start + vec2(90.0, 35.0), Some(false));
+        h.run();
+    };
+    draw_scratchpad(&mut h);
+    h.state_mut().discard_scratchpad(&ctx);
+    h.run();
+    let discard = h.query_all_by_label("Discard scratchpad").last().expect("confirm discard").rect().center();
+    pointer(&mut h, discard, Some(true));
+    pointer(&mut h, discard, Some(false));
+    h.run();
+    assert_eq!(nocturne_store::tree::child_dirs(page.parent().expect("section")).len(), 1);
+
+    draw_scratchpad(&mut h);
+    h.state_mut().save_scratchpad(&ctx);
+    h.run();
+    let saved = nocturne_store::tree::child_dirs(page.parent().expect("section")).into_iter().find(|dir| dir != &page).expect("saved scratchpad");
+    let drawing = nocturne_store::page::load_ink_drawing(&saved).expect("saved as editable ink");
+    assert_eq!(drawing.strokes.len(), 1);
+    assert!(nocturne_store::page::load_page(&saved).expect("scratchpad page").body.contains("ink.svg"));
+    assert_eq!(std::fs::read(page.join("index.md")).expect("source body"), source_body);
+    assert_eq!(std::fs::read(page.join("ink.svg")).expect("source ink"), source_ink);
+}
+
+#[test]
+fn move_current_page_to_a_different_notebook_in_tablet_studio() {
+    use nocturne_model::NodeKind;
+
+    let (tmp, _, app, page) = make_ipad_app("tablet-move-notebook");
+    let settings = Settings::at(tmp.path().join("cfg/settings.toml"));
+    let root = tmp.path().join("notebooks");
+    let notebook = nocturne_store::ops::create_notebook(&root, "Travel", None, &settings).expect("other notebook");
+    let destination = nocturne_store::ops::create_node(&notebook, "Itinerary", NodeKind::Section, None, &settings).expect("other section");
+    nocturne_store::assets::attach_bytes(&page, "list.txt", b"hotel").expect("page attachment");
+    nocturne_store::ops::create_node(&page, "Child", NodeKind::Page, None, &settings).expect("subpage");
+    let id = nocturne_store::tree::read_node(&page).expect("source node").id;
+    drop(app);
+    let mut app = NocturneApp::new(Session::new(&root, settings).expect("reload notebook tree"));
+    app.open_path(&page.to_string_lossy());
+    let mut h = harness(app);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_move_page_dialog(&ctx);
+    h.run();
+    click_label(&mut h, "Itinerary");
+    click_label(&mut h, "Move");
+    assert!(!page.exists());
+    let moved = nocturne_store::tree::child_dirs(&destination).into_iter().next().expect("moved page");
+    assert_eq!(nocturne_store::tree::read_node(&moved).expect("moved node").id, id);
+    assert_eq!(std::fs::read(moved.join("assets/list.txt")).expect("moved attachment"), b"hotel");
+    assert!(moved.join("child/index.md").is_file(), "the page's subpage moved with it");
+}
+
+#[test]
 fn lasso_controls_recolour_copy_and_delete_editable_ink() {
     use nocturne_ink::{Rgb, svg};
     let board = support::clipboard::MemoryBoard::new();
@@ -145,23 +244,33 @@ fn tablet_paper_and_minimized_tools_preserve_the_open_drawing() {
 }
 
 #[test]
-fn ipad_defaults_to_tablet_studio_and_switches_cleanly_with_classic_ribbon() {
-    let (_tmp, ctx, mut app, page_dir) = make_ipad_app("studio-default");
-    assert!(page_dir.join("index.md").is_file(), "iPad default format must create index.md");
+fn studio_is_the_default_on_desktop_ipad_and_phone() {
+    let (_tmp, _, mut app, page_dir) = make_ipad_app("studio-default-universal");
+    assert!(page_dir.join("index.md").is_file());
+    for (os, size) in [
+        (OperatingSystem::Windows, vec2(1180.0, 820.0)),
+        (OperatingSystem::Mac, vec2(1180.0, 820.0)),
+        (OperatingSystem::Nix, vec2(1180.0, 820.0)),
+        (OperatingSystem::IOS, vec2(1180.0, 820.0)),
+        (OperatingSystem::IOS, vec2(390.0, 844.0)),
+        (OperatingSystem::Android, vec2(390.0, 844.0)),
+    ] {
+        let ctx = egui::Context::default();
+        ctx.set_os(os);
+        for _ in 0..3 {
+            step_frame(&ctx, &mut app, egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)), ..Default::default() });
+        }
+        assert!(app.is_tablet_studio(&ctx), "{os:?} at {size:?} uses Tablet Studio");
+        assert!(app.is_studio_grid(&ctx), "{os:?} at {size:?} defaults to the grid library");
+        assert!(app.page_rect().is_some(), "{os:?} at {size:?} has an active canvas");
+        assert!(ctx.memory(|m| m.area_rect(egui::Id::unique("studio-header-pill")).is_some()), "{os:?} at {size:?} shows the floating header");
+    }
+}
 
+#[test]
+fn studio_selects_pencil_and_highlighter_and_adapts_dark_nib_colours() {
+    let (_tmp, ctx, mut app, _page_dir) = make_ipad_app("studio-default-nibs");
     step_frame(&ctx, &mut app, egui::RawInput::default());
-    step_frame(&ctx, &mut app, egui::RawInput::default());
-    assert!(app.is_tablet_studio(&ctx), "iPadOS >= 600pt must default to Tablet Studio mode");
-    assert!(app.page_rect().is_some(), "canvas page_rect must be active in Tablet Studio");
-
-    // Toggle to Classic Ribbon and back via `Act::ToggleStudioLayout` directly from `UiLayoutMode::Auto`!
-    app.ribbon_act_for_test(ribbon::Act::ToggleStudioLayout);
-    step_frame(&ctx, &mut app, egui::RawInput::default());
-    assert!(!app.is_tablet_studio(&ctx), "ToggleStudioLayout from Auto on iOS must switch to Classic Ribbon");
-
-    app.ribbon_act_for_test(ribbon::Act::ToggleStudioLayout);
-    step_frame(&ctx, &mut app, egui::RawInput::default());
-    assert!(app.is_tablet_studio(&ctx), "ToggleStudioLayout from Classic Ribbon must switch back to Tablet Studio");
 
     // Verify Pencil (rack slot 4) and Highlighter (rack slot 5) from the default 7-tool rack are selectable,
     // and dark-panel nib colour adaptation lifts near-black `#202020` ink!
@@ -339,8 +448,9 @@ fn zoom_15_pinch_focal_fit_all_negative_ink_and_foreground_pill_guard() {
     app.ribbon_act_for_test(ribbon::Act::InkPen(0));
     step_frame(&ctx, &mut app, egui::RawInput::default());
     let strokes_before = app.ink_stroke_count();
-    let pr = app.page_view_rect().expect("page_view_rect");
-    let pill_pos = pos2(pr.center().x, pr.max.y - 24.0);
+    let pill = ctx.memory(|m| m.area_rect(egui::Id::unique("studio-apple-pencil-pill"))).expect("Folio pencil case");
+    assert!(app.page_view_rect().expect("page view").contains(pill.center()));
+    let pill_pos = pill.center();
     assert_eq!(ctx.layer_id_at(pill_pos).map(|l| l.order), Some(egui::Order::Foreground), "Pencil tool pill must sit at Order::Foreground");
     step_frame(
         &ctx,
@@ -654,7 +764,9 @@ fn ocr_convert_pill_does_not_overlap_selection_actions_pill_near_top_or_bottom_e
     let mut h = harness(app);
 
     let view = h.state().page_view_rect().expect("page view");
-    let origin = h.state().editor_origin().expect("editor origin");
+    // Exercise the free stretch of the top edge between the header and the minimap.
+    let header = h.ctx.memory(|m| m.area_rect(egui::Id::unique("studio-header-pill"))).expect("header");
+    let top_x = header.right() + 42.0;
 
     let draw_stroke = |h: &mut Harness<'_, NocturneApp>, x_screen: f32, y_screen: f32| {
         h.state_mut().ribbon_act_for_test(ribbon::Act::InkPen(0));
@@ -684,8 +796,7 @@ fn ocr_convert_pill_does_not_overlap_selection_actions_pill_near_top_or_bottom_e
         h.run();
     };
 
-    for (label, x_screen, y_screen) in [("top-edge", origin.x + 140.0, view.top() + 24.0), ("bottom-edge", view.left() + 80.0, view.bottom() - 44.0)]
-    {
+    for (label, x_screen, y_screen) in [("top-edge", top_x, view.top() + 24.0), ("bottom-edge", view.left() + 30.0, view.bottom() - 44.0)] {
         draw_stroke(&mut h, x_screen, y_screen);
         lasso_around(&mut h, x_screen, y_screen);
         assert!(h.state().held_ink_count() >= 1, "{label}: stroke should be held");

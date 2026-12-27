@@ -10,6 +10,8 @@
 //! error, so a bug cannot take the app down. That is a safety net, not a licence:
 //! the command code itself avoids `unwrap`, `expect` and `panic`.
 
+pub mod annotated_pdf;
+pub mod canvas;
 mod commands;
 mod error;
 mod json;

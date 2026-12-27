@@ -6,7 +6,9 @@ Nocturne is an alpha notebook app that keeps your notes in local folders. Organi
 notebooks into sections and pages, then type or draw directly on the page.
 
 Edit in HTML or Markdown. Nocturne aims to preserve the same content and layout in
-both formats and offer the same core editing tools on Windows, macOS, and Linux.
+both formats. The [Folio layout](docs/how-to/ipad.md) puts the same tools within reach
+on iPad, Android, Windows, macOS and Linux. Pin a reference beside your notes, write on
+a PDF or follow a numbered equation back to its source.
 
 [Downloads](https://github.com/antimajorana/Nocturne/releases) · [User guide](docs/how-to/README.md) · [Build from source](README_DEV.md)
 

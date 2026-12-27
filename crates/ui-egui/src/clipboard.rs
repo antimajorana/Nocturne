@@ -30,6 +30,10 @@ mod win_ink;
 pub trait Board {
     /// The plain text on the clipboard, if there is any.
     fn text(&mut self) -> Option<String>;
+    /// Dedicated editable ink flavour, when the platform board has one.
+    fn ink(&mut self) -> Option<String> {
+        None
+    }
     /// The HTML on the clipboard, if another application supplied any.
     fn html(&mut self) -> Option<String>;
     /// The picture on the clipboard, encoded as PNG.

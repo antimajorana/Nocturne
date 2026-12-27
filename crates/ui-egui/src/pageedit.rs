@@ -21,7 +21,7 @@ fn spans_to_editor(spans: &[Span]) -> String {
     nocturne_formats::render::editable_spans(spans).0
 }
 
-fn spans_of(block: &Block) -> Option<&[Span]> {
+pub(crate) fn spans_of(block: &Block) -> Option<&[Span]> {
     match block {
         Block::Heading { spans, .. } | Block::Paragraph(spans) | Block::Quote(spans) | Block::Item { spans, .. } => Some(spans),
         _ => None,
@@ -1087,7 +1087,7 @@ pub fn block_text(block: &Block) -> String {
     match block {
         Block::Heading { spans, .. } | Block::Paragraph(spans) | Block::Quote(spans) | Block::Item { spans, .. } => spans_to_editor(spans),
         Block::Code { text, .. } => text.clone(),
-        Block::MathBlock(tex) => tex.clone(),
+        Block::MathBlock(tex) => nocturne_formats::equations::split_label(tex).0.to_owned(),
         Block::Image { alt, .. } => alt.clone(),
         Block::Table { .. } | Block::Rule => String::new(),
     }
@@ -1578,13 +1578,18 @@ pub fn set_caret_text(block: &mut Block, text: &str) {
     InlineEdit::new(block, true).write(block, text);
 }
 
+fn edited_equation(original: &str, text: &str) -> String {
+    use nocturne_formats::equations::{split_label, with_label};
+    split_label(original).1.map_or_else(|| text.to_owned(), |label| with_label(text, label))
+}
+
 /// Puts edited text back into a block, keeping what the block is.
 pub fn set_block_text(block: &mut Block, text: &str) {
     let spans = InlineEdit::new(block, false).parse(text);
     match block {
         Block::Heading { spans: s, .. } | Block::Paragraph(s) | Block::Quote(s) | Block::Item { spans: s, .. } => *s = spans,
         Block::Code { text: t, .. } => *t = text.to_string(),
-        Block::MathBlock(tex) => *tex = text.to_string(),
+        Block::MathBlock(tex) => *tex = edited_equation(tex, text),
         Block::Image { alt, .. } => *alt = text.to_string(),
         Block::Table { .. } | Block::Rule => {}
     }
@@ -3730,6 +3735,8 @@ pub fn link_under_zoomed(
     if !is_writable(block) {
         return None;
     }
+    let displayed = preview::project_reference_block(ui, block);
+    let block = displayed.as_ref();
     if let Some(href) = preview::link_at_point_zoomed(block, pos - resp.rect.min, resp.rect.width(), page, zoom) {
         return Some(href);
     }
@@ -3828,6 +3835,17 @@ mod tests {
 
     fn blocks(md: &str) -> Vec<Block> {
         nocturne_formats::markdown::parse(md)
+    }
+
+    #[test]
+    fn editing_an_equation_keeps_its_reference_label() {
+        use nocturne_formats::equations::{locate, with_label};
+        let mut equation = Block::MathBlock(with_label("x=1", "target"));
+        assert_eq!(caret_text(&equation), "x=1");
+        let mut caret = Caret { block: 0, text: "y=2".into(), focus: false, selection: (0, 0), place: None, cell: None, span: None, inline: None };
+        caret.write(&mut equation);
+        assert_eq!(caret_text(&equation), "y=2");
+        assert_eq!(locate(&[equation], "target"), Some(0));
     }
 
     /// Issue #163: the Link dialog finds the link the caret is in, writes one that reads back as

@@ -7,7 +7,6 @@ use crate::icons::{self, Icon};
 use crate::modal;
 use crate::theme::{self, RADIUS_CARD, RADIUS_CONTROL, Tokens};
 use egui::{Align2, Color32, CornerRadius, FontId, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
-use nocturne_engine::UiLayoutMode;
 use nocturne_model::NodeColor;
 use nocturne_store::tree::Node;
 
@@ -41,8 +40,6 @@ pub enum Act {
     SetUiLanguage(String),
     /// Draw the whole window at this size, in percent of the system's own scale.
     SetUiScale(u16),
-    /// Choose the top-level interface layout mode (Auto, Classic Ribbon, or Tablet Studio).
-    SetLayoutMode(UiLayoutMode),
     OpenTelemetryFolder(std::path::PathBuf),
     ClearTelemetry(std::path::PathBuf),
     ExportTelemetry(std::path::PathBuf),
@@ -52,8 +49,6 @@ pub enum Act {
     OpenReleases,
     /// Open Infomaniak kDrive Cloud Sync setup and status.
     OpenCloudSync,
-    /// Toggle between Tablet Studio layout and Classic Ribbon.
-    ToggleStudioLayout,
     /// Turn handwritten equation recognition on or off.
     ToggleMathOcr,
     /// Turn general handwriting-to-text recognition on or off.
@@ -141,7 +136,6 @@ pub fn show(
     ui_language: &str,
     languages: &[crate::i18n::LanguageChoice],
     ui_scale: u16,
-    layout_mode: UiLayoutMode,
     math_ocr_enabled: bool,
     handwriting_ocr_enabled: bool,
     update: &crate::update::Status,
@@ -179,7 +173,6 @@ pub fn show(
                             ui_language,
                             languages,
                             ui_scale,
-                            layout_mode,
                             math_ocr_enabled,
                             handwriting_ocr_enabled,
                             update,
@@ -489,53 +482,6 @@ fn scale_label(percent: u16) -> String {
     crate::i18n::format_message_id("ui.interface_size_percent", &[("percent", &percent.to_string())])
 }
 
-fn layout_mode_label(mode: UiLayoutMode) -> &'static str {
-    match mode {
-        UiLayoutMode::Auto => crate::tl_id!("ui.layout_mode_auto"),
-        UiLayoutMode::ClassicRibbon => crate::tl_id!("ui.layout_mode_classic_ribbon"),
-        UiLayoutMode::TabletStudio => crate::tl_id!("ui.layout_mode_tablet_studio"),
-    }
-}
-
-fn layout_choice_button(ui: &mut Ui, label: &str, selected: bool, t: &Tokens) -> egui::Response {
-    let font = FontId::proportional(13.5);
-    let text_w = ui.painter().layout_no_wrap(label.to_owned(), font.clone(), t.text).size().x;
-    let width = (text_w + 28.0).max(84.0).min(ui.available_width().max(84.0));
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, modal::BUTTON_HEIGHT), Sense::click());
-    let dark = t.is_dark();
-    let pressed = resp.is_pointer_button_down_on();
-    let hovered = resp.hovered();
-    let (fill, stroke, text_color) = if selected {
-        let bg = if pressed {
-            theme::mix(t.btn_primary_hover, if dark { Color32::WHITE } else { Color32::BLACK }, 0.12)
-        } else if hovered {
-            t.btn_primary_hover
-        } else {
-            t.btn_primary_bg
-        };
-        (bg, Stroke::NONE, t.btn_primary_text)
-    } else if pressed {
-        (t.row_selected, Stroke::new(1.5, t.accent), t.strong)
-    } else if hovered {
-        (t.row_hover, Stroke::new(1.0, t.accent), t.strong)
-    } else {
-        (t.panel, Stroke::new(1.0, t.border), t.text)
-    };
-    let painter = ui.painter();
-    let radius = CornerRadius::same(RADIUS_CONTROL);
-    painter.rect_filled(rect, radius, fill);
-    if stroke.width > 0.0 {
-        painter.rect_stroke(rect, radius, stroke, StrokeKind::Inside);
-    }
-    if resp.has_focus() {
-        painter.rect_stroke(rect.expand(2.0), CornerRadius::same(RADIUS_CONTROL + 2), Stroke::new(2.0, t.accent), StrokeKind::Outside);
-    }
-    painter.with_clip_rect(rect.shrink2(vec2(6.0, 2.0))).text(rect.center(), Align2::CENTER_CENTER, label, font, text_color);
-    let name = label.to_owned();
-    resp.widget_info(move || egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, name.clone()));
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
-}
-
 fn options_page(
     ui: &mut Ui,
     root: &std::path::Path,
@@ -544,7 +490,6 @@ fn options_page(
     ui_language: &str,
     languages: &[crate::i18n::LanguageChoice],
     ui_scale: u16,
-    layout_mode: UiLayoutMode,
     math_ocr_enabled: bool,
     handwriting_ocr_enabled: bool,
     update: &crate::update::Status,
@@ -595,18 +540,7 @@ fn options_page(
         });
     ui.label(egui::RichText::new(crate::tl_id!("ui.interface_size_hint")).size(11.5).color(t.muted));
     ui.add_space(12.0);
-    ui.label(egui::RichText::new(crate::tl_id!("ui.layout_mode_label")).strong().size(15.0).color(t.strong));
-    ui.add_space(4.0);
-    ui.horizontal_wrapped(|ui| {
-        for mode in [UiLayoutMode::Auto, UiLayoutMode::ClassicRibbon, UiLayoutMode::TabletStudio] {
-            if layout_choice_button(ui, layout_mode_label(mode), layout_mode == mode, t).clicked() && layout_mode != mode {
-                acts.push(Act::SetLayoutMode(mode));
-            }
-        }
-    });
-    ui.label(egui::RichText::new(crate::tl_id!("ui.layout_mode_hint")).size(11.5).color(t.muted));
-    ui.add_space(12.0);
-    ui.label(egui::RichText::new(crate::tl_id!("ui.tablet_and_cloud_sync_heading")).strong().size(15.0).color(t.strong));
+    ui.label(egui::RichText::new(crate::tl_id!("ui.cloud_sync_heading")).strong().size(15.0).color(t.strong));
     ui.add_space(4.0);
     ui.horizontal_wrapped(|ui| {
         if modal::primary_button(ui, crate::tl_id!("ui.kdrive_sync_open_btn"), t).clicked() {
@@ -725,7 +659,6 @@ mod tests {
                 crate::i18n::AUTO,
                 &crate::i18n::available_languages(),
                 100,
-                UiLayoutMode::Auto,
                 false,
                 false,
                 &crate::update::Status::Idle,
@@ -761,7 +694,6 @@ mod tests {
                     crate::i18n::AUTO,
                     &languages,
                     100,
-                    UiLayoutMode::TabletStudio,
                     true,
                     true,
                     &crate::update::Status::Idle,

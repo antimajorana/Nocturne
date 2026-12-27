@@ -177,7 +177,7 @@ pub fn show(ui: &mut Ui, config: &mut Config, enabled: Enabled, t: &Tokens) -> (
             }
         }
         floating::menu_separator(ui, &popup_t);
-        let place = if config.below { "Show Above the Ribbon" } else { "Show Below the Ribbon" };
+        let place = if config.below { crate::tl_id!("ui.quick_access_inline") } else { crate::tl_id!("ui.quick_access_separate") };
         if floating::menu_row(ui, None, place, &popup_t).clicked() {
             config.below = !config.below;
             changed = true;
