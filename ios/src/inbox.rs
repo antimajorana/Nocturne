@@ -452,6 +452,30 @@ mod tests {
     }
 
     #[test]
+    fn quick_notes_after_a_shared_markdown_import_survive_relaunch() {
+        let temp = TempDir::new("ios-widget-after-import");
+        let (inbox, mut session) = test_session(&temp);
+        session.settings.set_default_format(PageFormat::Cmgfm).expect("iPad page format");
+        fs::create_dir_all(&inbox).expect("inbox");
+        fs::write(inbox.join("smoke-note.md"), "# iPad Smoke Test\n\nBooted in iPadOS Simulator.\n").expect("shared note");
+        let imported = ingest_inbox(&inbox, &mut session).last_opened.expect("imported note");
+        let root = session.root().to_path_buf();
+        let mut app = NocturneApp::new(session);
+        app.open_path(&imported.to_string_lossy());
+        let warm = create_quick_note(app.session_mut()).expect("quick note while running");
+        assert!(app.open_quick_ink_note(&warm));
+        drop(app);
+        let (_, mut reopened) = test_session(&temp);
+        let cold = create_quick_note(&mut reopened).expect("quick note after launch");
+        assert_ne!(warm, cold);
+        for page in [warm, cold] {
+            assert_eq!(page.parent().expect("section"), root.join("quick-notes/handwritten"));
+            assert!(page.join("index.md").is_file(), "{}", page.display());
+        }
+        assert!(imported.join("index.md").is_file());
+    }
+
+    #[test]
     fn quick_notes_create_distinct_pages_and_open_in_draw_mode() {
         let temp = TempDir::new("ios-widget-quick-note");
         let (_, session) = test_session(&temp);

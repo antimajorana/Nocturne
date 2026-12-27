@@ -61,7 +61,10 @@ fn repaint() {
 extern "C" fn on_incoming(event: c_int) {
     let mut incoming = INCOMING.get();
     match event {
-        0 => incoming.quick_notes += 1,
+        0 => {
+            log::info!("Quick Note URL received");
+            incoming.quick_notes += 1;
+        }
         1 => incoming.inbox_changed = true,
         _ => incoming.failed = true,
     }

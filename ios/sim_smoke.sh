@@ -200,7 +200,7 @@ check_quick_note_count() {
     local count=0
     for _ in $(seq 1 25); do
         if [[ -d "$QUICK_NOTES" ]]; then
-            count="$(find "$QUICK_NOTES" -name 'index.md' | wc -l | tr -d ' ')"
+            count="$(find "$QUICK_NOTES" -type f \( -name 'index.md' -o -name 'index.html' \) | wc -l | tr -d ' ')"
         fi
         if [[ "$count" == "$expected" ]]; then
             return
@@ -208,6 +208,10 @@ check_quick_note_count() {
         sleep 1
     done
     echo "::error::Expected $expected handwritten notes, found $count" >&2
+    xcrun simctl io "$UDID" screenshot "$DIST/ipad-quick-note-$expected.png" || true
+    xcrun simctl spawn "$UDID" log show --last 2m --style compact \
+        --predicate 'eventMessage CONTAINS "Nocturne URL delegate" OR (process == "SpringBoard" AND eventMessage CONTAINS[c] "nocturne")' \
+        | tail -n 40 >&2 || true
     cat "$LOG_FILE" >&2
     return 1
 }

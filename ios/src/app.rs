@@ -522,27 +522,10 @@ impl eframe::App for Shell {
         raw_input.events.extend(self.app.take_events());
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let ctx = ui.ctx().clone();
+    // UIKit can hand us a URL before the window is visible. eframe also runs logic
+    // on a wake-up while hidden, when there is no UI pass to drain the queue.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let focused = ctx.input(|i| i.focused);
-        let zoom = ctx.zoom_factor();
-        let (layout, safe_window, full_window, native_ppp) = ctx.input(|i| {
-            let viewport = i.viewport();
-            (i.viewport_rect(), viewport.inner_rect, viewport.outer_rect, viewport.native_pixels_per_point)
-        });
-        let snapshot = GeometrySnapshot {
-            layout_bits: rect_bits(layout),
-            safe_window_bits: safe_window.map(rect_bits),
-            full_window_bits: full_window.map(rect_bits),
-            native_ppp_bits: native_ppp.map(f32::to_bits),
-            zoom_bits: zoom.to_bits(),
-        };
-        if self.last_geometry != Some(snapshot) {
-            self.last_geometry = Some(snapshot);
-            log::info!(
-                "geometry: layout={layout:?} safe_area_window={safe_window:?} full_window={full_window:?} native_ppp={native_ppp:?} zoom={zoom}"
-            );
-        }
         if self.focused && !focused {
             self.resummon_tracker.reset();
             self.app.save_page_now();
@@ -565,9 +548,16 @@ impl eframe::App for Shell {
             for _ in 0..pending.quick_notes {
                 match inbox::create_quick_note(self.app.session_mut()) {
                     Ok(page) => {
-                        self.app.open_quick_ink_note(&page);
+                        if self.app.open_quick_ink_note(&page) {
+                            log::info!("Quick Note opened for handwriting");
+                        } else {
+                            log::warn!("Quick Note created but could not be opened");
+                        }
                     }
-                    Err(error) => self.app.alert("quick-note", "Nocturne", &error),
+                    Err(error) => {
+                        log::warn!("Quick Note creation failed");
+                        self.app.alert("quick-note", "Nocturne", &error);
+                    }
                 }
             }
         }
@@ -575,6 +565,28 @@ impl eframe::App for Shell {
             self.app.alert("shared-document", "Nocturne", nocturne_ui_egui::tl_id!("ui.ios_shared_file_failed"));
         }
         self.focused = focused;
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        let zoom = ctx.zoom_factor();
+        let (layout, safe_window, full_window, native_ppp) = ctx.input(|i| {
+            let viewport = i.viewport();
+            (i.viewport_rect(), viewport.inner_rect, viewport.outer_rect, viewport.native_pixels_per_point)
+        });
+        let snapshot = GeometrySnapshot {
+            layout_bits: rect_bits(layout),
+            safe_window_bits: safe_window.map(rect_bits),
+            full_window_bits: full_window.map(rect_bits),
+            native_ppp_bits: native_ppp.map(f32::to_bits),
+            zoom_bits: zoom.to_bits(),
+        };
+        if self.last_geometry != Some(snapshot) {
+            self.last_geometry = Some(snapshot);
+            log::info!(
+                "geometry: layout={layout:?} safe_area_window={safe_window:?} full_window={full_window:?} native_ppp={native_ppp:?} zoom={zoom}"
+            );
+        }
         self.app.show(ui);
         documents::present_request(self.bridge.as_ref().map(|bridge| &*bridge.view));
 

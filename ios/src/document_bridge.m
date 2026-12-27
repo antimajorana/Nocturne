@@ -190,11 +190,21 @@ static dispatch_queue_t incomingQueue;
 @end
 
 @implementation NocturneAppDelegate
+- (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary<UIApplicationLaunchOptionsKey, id> *)options {
+    // Let UIKit deliver a cold-launch URL to openURL:options: after startup.
+    // Processing it in both callbacks would create two notes for one tap.
+    NSLog(@"Nocturne URL delegate ready");
+    return YES;
+}
+
 - (BOOL)application:(UIApplication *)application openURL:(NSURL *)url options:(NSDictionary<UIApplicationOpenURLOptionsKey, id> *)options {
+    NSLog(@"Nocturne URL delegate received an open request");
     if (!incomingEvent) {
         return NO;
     }
-    if ([url.absoluteString isEqualToString:@"nocturne://quick-note"]) {
+    // Accept the same host with an empty path or a normalized root slash.
+    if ([url.scheme.lowercaseString isEqualToString:@"nocturne"] && [url.host.lowercaseString isEqualToString:@"quick-note"] &&
+        (url.path.length == 0 || [url.path isEqualToString:@"/"]) && !url.user && !url.password && !url.port && !url.query && !url.fragment) {
         incomingEvent(NocturneQuickNote);
         return YES;
     }
