@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 thread_local! {
     static NOTICE: RefCell<Option<String>> = const { RefCell::new(None) };
-    static PICKER: RefCell<PickerState> = RefCell::new(PickerState::Idle);
+    static PICKER: RefCell<PickerState> = const { RefCell::new(PickerState::Idle) };
 }
 
 /// Native picker to present.

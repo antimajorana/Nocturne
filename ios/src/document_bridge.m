@@ -138,13 +138,14 @@ static NocturneDocumentPicker *activePicker;
         name = @"Photo";
     }
     [provider loadObjectOfClass:UIImage.class completionHandler:^(id<NSItemProviderReading> reading, NSError *error) {
-        UIImage *image = [(NSObject *)reading isKindOfClass:UIImage.class] ? (UIImage *)reading : nil;
+        UIImage *image = !error && [(NSObject *)reading isKindOfClass:UIImage.class] ? (UIImage *)reading : nil;
         if (image && image.imageOrientation != UIImageOrientationUp) {
             UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
             format.scale = image.scale;
             UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:image.size format:format];
             UIImage *original = image;
             image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+                (void)context;
                 [original drawInRect:(CGRect){CGPointZero, original.size}];
             }];
         }
