@@ -119,7 +119,6 @@ pub(super) fn popup(ui: &Ui, more: &egui::Response, left: f32, input: &StudioTop
     ui.ctx().data_mut(|d| d.insert_temp(key, panel));
 }
 
-// i18n-ui-text: label
 fn menu_footer(ui: &mut Ui, panel: &mut Panel, out: &mut StudioTopBarOut, t: &Tokens) {
     ui.separator();
     if row(ui, Icon::Bars, crate::tl_id!("ui.all_commands"), t) {
@@ -131,6 +130,7 @@ fn menu_footer(ui: &mut Ui, panel: &mut Panel, out: &mut StudioTopBarOut, t: &To
     }
 }
 
+// i18n-ui-text: label
 fn row(ui: &mut Ui, icon: Icon, label: &str, t: &Tokens) -> bool {
     let width = ui.available_width();
     let text = ui.painter().layout(label.to_owned(), egui::FontId::proportional(16.0), t.text, width - 49.0);
