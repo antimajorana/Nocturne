@@ -292,5 +292,8 @@ protocol documented in [`docs/control-protocol.md`](../docs/control-protocol.md)
    `"light-default"` via `ui.theme`, captures `<dist_dir>/ipad-control-render.png` via
    `ui.screenshot` (checking PNG signature and size > 1000 bytes), and verifies
    `<data_dir>/Documents/Nocturne/nocturne-diagnostics.log` exists and is non-empty.
-3. The smoke script checks the embedded widget bundle and opens the Quick Note URL in the
-   running app and after termination. Both launches must create their own handwritten page.
+3. The smoke script checks the embedded widget bundle. A [standalone UI test](ShortcutTests/QuickNoteTests.swift)
+   opens the Quick Note URL in the running app and after termination. If iPadOS asks to open
+   the link in Nocturne, the test taps **Open**. Both phases use the same simulator and
+   installed app. The script checks for one handwritten page on disk after the first launch
+   and two after the second. The UI test requires an iPadOS 16.4 or newer simulator.

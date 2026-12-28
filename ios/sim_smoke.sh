@@ -20,6 +20,7 @@ LOG_FILE=""
 CREATE_ERR=""
 SIM_CHECK_ERR=""
 SIMCTL_JSON_FILE=""
+SHORTCUT_BUILD=""
 on_err() {
     local code="$?"
     echo "::error::ios/sim_smoke.sh failed at line $1 (exit $code): $2"
@@ -40,6 +41,7 @@ cleanup() {
     [[ -z "$CREATE_ERR" ]] || rm -f "$CREATE_ERR"
     [[ -z "$SIM_CHECK_ERR" ]] || rm -f "$SIM_CHECK_ERR"
     [[ -z "$SIMCTL_JSON_FILE" ]] || rm -f "$SIMCTL_JSON_FILE"
+    [[ -z "$SHORTCUT_BUILD" ]] || rm -rf "$SHORTCUT_BUILD"
 }
 trap 'on_err "$LINENO" "$BASH_COMMAND"' ERR
 trap cleanup EXIT
@@ -216,9 +218,22 @@ check_quick_note_count() {
     return 1
 }
 
-xcrun simctl openurl "$UDID" "nocturne://quick-note"
+# simctl openurl returns as soon as SpringBoard presents its confirmation.
+# Use a standalone XCTest runner to follow the real link and handle that prompt.
+# Keep both phases on the booted simulator so the counts see the same library.
+SHORTCUT_BUILD="$(mktemp -d "${TMPDIR:-/tmp}/nocturne-shortcuts.XXXXXX")"
+SHORTCUT_TEST=(
+    xcodebuild -project "$ROOT/ios/ShortcutTests/QuickNote.xcodeproj" -scheme QuickNote
+    -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO
+    -derivedDataPath "$SHORTCUT_BUILD"
+)
+"${SHORTCUT_TEST[@]}" build-for-testing
+"${SHORTCUT_TEST[@]}" test-without-building -only-testing:QuickNoteUITests/QuickNoteTests/testWarmLaunch
 check_quick_note_count 1
-xcrun simctl terminate "$UDID" io.github.antimajorana.nocturne
-xcrun simctl openurl "$UDID" "nocturne://quick-note"
+"${SHORTCUT_TEST[@]}" test-without-building -only-testing:QuickNoteUITests/QuickNoteTests/testColdLaunch
 check_quick_note_count 2
+if grep -q "PANIC" "$LOG_FILE"; then
+    echo "::error::Nocturne panicked during Quick Note launch" >&2
+    exit 1
+fi
 echo "ok iPadOS Simulator smoke, control E2E and Quick Note URLs passed (log + screenshots in $DIST)"
