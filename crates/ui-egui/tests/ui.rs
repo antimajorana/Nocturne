@@ -666,8 +666,10 @@ fn pen_palette_owns_pointer_input_over_the_page_canvas() {
     let red_ink_in_popup = (y0..y1)
         .flat_map(|y| (x0..x1).map(move |x| (x, y)))
         .filter(|(x, y)| {
-            let pixel = during.get_pixel(*x, *y);
-            pixel[0] > 170 && pixel[1] < 100 && pixel[2] < 100
+            // The light theme also uses red for the palette's own focus outline.
+            // Compare against the same open popup before the stroke crossed it.
+            let red = |pixel: &image::Rgba<u8>| pixel[0] > 170 && pixel[1] < 100 && pixel[2] < 100;
+            red(during.get_pixel(*x, *y)) && !red(before.get_pixel(*x, *y))
         })
         .count();
     assert_eq!(red_ink_in_popup, 0, "the red stroke must stay beneath the palette button: {red_ink_in_popup} red pixels");
@@ -2698,7 +2700,8 @@ fn the_pen_draws_on_open_canvas_away_from_any_text() {
         pump(&mut h);
         let area = h.state().page_rect().expect("the page is on the screen");
         // Each stroke starts and stays on open canvas: beside the page column, and under the writing.
-        let strokes = [(area.max.x - 140.0, area.min.y + 120.0), (area.min.x + 60.0, area.max.y - 90.0)];
+        let map = h.ctx.memory(|m| m.area_rect(egui::Id::unique("infinite-canvas-minimap"))).expect("wide ink view shows the map");
+        let strokes = [(area.max.x - 140.0, map.bottom() + 40.0), (area.min.x + 60.0, area.max.y - 90.0)];
         for (n, (x, y)) in strokes.into_iter().enumerate() {
             ask(&mut h, "ui.press", json!({"x": x, "y": y})).expect("down");
             pump(&mut h);
