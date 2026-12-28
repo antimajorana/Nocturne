@@ -254,7 +254,7 @@ fn a_pause_after_a_loop_does_not_flatten_it_and_the_setting_turns_straightening_
 }
 
 // ---------------------------------------------------------------------------------------------
-// The eraser's choices on the Studio tool pill.
+// Tool options in the floating pencil case.
 // ---------------------------------------------------------------------------------------------
 
 fn labelled(h: &Harness<'_, NocturneApp>, matches: impl Fn(&str) -> bool) -> Option<Rect> {
@@ -317,12 +317,14 @@ fn tapping_the_eraser_again_offers_object_or_pixel_and_a_size() {
     for _ in 0..4 {
         h.step();
     }
-    assert_eq!(labelled(&h, |l| l == "Auto"), None, "eraser auto-return is not placed on the dock bar");
+    let launcher = labelled(&h, |l| l == "Open pencil case").expect("floating pencil launcher");
+    click(&mut h, launcher.center());
+    assert_eq!(labelled(&h, |l| l == "Auto"), None, "eraser auto-return stays in the options");
     assert_eq!(labelled(&h, |l| l == "Auto-return to pen"), None, "auto-return stays inside the eraser popover");
-    let eraser = labelled(&h, |l| l.starts_with("Switch between the eraser")).expect("the eraser on the tool pill");
+    let eraser = labelled(&h, |l| l == "Eraser").expect("the eraser in the pencil case");
     click(&mut h, eraser.center());
     assert_eq!(labelled(&h, |l| l == "Pixel eraser"), None, "the first tap only picks the eraser up");
-    assert_eq!(labelled(&h, |l| l == "Auto"), None, "picking the eraser still puts no Auto button on the dock bar");
+    assert_eq!(labelled(&h, |l| l == "Auto"), None, "picking the eraser keeps the options closed");
     assert_eq!(labelled(&h, |l| l == "Auto-return to pen"), None, "the first tap does not open the eraser popover");
     click(&mut h, eraser.center());
     let pixel = labelled(&h, |l| l == "Pixel eraser").expect("a second tap offers the pixel eraser");
@@ -353,13 +355,14 @@ fn tapping_an_active_pen_opens_rgb_picker_and_updates_nib_colour() {
     for _ in 0..4 {
         h.step();
     }
+    let launcher = labelled(&h, |l| l == "Open pencil case").expect("floating pencil launcher");
+    click(&mut h, launcher.center());
     let initial = h.state().pen_rack()[0].colour;
-    let pen = labelled(&h, |l| l == "Pen").expect("pen on the tool pill");
+    let pen_label = format!("Pen 1, {}", initial.hex());
+    let pen = labelled(&h, |l| l == pen_label).expect("first rack pen in the pencil case");
     click(&mut h, pen.center());
-    if labelled(&h, |l| l == "More Colours").is_none() {
-        let active_pen = labelled(&h, |l| l == "Pen").expect("active pen on the tool pill");
-        click(&mut h, active_pen.center());
-    }
+    assert!(labelled(&h, |l| l == "More Colours").is_none(), "the first tap selects the pen");
+    click(&mut h, pen.center());
     h.step();
     let more = labelled(&h, |l| l == "More Colours").expect("active pen popover offers More Colours");
     assert_eq!(label_rect(&h, "R"), None, "RGB picker starts collapsed until More Colours is tapped");
@@ -369,7 +372,9 @@ fn tapping_an_active_pen_opens_rgb_picker_and_updates_nib_colour() {
     assert!(label_rect(&h, "G").is_some(), "More Colours reveals the G channel slider");
     assert!(label_rect(&h, "B").is_some(), "More Colours reveals the B channel slider");
 
+    let popup = h.ctx.memory(|m| m.area_rect(egui::Id::unique("studio-floating-pencils-popover"))).expect("pen options are open");
     let hex_box = text_input_with_value(&h, &initial.hex()).expect("hex input inside RGB picker");
+    assert!(popup.shrink(8.0).contains(hex_box.center()), "opening More Colours brings the hex input into view");
     click(&mut h, hex_box.center());
     let key = |k, pressed, modifiers| egui::Event::Key { key: k, physical_key: Some(k), pressed, repeat: false, modifiers };
     h.input_mut().events.extend([
@@ -384,6 +389,8 @@ fn tapping_an_active_pen_opens_rgb_picker_and_updates_nib_colour() {
         h.step();
     }
     assert_eq!(h.state().pen_rack()[0].colour, Rgb(0x1a, 0x9c, 0x7e), "custom RGB colour updates the active rack nib");
+    let edited = labelled(&h, |l| l == "Pen 1, #1a9c7e").expect("first rack pen after changing its colour");
+    assert_eq!(edited, pen, "editing a stock pen keeps its position in the case");
     assert!(labelled(&h, |l| l == "More Colours").is_some(), "setting a custom colour keeps the popover open");
     assert!(label_rect(&h, "R").is_some(), "setting a custom colour keeps the RGB picker open");
 }

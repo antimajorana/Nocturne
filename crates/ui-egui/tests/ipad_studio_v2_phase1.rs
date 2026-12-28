@@ -429,23 +429,26 @@ fn click(h: &mut Harness<'_, NocturneApp>, at: Pos2) {
     h.input_mut().events.extend([primary(false, at)]);
     h.step();
     h.step();
+    h.step();
 }
 
-/// The hand on the tool pill meant "pan" on the desktop and "draw with a finger" here, and said
-/// neither. It is gone from the pill; the choice is a labelled switch.
 #[test]
-fn studio_has_a_labelled_draw_with_finger_switch_and_no_hand_on_the_tool_pill() {
+fn studio_offers_a_labelled_finger_drawing_switch_through_the_pencil_case() {
     let (_tmp, mut h) = studio_harness("p1-finger-switch");
     assert!(h.state().is_tablet_studio(&h.ctx));
     assert!(!h.state().is_finger_drawing(), "off by default");
-    assert_eq!(labelled(&h, |l| l == "Draw with one finger instead of scrolling"), None, "the unlabelled hand is off the tool pill");
+    assert!(labelled(&h, |l| l == "More drawing tools").is_none(), "the case starts collapsed");
 
-    // Its home is the Tool Settings screen, behind the three dots on the tool bar.
-    let dots = labelled(&h, |l| l == "Tool settings").expect("the way to Tool Settings");
+    let launcher = labelled(&h, |l| l == "Open pencil case").expect("floating pencil launcher");
+    assert!(launcher.width() >= 44.0 && launcher.height() >= 44.0, "the launcher is a touch target");
+    click(&mut h, launcher.center());
+    let dots = labelled(&h, |l| l == "More drawing tools").expect("more tools inside the case");
     click(&mut h, dots.center());
-    h.step();
-    h.step();
+    let settings = labelled(&h, |l| l == "Tool settings").expect("Tool settings in the More popover");
+    click(&mut h, settings.center());
+    let panel = area_rect(&h.ctx, egui::Id::unique("studio-tool-settings")).expect("Tool settings panel");
     let switch = labelled(&h, |l| l == "Draw with finger").expect("a labelled Draw with finger switch");
+    assert!(panel.contains(switch.center()), "the switch is inside Tool settings");
     click(&mut h, switch.center());
     assert!(h.state().is_finger_drawing(), "the switch turns finger drawing on");
 }

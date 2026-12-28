@@ -61,7 +61,7 @@ impl ModePref {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Accent {
-    /// The Nocturne ultramarine on starlight and midnight-navy surfaces.
+    /// Crimson on white paper, ultramarine on midnight navy.
     Default,
     Red,
     Green,
@@ -106,7 +106,7 @@ impl Accent {
     /// The accent colour before the contrast check.
     fn base(self, mode: Mode) -> Color32 {
         let (l, d) = match self {
-            Accent::Default => ((0x29, 0x46, 0x97), (0x7b, 0x96, 0xff)),
+            Accent::Default => ((0xbb, 0x0b, 0x18), (0x7b, 0x96, 0xff)),
             Accent::Red => ((0xc0, 0x39, 0x2b), (0xff, 0x8a, 0x80)),
             Accent::Green => ((0x1e, 0x8a, 0x44), (0x6c, 0xd0, 0x8a)),
             Accent::Yellow => ((0xa8, 0x74, 0x00), (0xf2, 0xc9, 0x4c)),
@@ -134,14 +134,14 @@ impl Accent {
 
     /// Base untinted surfaces `(panel0, editor0, faint0, text, muted0)` for this accent family.
     ///
-    /// - `Accent::Default` uses warm Folio paper in light mode and midnight navy in dark mode.
+    /// - `Accent::Default` uses white Folio paper in light mode and midnight navy in dark mode.
     /// - `Accent::Gray` uses true neutral charcoal / alabaster with no navy bias.
     /// - Chromatic accents start from clean neutral charcoal / paper so tinting never muddies
     ///   warm hues with navy blue.
     fn base_surfaces(self, dark: bool) -> (Color32, Color32, Color32, Color32, Color32) {
         match (self, dark) {
             (Accent::Default, true) => (rgb((12, 24, 54)), rgb((7, 17, 40)), rgb((20, 36, 76)), rgb((234, 241, 255)), rgb((150, 170, 212))),
-            (Accent::Default, false) => (rgb((246, 243, 234)), rgb((252, 250, 243)), rgb((236, 231, 217)), rgb((49, 46, 41)), rgb((117, 105, 86))),
+            (Accent::Default, false) => (rgb((246, 247, 249)), Color32::WHITE, rgb((234, 237, 241)), rgb((22, 23, 26)), rgb((94, 99, 108))),
             (Accent::Gray, true) => (rgb((24, 25, 28)), rgb((16, 17, 19)), rgb((34, 36, 40)), rgb((238, 240, 243)), rgb((158, 162, 170))),
             (Accent::Gray, false) => (rgb((245, 246, 247)), rgb((255, 255, 255)), rgb((235, 237, 240)), rgb((26, 28, 32)), rgb((92, 96, 104))),
             (_, true) => (rgb((22, 23, 26)), rgb((15, 16, 18)), rgb((32, 34, 38)), rgb((240, 242, 245)), rgb((156, 160, 168))),
@@ -196,7 +196,7 @@ impl Theme {
         Tokens::for_theme(self)
     }
 
-    /// Whether this theme uses Folio's typography and dotted paper.
+    /// Whether this theme uses Folio's white paper and cool sidebar.
     pub fn uses_folio_paper(self) -> bool {
         self == Self::DEFAULT
     }
@@ -282,6 +282,7 @@ pub struct Tokens {
     /// The theme these tokens were derived from.
     pub theme: Theme,
     pub panel: Color32,
+    pub sidebar: Color32,
     /// Elevated surface for modals, popovers, menus, and floating cards.
     pub surface_elevated: Color32,
     pub editor: Color32,
@@ -335,8 +336,6 @@ pub struct Tokens {
     pub rule_line: Color32,
     /// Every fifth grid line, or the margin line of a ruled page. A little stronger.
     pub rule_line_strong: Color32,
-    /// Low-contrast dots on unruled Folio paper.
-    pub paper_dot: Color32,
     /// The lines round the cells of a table. Stronger than a ruled page, because a table
     /// is read as a grid and its lines carry the shape; still quiet beside the words.
     pub table_line: Color32,
@@ -392,6 +391,14 @@ fn ensure_contrast(fg: Color32, bg: Color32, min: f32, dark: bool) -> Color32 {
 /// readable on `bg`. The hue is kept; only the lightness changes.
 pub fn readable_on(fg: Color32, bg: Color32, min: f32, dark: bool) -> Color32 {
     ensure_contrast(fg, bg, min, dark)
+}
+
+/// The paper picker previews the very same wash as the canvas.
+pub fn page_wash(t: &Tokens, colour: Option<nocturne_model::NodeColor>) -> Color32 {
+    colour.map_or(t.editor, |colour| {
+        let (r, g, b) = colour.rgb(t.is_dark());
+        mix(t.editor, Color32::from_rgb(r, g, b), 0.16)
+    })
 }
 
 /// A line on `bg` that is just visible: mixed towards `towards` until the contrast reaches
@@ -468,7 +475,7 @@ impl Tokens {
         let tint = theme.accent.tint(theme.mode);
         let (panel0, editor0, faint0, text, muted0) = theme.accent.base_surfaces(dark);
         let panel = mix(panel0, acc, tint);
-        let surface_elevated = if folio { rgb((255, 252, 246)) } else { mix(panel, Color32::WHITE, if dark { 0.06 } else { 0.72 }) };
+        let surface_elevated = if folio { Color32::WHITE } else { mix(panel, Color32::WHITE, if dark { 0.06 } else { 0.72 }) };
         let editor = mix(editor0, acc, tint * 0.5);
         let faint = mix(faint0, acc, tint);
         let border_base = if dark { surface_elevated } else { panel };
@@ -479,7 +486,7 @@ impl Tokens {
         let muted = ensure_contrast(ensure_contrast(muted0, panel, 4.5, dark), surface_elevated, 4.5, dark);
         let accent = ensure_contrast(ensure_contrast(acc, panel, 3.0, dark), surface_elevated, 3.0, dark);
         let accent_text = ensure_contrast(ensure_contrast(acc, panel, 4.5, dark), surface_elevated, 4.5, dark);
-        let folio_tint = rgb((132, 112, 82));
+        let folio_tint = rgb((86, 100, 120));
         let row_tint = if folio { folio_tint } else { acc };
         let (band, band_text, band_dim, band_hover) = if folio {
             (panel, text, muted, mix(panel, folio_tint, 0.12))
@@ -520,6 +527,7 @@ impl Tokens {
         Tokens {
             theme,
             panel,
+            sidebar: if folio { rgb((229, 234, 239)) } else { panel },
             surface_elevated,
             editor,
             faint,
@@ -536,7 +544,7 @@ impl Tokens {
             page: muted,
             muted,
             strong: if folio {
-                rgb((43, 41, 38))
+                rgb((10, 11, 14))
             } else if dark {
                 Color32::WHITE
             } else {
@@ -547,7 +555,7 @@ impl Tokens {
             quote_bar: accent,
             row_hover: tint_keeping_contrast(panel, row_tint, 0.10, text, 7.0),
             row_selected: tint_keeping_contrast(panel, row_tint, 0.24, text, 7.0),
-            selection: selection_wash(editor, if folio { rgb((174, 122, 48)) } else { acc }, text),
+            selection: selection_wash(editor, acc, text),
             ok: ensure_contrast(if dark { rgb((0x6c, 0xd0, 0x8a)) } else { rgb((0x1e, 0x8a, 0x44)) }, panel, 3.0, dark),
             warn: ensure_contrast(if dark { rgb((0xff, 0x8a, 0x80)) } else { rgb((0xb3, 0x26, 0x1e)) }, panel, 4.5, dark),
             btn_primary_bg,
@@ -558,9 +566,8 @@ impl Tokens {
             btn_danger_text,
             scrim,
             close_hover,
-            rule_line: faint_line(editor, acc, 1.25),
-            rule_line_strong: faint_line(editor, acc, 1.8),
-            paper_dot: if folio { mix(editor, folio_tint, 0.19) } else { Color32::TRANSPARENT },
+            rule_line: faint_line(editor, row_tint, 1.25),
+            rule_line_strong: faint_line(editor, row_tint, 1.8),
             table_line: faint_line(editor, text, 2.2),
             band,
             band_text,
@@ -711,18 +718,18 @@ mod tests {
     }
 
     #[test]
-    fn folio_paper_is_warm_quiet_and_readable_only_in_light_default() {
+    fn folio_paper_is_white_and_sidebar_text_is_legible() {
         for theme in Theme::all() {
             let t = theme.tokens();
             assert_eq!(theme.uses_folio_paper(), theme == Theme::DEFAULT);
+            assert!(contrast(t.text, t.sidebar) >= 7.0);
             if theme.uses_folio_paper() {
-                assert!(t.editor.r() > t.editor.g() && t.editor.g() > t.editor.b());
+                assert_eq!(t.editor, Color32::WHITE);
+                assert!(t.sidebar.b() > t.sidebar.r());
                 assert!(t.surface_elevated.r() > t.panel.r());
-                assert!((1.10..1.45).contains(&contrast(t.paper_dot, t.editor)));
-                assert!(contrast(t.text, t.paper_dot) >= 7.0);
-                assert!(contrast(t.link, t.paper_dot) >= 4.5);
-            } else {
-                assert_eq!(t.paper_dot, Color32::TRANSPARENT);
+                assert!((1.10..1.45).contains(&contrast(t.rule_line, t.editor)));
+                assert!(contrast(t.text, t.rule_line) >= 7.0);
+                assert!(contrast(t.link, t.rule_line) >= 4.5);
             }
         }
     }

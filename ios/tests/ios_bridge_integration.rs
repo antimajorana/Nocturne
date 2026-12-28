@@ -1199,7 +1199,7 @@ fn scrolled_page_view_rect_and_foreground_pill_do_not_steal_or_poison_native_ges
 
     // Touching directly on the floating Order::Foreground Pencil pill MUST block native pan,
     // and once released (`None` touch_pos on next idle frame), open canvas MUST NOT remain poisoned!
-    let pill = ctx.memory(|m| m.area_rect(egui::Id::unique("studio-apple-pencil-pill"))).expect("Folio pencil case");
+    let pill = ctx.memory(|m| m.area_rect(egui::Id::unique("studio-pencil-minimized"))).expect("floating pen button");
     assert!(view_page.contains_rect(pill));
     let pill_pos = pill.center();
     assert!(
@@ -1242,7 +1242,16 @@ fn scrolled_page_view_rect_and_foreground_pill_do_not_steal_or_poison_native_ges
 
     // A 2-finger pinch straddling the floating Foreground Pencil pill (midpoint on pill, fingers on canvas)
     // must NOT be blocked, and placing one finger near the canvas edge + one on canvas must begin pinch.
-    let span = if pill.height() > pill.width() { Vec2::new(0.0, pill.height() / 2.0 + 12.0) } else { Vec2::new(pill.width() / 2.0 + 12.0, 0.0) };
+    // A new egui Area has one invisible sizing pass before its first interactive frame.
+    step_app_frame(&ctx, &mut app, egui::RawInput::default());
+    let pill = ctx.memory(|m| m.area_rect(egui::Id::unique("studio-apple-pencil-pill"))).expect("tapping the pen opens the case");
+    assert!(view_page.contains_rect(pill));
+    assert!(
+        nocturne_ios::gestures::egui_overlay_blocks_native_gesture(&ctx, app.has_canvas_blocking_overlay(), Some(pill.center())),
+        "the expanded case must also block UIKit native pan"
+    );
+    let pill_pos = pill.center();
+    let span = Vec2::new(0.0, pill.height() / 2.0 + 6.0);
     let touches = [pill_pos - span, pill_pos + span];
     assert!(touches.iter().all(|pos| view_page.contains(*pos) && !pill.contains(*pos)));
     let pinch_blocked = nocturne_ios::gestures::egui_overlay_blocks_native_pinch(&ctx, app.has_canvas_blocking_overlay(), &touches);

@@ -810,3 +810,37 @@
 @id	ui.folio_remove_reference	حوالہ ہٹائیں
 @id	ui.folio_focus	توجہ
 @id	ui.folio_exit	توجہ کا موڈ بند کریں
+@id	ui.paper_dotted	نقطوں والا
+@id	ui.paper_ruled	لکیروں والا
+@id	ui.paper_template	صفحے کا رنگ اور سانچہ
+@id	ui.paper_lines	لکیریں اور جالیاں
+@id	ui.paper_title	سانچہ
+@id	ui.paper_default	طے شدہ کاغذ
+@id	ui.canvas_hide_map	چھوٹا نقشہ چھپائیں
+@id	ui.canvas_lock	زوم کی سطح مقفل کریں
+@id	ui.canvas_unlock	زوم کی سطح کا قفل کھولیں
+@id	ui.canvas_options	مزید اختیارات
+@id	ui.floating_pencils	تیرتا ہوا
+@id	ui.canvas_back	صفحے کا مینیو
+@id	ui.page_move.title	صفحہ منتقل کریں
+@id	ui.page_move.new_section_title	نیا سیکشن 1
+@id	ui.page_move.create_section	”نیا سیکشن 1“ بنائیں
+@id	ui.page_move.current_location	موجودہ مقام · {place}
+@id	ui.page_move.current_section	موجودہ مقام
+@id	ui.page_move.choose_section	منزل کا سیکشن منتخب کریں۔
+@id	ui.page_move.moved_to	{place} میں منتقل ہو گیا
+@id	ui.page_move.copied_to	{place} میں نقل ہو گئی
+@id	ui.pencils.open	پنسل بکس کھولیں
+@id	ui.pencils.close	پنسل بکس بند کریں
+@id	ui.pencils.more	ڈرائنگ کے مزید اوزار
+@id	ui.pencils.insert	صفحے پر شامل کریں
+@id	ui.pencils.space	جگہ
+@id	ui.pencils.math	تحریر سے مساوات
+@id	ui.pencils.printout	پرنٹ آؤٹ
+@id	ui.library.favourites	پسندیدہ
+@id	ui.library.add_favourite	پسندیدہ میں شامل کریں
+@id	ui.library.remove_favourite	پسندیدہ سے ہٹائیں
+@id	ui.library.no_favourites	ابھی کوئی پسندیدہ صفحہ نہیں۔
+@id	ui.library.create_notes	نوٹس بنائیں
+@id	ui.library.my_notes	میرے نوٹس
+@id	ui.library.page_actions	{title} کے لیے صفحے کے اختیارات

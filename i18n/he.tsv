@@ -810,3 +810,37 @@
 @id	ui.folio_remove_reference	הסרת מקור
 @id	ui.folio_focus	מיקוד
 @id	ui.folio_exit	יציאה ממיקוד
+@id	ui.paper_dotted	נקודות
+@id	ui.paper_ruled	שורות
+@id	ui.paper_template	צבע ותבנית עמוד
+@id	ui.paper_lines	שורות ורשתות
+@id	ui.paper_title	תבנית
+@id	ui.paper_default	נייר ברירת מחדל
+@id	ui.canvas_hide_map	הסתרת המפה הממוזערת
+@id	ui.canvas_lock	נעילת רמת התצוגה
+@id	ui.canvas_unlock	שחרור נעילת רמת התצוגה
+@id	ui.canvas_options	אפשרויות נוספות
+@id	ui.floating_pencils	צף
+@id	ui.canvas_back	תפריט העמוד
+@id	ui.page_move.title	העברת עמוד
+@id	ui.page_move.new_section_title	מקטע חדש 1
+@id	ui.page_move.create_section	יצירת ״מקטע חדש 1״
+@id	ui.page_move.current_location	מיקום נוכחי · {place}
+@id	ui.page_move.current_section	מיקום נוכחי
+@id	ui.page_move.choose_section	יש לבחור מקטע יעד.
+@id	ui.page_move.moved_to	הועבר אל {place}
+@id	ui.page_move.copied_to	הועתק אל {place}
+@id	ui.pencils.open	פתיחת הקלמר
+@id	ui.pencils.close	סגירת הקלמר
+@id	ui.pencils.more	כלי ציור נוספים
+@id	ui.pencils.insert	הוספה לעמוד
+@id	ui.pencils.space	רווח
+@id	ui.pencils.math	דיו לנוסחה
+@id	ui.pencils.printout	תדפיס
+@id	ui.library.favourites	מועדפים
+@id	ui.library.add_favourite	הוספה למועדפים
+@id	ui.library.remove_favourite	הסרה מהמועדפים
+@id	ui.library.no_favourites	עדיין אין עמודים מועדפים.
+@id	ui.library.create_notes	יצירת הערות
+@id	ui.library.my_notes	ההערות שלי
+@id	ui.library.page_actions	פעולות בעמוד {title}

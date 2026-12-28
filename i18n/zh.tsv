@@ -813,3 +813,37 @@
 @id	ui.folio_remove_reference	移除参考
 @id	ui.folio_focus	专注
 @id	ui.folio_exit	退出专注
+@id	ui.paper_dotted	点阵
+@id	ui.paper_ruled	横线
+@id	ui.paper_template	页面颜色和模板
+@id	ui.paper_lines	横线和网格
+@id	ui.paper_title	模板
+@id	ui.paper_default	默认纸张
+@id	ui.canvas_hide_map	隐藏小地图
+@id	ui.canvas_lock	锁定缩放比例
+@id	ui.canvas_unlock	解锁缩放比例
+@id	ui.canvas_options	更多选项
+@id	ui.floating_pencils	浮动
+@id	ui.canvas_back	页面菜单
+@id	ui.page_move.title	移动页面
+@id	ui.page_move.new_section_title	新分区 1
+@id	ui.page_move.create_section	创建“新分区 1”
+@id	ui.page_move.current_location	当前位置 · {place}
+@id	ui.page_move.current_section	当前位置
+@id	ui.page_move.choose_section	选择目标分区。
+@id	ui.page_move.moved_to	已移至 {place}
+@id	ui.page_move.copied_to	已复制到 {place}
+@id	ui.pencils.open	打开笔盒
+@id	ui.pencils.close	关闭笔盒
+@id	ui.pencils.more	更多绘图工具
+@id	ui.pencils.insert	插入到页面
+@id	ui.pencils.space	留白
+@id	ui.pencils.math	墨迹转公式
+@id	ui.pencils.printout	打印输出
+@id	ui.library.favourites	收藏夹
+@id	ui.library.add_favourite	添加到收藏夹
+@id	ui.library.remove_favourite	从收藏夹移除
+@id	ui.library.no_favourites	尚未收藏任何页面。
+@id	ui.library.create_notes	创建笔记
+@id	ui.library.my_notes	我的笔记
+@id	ui.library.page_actions	{title} 的页面操作

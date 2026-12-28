@@ -23,6 +23,7 @@ Parameters:
 - parent (required): path of the notebook, group, section or page to add to
 - kind (required): section-group, section or page
 - title (required for section-group and section; optional for page, which is created untitled if left out)
+- blank (optional): true to start an untitled page without a printed date
 - format (optional): html or cmgfm. For a page, its format; for a group or section, the default for pages below
 
 ## `node.demote`
@@ -49,6 +50,7 @@ Parameters:
 
 - path (required): the page, section or section group to move
 - to (required): where it goes; it is put last there
+- new_section (optional): when moving a page to a notebook or section group, create a section with this title to receive it
 
 ## `node.copy`
 
@@ -58,6 +60,7 @@ Parameters:
 
 - path (required): the page, section or section group to copy
 - to (required): where the copy goes; it is put last there, and every node in it gets a new id
+- new_section (optional): when copying a page to a notebook or section group, create a section with this title to receive it
 
 ## `page.templates`
 
@@ -184,6 +187,15 @@ Parameters:
 
 - path (required): the page
 
+## `page.favourite`
+
+Add or remove a page from the local favourites list.
+
+Parameters:
+
+- path (required): the page
+- enabled (optional): true, false, or toggle (default)
+
 ## `page.save`
 
 Save a page.
@@ -244,7 +256,7 @@ The paper a page is drawn on, the colour behind it and the colour of its lines.
 Parameters:
 
 - path (required): the page
-- paper (optional): none, narrow, college, standard, wide, grid-small, grid-medium, grid-large, grid-huge, craft-lines, craft-grid
+- paper (optional): none (inherit), blank, dots, narrow, college, standard, wide, grid-small, grid-medium, grid-large, grid-huge, craft-lines, craft-grid
 - color (optional): purple, blue, teal, green, yellow, orange, red, magenta, gray, or none
 - rules (optional): the colour of the rule and grid lines, one of the same colours, or none for the theme's own grey. Without paper or color, the page's own are reported, followed by the lines' colour when it has one
 
@@ -388,6 +400,14 @@ Reload the tree from disk.
 
 No parameters.
 
+## `view.zoom_lock`
+
+Lock or unlock canvas zoom gestures.
+
+Parameters:
+
+- enabled (optional): true, false or toggle (default)
+
 ## `view.tablet_tools`
 
 Minimize or expand the Tablet Studio tools.
@@ -496,7 +516,7 @@ Move the Tablet Studio tool bar to an edge.
 
 Parameters:
 
-- edge: bottom, top, left, or right
+- edge: floating, bottom, top, left, or right
 
 ## `ui.library_view`
 

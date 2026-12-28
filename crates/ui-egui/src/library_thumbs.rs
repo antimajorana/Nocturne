@@ -4,11 +4,7 @@
 //! All disk reads go through `nocturne_store` so browser/wasm builds using the virtual notebook
 //! shim work without platform-specific file code here.
 
-use crate::{
-    icons::Icon,
-    theme::{Tokens, readable_on},
-};
-use egui::{Color32, Pos2, Rect, Vec2, pos2, vec2};
+use egui::{Pos2, Rect, Vec2, pos2, vec2};
 use nocturne_formats::{
     boxes,
     markdown::{Block, Span},
@@ -24,11 +20,10 @@ use std::{
 
 #[path = "library_thumbs/widgets.rs"]
 mod widgets;
-pub use widgets::draw_page_card;
-pub(crate) use widgets::sidebar_pill;
+pub(crate) use widgets::{PageCardEvent, SidebarIcon, draw_page_card, page_dots_id, paint_star, sidebar_pill};
 
-pub const CARD_MIN_WIDTH: f32 = 172.0;
-pub const CARD_GAP: f32 = 16.0;
+pub const CARD_MIN_WIDTH: f32 = 132.0;
+pub const CARD_GAP: f32 = 18.0;
 const MAX_THUMB_LINES: usize = 8;
 const MAX_THUMB_STROKES: usize = 200;
 const MAX_PTS_PER_STROKE: usize = 32;
@@ -151,11 +146,11 @@ impl ThumbCache {
 #[must_use]
 pub fn card_grid_metrics(avail_w: f32) -> (usize, Vec2, f32) {
     let w = avail_w.max(1.0);
-    let cols = ((w + CARD_GAP) / (CARD_MIN_WIDTH + CARD_GAP)).floor().clamp(1.0, 6.0) as usize;
+    let cols = ((w + CARD_GAP) / (CARD_MIN_WIDTH + CARD_GAP)).floor().clamp(1.0, 5.0) as usize;
     let cell_width = (w - CARD_GAP * (cols.saturating_sub(1) as f32)) / cols as f32;
-    let card_w = if cols == 1 { cell_width } else { cell_width.min(260.0) };
-    let preview_h = (card_w * 0.68).clamp(104.0, 166.0);
-    (cols, vec2(card_w, preview_h + 66.0), preview_h)
+    let card_w = cell_width.min(178.0);
+    let preview_h = (card_w * 1.06).clamp(72.0, 188.0);
+    (cols, vec2(card_w, preview_h + 54.0), preview_h)
 }
 
 /// Builds a [`CachedThumb`] from a page folder on disk via `nocturne_store::page`.
@@ -274,27 +269,6 @@ pub(crate) fn rewrite_prefix(path: &Path, from: &Path, to: &Path) -> Option<Path
     let rel = path.strip_prefix(from).ok()?;
     Some(if rel.as_os_str().is_empty() { to.to_path_buf() } else { to.join(rel) })
 }
-pub(crate) fn node_visuals(node: &Node, is_expanded: bool, t: &Tokens) -> (Icon, Color32) {
-    let icon = match node.info.kind {
-        NodeKind::Notebook => Icon::Notebook,
-        NodeKind::SectionGroup if is_expanded => Icon::SectionGroupOpen,
-        NodeKind::SectionGroup => Icon::SectionGroup,
-        NodeKind::Section | NodeKind::Page => Icon::Section,
-    };
-    let (dark, fallback) = (
-        t.panel.r() < 128,
-        match node.info.kind {
-            NodeKind::Notebook => t.notebook,
-            NodeKind::SectionGroup => t.group,
-            NodeKind::Section | NodeKind::Page => t.section,
-        },
-    );
-    let color = node.info.color.map_or(fallback, |nc| {
-        let (r, g, b) = nc.rgb(dark);
-        readable_on(Color32::from_rgb(r, g, b), t.panel, 3.0, dark)
-    });
-    (icon, color)
-}
 pub(crate) fn target_section_for_path(tree: &[Node], scope_path: Option<&Path>) -> Option<PathBuf> {
     if let Some(n) = scope_path.and_then(|p| find_node(tree, p)) {
         if n.info.kind == NodeKind::Section {
@@ -378,7 +352,8 @@ mod tests {
         let tree = sample_node("/nb/atlas", NodeKind::Notebook, "Studio Atlas", vec![sec]);
         assert_eq!((page_count(&tree), page_count(&tree.children[0])), (2, 2));
         let ((lc, ls, _), (pc, ps, _)) = (card_grid_metrics(884.0), card_grid_metrics(480.0));
-        assert!(lc >= 4 && (2..lc).contains(&pc) && ls.x >= 136.0 && ps.x >= 136.0);
+        assert_eq!((lc, pc), (5, 3));
+        assert!(ls.x >= 136.0 && ps.x >= 136.0);
     }
 
     #[test]

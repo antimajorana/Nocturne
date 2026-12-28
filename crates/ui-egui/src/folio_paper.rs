@@ -2,7 +2,7 @@
 
 use egui::{Color32, Painter, Pos2, Rect, Shape, pos2};
 
-const SPACING: f32 = 22.0;
+pub(crate) const SPACING: f32 = 22.0;
 const MIN_VISIBLE_SPACING: f32 = 14.0;
 
 pub(crate) fn paint(painter: &Painter, viewport: Rect, origin: Pos2, zoom: f32, colour: Color32) {

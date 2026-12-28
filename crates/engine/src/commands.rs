@@ -81,7 +81,12 @@ fn node_create(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
     let title = p.get("title").map(|t| t.trim()).filter(|t| !t.is_empty());
     // A section group or section always needs a real title. A page does not: leaving
     // `title` out (or blank) creates it untitled, the "Add Page" case.
+    let blank = parse_opt_bool(p, "blank")?.unwrap_or_default();
+    if blank && (kind != NodeKind::Page || title.is_some()) {
+        return Err(EngineError::BadParam("blank requires an untitled page".into()));
+    }
     let dir = match title {
+        None if blank => ops::create_blank_page(&parent, opt_format(p)?, order, &s.settings)?,
         Some(title) => ops::create_node_at(&parent, title, kind, opt_format(p)?, &s.settings, order)?,
         None if kind == NodeKind::Page => ops::create_untitled_page(&parent, opt_format(p)?, order, &s.settings)?,
         None => return Err(EngineError::MissingParam("title")),
@@ -90,19 +95,44 @@ fn node_create(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
 }
 
 fn node_demote(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
-    Ok(Output::Path(ops::make_subpage(&s.resolve(req(p, "path")?)?)?))
+    let path = s.resolve(req(p, "path")?)?;
+    let moved = ops::make_subpage(&path)?;
+    s.relocate_favourite_paths(&path, &moved);
+    Ok(Output::Path(moved))
 }
 
 fn node_promote(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
-    Ok(Output::Path(ops::promote_subpage(&s.resolve(req(p, "path")?)?)?))
+    let path = s.resolve(req(p, "path")?)?;
+    let moved = ops::promote_subpage(&path)?;
+    s.relocate_favourite_paths(&path, &moved);
+    Ok(Output::Path(moved))
 }
 
 fn node_move(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
-    Ok(Output::Path(ops::move_node(&s.resolve(req(p, "path")?)?, &s.resolve(req(p, "to")?)?)?))
+    let path = s.resolve(req(p, "path")?)?;
+    let moved = transfer_node(s, p, &path, ops::move_node)?;
+    s.relocate_favourite_paths(&path, &moved);
+    Ok(Output::Path(moved))
 }
 
 fn node_copy(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
-    Ok(Output::Path(ops::copy_node(&s.resolve(req(p, "path")?)?, &s.resolve(req(p, "to")?)?)?))
+    let path = s.resolve(req(p, "path")?)?;
+    Ok(Output::Path(transfer_node(s, p, &path, ops::copy_node)?))
+}
+
+fn transfer_node(
+    s: &Session,
+    p: &Params,
+    path: &Path,
+    transfer: fn(&Path, &Path) -> nocturne_store::Result<PathBuf>,
+) -> Result<PathBuf, EngineError> {
+    let dest = s.resolve(req(p, "to")?)?;
+    let new_path = if let Some(title) = p.get("new_section").map(|name| name.trim()).filter(|name| !name.is_empty()) {
+        ops::transfer_page_to_new_section(path, &dest, title, &s.settings, transfer)?
+    } else {
+        transfer(path, &dest)?
+    };
+    Ok(new_path)
 }
 
 fn page_templates_list(s: &mut Session, _p: &Params) -> Result<Output, EngineError> {
@@ -194,6 +224,16 @@ fn node_title(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
 
 fn page_load(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
     Ok(Output::Page(page::load_page(&s.resolve(req(p, "path")?)?)?))
+}
+
+fn page_favourite(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    let path = s.resolve(req(p, "path")?)?;
+    let info = tree::read_node(&path)
+        .filter(|node| node.kind == NodeKind::Page)
+        .ok_or_else(|| EngineError::BadParam("favourites can only contain pages".into()))?;
+    let enabled = switch_param(p, "enabled", s.is_page_favourite(&path, &info.id))?;
+    s.set_page_favourite(path, info.id, enabled)?;
+    Ok(Output::Json(serde_json::json!({ "favourite": enabled })))
 }
 
 fn page_save(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
@@ -320,6 +360,13 @@ fn page_canvas_layout(s: &mut Session, p: &Params) -> Result<Output, EngineError
         page::canvas_layout(&dir)?
     };
     Ok(Output::Text(layout.id().into()))
+}
+
+fn view_zoom_lock(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    let now = s.settings.get("zoom_locked").as_deref() == Some("true");
+    let locked = switch_param(p, "enabled", now)?;
+    s.settings.set("zoom_locked", if locked { "true" } else { "false" })?;
+    Ok(Output::Json(serde_json::json!({ "zoom_locked": locked })))
 }
 
 fn view_tablet_tools(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
@@ -513,7 +560,11 @@ fn ink_eraser_width(s: &mut Session, p: &Params) -> Result<Output, EngineError> 
 }
 
 fn ui_toolbar_dock(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
-    let bad = || EngineError::BadParam("edge must be bottom, top, left, or right".into());
+    if p.get("edge").map(String::as_str) == Some("floating") {
+        s.use_floating_pencils();
+        return Ok(Output::Json(serde_json::json!({ "toolbar_dock": "floating" })));
+    }
+    let bad = || EngineError::BadParam("edge must be floating, bottom, top, left, or right".into());
     let dock = p.get("edge").and_then(|raw| crate::ToolbarDock::parse(raw)).ok_or_else(bad)?;
     s.set_toolbar_dock(dock);
     Ok(Output::Json(serde_json::json!({ "toolbar_dock": dock.id() })))
@@ -738,7 +789,7 @@ static REGISTRY: &[CommandSpec] = &[
     CommandSpec {
         id: "node.create",
         label: "New section group, section or page",
-        params: "parent (required): path of the notebook, group, section or page to add to\nkind (required): section-group, section or page\ntitle (required for section-group and section; optional for page, which is created untitled if left out)\nformat (optional): html or cmgfm. For a page, its format; for a group or section, the default for pages below",
+        params: "parent (required): path of the notebook, group, section or page to add to\nkind (required): section-group, section or page\ntitle (required for section-group and section; optional for page, which is created untitled if left out)\nblank (optional): true to start an untitled page without a printed date\nformat (optional): html or cmgfm. For a page, its format; for a group or section, the default for pages below",
         changes_tree: true,
         run: node_create,
     },
@@ -760,7 +811,8 @@ static REGISTRY: &[CommandSpec] = &[
         id: "node.move",
         label: "Move a page, section or section group into another notebook, section group, section or page",
         params: "path (required): the page, section or section group to move
-to (required): where it goes; it is put last there",
+to (required): where it goes; it is put last there
+new_section (optional): when moving a page to a notebook or section group, create a section with this title to receive it",
         changes_tree: true,
         run: node_move,
     },
@@ -768,7 +820,8 @@ to (required): where it goes; it is put last there",
         id: "node.copy",
         label: "Copy a page, section or section group into another notebook, section group, section or page",
         params: "path (required): the page, section or section group to copy
-to (required): where the copy goes; it is put last there, and every node in it gets a new id",
+to (required): where the copy goes; it is put last there, and every node in it gets a new id
+new_section (optional): when copying a page to a notebook or section group, create a section with this title to receive it",
         changes_tree: true,
         run: node_copy,
     },
@@ -874,6 +927,13 @@ name (required): the template's name",
     },
     CommandSpec { id: "page.load", label: "Open a page", params: "path (required): the page", changes_tree: false, run: page_load },
     CommandSpec {
+        id: "page.favourite",
+        label: "Add or remove a page from the local favourites list",
+        params: "path (required): the page\nenabled (optional): true, false, or toggle (default)",
+        changes_tree: false,
+        run: page_favourite,
+    },
+    CommandSpec {
         id: "page.save",
         label: "Save a page",
         params: "path (required): the page\nbody (required): the editable part (inside of the HTML body, or the Markdown after the front matter)",
@@ -921,7 +981,7 @@ boxes (optional): x,y,width,blocks per container, separated by semicolons. The c
         id: "page.paper",
         label: "The paper a page is drawn on, the colour behind it and the colour of its lines",
         params: "path (required): the page
-paper (optional): none, narrow, college, standard, wide, grid-small, grid-medium, grid-large, grid-huge, craft-lines, craft-grid
+paper (optional): none (inherit), blank, dots, narrow, college, standard, wide, grid-small, grid-medium, grid-large, grid-huge, craft-lines, craft-grid
 color (optional): purple, blue, teal, green, yellow, orange, red, magenta, gray, or none
 rules (optional): the colour of the rule and grid lines, one of the same colours, or none for the theme's own grey. Without paper or color, the page's own are reported, followed by the lines' colour when it has one",
         changes_tree: false,
@@ -1043,6 +1103,13 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
     },
     CommandSpec { id: "tree.refresh", label: "Reload the tree from disk", params: "", changes_tree: false, run: tree_refresh },
     CommandSpec {
+        id: "view.zoom_lock",
+        label: "Lock or unlock canvas zoom gestures",
+        params: "enabled (optional): true, false or toggle (default)",
+        changes_tree: false,
+        run: view_zoom_lock,
+    },
+    CommandSpec {
         id: "view.tablet_tools",
         label: "Minimize or expand the Tablet Studio tools",
         params: "minimized (required): true or false",
@@ -1129,7 +1196,7 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
     CommandSpec {
         id: "ui.toolbar_dock",
         label: "Move the Tablet Studio tool bar to an edge",
-        params: "edge: bottom, top, left, or right",
+        params: "edge: floating, bottom, top, left, or right",
         changes_tree: false,
         run: ui_toolbar_dock,
     },
@@ -1299,10 +1366,37 @@ mod tests {
     }
 
     #[test]
+    fn blank_handwriting_pages_omit_the_printed_date_in_both_formats() {
+        let temp = TempDir::new("blank-canvas");
+        let mut s = session(&temp);
+        s.run("notebook.create", &p(&[("name", "Work")])).expect("notebook");
+        for format in ["html", "cmgfm"] {
+            let args = p(&[("parent", "work/new-section-1"), ("kind", "page"), ("blank", "true"), ("format", format)]);
+            let Output::Path(path) = s.run("node.create", &args).expect("handwrite") else {
+                panic!("expected a new page");
+            };
+            let page = page::load_page(&path).expect("load");
+            assert!(page.body.trim().is_empty(), "{format}: {}", page.body);
+            assert!(!page.has_title);
+            assert!(page::versions(&path).expect("versions").is_empty());
+        }
+    }
+
+    #[test]
     fn canvas_layout_and_tablet_tool_commands_validate_and_persist() {
         let temp = TempDir::new("canvas-layout-command");
         let mut s = session(&temp);
         s.run("notebook.create", &p(&[("name", "Work")])).expect("notebook");
+        s.run("view.zoom_lock", &p(&[])).expect("lock zoom gestures");
+        assert_eq!(s.settings.get("zoom_locked").as_deref(), Some("true"));
+        assert!(s.run("view.zoom_lock", &p(&[("enabled", "sometimes")])).is_err());
+        s.run("view.zoom_lock", &p(&[("enabled", "false")])).expect("unlock");
+        assert_eq!(s.settings.get("zoom_locked").as_deref(), Some("false"));
+        s.run("ui.toolbar_dock", &p(&[("edge", "right")])).expect("dock");
+        assert!(s.has_docked_tools());
+        s.run("ui.toolbar_dock", &p(&[("edge", "floating")])).expect("float");
+        assert!(!s.has_docked_tools());
+        assert!(!session(&temp).has_docked_tools());
         let page = "work/new-section-1/untitled-page";
         let get = || p(&[("path", page)]);
         assert_eq!(text_of(s.run("page.canvas_layout", &get()).expect("default layout")), "infinite");
@@ -1845,6 +1939,60 @@ mod tests {
             Output::Text(m) => assert!(m.starts_with("cmgfm"), "{m}"),
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn page_favourite_sets_and_toggles_a_page_across_reloads() {
+        let t = TempDir::new("favourite-page-command");
+        let mut s = session(&t);
+        s.run("notebook.create", &p(&[("name", "Work")])).expect("notebook");
+        let page = "work/new-section-1/untitled-page";
+        assert!(s.run("page.favourite", &p(&[("path", "work")])).is_err(), "container");
+        assert!(s.run("page.favourite", &p(&[("path", "..")])).is_err(), "outside root");
+        assert!(s.run("page.favourite", &p(&[("path", page), ("enabled", "sometimes")])).is_err(), "invalid switch");
+        assert!(s.favourite_pages().is_empty());
+        for _ in 0..2 {
+            let result = s.run("page.favourite", &p(&[("path", page), ("enabled", "true")])).expect("add favourite");
+            assert_eq!(json_of(result)["favourite"], true);
+        }
+        let dir = s.resolve(page).expect("page path");
+        let mut reopened = session(&t);
+        assert_eq!(reopened.favourite_pages(), vec![(dir, "Untitled page".to_string())]);
+        let result = reopened.run("page.favourite", &p(&[("path", page)])).expect("toggle favourite off");
+        assert_eq!(json_of(result)["favourite"], false);
+        assert!(session(&t).favourite_pages().is_empty());
+    }
+
+    #[test]
+    fn page_favourite_keeps_legacy_pages_without_ids_through_a_move() {
+        let t = TempDir::new("favourite-page-legacy");
+        let mut s = session(&t);
+        let nb = path_of(s.run("notebook.create", &p(&[("name", "Work"), ("empty", "true")])).expect("notebook"));
+        let path = nb.join("legacy");
+        std::fs::create_dir(&path).expect("legacy page directory");
+        std::fs::write(path.join("index.md"), "---\ntitle: Legacy note\n---\n\nOriginal text\n").expect("legacy page");
+        assert!(tree::read_node(&path).expect("legacy metadata").id.is_empty());
+        s.refresh();
+        s.run("page.favourite", &p(&[("path", "work/legacy")])).expect("favourite the legacy page");
+        s.run("node.create", &p(&[("parent", "work"), ("kind", "section"), ("title", "Archive")])).expect("section");
+        let moved = path_of(s.run("node.move", &p(&[("path", "work/legacy"), ("to", "work/archive")])).expect("move legacy page"));
+        assert_eq!(s.favourite_pages(), vec![(moved.clone(), "Legacy note".into())]);
+        assert_eq!(session(&t).favourite_pages(), vec![(moved, "Legacy note".into())]);
+    }
+
+    #[test]
+    fn page_favourite_can_retry_after_a_settings_write_failure() {
+        let t = TempDir::new("favourite-page-settings-failure");
+        let mut s = session(&t);
+        s.run("notebook.create", &p(&[("name", "Work")])).expect("notebook");
+        let settings_path = s.settings.path().to_path_buf();
+        std::fs::create_dir_all(&settings_path).expect("block settings write with a directory");
+        let params = p(&[("path", "work/new-section-1/untitled-page"), ("enabled", "true")]);
+        assert!(s.run("page.favourite", &params).is_err());
+        assert!(s.favourite_pages().is_empty());
+        std::fs::remove_dir(&settings_path).expect("restore writable settings path");
+        s.run("page.favourite", &params).expect("retry");
+        assert_eq!(session(&t).favourite_pages().len(), 1);
     }
 
     #[test]

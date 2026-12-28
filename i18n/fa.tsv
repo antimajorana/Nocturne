@@ -810,3 +810,37 @@
 @id	ui.folio_remove_reference	حذف مرجع
 @id	ui.folio_focus	تمرکز
 @id	ui.folio_exit	خروج از تمرکز
+@id	ui.paper_dotted	نقطه‌دار
+@id	ui.paper_ruled	خط‌دار
+@id	ui.paper_template	رنگ و الگوی صفحه
+@id	ui.paper_lines	خطوط و شبکه‌ها
+@id	ui.paper_title	الگو
+@id	ui.paper_default	کاغذ پیش‌فرض
+@id	ui.canvas_hide_map	پنهان کردن نقشهٔ کوچک
+@id	ui.canvas_lock	قفل کردن بزرگ‌نمایی
+@id	ui.canvas_unlock	باز کردن قفل بزرگ‌نمایی
+@id	ui.canvas_options	گزینه‌های بیشتر
+@id	ui.floating_pencils	شناور
+@id	ui.canvas_back	منوی صفحه
+@id	ui.page_move.title	انتقال صفحه
+@id	ui.page_move.new_section_title	بخش جدید ۱
+@id	ui.page_move.create_section	ایجاد «بخش جدید ۱»
+@id	ui.page_move.current_location	مکان فعلی · {place}
+@id	ui.page_move.current_section	مکان فعلی
+@id	ui.page_move.choose_section	بخش مقصد را انتخاب کنید.
+@id	ui.page_move.moved_to	به {place} منتقل شد
+@id	ui.page_move.copied_to	در {place} کپی شد
+@id	ui.pencils.open	باز کردن جامدادی
+@id	ui.pencils.close	بستن جامدادی
+@id	ui.pencils.more	ابزارهای بیشتر طراحی
+@id	ui.pencils.insert	درج در صفحه
+@id	ui.pencils.space	فاصله
+@id	ui.pencils.math	تبدیل دست‌خط به فرمول
+@id	ui.pencils.printout	نسخهٔ چاپی
+@id	ui.library.favourites	موارد دلخواه
+@id	ui.library.add_favourite	افزودن به موارد دلخواه
+@id	ui.library.remove_favourite	حذف از موارد دلخواه
+@id	ui.library.no_favourites	هنوز صفحه‌ای در موارد دلخواه نیست.
+@id	ui.library.create_notes	ایجاد یادداشت
+@id	ui.library.my_notes	یادداشت‌های من
+@id	ui.library.page_actions	عملیات صفحهٔ {title}

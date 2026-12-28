@@ -62,7 +62,9 @@ enum PageAction {
 impl NocturneApp {
     pub(super) fn folio_navigation(&mut self, ctx: &Context) {
         ctx.data_mut(|data| data.remove::<[Option<Rect>; 2]>(hit_regions_id()));
-        if self.commands_open
+        // Keep the margins free until there is a pinned reference to manage.
+        if !self.workspace.has_pin()
+            || self.commands_open
             || self.workspace.focused()
             || self.scratchpad.is_some()
             || self.has_canvas_blocking_overlay()

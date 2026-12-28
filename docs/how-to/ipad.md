@@ -4,30 +4,37 @@ Folio is the shared layout on iPad, Android and PC. It opens automatically, even
 
 ## Find your way around
 
-- In the library, choose a page or start one with **Handwrite** or **Type**. On a small screen, use the notebooks button to open the drawer.
-- On a page, tap the section name beside the books to open **Notebook tools**. In a narrow window, tap the notebook icon instead. Use the books to return to the library.
-- Use the arrows beside the page number to turn pages in a section. Tap the number to go to the library. These controls hide when space is tight.
-- The magnifying glass opens search. You can also press **Ctrl+F** or **Cmd+F**.
-- Choose **More… > All commands** for familiar editing groups such as **Home**, **Insert**, **Draw** and **View**. Scroll sideways to reach additional commands. Press **Ctrl+F1** to toggle the panel, or use **Close commands**. It starts closed each time you open the app.
-- Choose **More… > Cloud Sync…** to [connect Google Drive](google-drive.md) or kDrive. If you have already connected a provider, choose **Sync**. For a single PDF or image, open **Notebook tools** and choose the file in Drive.
-- Open **More… > Settings** to adjust the size of the interface. Use **Tab** and **Shift+Tab** to move between controls, **Enter** to activate a focused button and **Escape** to dismiss a popup. See [Make it yours](make-it-yours.md) for themes and layout choices.
-- The pencil case starts on the left in wide landscape views and along the bottom in smaller or portrait views. Drag its handle to put it on any edge. Nocturne remembers your choice. Tap the **+** on the case for **Tool settings**.
+- Choose a notebook or section in the library. On a small screen, tap **Notebooks** to show the list. Tap **Handwrite** for a blank canvas, **Type** for a text note or **Import** to bring in a file.
+- Tap a thumbnail to open a page. Tap its **…** or hold the thumbnail for page actions. Use **Add to favourites** to keep a page in the **Favourites** list on this device.
+- In the top-left corner of a page, the back arrow returns to the library. The stacked pages open **Notebook tools**, **+** adds a page and the magnifying glass opens search. You can also search with **Ctrl+F** or **Cmd+F**.
+- Open **… > More options** for **Previous page**, **Next page**, **Settings** and **Cloud Sync**. [Connect Google Drive](google-drive.md) or kDrive here. A configured connection is labelled **Sync**.
+- Choose **… > All commands** for editing groups such as **Home**, **Insert**, **Draw** and **View**. Scroll sideways to reach additional commands. Press **Ctrl+F1** to toggle the panel, or use **Close commands**. It starts closed each time you open the app.
+- Adjust the interface size in **Settings**. Use **Tab** and **Shift+Tab** to move between controls, **Enter** to activate a focused button and **Escape** to dismiss a popup. See [Make it yours](make-it-yours.md) for themes and layout choices.
+
+## Move a page to another notebook
+
+1. On the open page, tap **… > Move page** in the top-left corner. In the library, use **… > Move page** on the page thumbnail. The keyboard shortcut is **Ctrl+Alt+M**.
+2. Find the destination notebook and tap the section you want. If the notebook is empty, choose **Create New Section 1** under its name. You can cancel before making any changes.
+3. Tap **Move** to transfer the page, its subpages, ink and attachments. Use **Copy** to keep the original too. A message shows the destination. An open page stays open after the move.
 
 ## Write and find your place
 
-- Choose **Focus** in the header or under **More…** to hide controls while writing. You can also use **Notebook tools > Full screen writing**. Pause briefly, then tap **Exit focus** or press **Escape**.
-- In **Tool settings**, pick a pen and adjust **Pressure sensitivity**. Each pen remembers its own value. A highlighter keeps a constant width.
-- Choose **More… > Show canvas minimap**. If the map is collapsed, tap **Map** to expand it. Tap **Last stroke** to return to the end of your drawing. To bookmark a place, pan and zoom there, tap the bookmark icon or **Notebook tools > Canvas bookmarks**, name the view and tap **Save view**. Tap its name to return. Reusing the name updates it.
-- Switch pages with **Recent page tabs**. Each page remembers its last zoom and position. Views and bookmarks stay on this device.
+- Tap the round pen at the bottom right to open the pencil case. Choose a pen, highlighter, eraser or lasso. Tap the down arrow to fold the case away.
+- Open **…** on the pencil case for more drawing tools and **Tool settings**. You can choose a fixed edge or **Floating**. Each pen remembers its own **Pressure sensitivity**. A highlighter keeps a constant width.
+- Tap **… > Page colour and template** at the top left. Choose a paper colour and **Blank**, **Grid**, **Ruled** or **Dotted**. Changes apply to the open page. Use **Lock zoom level** to prevent accidental zoom gestures while writing. You can still pan.
+- Choose **… > Focus** to hide controls while writing. Pause briefly, then tap **Exit focus** or press **Escape**.
+- The mini map appears in the upper right on wide drawing canvases. Tap or drag in it to move around. Hold or right-click the map for navigation options. Use the top-left **…** to hide or show it.
+- To bookmark a place, pan and zoom there, tap **… > Canvas bookmarks**, name the view and tap **Save view**. Tap its name to return. Reusing the name updates it.
+- Turn on **Recent page tabs** in **Notebook tools** to switch quickly between notes. Each page remembers its last zoom and position. Views and bookmarks stay on this device.
 - **Scratchpad** puts a temporary, pannable drawing layer over the page. **Save as new page** keeps just the new strokes alongside the original page. **Discard scratchpad** leaves the original alone. Save before quitting the app.
 
 ## Work across pages
 
 **Split page view** opens a second page beside your writing. Drag to pan the second page and use **−**, **+** and **Fit** to zoom it independently. Use **Swap pages** to edit the other page. In a narrow window the second page appears below the first.
 
-Select words or lasso ink and tap the blue **Reference** tab or **Notebook tools > Pin selection or view**. With no selection, it pins the visible area. The floating window holds a snapshot while you change pages. Drag the title to move it. **Go to source** takes you back. Close the window and tap **Reference** to reopen the same snapshot. Use **Pin selection or view** again to replace it.
+Select words or lasso ink and tap **Notebook tools > Pin selection or view**. With no selection, it pins the visible area. The floating window holds a snapshot while you change pages. Drag the title to move it. **Go to source** takes you back. Close the window and tap **Reference** to reopen the same snapshot. Use **Pin selection or view** again to replace it.
 
-To move a page and its subpages, choose **Move or Copy**, select a section in the destination notebook and choose **Move**. Use **Copy** to keep both. To copy part of a drawing, lasso it and use **Copy** and **Paste**. Its strokes remain editable. **Paste Picture** deliberately inserts an image.
+To copy part of a drawing, lasso it and use **Copy** and **Paste**. Its strokes remain editable. **Paste Picture** deliberately inserts an image.
 
 ## Mark up a PDF
 

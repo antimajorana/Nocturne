@@ -137,7 +137,7 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
     egui-winit sources; not seen on such a pencil.
   - Finger drawing is off by default, is remembered in `settings.toml`, and its switch in
     Folio is the labelled `Draw with finger` entry of the Tool Settings screen (the
-    plus on the pencil case).
+    ellipsis on the pencil case).
 - **The two erasers and hold to straighten (2026-11-20) are tested on the host only.** What they
   do, and what is still open:
   - The eraser has a kind (`ink.eraser_mode`: `object` takes the whole stroke, `pixel` cuts out
@@ -177,11 +177,11 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
 - **Folio on touch screens.** The shared controls have host tests and offscreen previews.
   These do not cover a physical Pencil, VoiceOver, TalkBack, a docked system keyboard or
   device-specific safe areas. Check each on the device.
-  - The pencil case starts on the left in wide landscape windows and along the bottom otherwise.
-    A saved position takes precedence. Drag the handle or use Tool settings to choose an edge.
+  - The pencil case opens from the pen at the bottom right. A saved edge takes precedence.
+    Use Tool settings to choose Floating or a fixed edge.
     The tools scroll when space runs out. Each pen has its own pressure sensitivity.
-  - The section name or notebook icon opens Notebook tools. The page counter and Reference tab
-    hide when space is tight. The minimap starts hidden and can be turned on in More.
+  - The stacked pages icon opens Notebook tools. Pin a reference to reveal the Reference tab.
+    The minimap appears on wide drawing canvases. The page menu can show or hide it.
   - A pinned reference is a snapshot. Replace it to pick up source edits. Split view allows
     editing on one side at a time. Use Swap pages to edit the other side.
   - The scratchpad lasts until it is discarded or the app closes. Save it as a new page to keep it.
