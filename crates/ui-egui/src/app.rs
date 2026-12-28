@@ -864,6 +864,12 @@ enum FileChoice {
     Printout,
 }
 
+struct RecycledNotebook {
+    path: PathBuf,
+    title: String,
+    items: Vec<nocturne_store::recycle::Recycled>,
+}
+
 enum Dialog {
     NotebookTools(workspace::Panel),
     PageLinks(page_links::Picker),
@@ -938,8 +944,8 @@ enum Dialog {
         versions: Vec<nocturne_store::page::Version>,
     },
     RecycleBin {
-        notebook: PathBuf,
-        items: Vec<nocturne_store::recycle::Recycled>,
+        notebooks: Vec<RecycledNotebook>,
+        error: Option<String>,
     },
     PurgeRecycleItem {
         notebook: PathBuf,
@@ -1228,7 +1234,8 @@ pub struct NocturneApp {
     minimap_override: Option<bool>,
     /// Whether the infinite-canvas minimap body is folded to its compact header chip.
     minimap_collapsed: bool,
-    tablet_tools_minimized: bool,
+    // With no preference the floating case starts folded and fixed docks start open.
+    tablet_tools_minimized: Option<bool>,
     zoom_locked: bool,
     /// Whether lifting the eraser after rubbing out ink returns to the last writing pen.
     eraser_auto_return: bool,
@@ -1418,7 +1425,7 @@ impl NocturneApp {
         });
         let minimap_collapsed = session.settings.get("minimap_collapsed").is_some_and(|v| v.trim().eq_ignore_ascii_case("true"));
         let zoom_locked = session.settings.get("zoom_locked").as_deref() == Some("true");
-        let tablet_tools_minimized = session.settings.get("tablet_tools_minimized").as_deref() == Some("true");
+        let tablet_tools_minimized = session.settings.get("tablet_tools_minimized").and_then(|v| v.parse().ok());
         let eraser_auto_return = session.settings.get("eraser_auto_return").is_some_and(|v| v.trim().eq_ignore_ascii_case("true"));
         let library_grid = crate::library_grid::LibraryGrid::load(&session.settings);
         let mut app = NocturneApp {
@@ -2285,10 +2292,41 @@ impl NocturneApp {
         matches!(ctx.os(), egui::os::OperatingSystem::IOS | egui::os::OperatingSystem::Android) || self.stylus.touch_affordance_active()
     }
 
+    fn tools_minimized(&self) -> bool {
+        self.tablet_tools_minimized.unwrap_or_else(|| !self.session.has_docked_tools())
+    }
+
+    fn set_tools_minimized(&mut self, folded: bool) {
+        if self.run("view.tablet_tools", &params(&[("minimized", if folded { "true" } else { "false" })])).is_some() {
+            self.tablet_tools_minimized = Some(folded);
+            self.tool_settings_open = false;
+        }
+    }
+
+    fn move_pencil_case(&mut self, edge: &str) {
+        // Preserve the effective default when crossing between floating and fixed layouts.
+        if self.tablet_tools_minimized.is_none() {
+            self.set_tools_minimized(self.tools_minimized());
+        }
+        self.run("ui.toolbar_dock", &params(&[("edge", edge)]));
+    }
+
+    fn set_minimap_mode(&mut self, mode: &str) {
+        if self.run("view.minimap", &params(&[("mode", mode)])).is_some() {
+            self.minimap_override = Some(mode != "hidden");
+            self.minimap_collapsed = mode == "collapsed";
+        }
+    }
+
+    fn toggle_map_size(&mut self) {
+        self.set_minimap_mode(if self.minimap_visible_now() && !self.minimap_collapsed { "collapsed" } else { "expanded" });
+    }
+
     fn minimap_visible_now(&self) -> bool {
         self.minimap_override.unwrap_or_else(|| {
-            self.page_view_rect.is_some_and(|pane| pane.width() >= 700.0 && pane.height() >= 420.0)
-                && self.editor.as_ref().is_some_and(|page| !page.titled || self.pointer != ribbon::Pointer::Write)
+            self.minimap_collapsed
+                || self.page_view_rect.is_some_and(|pane| pane.width() >= 700.0 && pane.height() >= 420.0)
+                    && self.editor.as_ref().is_some_and(|page| !page.titled || self.pointer != ribbon::Pointer::Write)
         })
     }
 
@@ -3126,18 +3164,34 @@ impl NocturneApp {
         if self.is_dirty() {
             return;
         }
-        let editor_path = self.editor.as_ref().map(|editor| editor.dir.clone());
         let Some(Output::Path(new_path)) = self.run(command, &params(&[("path", &path_str(path))])) else { return };
-        self.nav.relocate(path, &new_path);
-        self.library_grid.relocate(path, &new_path, &self.session.settings);
-        self.workspace.relocate(path, &new_path);
-        let remap = |candidate: &Path| candidate.strip_prefix(path).map_or_else(|_| candidate.to_path_buf(), |suffix| new_path.join(suffix));
+        self.follow_page_move(path, &new_path);
+    }
+
+    /// Keep all navigation, including the open editor, in step with local and received moves.
+    fn follow_page_move(&mut self, path: &Path, new_path: &Path) -> bool {
+        let editor_path = self.editor.as_ref().map(|editor| editor.dir.clone());
+        self.nav.relocate(path, new_path);
+        self.library_grid.relocate(path, new_path, &self.session.settings);
+        self.workspace.relocate(path, new_path);
+        let remap = |candidate: &Path| match candidate.strip_prefix(path) {
+            Ok(suffix) if suffix.as_os_str().is_empty() => new_path.to_path_buf(),
+            Ok(suffix) => new_path.join(suffix),
+            Err(_) => candidate.to_path_buf(),
+        };
         self.open = self.open.iter().map(|branch| remap(branch)).collect();
         self.selected = self.selected.as_deref().map(remap);
         if let Some(editor_path) = editor_path.filter(|editor_path| editor_path.starts_with(path)) {
             let relocated = remap(&editor_path);
+            self.expand_to(&relocated);
+            self.library_grid.select_for_page(&relocated);
+            if let Some(notebook) = notebook_for(&relocated) {
+                self.remember_recent_notebook(&notebook);
+            }
             self.open_page_inner(&relocated);
+            return self.editor.as_ref().is_some_and(|editor| editor.dir == relocated);
         }
+        true
     }
 
     /// Opens Move or Copy for a page, section or section group (issue #167).
@@ -3181,7 +3235,6 @@ impl NocturneApp {
             return false;
         }
         let command = if copy { "node.copy" } else { "node.move" };
-        let editor_path = self.editor.as_ref().map(|editor| editor.dir.clone());
         let mut args = params(&[("path", &path_str(path)), ("to", &path_str(dest))]);
         if new_section {
             args.insert("new_section".into(), crate::tl_id!("ui.page_move.new_section_title").to_string());
@@ -3196,27 +3249,8 @@ impl NocturneApp {
             self.studio_notice = Some((self.status.clone(), Instant::now()));
             return true;
         }
-        self.nav.relocate(path, &new_path);
-        self.library_grid.relocate(path, &new_path, &self.session.settings);
-        self.workspace.relocate(path, &new_path);
-        let remap = |candidate: &Path| match candidate.strip_prefix(path) {
-            Ok(suffix) if suffix.as_os_str().is_empty() => new_path.clone(),
-            Ok(suffix) => new_path.join(suffix),
-            Err(_) => candidate.to_path_buf(),
-        };
-        self.open = self.open.iter().map(|branch| remap(branch)).collect();
-        self.selected = self.selected.as_deref().map(remap);
-        if let Some(editor_path) = editor_path.filter(|editor_path| editor_path.starts_with(path)) {
-            let relocated = remap(&editor_path);
-            self.expand_to(&relocated);
-            self.library_grid.select_for_page(&relocated);
-            if let Some(notebook) = notebook_for(&relocated) {
-                self.remember_recent_notebook(&notebook);
-            }
-            self.open_page_inner(&relocated);
-            if self.editor.as_ref().is_none_or(|editor| editor.dir != relocated) {
-                return true;
-            }
+        if !self.follow_page_move(path, &new_path) {
+            return true;
         }
         self.say(crate::i18n::format_message_id("ui.page_move.moved_to", &[("place", &place)]));
         self.studio_notice = Some((self.status.clone(), Instant::now()));
@@ -4420,7 +4454,7 @@ impl NocturneApp {
             show_minimap: self.minimap_visible_now(),
             docked: self.session.has_docked_tools(),
             zoom_locked: self.zoom_locked,
-            tablet_tools_minimized: self.tablet_tools_minimized,
+            tablet_tools_minimized: self.tools_minimized(),
             canvas_layout: self.editor.as_ref().map(|ed| ed.canvas_layout).unwrap_or_default(),
             table_borders: self.caret_table_has_borders(),
             table_align: self.caret_cells_align(),
@@ -4497,6 +4531,11 @@ impl NocturneApp {
                 can_back,
                 can_forward,
                 breadcrumb: &breadcrumb,
+                recent_tabs: self.workspace.tabs_visible(),
+                recent_paths: self.library_grid.recent_paths(),
+                active_page: self.editor.as_ref().map(|ed| ed.dir.as_path()),
+                tree: self.session.tree(),
+                map_collapsed: self.minimap_collapsed,
                 focused: self.workspace.focused(),
                 commands: self.commands_open,
                 sync_busy,
@@ -4523,6 +4562,11 @@ impl NocturneApp {
                     can_back,
                     can_forward,
                     breadcrumb: &breadcrumb,
+                    recent_tabs: self.workspace.tabs_visible(),
+                    recent_paths: self.library_grid.recent_paths(),
+                    active_page: self.editor.as_ref().map(|ed| ed.dir.as_path()),
+                    tree: self.session.tree(),
+                    map_collapsed: self.minimap_collapsed,
                     focused: self.workspace.focused(),
                     commands: self.commands_open,
                     sync_busy,
@@ -4535,6 +4579,15 @@ impl NocturneApp {
                 self.focus_search = focus_search;
                 self.band_bottom = ui.min_rect().max.y;
             });
+        }
+        if let Some(path) = out.open_recent {
+            self.open_from_workspace(&path);
+        }
+        if let Some(enabled) = out.recent_tabs {
+            self.workspace_action(ui.ctx(), "tabs", None, Some(enabled));
+        }
+        if out.fold_map {
+            self.toggle_map_size();
         }
         if out.move_page {
             self.open_move_page_dialog(ui.ctx());
@@ -4709,12 +4762,16 @@ impl NocturneApp {
                     Ok(report) => {
                         self.session.refresh();
                         self.library_grid.invalidate_all();
+                        for (source, dest) in &report.moved_local {
+                            let root = self.session.root();
+                            self.follow_page_move(&root.join(source), &root.join(dest));
+                        }
                         if let Some(dir) = self.editor.as_ref().map(|e| e.dir.clone()) {
                             if !dir.is_dir() {
                                 self.editor = None;
                                 self.pad = None;
                                 self.selected = None;
-                            } else if reload_open {
+                            } else if reload_open && open_rel.as_ref().is_some_and(|old| self.session.root().join(old) == dir) {
                                 self.open_page(&dir);
                             }
                         }
@@ -5741,12 +5798,7 @@ impl NocturneApp {
                 }
             }
             ribbon::Act::RecycleBin => {
-                if let Some(notebook) = self.editor.as_ref().and_then(|e| notebook_for(&e.dir)) {
-                    let p = params(&[("notebook", &path_str(&notebook))]);
-                    if let Some(Output::Recycled(items)) = self.run("recycle.list", &p) {
-                        self.dialog = Some(Dialog::RecycleBin { notebook, items });
-                    }
-                }
+                self.dialog = Some(self.recycle_bin_dialog());
             }
             ribbon::Act::Symbols => self.dialog = Some(Dialog::Symbols),
             ribbon::Act::Equation(tex) => self.insert_in_page(&format!("${tex}$")),
@@ -5915,18 +5967,8 @@ impl NocturneApp {
                     self.pending_fit_bounds = Some(bounds_page);
                 }
             }
-            ribbon::Act::ToggleMinimap => {
-                let next = !self.minimap_visible_now();
-                self.minimap_override = Some(next);
-                let _ = self.session.settings.set("show_minimap", if next { "true" } else { "false" });
-            }
-            ribbon::Act::ToggleTabletTools => {
-                let next = !self.tablet_tools_minimized;
-                if self.run("view.tablet_tools", &params(&[("minimized", if next { "true" } else { "false" })])).is_some() {
-                    self.tablet_tools_minimized = next;
-                    self.tool_settings_open = false;
-                }
-            }
+            ribbon::Act::ToggleMinimap => self.set_minimap_mode(if self.minimap_visible_now() { "hidden" } else { "expanded" }),
+            ribbon::Act::ToggleTabletTools => self.set_tools_minimized(!self.tools_minimized()),
             ribbon::Act::CanvasLayout(layout) => {
                 if let Some(path) = self.editor.as_ref().map(|ed| path_str(&ed.dir)) {
                     self.save_now();
@@ -5939,8 +5981,8 @@ impl NocturneApp {
                     }
                 }
             }
-            ribbon::Act::FloatingPencils => self.session.use_floating_pencils(),
-            ribbon::Act::ToolbarDock(dock) => self.session.set_toolbar_dock(dock),
+            ribbon::Act::FloatingPencils => self.move_pencil_case("floating"),
+            ribbon::Act::ToolbarDock(dock) => self.move_pencil_case(dock.id()),
             ribbon::Act::DockRoster(roster) => self.session.set_dock_roster(roster),
             ribbon::Act::ToggleToolSettings => self.tool_settings_open = !self.tool_settings_open,
             ribbon::Act::ToggleMathOcr => {
@@ -10164,6 +10206,7 @@ impl NocturneApp {
         let pane = self.page_view_rect.unwrap_or_else(|| ui.available_rect_before_wrap());
         let studio = self.session.studio_options_for(pane.width() >= 980.0 && pane.width() > pane.height());
         let docked = self.session.has_docked_tools();
+        let tablet_tools_minimized = self.tools_minimized();
         let folio_history = crate::tablet_chrome::history_in_header(pane) && !self.commands_open && !self.workspace.focused();
         let hide_canvas_chrome = in_scratchpad
             || self.workspace.hidden
@@ -10774,7 +10817,7 @@ impl NocturneApp {
                                 eraser_pixel: self.session.ink_options().eraser_kind == nocturne_engine::EraserKind::Pixel,
                                 eraser_width: self.session.ink_options().eraser_width,
                                 show_minimap,
-                                tablet_tools_minimized: self.tablet_tools_minimized,
+                                tablet_tools_minimized,
                                 can_undo: (ed.writable && ed.history.can_undo()) || pad.as_ref().is_some_and(crate::inkpad::Pad::can_undo),
                                 can_redo: (ed.writable && ed.history.can_redo()) || pad.as_ref().is_some_and(crate::inkpad::Pad::can_redo),
                                 can_ink_redo: pad.as_ref().is_some_and(crate::inkpad::Pad::can_redo),
@@ -10837,7 +10880,7 @@ impl NocturneApp {
                             pill_acts.extend(crate::tool_settings::show(ui.ctx(), view, &input, &tokens));
                         }
                         if let Some(pr) = pill_rect {
-                            if !docked && crate::tablet_dock::pencil_case_expanded(ui.ctx()) {
+                            if !docked && !tablet_tools_minimized {
                                 map_right_clearance = (view.max.x - pr.min.x + 8.0).max(reserve);
                             } else if docked {
                                 match studio.toolbar_dock {
@@ -11072,8 +11115,7 @@ impl NocturneApp {
             self.workspace_action(ui.ctx(), "last_stroke", None, None);
         }
         if minimap_out.toggle_collapsed {
-            self.minimap_collapsed = !self.minimap_collapsed;
-            let _ = self.session.settings.set("minimap_collapsed", if self.minimap_collapsed { "true" } else { "false" });
+            self.toggle_map_size();
         }
         if minimap_out.fit_all {
             self.ribbon_act(ribbon::Act::FitAllContent);
@@ -11204,6 +11246,20 @@ impl NocturneApp {
     }
 
     // ---------- dialogs ----------
+
+    fn recycle_bin_dialog(&mut self) -> Dialog {
+        let open_notebooks: Vec<_> = self.session.tree().iter().map(|node| (node.path.clone(), node.info.title.clone())).collect();
+        let mut notebooks = Vec::new();
+        let mut error = None;
+        for (path, title) in open_notebooks {
+            match self.run("recycle.list", &params(&[("notebook", &path_str(&path))])) {
+                Some(Output::Recycled(items)) if !items.is_empty() => notebooks.push(RecycledNotebook { path, title, items }),
+                None => error = Some(self.status.clone()),
+                _ => {}
+            }
+        }
+        Dialog::RecycleBin { notebooks, error }
+    }
 
     fn dialogs(&mut self, ctx: &Context) {
         while self.dialog.is_none() {
@@ -11456,7 +11512,7 @@ impl NocturneApp {
                             self.minimap_override = None;
                             self.minimap_collapsed = false;
                             self.zoom_locked = false;
-                            self.tablet_tools_minimized = false;
+                            self.tablet_tools_minimized = None;
                             self.qat = quickaccess::Config::default();
                             self.rack = nocturne_ink::rack::parse("");
                             self.nib = 0;
@@ -12388,66 +12444,77 @@ impl NocturneApp {
                     keep = false;
                 }
             }
-            Dialog::RecycleBin { notebook, items } => {
-                let mut restore: Option<String> = None;
-                let mut purge: Option<(String, String)> = None;
-                let res = crate::modal::Modal::new("recycle-bin-modal", crate::tl_id!("ui.notebook_recycle_bin_2"))
+            Dialog::RecycleBin { notebooks, error } => {
+                use crate::modal::{ButtonKind, touch_button};
+                let mut restore = None;
+                let mut purge = None;
+                let res = crate::modal::Modal::new("recycle-bin-modal", crate::tl_id!("ui.deleted_pages"))
                     .backdrop_id("recycle-bin-modal-backdrop")
                     .width(540.0)
+                    .closable(false)
                     .show_with_footer(
                         ctx,
                         &tokens,
                         |ui| {
-                            if items.is_empty() {
-                                ui.label(egui::RichText::new(crate::tl_id!("ui.this_notebook_s_recycle_bin_is_empty")).color(tokens.muted));
-                            } else {
-                                for item in items.iter() {
-                                    ui.horizontal_wrapped(|ui| {
-                                        ui.label(egui::RichText::new(&item.title).strong().color(tokens.strong));
-                                        ui.label(
-                                            egui::RichText::new(crate::i18n::format_message_id(
-                                                "ui.count_deleted",
-                                                &[
-                                                    ("count", &crate::i18n::format_count_id("ui.n_item_n_items", item.count as u64)),
-                                                    ("deleted", &item.deleted),
-                                                ],
-                                            ))
-                                            .small()
-                                            .color(tokens.muted),
-                                        );
-                                        if crate::modal::primary_button(ui, crate::tl_id!("ui.restore"), &tokens).clicked() {
-                                            restore = Some(item.id.clone());
-                                        }
-                                        if crate::modal::danger_button(ui, crate::tl_id!("ui.delete_permanently"), &tokens).clicked() {
-                                            purge = Some((item.id.clone(), item.title.clone()));
-                                        }
+                            if let Some(error) = error.as_ref() {
+                                ui.colored_label(tokens.warn, error);
+                            } else if notebooks.is_empty() {
+                                ui.colored_label(tokens.muted, crate::tl_id!("ui.no_deleted_pages"));
+                            }
+                            for (index, notebook) in notebooks.iter().enumerate() {
+                                if index > 0 {
+                                    ui.separator();
+                                }
+                                ui.heading(&notebook.title);
+                                for item in &notebook.items {
+                                    ui.push_id((&notebook.path, &item.id), |ui| {
+                                        ui.strong(&item.title);
+                                        let count = crate::i18n::format_count_id("ui.n_item_n_items", item.count as u64);
+                                        let details =
+                                            crate::i18n::format_message_id("ui.count_deleted", &[("count", &count), ("deleted", &item.deleted)]);
+                                        ui.colored_label(tokens.muted, details);
+                                        ui.horizontal_wrapped(|ui| {
+                                            if touch_button(ui, crate::tl_id!("ui.restore"), ButtonKind::Primary, true, &tokens).clicked() {
+                                                restore = Some((notebook.path.clone(), item.id.clone()));
+                                            }
+                                            if touch_button(ui, crate::tl_id!("ui.delete_permanently"), ButtonKind::Secondary, true, &tokens)
+                                                .clicked()
+                                            {
+                                                purge = Some(Dialog::PurgeRecycleItem {
+                                                    notebook: notebook.path.clone(),
+                                                    id: item.id.clone(),
+                                                    title: item.title.clone(),
+                                                });
+                                            }
+                                        });
                                     });
-                                    ui.add_space(6.0);
+                                    ui.add_space(8.0);
                                 }
                             }
                         },
                         |ui| {
-                            ui.horizontal(|ui| {
-                                if crate::modal::secondary_button(ui, crate::tl_id!("ui.close"), &tokens).clicked() {
-                                    keep = false;
-                                }
-                            });
+                            keep = !touch_button(ui, crate::tl_id!("ui.close"), ButtonKind::Secondary, true, &tokens).clicked();
                         },
                     );
                 if res.closed {
                     keep = false;
                 }
-                if let Some(id) = restore {
-                    if self.run("recycle.restore", &params(&[("notebook", &path_str(notebook)), ("id", &id)])).is_some() {
+                if let Some((notebook, id)) = restore {
+                    if self.run("recycle.restore", &params(&[("notebook", &path_str(&notebook)), ("id", &id)])).is_some() {
+                        self.library_grid.invalidate_all();
+                        next = self.recycle_bin_dialog();
                         self.say(crate::tl_id!("ui.restored_to_the_original_location"));
-                        keep = false;
+                    } else {
+                        *error = Some(self.status.clone());
                     }
-                } else if let Some((id, title)) = purge {
-                    next = Dialog::PurgeRecycleItem { notebook: notebook.clone(), id, title };
+                } else if let Some(dialog) = purge {
+                    next = dialog;
                 }
             }
             Dialog::PurgeRecycleItem { notebook, id, title } => {
+                use crate::modal::{ButtonKind, touch_button};
                 let mut purge = false;
+                let mut cancel = false;
                 let res = crate::modal::Modal::new("purge-recycle-modal", crate::tl_id!("ui.permanently_delete"))
                     .backdrop_id("purge-recycle-modal-backdrop")
                     .width(440.0)
@@ -12461,21 +12528,28 @@ impl NocturneApp {
                         },
                         |ui| {
                             ui.horizontal_wrapped(|ui| {
-                                if crate::modal::secondary_button(ui, crate::tl_id!("ui.cancel"), &tokens).clicked() {
-                                    keep = false;
+                                if touch_button(ui, crate::tl_id!("ui.cancel"), ButtonKind::Secondary, true, &tokens).clicked() {
+                                    cancel = true;
                                 }
-                                if crate::modal::danger_button(ui, crate::tl_id!("ui.delete_permanently"), &tokens).clicked() {
+                                if touch_button(ui, crate::tl_id!("ui.delete_permanently"), ButtonKind::Danger, true, &tokens).clicked() {
                                     purge = true;
                                 }
                             });
                         },
                     );
-                if res.closed {
-                    keep = false;
-                }
-                if purge && self.run("recycle.purge", &params(&[("notebook", &path_str(notebook)), ("id", id)])).is_some() {
-                    self.say(crate::tl_id!("ui.permanently_deleted"));
-                    keep = false;
+                if purge {
+                    let result = self.run("recycle.purge", &params(&[("notebook", &path_str(notebook)), ("id", id)]));
+                    let failed = result.is_none().then(|| self.status.clone());
+                    next = self.recycle_bin_dialog();
+                    if let Some(message) = failed {
+                        if let Dialog::RecycleBin { error, .. } = &mut next {
+                            *error = Some(message);
+                        }
+                    } else {
+                        self.say(crate::tl_id!("ui.permanently_deleted"));
+                    }
+                } else if cancel || res.closed {
+                    next = self.recycle_bin_dialog();
                 }
             }
             Dialog::Symbols => {
@@ -13007,9 +13081,12 @@ impl NocturneApp {
                     self.cached_sync_config = None;
                 } else if id == "view.zoom_lock" {
                     self.zoom_locked = self.session.settings.get("zoom_locked").as_deref() == Some("true");
+                } else if id == "view.minimap" {
+                    self.minimap_override = Some(self.session.settings.get("show_minimap").as_deref() == Some("true"));
+                    self.minimap_collapsed = self.session.settings.get("minimap_collapsed").as_deref() == Some("true");
                 } else if id == "view.tablet_tools" {
-                    self.tablet_tools_minimized = self.session.settings.get("tablet_tools_minimized").as_deref() == Some("true");
-                    if self.tablet_tools_minimized {
+                    self.tablet_tools_minimized = self.session.settings.get("tablet_tools_minimized").and_then(|v| v.parse().ok());
+                    if self.tools_minimized() {
                         self.tool_settings_open = false;
                     }
                 } else if id == "sync.now"

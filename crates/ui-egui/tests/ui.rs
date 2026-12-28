@@ -11166,7 +11166,7 @@ fn caret_geometry_and_docked_formatting_bar_safety_guards() {
     let source_action = if h.state().show_source() { "Hide the page source" } else { "Show the page source" };
     h.get_by_label("More...").click();
     settle(&mut h);
-    h.get_by_label("More options").click();
+    h.get_by_label(source_action).scroll_to_me();
     settle(&mut h);
     h.get_by_label(source_action).click();
     settle(&mut h);

@@ -1,0 +1,216 @@
+use super::super::apply_staged_sync;
+use super::{DriveFile, StagedSync, SyncReport, stage_drive_sync};
+use crate::{Output, Session};
+use nocturne_ink::{Dab, Drawing, Stroke, svg};
+use nocturne_model::{NodeKind, PageFormat};
+use nocturne_store::{Settings, ops, page, testing::TempDir, tree};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+const SOURCE_SECTION: &str = "source/notes";
+const DESTINATION_SECTION: &str = "destination/notes";
+const SOURCE_PAGE: &str = "source/notes/plan";
+const DESTINATION_PAGE: &str = "destination/notes/plan";
+const SUBPAGE: &str = "detail";
+const ATTACHMENT: &str = "assets/attachment.txt";
+
+fn open_device(test: &TempDir, name: &str) -> Session {
+    let home = test.path().join(name);
+    Session::new(&home.join("notebooks"), Settings::at(home.join("settings.toml"))).expect("open device")
+}
+
+fn prepare_devices(test: &TempDir, format: PageFormat) -> (Session, Session, DriveFile) {
+    let sender = open_device(test, "sender");
+    let receiver = open_device(test, "receiver");
+    for title in ["Source", "Destination"] {
+        let notebook = ops::create_notebook(sender.root(), title, Some(format), &sender.settings).expect("notebook");
+        ops::create_node(&notebook, "Notes", NodeKind::Section, None, &sender.settings).expect("section");
+    }
+    let plan = ops::create_node(&sender.root().join(SOURCE_SECTION), "Plan", NodeKind::Page, None, &sender.settings).expect("page");
+    ops::create_node(&plan, "Detail", NodeKind::Page, None, &sender.settings).expect("subpage");
+    // Give the moved page a different order at the destination.
+    ops::create_node(&sender.root().join(DESTINATION_SECTION), "Existing", NodeKind::Page, None, &sender.settings).expect("existing page");
+    fs::write(plan.join(ATTACHMENT), b"background information").expect("attachment");
+    fs::write(plan.join("ink.svg"), ink(300.0)).expect("original ink");
+    let doc = DriveFile::create(&test.path().join("Nocturne.zip"), sender.root()).expect("create sync document");
+    sync(&sender, &doc);
+    sync(&receiver, &doc);
+    (sender, receiver, doc)
+}
+
+fn stage(session: &Session, doc: &DriveFile) -> StagedSync {
+    stage_drive_sync(session.root(), &session.settings, doc, None, None).expect("stage sync")
+}
+
+fn sync(session: &Session, doc: &DriveFile) -> SyncReport {
+    apply_staged_sync(stage(session, doc), &session.settings).expect("apply sync")
+}
+
+fn transfer(session: &mut Session, command: &str) -> PathBuf {
+    let args = [("path".into(), SOURCE_PAGE.into()), ("to".into(), DESTINATION_SECTION.into())].into_iter().collect();
+    let Output::Path(path) = session.run(command, &args).expect("transfer page") else {
+        panic!("expected the destination path");
+    };
+    assert_eq!(path, session.root().join(DESTINATION_PAGE));
+    path
+}
+
+fn ink(end_x: f32) -> String {
+    let mut drawing = Drawing::new(600.0, 400.0);
+    let mut stroke = Stroke::default();
+    assert!(stroke.add(Dab::new(40.0, 50.0, 0.6)));
+    assert!(stroke.add(Dab::new(end_x, 100.0, 0.8)));
+    drawing.strokes.push(stroke);
+    svg::write(&drawing, svg::Flavour::Editable)
+}
+
+fn node_id(path: &Path) -> String {
+    tree::read_node(path).expect("read node").id
+}
+
+fn assert_no_source(session: &Session) {
+    let source = session.root().join(SOURCE_PAGE);
+    assert!(tree::read_node(&source).is_none(), "source page returned at {}", source.display());
+    assert!(!source.join(ATTACHMENT).exists(), "source attachment returned");
+    assert!(!source.join(SUBPAGE).exists(), "source subpage returned");
+    assert!(!source.join("ink.svg").exists(), "source ink returned");
+}
+
+fn save_edit(dir: &Path, format: PageFormat, text: &str) {
+    let body = match format {
+        PageFormat::Html => format!("<p>{text}</p>"),
+        PageFormat::Cmgfm => text.into(),
+    };
+    page::save_body(dir, &body).expect("save page edit");
+}
+
+fn assert_conflict_at_destination(session: &Session, report: &SyncReport, local_edit: &str, remote_edit: &str) {
+    assert_no_source(session);
+    assert_eq!(report.conflicts.len(), 1, "{report:?}");
+    let conflict = Path::new(&report.conflicts[0]);
+    assert_eq!(conflict.parent(), Some(Path::new(DESTINATION_PAGE)));
+    let page = page::load_page(&session.root().join(DESTINATION_PAGE)).expect("load moved page");
+    assert!(page.body.contains(local_edit), "expected local revision, got {}", page.body);
+    let contents = fs::read_to_string(session.root().join(conflict)).expect("load remote revision");
+    assert!(contents.contains(remote_edit), "expected remote revision, got {contents}");
+}
+
+#[test]
+fn a_move_with_attachments_subpages_and_edited_ink_survives_sync_and_relaunch() {
+    for format in PageFormat::ALL {
+        let test = TempDir::new("drive-move-relaunch");
+        let (mut sender, receiver, _) = prepare_devices(&test, format);
+        let source = sender.root().join(SOURCE_PAGE);
+        let page_id = node_id(&source);
+        let subpage_id = node_id(&source.join(SUBPAGE));
+        let moved = transfer(&mut sender, "node.move");
+        let edited_ink = ink(480.0);
+        fs::write(moved.join("ink.svg"), &edited_ink).expect("edit ink after move");
+        assert_no_source(&sender);
+        drop(sender);
+        drop(receiver);
+
+        let sender = open_device(&test, "sender");
+        let receiver = open_device(&test, "receiver");
+        let doc = DriveFile::open(&test.path().join("Nocturne.zip"), sender.root()).expect("reopen sync document");
+        assert!(sync(&sender, &doc).conflicts.is_empty());
+        assert_no_source(&sender);
+        assert!(sync(&receiver, &doc).conflicts.is_empty());
+        drop(sender);
+        drop(receiver);
+
+        let sender = open_device(&test, "sender");
+        let receiver = open_device(&test, "receiver");
+        assert!(sync(&sender, &doc).conflicts.is_empty());
+        assert!(sync(&receiver, &doc).conflicts.is_empty());
+
+        let fresh = open_device(&test, "fresh");
+        assert!(sync(&fresh, &doc).conflicts.is_empty());
+        for device in [&sender, &receiver, &fresh] {
+            assert_no_source(device);
+            let moved = device.root().join(DESTINATION_PAGE);
+            assert_eq!(node_id(&moved), page_id);
+            assert_eq!(node_id(&moved.join(SUBPAGE)), subpage_id);
+            assert_eq!(page::load_page(&moved).expect("load moved page").format, format);
+            assert_eq!(fs::read(moved.join(ATTACHMENT)).expect("read attachment"), b"background information");
+            assert_eq!(fs::read_to_string(moved.join("ink.svg")).expect("read moved ink"), edited_ink);
+        }
+    }
+}
+
+#[test]
+fn a_copy_keeps_both_pages_and_sync_still_restores_an_ordinary_missing_page() {
+    for format in PageFormat::ALL {
+        let test = TempDir::new("drive-copy-and-ordinary-missing-file");
+        let (mut sender, receiver, doc) = prepare_devices(&test, format);
+        let copied = transfer(&mut sender, "node.copy");
+        assert_ne!(node_id(&copied), node_id(&sender.root().join(SOURCE_PAGE)));
+        assert!(sync(&sender, &doc).conflicts.is_empty());
+        assert!(sync(&receiver, &doc).conflicts.is_empty());
+
+        let original = receiver.root().join(SOURCE_PAGE);
+        let copy = receiver.root().join(DESTINATION_PAGE);
+        assert_eq!(node_id(&original), node_id(&sender.root().join(SOURCE_PAGE)));
+        assert_eq!(node_id(&copy), node_id(&copied));
+        let original_id = node_id(&original);
+        fs::remove_dir_all(&original).expect("remove the original as an ordinary filesystem deletion");
+        let restored = sync(&receiver, &doc);
+        assert!(restored.downloaded.contains(&format!("{SOURCE_PAGE}/{}", format.file_name())));
+        assert_eq!(node_id(&original), original_id);
+        assert_eq!(fs::read(original.join(ATTACHMENT)).expect("restore attachment"), b"background information");
+        assert!(original.join(SUBPAGE).is_dir());
+        assert!(copy.join(ATTACHMENT).is_file());
+    }
+}
+
+#[test]
+fn a_receivers_concurrent_page_edit_conflicts_at_the_new_path() {
+    for format in PageFormat::ALL {
+        let test = TempDir::new("drive-move-receiver-conflict");
+        let (mut sender, receiver, doc) = prepare_devices(&test, format);
+        save_edit(&receiver.root().join(SOURCE_PAGE), format, "Receiver kept editing");
+        let moved = transfer(&mut sender, "node.move");
+        save_edit(&moved, format, "Sender edited after moving");
+        assert!(sync(&sender, &doc).conflicts.is_empty());
+        let report = sync(&receiver, &doc);
+        assert_conflict_at_destination(&receiver, &report, "Receiver kept editing", "Sender edited after moving");
+        assert!(sync(&receiver, &doc).conflicts.is_empty(), "the same revision should not create another conflict");
+        assert_no_source(&receiver);
+    }
+}
+
+#[test]
+fn a_move_during_sync_retries_the_remote_edit_at_the_new_path() {
+    for format in PageFormat::ALL {
+        let test = TempDir::new("drive-move-in-flight");
+        let (sender, mut receiver, doc) = prepare_devices(&test, format);
+        let original = sender.root().join(SOURCE_PAGE);
+        save_edit(&original, format, "Sender edited during sync");
+        sync(&sender, &doc);
+        let staged = stage(&receiver, &doc);
+        assert!(staged.touched_local_paths().iter().any(|path| path.starts_with(SOURCE_PAGE)));
+
+        let moved = transfer(&mut receiver, "node.move");
+        save_edit(&moved, format, "Receiver edited after moving");
+        assert!(apply_staged_sync(staged, &receiver.settings).is_err(), "staged edit must retry after a move");
+        assert_no_source(&receiver);
+        let report = sync(&receiver, &doc);
+        assert_conflict_at_destination(&receiver, &report, "Receiver edited after moving", "Sender edited during sync");
+    }
+}
+
+#[test]
+fn a_new_destination_created_after_staging_prevents_the_rename() {
+    let test = TempDir::new("drive-move-occupied");
+    let (mut sender, receiver, doc) = prepare_devices(&test, PageFormat::Html);
+    transfer(&mut sender, "node.move");
+    sync(&sender, &doc);
+    let incoming = stage(&receiver, &doc);
+    let target = receiver.root().join(DESTINATION_PAGE);
+    fs::create_dir(&target).expect("a new, unrelated directory");
+    fs::write(target.join("draft.txt"), "Keep this").expect("occupy destination");
+    assert!(apply_staged_sync(incoming, &receiver.settings).is_err());
+    assert_eq!(fs::read_to_string(target.join("draft.txt")).expect("unrelated draft"), "Keep this");
+    assert!(receiver.root().join(SOURCE_PAGE).join(ATTACHMENT).is_file());
+    assert!(tree::read_node(&target).is_none());
+}

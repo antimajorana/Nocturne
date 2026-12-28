@@ -117,7 +117,7 @@ impl LibraryGrid {
             egui::ScrollArea::vertical().id_salt("studio-library-tree-scroll").auto_shrink([false, false]).show(ui, |ui| {
                 ui.spacing_mut().interact_size.y = TARGET;
                 if drawer {
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.allocate_ui_with_layout(vec2(ui.available_width(), TARGET), Layout::right_to_left(Align::Center), |ui| {
                         let name = crate::tl_id!("ui.close");
                         let response = control_at(ui, name, None, ui.available_width().min(64.0), false, t, Some(Id::unique(DRAWER_CLOSE)));
                         if response.clicked() {
@@ -133,11 +133,15 @@ impl LibraryGrid {
                 for (id, name, count, icon, scope) in views {
                     let active = self.scope.as_ref() == Some(&scope);
                     if sidebar_pill(ui, (Path::new(id), name, count), icon, (active, 0, None), None, t, &mut out.actions).0 {
+                        self.clear_search();
                         self.scope = Some(scope);
                         if drawer {
                             self.drawer_open = false;
                         }
                     }
+                }
+                if control(ui, crate::tl_id!("ui.deleted_pages"), Some(Icon::Undo), ui.available_width(), false, t).clicked() {
+                    out.ribbon_acts.push(Act::RecycleBin);
                 }
                 ui.add_space(19.0);
                 ui.add(egui::Label::new(RichText::new(crate::tl_id!("ui.notebooks")).strong().size(16.0).color(t.text)).truncate());
@@ -209,6 +213,7 @@ impl LibraryGrid {
                 self.expanded.insert(node.path.clone());
             }
         } else if select {
+            self.clear_search();
             self.scope = Some(LibraryScope::Node(node.path.clone()));
             if has_children {
                 self.expanded.insert(node.path.clone());
@@ -427,7 +432,7 @@ impl LibraryGrid {
     }
 }
 
-fn breadcrumb(tree: &[Node], path: &Path) -> String {
+pub(crate) fn breadcrumb(tree: &[Node], path: &Path) -> String {
     let labels: Vec<_> = path.ancestors().filter_map(|ancestor| find_node(tree, ancestor).map(|node| node.info.title.as_str())).collect();
     labels.into_iter().rev().collect::<Vec<_>>().join(" / ")
 }
@@ -445,6 +450,7 @@ fn more_menu(ui: &mut Ui, sync_busy: bool, sync_configured: bool, t: &Tokens, ou
                 ui.close();
             }
         };
+        action(ui, crate::tl_id!("ui.deleted_pages"), Act::RecycleBin);
         action(ui, crate::tl_id!("ui.use_classic_tree"), Act::LibraryView(LibraryView::ClassicTree));
         ui.separator();
         if sync_configured {

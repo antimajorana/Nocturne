@@ -227,6 +227,42 @@ fn lasso_controls_recolour_copy_and_delete_editable_ink() {
 }
 
 #[test]
+fn canvas_recents_switch_pages_and_offer_tabs_without_opening_the_library() {
+    use nocturne_model::NodeKind;
+
+    let (tmp, _, app, page) = make_ipad_app("canvas-recent-pages");
+    drop(app);
+    let settings = Settings::at(tmp.path().join("cfg/settings.toml"));
+    let root = tmp.path().join("notebooks");
+    let section = page.parent().expect("section");
+    let sketch = nocturne_store::ops::create_node(section, "Sketch", NodeKind::Page, None, &settings).expect("sketch");
+    let journal = nocturne_store::ops::create_node(section, "Journal", NodeKind::Page, None, &settings).expect("journal");
+    let mut app = NocturneApp::new(Session::new(&root, settings.clone()).expect("reload notebook tree"));
+    app.open_path(&sketch.to_string_lossy());
+    let mut h = harness(app);
+    draw_ink(&mut h);
+    let bounds = h.state().ink_bounds().expect("ink in sketch");
+    h.state_mut().open_path(&journal.to_string_lossy());
+    h.run();
+    assert!(h.state().ink_bounds().is_none());
+    click_label(&mut h, "More...");
+    assert!(h.query_by_label("More options").is_none());
+    click_label(&mut h, "Recent pages");
+    click_label(&mut h, "Sketch");
+    assert_eq!(h.state().ink_bounds(), Some(bounds));
+    assert!(h.query_by_label("Recent page tabs").is_none(), "the menu closed");
+    click_label(&mut h, "More...");
+    click_label(&mut h, "Recent pages");
+    click_label(&mut h, "Recent page tabs");
+    assert_eq!(settings.get("show_recent_tabs").as_deref(), Some("true"));
+    h.key_press(egui::Key::Escape);
+    h.run();
+    click_label(&mut h, "Journal");
+    assert!(h.state().ink_bounds().is_none());
+    assert_eq!(nocturne_store::page::load_ink_drawing(&sketch).expect("saved").strokes.len(), 1);
+}
+
+#[test]
 fn canvas_menu_changes_paper_per_page_and_keeps_navigation_available() {
     let (_tmp, _, app, page) = make_ipad_app("canvas-paper");
     let mut h = harness(app);
@@ -242,9 +278,10 @@ fn canvas_menu_changes_paper_per_page_and_keeps_navigation_available() {
     h.key_press(egui::Key::Escape);
     h.run();
     click_label(&mut h, "More...");
-    click_label(&mut h, "Hide mini map");
+    click_label(&mut h, "Fold the canvas minimap");
+    assert!(h.get_by_label("Expand the canvas minimap").rect().height() >= 44.0);
     click_label(&mut h, "More...");
-    click_label(&mut h, "Show canvas minimap");
+    click_label(&mut h, "Expand the canvas minimap");
     let before = h.state().zoom_percent();
     click_label(&mut h, "More...");
     click_label(&mut h, "Lock zoom level");
@@ -883,4 +920,42 @@ fn ocr_convert_pill_does_not_overlap_selection_actions_pill_near_top_or_bottom_e
         let ocr_rect = h.ctx.memory(|m| m.area_rect(egui::Id::unique("math-ocr-convert"))).expect("ocr convert pill");
         assert!(!sel_rect.intersects(ocr_rect), "{label}: selection pill {sel_rect:?} and OCR convert pill {ocr_rect:?} must not overlap");
     }
+}
+
+#[test]
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+fn a_page_open_on_the_receiving_device_follows_a_drive_move() {
+    use nocturne_engine::{Output, Params, sync::DriveFile};
+    let (tmp, _, mut app, page) = make_ipad_app("drive-open-page-move");
+    let zip = tmp.path().join("Notebooks.zip");
+    DriveFile::create(&zip, app.session().root()).expect("drive document");
+    let config: Params = [("provider".into(), "google_drive".into()), ("sync_file".into(), zip.to_string_lossy().to_string())].into_iter().collect();
+    app.session_mut().run("sync.configure", &config).expect("connect receiver");
+    app.session_mut().run("sync.now", &Params::new()).expect("sync baseline");
+    let mut sender = Session::new(&tmp.path().join("sender"), Settings::at(tmp.path().join("other/config.toml"))).expect("second device");
+    sender.run("sync.configure", &config).expect("connect second device");
+    sender.run("sync.now", &Params::new()).expect("receive baseline");
+    let mut h = harness(app);
+    let old = page.strip_prefix(h.state().session().root()).expect("page path");
+    let section = nocturne_store::ops::create_notebook(sender.root(), "Travel", None, &sender.settings).expect("create notebook");
+    let dest = nocturne_store::ops::create_node(&section, "Trips", nocturne_model::NodeKind::Section, None, &sender.settings).expect("section");
+    let args = [("path".into(), old.to_string_lossy().into_owned()), ("to".into(), dest.to_string_lossy().into_owned())].into_iter().collect();
+    let Output::Path(new) = sender.run("node.move", &args).expect("move page") else { panic!("missing new path") };
+    sender.run("sync.now", &Params::new()).expect("sync moved page");
+    let ctx = h.ctx.clone();
+    h.state_mut().sync_now(&ctx);
+    for _ in 0..200 {
+        h.step();
+        if h.state().studio_notice().is_some() {
+            break;
+        }
+        thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(h.state().studio_notice().is_some_and(|s| s.contains("Google Drive")), "{}", h.state().status());
+    assert!(!page.exists());
+    let moved = h.state().session().root().join(new.strip_prefix(sender.root()).expect("relative move"));
+    h.state_mut().set_body("Still editing on the iPad");
+    h.state_mut().save_open_page();
+    assert!(nocturne_store::page::load_page(&moved).expect("received").body.contains("Still editing on the iPad"));
+    assert!(!page.exists(), "saving the open note must not recreate its old directory");
 }

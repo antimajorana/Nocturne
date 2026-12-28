@@ -819,7 +819,7 @@
 @id	ui.canvas_hide_map	미니맵 숨기기
 @id	ui.canvas_lock	확대 비율 잠금
 @id	ui.canvas_unlock	확대 비율 잠금 해제
-@id	ui.canvas_options	추가 옵션
+@id	ui.recent_pages	최근 페이지
 @id	ui.floating_pencils	플로팅
 @id	ui.canvas_back	페이지 메뉴
 @id	ui.page_move.title	페이지 이동
@@ -844,3 +844,5 @@
 @id	ui.library.create_notes	노트 만들기
 @id	ui.library.my_notes	내 노트
 @id	ui.library.page_actions	{title} 페이지 작업
+@id	ui.deleted_pages	삭제된 페이지
+@id	ui.no_deleted_pages	삭제된 페이지가 없습니다.

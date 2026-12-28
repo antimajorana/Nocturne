@@ -819,7 +819,7 @@
 @id	ui.canvas_hide_map	Ocultar minimapa
 @id	ui.canvas_lock	Bloquear zoom
 @id	ui.canvas_unlock	Desbloquear zoom
-@id	ui.canvas_options	Más opciones
+@id	ui.recent_pages	Páginas recientes
 @id	ui.floating_pencils	Flotante
 @id	ui.canvas_back	Menú de página
 @id	ui.page_move.title	Mover página
@@ -844,3 +844,5 @@
 @id	ui.library.create_notes	Crear notas
 @id	ui.library.my_notes	Mis notas
 @id	ui.library.page_actions	Acciones para {title}
+@id	ui.deleted_pages	Páginas eliminadas
+@id	ui.no_deleted_pages	No hay páginas eliminadas.

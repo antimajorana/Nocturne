@@ -369,6 +369,18 @@ fn view_zoom_lock(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
     Ok(Output::Json(serde_json::json!({ "zoom_locked": locked })))
 }
 
+fn view_minimap(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    let mode = req(p, "mode")?;
+    let (show, collapsed) = match mode {
+        "collapsed" => ("true", "true"),
+        "expanded" => ("true", "false"),
+        "hidden" => ("false", "false"),
+        _ => return Err(EngineError::BadParam("mode must be collapsed, expanded, or hidden".into())),
+    };
+    s.settings.set_many(&[("show_minimap", show), ("minimap_collapsed", collapsed)])?;
+    Ok(Output::Json(serde_json::json!({ "mode": mode })))
+}
+
 fn view_tablet_tools(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
     let minimized = match req(p, "minimized")? {
         "true" => true,
@@ -1110,6 +1122,13 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
         run: view_zoom_lock,
     },
     CommandSpec {
+        id: "view.minimap",
+        label: "Collapse, expand or hide the canvas minimap",
+        params: "mode (required): collapsed, expanded or hidden",
+        changes_tree: false,
+        run: view_minimap,
+    },
+    CommandSpec {
         id: "view.tablet_tools",
         label: "Minimize or expand the Tablet Studio tools",
         params: "minimized (required): true or false",
@@ -1408,6 +1427,29 @@ mod tests {
         assert_eq!(s.settings.get("tablet_tools_minimized").as_deref(), Some("true"));
         assert!(s.run("view.tablet_tools", &p(&[("minimized", "other")])).is_err());
         assert_eq!(s.settings.get("tablet_tools_minimized").as_deref(), Some("true"));
+    }
+
+    #[test]
+    fn minimap_command_validates_and_persists_each_mode() {
+        let temp = TempDir::new("minimap-command");
+        let mut s = session(&temp);
+        for (mode, show, collapsed) in
+            [("collapsed", "true", "true"), ("expanded", "true", "false"), ("collapsed", "true", "true"), ("hidden", "false", "false")]
+        {
+            let result = s.run("view.minimap", &p(&[("mode", mode)])).expect("set minimap mode");
+            let Output::Json(result) = result else {
+                panic!("expected minimap mode JSON");
+            };
+            assert_eq!(result, serde_json::json!({ "mode": mode }));
+            let saved = session(&temp).settings;
+            assert_eq!(saved.get("show_minimap").as_deref(), Some(show));
+            assert_eq!(saved.get("minimap_collapsed").as_deref(), Some(collapsed));
+        }
+
+        let before = std::fs::read(s.settings.path()).expect("saved minimap mode");
+        assert!(matches!(s.run("view.minimap", &p(&[("mode", "other")])), Err(EngineError::BadParam(_))));
+        assert!(matches!(s.run("view.minimap", &Params::new()), Err(EngineError::MissingParam("mode"))));
+        assert_eq!(std::fs::read(s.settings.path()).expect("retained minimap mode"), before);
     }
 
     #[test]

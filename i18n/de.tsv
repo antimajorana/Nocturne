@@ -819,7 +819,7 @@
 @id	ui.canvas_hide_map	Minikarte ausblenden
 @id	ui.canvas_lock	Zoom sperren
 @id	ui.canvas_unlock	Zoom entsperren
-@id	ui.canvas_options	Weitere Optionen
+@id	ui.recent_pages	Zuletzt geöffnete Seiten
 @id	ui.floating_pencils	Schwebend
 @id	ui.canvas_back	Seitenmenü
 @id	ui.page_move.title	Seite verschieben
@@ -844,3 +844,5 @@
 @id	ui.library.create_notes	Notizen erstellen
 @id	ui.library.my_notes	Meine Notizen
 @id	ui.library.page_actions	Aktionen für {title}
+@id	ui.deleted_pages	Gelöschte Seiten
+@id	ui.no_deleted_pages	Keine gelöschten Seiten.

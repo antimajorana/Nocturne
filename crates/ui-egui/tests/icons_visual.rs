@@ -24,7 +24,7 @@ fn gpu() -> std::sync::MutexGuard<'static, ()> {
 
 const CANVAS: f32 = 40.0;
 const SIZE: f32 = 17.0;
-const ALL: [Icon; 67] = [
+const ALL: [Icon; 68] = [
     Icon::Notebook,
     Icon::SectionGroup,
     Icon::SectionGroupOpen,
@@ -58,6 +58,7 @@ const ALL: [Icon; 67] = [
     Icon::DirAuto,
     Icon::ParaAuto,
     Icon::Bars,
+    Icon::Settings,
     Icon::AlignLeft,
     Icon::AlignCenter,
     Icon::AlignRight,
@@ -151,6 +152,7 @@ fn name(icon: Icon) -> &'static str {
         Icon::Diagram => "diagram",
         Icon::Quote => "quote",
         Icon::Bars => "bars",
+        Icon::Settings => "settings",
         Icon::AlignLeft => "align-left",
         Icon::AlignCenter => "align-center",
         Icon::AlignRight => "align-right",
@@ -447,6 +449,14 @@ fn reference(painter: &Painter, origin: Pos2, color: Color32, icon: Icon, nudge:
         Icon::Quote => vec![
             open(&[(9.0, 6.0), (5.0, 9.0), (5.0, 13.0), (9.0, 13.0), (9.0, 9.0), (5.0, 9.0)]),
             open(&[(19.0, 6.0), (15.0, 9.0), (15.0, 13.0), (19.0, 13.0), (19.0, 9.0), (15.0, 9.0)]),
+        ],
+        Icon::Settings => vec![
+            seg((3.0, 7.5), (11.5, 7.5)),
+            seg((16.5, 7.5), (21.0, 7.5)),
+            Shape::circle_stroke(at(14.0, 7.5), SIZE * 2.5 / 24.0, stroke),
+            seg((3.0, 16.5), (7.5, 16.5)),
+            seg((12.5, 16.5), (21.0, 16.5)),
+            Shape::circle_stroke(at(10.0, 16.5), SIZE * 2.5 / 24.0, stroke),
         ],
         Icon::Bars => vec![open(&[(4.0, 7.0), (20.0, 7.0)]), open(&[(4.0, 12.0), (20.0, 12.0)]), open(&[(4.0, 17.0), (20.0, 17.0)])],
         Icon::AlignLeft => vec![open(&[(4.0, 6.0), (20.0, 6.0)]), open(&[(4.0, 12.0), (15.0, 12.0)]), open(&[(4.0, 18.0), (20.0, 18.0)])],

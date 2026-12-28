@@ -828,7 +828,7 @@
 @id	ui.canvas_hide_map	Masquer la mini-carte
 @id	ui.canvas_lock	Verrouiller le zoom
 @id	ui.canvas_unlock	Déverrouiller le zoom
-@id	ui.canvas_options	Plus d’options
+@id	ui.recent_pages	Pages récentes
 @id	ui.floating_pencils	Flottant
 @id	ui.canvas_back	Menu de la page
 @id	ui.page_move.title	Déplacer la page
@@ -853,3 +853,5 @@
 @id	ui.library.create_notes	Créer des notes
 @id	ui.library.my_notes	Mes notes
 @id	ui.library.page_actions	Actions pour {title}
+@id	ui.deleted_pages	Pages supprimées
+@id	ui.no_deleted_pages	Aucune page supprimée.

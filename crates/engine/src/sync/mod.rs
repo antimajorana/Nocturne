@@ -187,6 +187,9 @@ pub struct SyncReport {
     pub downloaded: Vec<String>,
     pub trashed_remote: Vec<String>,
     pub trashed_local: Vec<String>,
+    /// Original and destination page directories, relative to the sync root.
+    pub moved_local: Vec<(String, String)>,
+    pub moved_remote: Vec<(String, String)>,
     pub conflicts: Vec<String>,
     pub unchanged: usize,
     pub finished_unix_secs: u64,
@@ -201,6 +204,8 @@ impl SyncReport {
             "downloaded": self.downloaded,
             "trashed_remote": self.trashed_remote,
             "trashed_local": self.trashed_local,
+            "moved_local": self.moved_local,
+            "moved_remote": self.moved_remote,
             "conflicts": self.conflicts,
             "unchanged": self.unchanged,
             "finished_unix_secs": self.finished_unix_secs,

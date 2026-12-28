@@ -819,7 +819,7 @@
 @id	ui.canvas_hide_map	پنهان کردن نقشهٔ کوچک
 @id	ui.canvas_lock	قفل کردن بزرگ‌نمایی
 @id	ui.canvas_unlock	باز کردن قفل بزرگ‌نمایی
-@id	ui.canvas_options	گزینه‌های بیشتر
+@id	ui.recent_pages	صفحه‌های اخیر
 @id	ui.floating_pencils	شناور
 @id	ui.canvas_back	منوی صفحه
 @id	ui.page_move.title	انتقال صفحه
@@ -844,3 +844,5 @@
 @id	ui.library.create_notes	ایجاد یادداشت
 @id	ui.library.my_notes	یادداشت‌های من
 @id	ui.library.page_actions	عملیات صفحهٔ {title}
+@id	ui.deleted_pages	صفحه‌های حذف‌شده
+@id	ui.no_deleted_pages	هیچ صفحهٔ حذف‌شده‌ای وجود ندارد.

@@ -1238,7 +1238,7 @@
 @id	ui.canvas_hide_map	$$$Hide mini map@@@
 @id	ui.canvas_lock	$$$Lock zoom level@@@
 @id	ui.canvas_unlock	$$$Unlock zoom level@@@
-@id	ui.canvas_options	$$$More options@@@
+@id	ui.recent_pages	$$$Recent pages@@@
 @id	ui.floating_pencils	$$$Floating@@@
 @id	ui.canvas_back	$$$Page menu@@@
 @id	ui.page_move.title	$$$Move page@@@
@@ -1263,3 +1263,5 @@
 @id	ui.library.create_notes	$$$Create Notes@@@
 @id	ui.library.my_notes	$$$My Notes@@@
 @id	ui.library.page_actions	$$$Page actions for {title}@@@
+@id	ui.deleted_pages	$$$Deleted pages@@@
+@id	ui.no_deleted_pages	$$$No deleted pages.@@@

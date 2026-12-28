@@ -78,7 +78,7 @@ impl Workspace {
         self.before_focus.is_some()
     }
 
-    fn tabs_visible(&self) -> bool {
+    pub(super) fn tabs_visible(&self) -> bool {
         self.tabs.unwrap_or(false)
     }
 }
@@ -232,7 +232,7 @@ impl NocturneApp {
         }
     }
 
-    fn open_from_workspace(&mut self, path: &Path) {
+    pub(super) fn open_from_workspace(&mut self, path: &Path) {
         if self.editor.as_ref().is_some_and(|ed| ed.dir == path) {
             return;
         }

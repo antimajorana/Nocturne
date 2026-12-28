@@ -1,11 +1,16 @@
 //! Collapsible infinite-canvas minimap and 1-tap Fit All Content math.
 
 use crate::icons::{self, Icon};
-use crate::theme::Tokens;
+use crate::theme::{RADIUS_PILL, RADIUS_POPUP, Tokens};
 use crate::touch_ux::{MAX_ZOOM_PERCENT, MIN_ZOOM_PERCENT};
-use egui::{Context, Id, Order, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2, pos2, vec2};
+use egui::{Context, CursorIcon, Galley, Id, Order, Pos2, Rect, Sense, Stroke, StrokeKind, TextStyle, Ui, Vec2, pos2, vec2};
+use std::sync::Arc;
 
 const MAP_W: f32 = 198.0;
+const TOGGLE_SIZE: f32 = 44.0;
+const CHIP_PADDING: f32 = 12.0;
+const CHIP_GAP: f32 = 7.0;
+const GLYPH_SIZE: f32 = 18.0;
 const DEFAULT_SHEET_W: f32 = 780.0;
 const DEFAULT_SHEET_H: f32 = 520.0;
 
@@ -109,26 +114,27 @@ pub fn show(
     tokens: &Tokens,
 ) -> MinimapOut {
     let mut out = MinimapOut::default();
-    if view_rect.width() < 240.0 || view_rect.height() < 180.0 {
+    let free_rect = Rect::from_min_max(view_rect.min + vec2(0.0, top_clearance.max(0.0)), view_rect.max - vec2(right_clearance.max(0.0), 0.0));
+    if free_rect.width().min(free_rect.height()) < TOGGLE_SIZE {
         return out;
     }
-    #[allow(clippy::cast_precision_loss)]
-    let zoom_scale = (zoom_percent as f32 / 100.0).max(0.05);
-    let content_page = content_bounds_page(container_frames, stroke_bounds);
-    let view_page = viewport_in_page(view_rect, origin, zoom_scale);
+    // Reduce the outer margins in a narrow pane while keeping the full touch target.
+    let inset = ((free_rect.size() - Vec2::splat(TOGGLE_SIZE)) * 0.5).clamp(Vec2::ZERO, Vec2::splat(12.0));
+    let available = free_rect.shrink2(inset);
+    let chip_label = collapsed
+        .then(|| {
+            let font = TextStyle::Button.resolve(&ctx.style_of(ctx.theme()));
+            ctx.fonts_mut(|f| f.layout_no_wrap(crate::tl_id!("ui.minimap").to_owned(), font, tokens.text))
+        })
+        .filter(|label| chip_width(label) <= available.width());
+    let panel_w = if collapsed {
+        chip_label.as_deref().map_or(TOGGLE_SIZE, chip_width)
+    } else {
+        (view_rect.width() * 0.17).clamp(124.0, MAP_W).min(available.width())
+    };
+    let panel_h = if collapsed { TOGGLE_SIZE } else { (panel_w * 0.75).max(64.0).min(available.height()) };
+    let min_pos = available.right_top() - vec2(panel_w, 0.0);
     let drag_world_id = Id::new("infinite-canvas-minimap-drag-world");
-    // Anchor the map to the page. A small pan should move the viewport indicator
-    // without chasing it by recentering the entire map.
-    let workspace = Rect::from_center_size(content_page.center(), view_page.size() * 2.5);
-    let live_world = content_page.union(workspace).union(view_page).expand(24.0);
-    let world = ctx.data(|d| d.get_temp::<Rect>(drag_world_id)).unwrap_or(live_world);
-
-    let panel_w = if collapsed { 74.0 } else { (view_rect.width() * 0.17).clamp(124.0, MAP_W) };
-    let panel_h = if collapsed { 44.0 } else { panel_w * 0.75 };
-    let max_x = view_rect.max.x - 12.0 - right_clearance.max(0.0);
-    // Top right, as the reference canvas has it: under whatever already sits along the top edge.
-    let min_y = view_rect.min.y + 12.0 + top_clearance.max(0.0);
-    let min_pos = pos2((max_x - panel_w).max(view_rect.min.x + 8.0), min_y.min((view_rect.max.y - panel_h - 8.0).max(view_rect.min.y + 8.0)));
 
     let area_resp =
         egui::Area::new(Id::new("infinite-canvas-minimap")).order(Order::Foreground).fixed_pos(min_pos).constrain(false).movable(false).show(
@@ -136,10 +142,19 @@ pub fn show(
             |ui| {
                 ui.set_width(panel_w);
                 if collapsed {
-                    let expand = egui::Button::new(crate::tl_id!("ui.minimap")).min_size(vec2(panel_w, panel_h)).corner_radius(22);
-                    out.toggle_collapsed = ui.add(expand).on_hover_text(crate::tl_id!("ui.expand_minimap")).clicked();
+                    let (chip_rect, _) = ui.allocate_exact_size(vec2(panel_w, panel_h), Sense::hover());
+                    out.toggle_collapsed = toggle_button(ui, chip_rect, collapsed, chip_label, tokens);
                     ctx.data_mut(|d| d.remove::<Rect>(drag_world_id));
                 } else {
+                    #[allow(clippy::cast_precision_loss)]
+                    let zoom_scale = (zoom_percent as f32 / 100.0).max(0.05);
+                    let content_page = content_bounds_page(container_frames, stroke_bounds);
+                    let view_page = viewport_in_page(view_rect, origin, zoom_scale);
+                    // A small pan should move the viewport outline without recentering the map.
+                    let workspace = Rect::from_center_size(content_page.center(), view_page.size() * 2.5);
+                    let live_world = content_page.union(workspace).union(view_page).expand(24.0);
+                    let world = ctx.data(|d| d.get_temp::<Rect>(drag_world_id)).unwrap_or(live_world);
+
                     let (map_rect, resp) = ui.allocate_exact_size(vec2(panel_w, panel_h), Sense::click_and_drag());
                     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, crate::tl_id!("ui.minimap_canvas_tip")));
                     let painter = ui.painter_at(map_rect);
@@ -196,6 +211,8 @@ pub fn show(
                         icons::paint(&painter, Rect::from_center_size(c, vec2(8.0, 8.0)), Icon::Pointer, tokens.accent);
                     }
 
+                    let fold_rect = Rect::from_min_size(map_rect.right_top() - vec2(TOGGLE_SIZE, 0.0), Vec2::splat(TOGGLE_SIZE));
+                    out.toggle_collapsed = toggle_button(ui, fold_rect, collapsed, None, tokens);
                     resp.context_menu(|ui| {
                         crate::ribbon::mark_popup_open(ui.ctx());
                         ui.set_min_width(170.0);
@@ -203,7 +220,7 @@ pub fn show(
                         out.fit_all = ui.button(crate::tl_id!("ui.fit_all_content")).clicked();
                         out.last_stroke = ui.add_enabled(!stroke_bounds.is_empty(), egui::Button::new(crate::tl_id!("ui.last_stroke"))).clicked();
                         out.bookmarks = ui.button(crate::tl_id!("ui.canvas_bookmarks")).clicked();
-                        out.toggle_collapsed = ui.button(crate::tl_id!("ui.collapse_minimap")).clicked();
+                        out.toggle_collapsed |= ui.button(crate::tl_id!("ui.collapse_minimap")).clicked();
                         if out.fit_all || out.last_stroke || out.bookmarks || out.toggle_collapsed {
                             ui.close();
                         }
@@ -232,6 +249,41 @@ pub fn show(
         );
     out.occupied_rect = Some(area_resp.response.rect);
     out
+}
+
+fn chip_width(label: &Galley) -> f32 {
+    (label.size().x + CHIP_PADDING * 2.0 + GLYPH_SIZE + CHIP_GAP).ceil()
+}
+
+fn toggle_button(ui: &Ui, rect: Rect, collapsed: bool, label: Option<Arc<Galley>>, tokens: &Tokens) -> bool {
+    let action = if collapsed { crate::tl_id!("ui.expand_minimap") } else { crate::tl_id!("ui.collapse_minimap") };
+    // Register the corner control above the map with drag sense so a gesture that starts on
+    // the control can't become a pan when the pointer leaves it. Keep the ID across states.
+    let response = ui.interact(rect, ui.make_persistent_id("minimap-toggle"), Sense::click_and_drag());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, action));
+    let pressed = response.is_pointer_button_down_on();
+    let focused = response.has_focus();
+    let (fill, border) = if pressed {
+        (tokens.row_selected, tokens.accent)
+    } else if response.hovered() {
+        (tokens.row_hover, tokens.border)
+    } else {
+        (tokens.surface_elevated, tokens.border)
+    };
+    let stroke = if focused { Stroke::new(2.0, tokens.accent) } else { Stroke::new(1.0, border) };
+    let face = if collapsed { rect } else { rect.shrink(5.0) };
+    let radius = if collapsed { RADIUS_PILL } else { RADIUS_POPUP };
+    ui.painter().rect(face, radius, fill, stroke, StrokeKind::Inside);
+
+    let mut icon_center = face.center();
+    if let Some(label) = label {
+        let label_pos = pos2(face.left() + CHIP_PADDING, face.center().y - label.size().y * 0.5);
+        icon_center.x = label_pos.x + label.size().x + CHIP_GAP + GLYPH_SIZE * 0.5;
+        ui.painter().galley(label_pos, label, tokens.text);
+    }
+    let icon = if collapsed { Icon::FullPage } else { Icon::ExitFullPage };
+    icons::paint(ui.painter(), Rect::from_center_size(icon_center, Vec2::splat(GLYPH_SIZE)), icon, tokens.text);
+    response.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(action).clicked()
 }
 
 #[cfg(test)]

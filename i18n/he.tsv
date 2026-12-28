@@ -819,7 +819,7 @@
 @id	ui.canvas_hide_map	הסתרת המפה הממוזערת
 @id	ui.canvas_lock	נעילת רמת התצוגה
 @id	ui.canvas_unlock	שחרור נעילת רמת התצוגה
-@id	ui.canvas_options	אפשרויות נוספות
+@id	ui.recent_pages	דפים אחרונים
 @id	ui.floating_pencils	צף
 @id	ui.canvas_back	תפריט העמוד
 @id	ui.page_move.title	העברת עמוד
@@ -844,3 +844,5 @@
 @id	ui.library.create_notes	יצירת הערות
 @id	ui.library.my_notes	ההערות שלי
 @id	ui.library.page_actions	פעולות בעמוד {title}
+@id	ui.deleted_pages	דפים שנמחקו
+@id	ui.no_deleted_pages	אין דפים שנמחקו.

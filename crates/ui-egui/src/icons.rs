@@ -62,6 +62,8 @@ pub enum Icon {
     Quote,
     /// Three thin lines, well apart: show or hide the notebooks column.
     Bars,
+    /// A pair of horizontal adjustment sliders.
+    Settings,
     /// Three lines sharing a left edge: align the paragraph to the left.
     AlignLeft,
     /// Three lines sharing a centre: centre the paragraph.
@@ -311,6 +313,14 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             path(&[(19.0, 6.0), (15.0, 9.0), (15.0, 13.0), (19.0, 13.0), (19.0, 9.0), (15.0, 9.0)]),
         ],
         // Three lines, thin and well apart, for the button that hides the notebooks.
+        Icon::Settings => vec![
+            line((3.0, 7.5), (11.5, 7.5)),
+            line((16.5, 7.5), (21.0, 7.5)),
+            Shape::circle_stroke(g.p(14.0, 7.5), w * 2.5 / 24.0, stroke),
+            line((3.0, 16.5), (7.5, 16.5)),
+            line((12.5, 16.5), (21.0, 16.5)),
+            Shape::circle_stroke(g.p(10.0, 16.5), w * 2.5 / 24.0, stroke),
+        ],
         Icon::Bars => vec![path(&[(4.0, 7.0), (20.0, 7.0)]), path(&[(4.0, 12.0), (20.0, 12.0)]), path(&[(4.0, 17.0), (20.0, 17.0)])],
         Icon::AlignLeft => vec![path(&[(4.0, 6.0), (20.0, 6.0)]), path(&[(4.0, 12.0), (15.0, 12.0)]), path(&[(4.0, 18.0), (20.0, 18.0)])],
         Icon::AlignCenter => vec![path(&[(4.0, 6.0), (20.0, 6.0)]), path(&[(7.0, 12.0), (17.0, 12.0)]), path(&[(5.5, 18.0), (18.5, 18.0)])],
@@ -671,7 +681,7 @@ pub fn paint_moon(painter: &Painter, rect: Rect, color: Color32, behind: Color32
 mod tests {
     use super::*;
 
-    pub const ALL: [Icon; 68] = [
+    pub const ALL: [Icon; 69] = [
         Icon::Notebook,
         Icon::SectionGroup,
         Icon::SectionGroupOpen,
@@ -706,6 +716,7 @@ mod tests {
         Icon::DirAuto,
         Icon::ParaAuto,
         Icon::Bars,
+        Icon::Settings,
         Icon::AlignLeft,
         Icon::AlignCenter,
         Icon::AlignRight,

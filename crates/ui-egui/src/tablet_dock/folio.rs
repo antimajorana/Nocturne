@@ -39,7 +39,7 @@ pub(super) fn slots(roster: DockRoster, rack: &[Nib], history_in_header: bool) -
 
 /// Draw the pencil extending from the sleeve. The right dock mirrors the left dock.
 pub(super) fn paint_pencil(painter: &Painter, slot: Rect, dock: ToolbarDock, nib: Nib, active: bool, hovered: bool, t: &Tokens) {
-    let direction = if dock == ToolbarDock::Right { -1.0 } else { 1.0 };
+    let direction = if dock == ToolbarDock::Left { -1.0 } else { 1.0 };
     let reveal = if active {
         0.0
     } else if hovered {

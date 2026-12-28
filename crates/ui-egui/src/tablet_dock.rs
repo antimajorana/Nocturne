@@ -5,12 +5,15 @@ use crate::ribbon::{Act, Pointer, RackEdit, View};
 use crate::tablet_chrome::{DOCK_MARGIN, NIB_COLOURS, STUDIO_TARGET, paint_studio_btn_chrome, shown_nib_color, studio_icon_btn};
 use crate::tablet_nibs::{nib_colors_for_theme, nib_slot_size, nib_visual_rect, paint_nib_state, paint_upright_nib};
 use crate::theme::{RADIUS_PILL, RADIUS_POPUP, Tokens};
-use egui::{Align2, Context, CornerRadius, Id, Order, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+use egui::{Context, CornerRadius, Id, Order, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use nocturne_engine::{DockTool, ToolbarDock};
 
+mod edge;
 mod floating;
 mod folio;
-pub use floating::{pencil_case_expanded, show_floating_pencils};
+pub use edge::nearest_dock;
+use edge::{dock_anchor, dock_grip};
+pub use floating::show_floating_pencils;
 use folio::Slot;
 use nocturne_ink::{
     Tool,
@@ -63,9 +66,11 @@ pub fn show_pencil_pill_with_history(
     }
     let (pivot, anchor) = dock_anchor(dock_view, dock, edge_clearance);
     if view.tablet_tools_minimized {
-        return crate::tablet_chrome::show_minimized_tools(ctx, view_rect, pivot, anchor, t);
+        let launcher = pivot.anchor_size(anchor, egui::Vec2::splat(edge::LAUNCHER));
+        acts.extend(edge::launcher(ctx, view_rect, launcher, dock, true, view, t));
+        return (acts, Some(launcher));
     }
-    let extent = if vertical { (dock_view.height() - 2.0 * DOCK_MARGIN - 14.0).min(380.0) } else { dock_view.width() - 2.0 * DOCK_MARGIN - 22.0 };
+    let extent = if vertical { (dock_view.height() - 2.0 * DOCK_MARGIN - 14.0).min(640.0) } else { dock_view.width() - 2.0 * DOCK_MARGIN - 22.0 };
     let slots = folio::slots(studio.roster, view.rack, history_in_header);
     let natural_tools = slots
         .iter()
@@ -78,7 +83,7 @@ pub fn show_pencil_pill_with_history(
     let popover_open = palette_for.is_some() || eraser_open || (shapes_open && matches!(view.pointer, Pointer::Shape(_)));
     let popover_w = if vertical { (view_rect.width() - 112.0).clamp(72.0, 340.0) } else { (view_rect.width() - 52.0).clamp(72.0, 560.0) };
     let popover_h = (dock_view.height() - if vertical { 40.0 } else { 132.0 + edge_clearance }).max(72.0);
-    let default_area_w = if vertical { 66.0 } else { (natural_tools + 118.0).min(view_rect.width() - 2.0 * DOCK_MARGIN) };
+    let default_area_w = if vertical { 66.0 } else { (natural_tools + 166.0).min(view_rect.width() - 2.0 * DOCK_MARGIN) };
 
     let last_dock_id = Id::unique("studio-pencil-last-dock");
     let dock_changed = ctx.data_mut(|d| {
@@ -107,7 +112,7 @@ pub fn show_pencil_pill_with_history(
                     if options {
                         draw_tool_popovers(ui, view, t, vec2(popover_w, popover_h), &mut palette_for, eraser_open, shapes_open, &mut acts);
                     } else {
-                        let (moved_to, settings_tapped) = dock_row(ui, vertical, extent, natural_tools, view_rect, settings_open, t, |ui| {
+                        let (moved_to, settings_tapped, folded) = dock_row(ui, dock, extent, natural_tools, view_rect, settings_open, t, |ui| {
                             ui.spacing_mut().item_spacing.x = 4.0;
                             for slot in &slots {
                                 match *slot {
@@ -251,6 +256,9 @@ pub fn show_pencil_pill_with_history(
                         if let Some(edge) = moved_to {
                             acts.push(Act::ToolbarDock(edge));
                         }
+                        if folded {
+                            acts.push(Act::ToggleTabletTools);
+                        }
                         if settings_tapped {
                             acts.push(Act::ToggleToolSettings);
                         }
@@ -289,7 +297,7 @@ pub fn show_pencil_pill_with_history(
     let dismiss_popover = popover_open
         && (ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
             || ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !area_resp.response.rect.contains(p))));
-    if dismiss_popover {
+    if dismiss_popover || acts.iter().any(|a| matches!(a, Act::ToggleTabletTools | Act::ToolbarDock(_))) {
         (palette_for, eraser_open, shapes_open) = (None, false, false);
     }
     ctx.data_mut(|d| {
@@ -458,57 +466,26 @@ fn draw_tool_popovers(
     });
 }
 
-/// Where the tool bar is pinned for an edge: the point, and which point of the bar goes there.
-fn dock_anchor(view: Rect, dock: ToolbarDock, clearance: f32) -> (Align2, Pos2) {
-    let clear = clearance.max(0.0) + DOCK_MARGIN;
-    match dock {
-        ToolbarDock::Bottom => (Align2::CENTER_BOTTOM, pos2(view.center().x, (view.max.y - clear).max(view.min.y + 52.0))),
-        ToolbarDock::Top => (Align2::CENTER_TOP, pos2(view.center().x, (view.min.y + clear).min(view.max.y - 52.0))),
-        ToolbarDock::Left => (Align2::LEFT_CENTER, pos2(view.min.x + DOCK_MARGIN, view.center().y)),
-        ToolbarDock::Right => (Align2::RIGHT_CENTER, pos2((view.max.x - clear).max(view.min.x + 52.0), view.center().y)),
-    }
-}
-
-/// The edge of `view` nearest to `at`: where a tool bar let go there comes to rest.
-#[must_use]
-pub fn nearest_dock(view: Rect, at: Pos2) -> ToolbarDock {
-    let distances = [
-        (ToolbarDock::Bottom, view.max.y - at.y),
-        (ToolbarDock::Top, at.y - view.min.y),
-        (ToolbarDock::Left, at.x - view.min.x),
-        (ToolbarDock::Right, view.max.x - at.x),
-    ];
-    distances.into_iter().min_by(|a, b| a.1.total_cmp(&b.1)).map_or(ToolbarDock::Bottom, |(dock, _)| dock)
-}
-
-/// The strip along an edge that is outlined while the tool bar is dragged towards it.
-fn dock_target_rect(view: Rect, dock: ToolbarDock) -> Rect {
-    let inner = view.shrink(DOCK_MARGIN);
-    let (long, thick) = (0.6, 52.0);
-    match dock {
-        ToolbarDock::Bottom => Rect::from_center_size(pos2(inner.center().x, inner.max.y - thick / 2.0), vec2(inner.width() * long, thick)),
-        ToolbarDock::Top => Rect::from_center_size(pos2(inner.center().x, inner.min.y + thick / 2.0), vec2(inner.width() * long, thick)),
-        ToolbarDock::Left => Rect::from_center_size(pos2(inner.min.x + thick / 2.0, inner.center().y), vec2(thick, inner.height() * long)),
-        ToolbarDock::Right => Rect::from_center_size(pos2(inner.max.x - thick / 2.0, inner.center().y), vec2(thick, inner.height() * long)),
-    }
-}
-
 /// Lays the tool bar out along its length, across the page or down it: the grip it is dragged
 /// by, then its tools, then the plus for Tool settings.
 #[allow(clippy::too_many_arguments)]
 fn dock_row(
     ui: &mut Ui,
-    vertical: bool,
+    edge: ToolbarDock,
     room: f32,
     natural_tools: f32,
     view: Rect,
     settings_open: bool,
     t: &Tokens,
     add: impl FnOnce(&mut Ui),
-) -> (Option<ToolbarDock>, bool) {
-    let room = (room - 2.0 * STUDIO_TARGET - 8.0).max(STUDIO_TARGET);
+) -> (Option<ToolbarDock>, bool, bool) {
+    let vertical = edge.is_vertical();
+    // In a short lane the grip also opens Tool settings on tap.
+    let plus = room >= 4.0 * STUDIO_TARGET + 12.0;
+    let controls = if plus { 3.0 } else { 2.0 };
+    let room = (room - controls * (STUDIO_TARGET + 4.0)).max(STUDIO_TARGET);
     let content_extent = natural_tools.min(room);
-    let mut ends = (None, false);
+    let mut ends = (None, false, false);
     let row = |ui: &mut Ui| {
         ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
         let (dock, grip_clicked) = dock_grip(ui, view, vertical, t);
@@ -544,7 +521,8 @@ fn dock_row(
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), add);
                 });
         }
-        ends.1 = studio_icon_btn(ui, Icon::Plus, settings_open, true, crate::tl_id!("ui.tool_settings"), t).clicked() || grip_clicked;
+        ends.1 = (plus && studio_icon_btn(ui, Icon::Plus, settings_open, true, crate::tl_id!("ui.tool_settings"), t).clicked()) || grip_clicked;
+        ends.2 = edge::close_button(ui, edge, t);
     };
     if vertical {
         ui.vertical(|ui| {
@@ -555,37 +533,4 @@ fn dock_row(
         ui.horizontal_top(row);
     }
     ends
-}
-
-/// The grip the tool bar is dragged by. While it is dragged the edge it would land on is
-/// outlined; let go, it asks to be moved there.
-fn dock_grip(ui: &mut Ui, view: Rect, vertical: bool, t: &Tokens) -> (Option<ToolbarDock>, bool) {
-    let (rect, grip) = ui.allocate_exact_size(vec2(STUDIO_TARGET, STUDIO_TARGET), Sense::click_and_drag());
-    let grip = grip.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text(crate::tl_id!("ui.move_tool_bar"));
-    grip.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, crate::tl_id!("ui.move_tool_bar")));
-    paint_studio_btn_chrome(ui, rect, &grip, grip.dragged(), true, t);
-    let size = if vertical { vec2(22.0, 4.0) } else { vec2(4.0, 22.0) };
-    let colour = if grip.dragged() {
-        t.accent
-    } else if grip.hovered() {
-        t.text
-    } else {
-        t.muted
-    };
-    ui.painter().rect_filled(Rect::from_center_size(rect.center(), size), CornerRadius::same(3), colour);
-    let last_id = Id::unique("studio-dock-grip-at");
-    let at = ui.ctx().pointer_interact_pos().or_else(|| ui.data(|d| d.get_temp::<Pos2>(last_id)));
-    let Some(at) = at else { return (None, grip.clicked()) };
-    if grip.dragged() {
-        ui.data_mut(|d| d.insert_temp(last_id, at));
-        let painter = ui.ctx().layer_painter(egui::LayerId::new(Order::Foreground, Id::unique("studio-dock-target")));
-        let target = dock_target_rect(view, nearest_dock(view, at));
-        painter.rect_filled(target, CornerRadius::same(RADIUS_PILL), t.accent.gamma_multiply(0.10));
-        painter.rect_stroke(target, CornerRadius::same(RADIUS_PILL), Stroke::new(2.0, t.accent), StrokeKind::Inside);
-    }
-    if grip.drag_stopped() {
-        ui.data_mut(|d| d.remove::<Pos2>(last_id));
-        return (Some(nearest_dock(view, at)), false);
-    }
-    (None, grip.clicked())
 }

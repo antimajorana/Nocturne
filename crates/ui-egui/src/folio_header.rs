@@ -47,7 +47,7 @@ pub fn show_header_pill(
         bounds = area.response.rect;
         out = area.inner;
     }
-    let history = history_in_header(view_rect) && (input.view.docked || !crate::tablet_dock::pencil_case_expanded(ctx));
+    let history = history_in_header(view_rect) && (input.view.docked || input.view.tablet_tools_minimized);
     if history || input.focused {
         let anchor = if input.focused { pos2(view_rect.right() - edge, top) } else { pos2(bounds.right() + 8.0, top + 2.0) };
         egui::Area::new(Id::unique("folio-actions"))
@@ -148,7 +148,7 @@ pub(super) fn show_header(
         if floating {
             canvas_menu::popup(ui, &more, start.x, input, &mut out, t);
         } else {
-            egui::Popup::menu(&more).show(|ui| header_menu(ui, input, &mut out, false));
+            egui::Popup::menu(&more).show(|ui| header_menu(ui, input, &mut out, None));
         }
     });
     let search_field = Id::unique(crate::app::SEARCH_FIELD);
