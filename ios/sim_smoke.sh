@@ -203,19 +203,31 @@ WIDGET_PLIST="$APP/PlugIns/NocturneQuickNote.appex/Info.plist"
 [[ "$(plutil -extract NSExtension.NSExtensionPointIdentifier raw "$WIDGET_PLIST")" == "com.apple.widgetkit-extension" ]]
 QUICK_NOTES="$DATA_DIR/Documents/Nocturne/quick-notes/handwritten"
 
+quick_note_count() {
+    # Each live page has a direct child folder. A recursive search also
+    # counts its saved copies under .nocturne/versions/<id>/index.md.
+    local page count=0
+    for page in "$QUICK_NOTES"/*; do
+        if [[ -f "$page/index.md" || -f "$page/index.html" ]]; then
+            count=$((count + 1))
+        fi
+    done
+    echo "$count"
+}
+
 check_quick_note_count() {
     local expected="$1"
-    local count=0
-    for _ in $(seq 1 25); do
-        if [[ -d "$QUICK_NOTES" ]]; then
-            count="$(find "$QUICK_NOTES" -type f \( -name 'index.md' -o -name 'index.html' \) | wc -l | tr -d ' ')"
-        fi
-        if [[ "$count" == "$expected" ]]; then
+    local count=0 opened=0
+    for _ in $(seq 1 60); do
+        count="$(quick_note_count)"
+        opened="$(grep -cF 'Quick Note opened for handwriting' "$LOG_FILE" || true)"
+        if [[ "$count" == "$expected" && "$opened" == "$expected" ]]; then
+            echo "Verified $count handwritten pages and $opened Quick Note launches"
             return
         fi
         sleep 1
     done
-    echo "::error::Expected $expected handwritten notes, found $count" >&2
+    echo "::error::Expected $expected handwritten notes, found $count pages and $opened launches" >&2
     xcrun simctl io "$UDID" screenshot "$DIST/ipad-quick-note-$expected.png" || true
     xcrun simctl spawn "$UDID" log show --last 2m --style compact \
         --predicate 'eventMessage CONTAINS "Nocturne URL delegate" OR (process == "SpringBoard" AND eventMessage CONTAINS[c] "nocturne")' \

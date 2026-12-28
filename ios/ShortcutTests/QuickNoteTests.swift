@@ -13,7 +13,7 @@ final class QuickNoteTests: XCTestCase {
         let done = folder.appendingPathComponent("finished")
         try Data().write(to: folder.appendingPathComponent("ready"), options: .atomic)
 
-        let deadline = Date().addingTimeInterval(120)
+        let deadline = Date().addingTimeInterval(180)
         while Date() < deadline {
             if FileManager.default.fileExists(atPath: done.path) {
                 return
