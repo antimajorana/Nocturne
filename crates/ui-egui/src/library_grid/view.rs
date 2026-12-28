@@ -1,22 +1,26 @@
 //! Responsive Studio library layout. A compact drawer and the fixed sidebar use the same controls.
 
-use super::{ImportKind, LIBRARY_SEARCH_FIELD, LibraryGrid, LibraryOut, LibraryScope, NARROW_BREAKPOINT, NewPageMode, pick_import_file};
+use super::page_menu::PageMenu;
+use super::{
+    FAVOURITES_ROW, ImportKind, LIBRARY_SEARCH_FIELD, LibraryGrid, LibraryOut, LibraryScope, NARROW_BREAKPOINT, NewPageMode, pick_import_file,
+};
 use crate::icons::{self, Icon};
 use crate::library_thumbs::{
-    CARD_GAP, LibraryAction, card_grid_metrics, collect_pages, draw_page_card, find_node, node_visuals, page_count, resolve_recents,
+    CARD_GAP, LibraryAction, PageCardEvent, SidebarIcon, card_grid_metrics, collect_pages, draw_page_card, find_node, page_count, resolve_recents,
     resolve_search_cards, resolve_section_parent_for_path, sidebar_pill, target_section_for_path,
 };
 use crate::ribbon::Act;
-use crate::theme::{Tokens, mix};
+use crate::theme::Tokens;
 use egui::{Align, Align2, Color32, CornerRadius, FontId, Id, Key, Layout, Rect, Response, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use nocturne_engine::{LibraryView, Output, Params, Session};
 use nocturne_model::NodeKind;
 use nocturne_store::tree::Node;
 use std::path::{Path, PathBuf};
 
-const SIDEBAR_WIDTH: f32 = 264.0;
+const SIDEBAR_WIDTH: f32 = 270.0;
 const TARGET: f32 = 44.0;
 const ACTION_GAP: f32 = 8.0;
+const CONTROL_FONT: f32 = 15.0;
 const DRAWER: &str = "studio-library-drawer";
 const DRAWER_OPEN: &str = "studio-library-drawer-button";
 const DRAWER_CLOSE: &str = "studio-library-drawer-close";
@@ -26,19 +30,24 @@ impl LibraryGrid {
         let mut out = LibraryOut::default();
         self.sync_tree_state(session.tree());
         let recents = resolve_recents(session.root(), session.tree(), &self.recent_pages);
+        let favourites = session.favourite_pages();
+        let folder_counts = (recents.len(), favourites.len());
+        if let Some(id) = self.restore_page_menu_focus.take() {
+            ui.memory_mut(|memory| memory.request_focus(id));
+        }
         let full = ui.available_rect_before_wrap();
         let sidebar = if full.width() >= NARROW_BREAKPOINT {
             self.drawer_open = false;
             self.drawer_focus_pending = false;
-            let width = SIDEBAR_WIDTH.min((full.width() * 0.34).max(204.0));
+            let width = SIDEBAR_WIDTH.min((full.width() * 0.235).max(200.0));
             Some(full.with_max_x(full.min.x + width))
         } else {
             None
         };
         let main = sidebar.map_or(full, |left| full.with_min_x(left.max.x));
-        ui.painter().rect_filled(full, 0.0, mix(t.editor, t.panel, 0.35));
+        ui.painter().rect_filled(full, 0.0, t.editor);
         if let Some(left) = sidebar {
-            self.sidebar(ui, session.tree(), recents.len(), left, t, (sync_busy, sync_configured, false), &mut out);
+            self.sidebar(ui, session.tree(), folder_counts, left, t, false, &mut out);
         }
         let drawer = self.drawer_open && sidebar.is_none();
         let ctx = ui.ctx().clone();
@@ -46,7 +55,8 @@ impl LibraryGrid {
         if drawer {
             ctx.memory_mut(|m| m.set_modal_layer(area.layer()));
         }
-        ui.add_enabled_ui(!drawer, |ui| self.pages(ui, session, &recents, main, sidebar.is_none(), t, &mut out));
+        let screen = (main, sidebar.is_none(), sync_busy, sync_configured);
+        ui.add_enabled_ui(!drawer, |ui| self.pages(ui, session, (&recents, &favourites), screen, t, &mut out));
 
         if self.drawer_open && sidebar.is_none() {
             let layer = area.layer();
@@ -63,7 +73,7 @@ impl LibraryGrid {
                 if ui.interact(scrim, Id::unique("studio-library-drawer-scrim"), Sense::CLICK | Sense::DRAG).clicked() {
                     close = true;
                 }
-                self.sidebar(ui, session.tree(), recents.len(), left, t, (sync_busy, sync_configured, true), &mut out);
+                self.sidebar(ui, session.tree(), folder_counts, left, t, true, &mut out);
             });
             if close || out.new_notebook || out.new_section_in.is_some() || !out.ribbon_acts.is_empty() || !out.actions.is_empty() {
                 self.drawer_open = false;
@@ -79,6 +89,7 @@ impl LibraryGrid {
         } else if std::mem::take(&mut self.drawer_focus_pending) {
             ctx.memory_mut(|m| m.request_focus(Id::unique(DRAWER_OPEN)));
         }
+        self.show_page_menu(&ctx, session, t, &mut out);
         out
     }
 
@@ -86,13 +97,13 @@ impl LibraryGrid {
         &mut self,
         ui: &mut Ui,
         tree: &[Node],
-        recent_count: usize,
+        (recent_count, favourite_count): (usize, usize),
         rect: Rect,
         t: &Tokens,
-        (sync_busy, sync_configured, drawer): (bool, bool, bool),
+        drawer: bool,
         out: &mut LibraryOut,
     ) {
-        ui.painter().rect_filled(rect, 0.0, t.panel);
+        ui.painter().rect_filled(rect, 0.0, t.sidebar);
         ui.painter().line_segment([rect.right_top(), rect.right_bottom()], Stroke::new(1.0, t.border_subtle));
         let pad = 12.0_f32.min(rect.width() * 0.1);
         let footer_height = if rect.width() >= 250.0 { TARGET + 2.0 * pad } else { 2.0 * TARGET + ACTION_GAP + 2.0 * pad };
@@ -105,33 +116,32 @@ impl LibraryGrid {
             ui.set_width(body.width());
             egui::ScrollArea::vertical().id_salt("studio-library-tree-scroll").auto_shrink([false, false]).show(ui, |ui| {
                 ui.spacing_mut().interact_size.y = TARGET;
-                ui.horizontal(|ui| {
-                    ui.add(egui::Label::new(RichText::new(crate::tl_id!("ui.notebooks")).strong().size(21.0).color(t.text)).truncate());
+                if drawer {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if drawer {
-                            let name = crate::tl_id!("ui.close");
-                            let response = control_at(ui, name, None, ui.available_width().min(58.0), false, t, Some(Id::unique(DRAWER_CLOSE)));
-                            if response.clicked() {
-                                self.drawer_open = false;
-                            }
-                        } else {
-                            more_menu(ui, sync_busy, sync_configured, t, out);
+                        let name = crate::tl_id!("ui.close");
+                        let response = control_at(ui, name, None, ui.available_width().min(64.0), false, t, Some(Id::unique(DRAWER_CLOSE)));
+                        if response.clicked() {
+                            self.drawer_open = false;
                         }
                     });
-                });
-                if drawer {
-                    more_menu(ui, sync_busy, sync_configured, t, out);
                 }
-                ui.add_space(10.0);
-                let recent = (Path::new("__recents__"), crate::tl_id!("ui.library_recents"), recent_count);
-                let active = matches!(self.scope, Some(LibraryScope::Recents));
-                if sidebar_pill(ui, recent, (Icon::Clock, t.accent_text), (active, 0, None), None, t, &mut out.actions).0 {
-                    self.scope = Some(LibraryScope::Recents);
-                    if drawer {
-                        self.drawer_open = false;
+                ui.add_space(if drawer { 4.0 } else { 23.0 });
+                let views = [
+                    ("__recents__", crate::tl_id!("ui.library_recents"), recent_count, SidebarIcon::Icon(Icon::Clock), LibraryScope::Recents),
+                    (FAVOURITES_ROW, crate::tl_id!("ui.library.favourites"), favourite_count, SidebarIcon::Star, LibraryScope::Favourites),
+                ];
+                for (id, name, count, icon, scope) in views {
+                    let active = self.scope.as_ref() == Some(&scope);
+                    if sidebar_pill(ui, (Path::new(id), name, count), icon, (active, 0, None), None, t, &mut out.actions).0 {
+                        self.scope = Some(scope);
+                        if drawer {
+                            self.drawer_open = false;
+                        }
                     }
                 }
-                ui.add_space(8.0);
+                ui.add_space(19.0);
+                ui.add(egui::Label::new(RichText::new(crate::tl_id!("ui.notebooks")).strong().size(16.0).color(t.text)).truncate());
+                ui.add_space(5.0);
                 if tree.is_empty() {
                     ui.label(RichText::new(crate::tl_id!("ui.no_notebooks_yet_use_new_notebook")).color(t.muted));
                 } else {
@@ -188,7 +198,12 @@ impl LibraryGrid {
         let active = self.scope_node_path() == Some(node.path.as_path());
         let row = (node.path.as_path(), node.info.title.as_str(), page_count(node));
         let layout = (active, depth, has_children.then_some(expanded));
-        let (select, disclose) = sidebar_pill(ui, row, node_visuals(node, expanded, t), layout, Some((node.info.kind, node.count())), t, actions);
+        let icon = match node.info.kind {
+            NodeKind::Notebook => SidebarIcon::Notebook,
+            NodeKind::SectionGroup => SidebarIcon::Icon(Icon::Folder),
+            NodeKind::Section | NodeKind::Page => SidebarIcon::Icon(Icon::Page),
+        };
+        let (select, disclose) = sidebar_pill(ui, row, icon, layout, Some((node.info.kind, node.count())), t, actions);
         if disclose {
             if !self.expanded.remove(&node.path) {
                 self.expanded.insert(node.path.clone());
@@ -213,16 +228,19 @@ impl LibraryGrid {
         &mut self,
         ui: &mut Ui,
         session: &mut Session,
-        recents: &[(PathBuf, String)],
-        rect: Rect,
-        compact: bool,
+        lists: (&[(PathBuf, String)], &[(PathBuf, String)]),
+        (rect, compact, sync_busy, sync_configured): (Rect, bool, bool, bool),
         t: &Tokens,
         out: &mut LibraryOut,
     ) {
-        let gutter: f32 = if compact { 16.0 } else { 28.0 };
+        let gutter: f32 = if compact { 16.0 } else { 32.0 };
         let content = rect.shrink2(vec2(gutter.min(rect.width() * 0.1), 0.0));
         let scope_node = self.scope_node_path().and_then(|path| find_node(session.tree(), path));
-        let title = scope_node.map_or(crate::tl_id!("ui.library_recents"), |node| node.info.title.as_str()).to_owned();
+        let title = match &self.scope {
+            Some(LibraryScope::Favourites) => crate::tl_id!("ui.library.favourites"),
+            _ => scope_node.map_or(crate::tl_id!("ui.library_recents"), |node| node.info.title.as_str()),
+        }
+        .to_owned();
         let parents = scope_node.and_then(|node| node.path.parent()).map_or_else(String::new, |path| breadcrumb(session.tree(), path));
         let target = target_section_for_path(session.tree(), self.scope_node_path());
 
@@ -230,33 +248,59 @@ impl LibraryGrid {
             ui.set_clip_rect(rect.intersect(ui.clip_rect()));
             ui.set_width(content.width());
             egui::ScrollArea::vertical().id_salt("studio-library-cards-scroll").auto_shrink([false, false]).show(ui, |ui| {
-                ui.add_space(if compact { 14.0 } else { 24.0 });
-                if compact {
-                    if control_at(ui, crate::tl_id!("ui.notebooks"), Some(Icon::Bars), 126.0, false, t, Some(Id::unique(DRAWER_OPEN))).clicked() {
-                        self.drawer_open = true;
+                let draw_title = |ui: &mut Ui| {
+                    if !parents.is_empty() {
+                        ui.add(egui::Label::new(RichText::new(&parents).size(12.0).color(t.muted)).truncate());
                     }
-                    ui.add_space(10.0);
+                    let title_text = RichText::new(&title).size(if compact { 30.0 } else { 39.0 }).strong().color(t.strong);
+                    ui.add(egui::Label::new(title_text).wrap());
+                };
+                ui.add_space(if compact { 13.0 } else { 26.0 });
+                if compact {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = ACTION_GAP;
+                        let width = 126.0_f32.min(ui.available_width() * 0.52);
+                        if control_at(ui, crate::tl_id!("ui.notebooks"), Some(Icon::Bars), width, false, t, Some(Id::unique(DRAWER_OPEN))).clicked() {
+                            self.drawer_open = true;
+                        }
+                        more_menu(ui, sync_busy, sync_configured, t, out);
+                    });
+                    ui.add_space(7.0);
+                    self.search(ui, t);
+                    ui.add_space(15.0);
+                    draw_title(ui);
+                } else {
+                    ui.horizontal(|ui| {
+                        let toolbar_width = (ui.available_width() * 0.48).min(435.0);
+                        let title_width = (ui.available_width() - toolbar_width - ACTION_GAP).max(1.0);
+                        ui.spacing_mut().item_spacing.x = ACTION_GAP;
+                        ui.allocate_ui_with_layout(vec2(title_width, 44.0), Layout::top_down(Align::Min), |ui| {
+                            ui.set_width(title_width);
+                            draw_title(ui);
+                        });
+                        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                            more_menu(ui, sync_busy, sync_configured, t, out);
+                            // The right-aligned search field reads in the same order as the compact field.
+                            ui.allocate_ui_with_layout(vec2(ui.available_width(), TARGET), Layout::left_to_right(Align::Min), |ui| {
+                                self.search(ui, t);
+                            });
+                        });
+                    });
                 }
-                if !parents.is_empty() {
-                    ui.add(egui::Label::new(RichText::new(parents).size(13.0).color(t.muted)).truncate());
-                }
-                let title_text = RichText::new(&title).size(if compact { 27.0 } else { 32.0 }).color(t.text);
-                let title_text =
-                    if t.theme.uses_folio_paper() { title_text.family(crate::fonts::folio_title_family(ui.ctx())) } else { title_text.strong() };
-                ui.add(egui::Label::new(title_text).wrap());
-                ui.add_space(12.0);
-                self.search(ui, t);
-                ui.add_space(12.0);
-                page_actions(ui, &target, t, out);
-                ui.add_space(20.0);
 
-                let (cards, searching, context) = self.cards(session, recents);
-                ui.horizontal(|ui| {
-                    let heading = if searching { crate::tl_id!("ui.library_search_results") } else { crate::tl_id!("ui.pages") };
-                    ui.label(RichText::new(heading).strong().size(17.0).color(t.text));
-                    ui.label(RichText::new(cards.len().to_string()).size(13.0).color(t.muted));
-                });
-                ui.add_space(7.0);
+                let searching = !self.search_query.trim().is_empty();
+                if !searching {
+                    ui.add_space(19.0);
+                    ui.label(RichText::new(crate::tl_id!("ui.library.create_notes")).strong().size(18.0).color(t.text));
+                    ui.add_space(7.0);
+                    page_actions(ui, &target, t, out);
+                }
+                ui.add_space(25.0);
+
+                let (cards, searching, context) = self.cards(session, lists);
+                let heading = if searching { crate::tl_id!("ui.library_search_results") } else { crate::tl_id!("ui.library.my_notes") };
+                ui.label(RichText::new(heading).strong().size(19.0).color(t.text));
+                ui.add_space(11.0);
                 if cards.is_empty() {
                     let text = if searching {
                         crate::tl_id!("ui.no_pages_match")
@@ -264,33 +308,32 @@ impl LibraryGrid {
                         crate::tl_id!("ui.no_notebooks_yet_use_new_notebook")
                     } else if matches!(self.scope, Some(LibraryScope::Recents)) {
                         crate::tl_id!("ui.library_no_recent_pages")
+                    } else if matches!(self.scope, Some(LibraryScope::Favourites)) {
+                        crate::tl_id!("ui.library.no_favourites")
                     } else {
                         crate::tl_id!("ui.no_pages_in_this_section_yet")
                     };
-                    egui::Frame::new().fill(t.surface_elevated).stroke(Stroke::new(1.0, t.border_subtle)).corner_radius(12).inner_margin(16).show(
-                        ui,
-                        |ui| {
-                            ui.set_width(ui.available_width());
-                            ui.label(RichText::new(text).color(t.muted));
-                            if compact && !self.drawer_open && session.tree().is_empty() && !searching {
-                                ui.add_space(6.0);
-                                if control(ui, crate::tl_id!("ui.new_notebook"), Some(Icon::Plus), 155.0, true, t).clicked() {
-                                    out.new_notebook = true;
-                                }
-                            }
-                        },
-                    );
+                    ui.label(RichText::new(text).color(t.muted));
+                    if compact && !self.drawer_open && session.tree().is_empty() && !searching {
+                        ui.add_space(8.0);
+                        if control(ui, crate::tl_id!("ui.new_notebook"), Some(Icon::Plus), 155.0, true, t).clicked() {
+                            out.new_notebook = true;
+                        }
+                    }
                 }
                 let metrics = card_grid_metrics(ui.available_width());
                 for row in cards.chunks(metrics.0) {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = CARD_GAP;
                         for (dir, name) in row {
-                            let count = find_node(session.tree(), dir).map_or(1, Node::count);
+                            let favourite = find_node(session.tree(), dir).is_some_and(|node| session.is_page_favourite(&node.path, &node.info.id));
+                            let selected = self.page_menu.as_ref().is_some_and(|menu| menu.path == *dir);
                             let location = if context { dir.parent().map(|path| breadcrumb(session.tree(), path)) } else { None };
                             let thumb = self.thumbs.get_or_build(dir, name);
-                            if draw_page_card(ui, (dir, name, count, location.as_deref()), thumb, (metrics.1, metrics.2), t, &mut out.actions) {
-                                out.open_page = Some(dir.clone());
+                            match draw_page_card(ui, (dir, name, location.as_deref(), favourite), thumb, (metrics.1, metrics.2), (t, selected)) {
+                                Some(PageCardEvent::Open) => out.open_page = Some(dir.clone()),
+                                Some(PageCardEvent::Menu(anchor)) => self.page_menu = Some(PageMenu::new(dir.clone(), anchor)),
+                                None => {}
                             }
                         }
                     });
@@ -301,7 +344,11 @@ impl LibraryGrid {
         });
     }
 
-    fn cards(&mut self, session: &mut Session, recents: &[(PathBuf, String)]) -> (Vec<(PathBuf, String)>, bool, bool) {
+    fn cards(
+        &mut self,
+        session: &mut Session,
+        (recents, favourites): (&[(PathBuf, String)], &[(PathBuf, String)]),
+    ) -> (Vec<(PathBuf, String)>, bool, bool) {
         let query = self.search_query.trim();
         if !query.is_empty() {
             if query != self.last_searched {
@@ -315,8 +362,10 @@ impl LibraryGrid {
             }
             return (self.search_cards.clone(), true, true);
         }
-        if matches!(self.scope, Some(LibraryScope::Recents)) {
-            return (recents.to_vec(), false, true);
+        match self.scope {
+            Some(LibraryScope::Recents) => return (recents.to_vec(), false, true),
+            Some(LibraryScope::Favourites) => return (favourites.to_vec(), false, true),
+            _ => {}
         }
         let mut cards = Vec::new();
         let mut context = false;
@@ -339,10 +388,11 @@ impl LibraryGrid {
             let field_width = (width - clear_width - if show_clear { ACTION_GAP } else { 0.0 }).max(1.0);
             egui::Frame::new()
                 .fill(t.surface_elevated)
-                .stroke(Stroke::new(1.0, t.border))
-                .corner_radius(10)
+                .stroke(Stroke::new(1.0, t.border_subtle))
+                .corner_radius(20)
                 .inner_margin(egui::Margin::symmetric(10, 4))
                 .show(ui, |ui| {
+                    ui.spacing_mut().interact_size.y = 34.0;
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
                         let (icon, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
@@ -351,6 +401,8 @@ impl LibraryGrid {
                             .id(id)
                             .hint_text(crate::tl_id!("ui.search_all_pages"))
                             .text_color(t.text)
+                            .font(FontId::proportional(CONTROL_FONT))
+                            .vertical_align(Align::Center)
                             .frame(egui::Frame::NONE)
                             .desired_width((field_width - 50.0).max(1.0))
                             .min_size(vec2(0.0, 34.0));
@@ -360,7 +412,7 @@ impl LibraryGrid {
                         }
                         if response.has_focus() {
                             let bounds = Rect::from_min_max(pos2(icon.min.x - 10.0, response.rect.min.y - 4.0), response.rect.max + vec2(10.0, 4.0));
-                            ui.painter().rect_stroke(bounds, CornerRadius::same(10), Stroke::new(2.0, t.accent_text), StrokeKind::Inside);
+                            ui.painter().rect_stroke(bounds, CornerRadius::same(20), Stroke::new(2.0, t.accent_text), StrokeKind::Inside);
                         }
                     });
                 });
@@ -419,7 +471,7 @@ fn page_actions(ui: &mut Ui, target: &Option<PathBuf>, t: &Tokens, out: &mut Lib
     let available = ui.available_width();
     let mut draw = |ui: &mut Ui, index: usize, width: f32| {
         let (label, icon) = labels[index];
-        let response = control(ui, label, Some(icon), width, index == 0, t);
+        let response = control(ui, label, Some(icon), width, false, t);
         match index {
             0 if response.clicked() => out.new_page = Some((target.clone(), NewPageMode::Handwrite)),
             1 if response.clicked() => out.new_page = Some((target.clone(), NewPageMode::Type)),
@@ -442,11 +494,13 @@ fn page_actions(ui: &mut Ui, target: &Option<PathBuf>, t: &Tokens, out: &mut Lib
             _ => {}
         }
     };
+    let equal_width = ((available - ACTION_GAP * 2.0) / 3.0).max(1.0);
     if widths.iter().sum::<f32>() + ACTION_GAP * 2.0 <= available {
+        let fit_evenly = widths.iter().all(|width| *width <= equal_width);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = ACTION_GAP;
             for (index, width) in widths.into_iter().enumerate() {
-                draw(ui, index, width);
+                draw(ui, index, if fit_evenly { equal_width } else { width });
             }
         });
     } else {
@@ -476,8 +530,8 @@ pub(super) fn trigger_import(ctx: &egui::Context, target: &Option<PathBuf>, kind
 }
 
 fn action_width(ui: &Ui, label: &str, icon: Option<Icon>) -> f32 {
-    let text = ui.painter().layout_no_wrap(label.to_string(), FontId::proportional(14.0), Color32::PLACEHOLDER);
-    (text.size().x + if icon.is_some() { 48.0 } else { 24.0 }).max(TARGET)
+    let text = ui.painter().layout_no_wrap(label.to_string(), FontId::proportional(CONTROL_FONT), Color32::PLACEHOLDER);
+    (text.size().x + if icon.is_some() { 42.0 } else { 24.0 }).max(TARGET)
 }
 
 // i18n-ui-text: label
@@ -499,26 +553,30 @@ fn control_at(ui: &mut Ui, label: &str, icon: Option<Icon>, width: f32, primary:
     let (fill, text) = if primary {
         (if active { t.btn_primary_hover } else { t.btn_primary_bg }, t.btn_primary_text)
     } else {
-        (if active { t.row_hover } else { t.surface_elevated }, t.text)
+        (if active { t.row_hover } else { t.editor }, t.text)
     };
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 10.0, fill);
+    painter.rect_filled(rect, 20.0, fill);
     let border = if response.has_focus() {
         t.accent_text
     } else if primary {
         fill
     } else {
-        t.border
+        t.border_subtle
     };
-    painter.rect_stroke(rect, 10.0, Stroke::new(if response.has_focus() { 2.0 } else { 1.0 }, border), StrokeKind::Inside);
-    let use_icon = icon.filter(|_| rect.width() >= 74.0);
-    let inset = if use_icon.is_some() { 32.0 } else { 5.0 };
+    painter.rect_stroke(rect, 20.0, Stroke::new(if response.has_focus() { 2.0 } else { 1.0 }, border), StrokeKind::Inside);
+    let use_icon = icon.filter(|_| rect.width() >= 68.0);
+    let font = FontId::proportional(CONTROL_FONT);
+    let text_width = ui.painter().layout_no_wrap(label.to_owned(), font.clone(), text).size().x;
+    let icon_space = if use_icon.is_some() { 25.0 } else { 0.0 };
+    let group_width = (text_width + icon_space).min((rect.width() - 12.0).max(1.0));
+    let start = rect.center().x - group_width * 0.5;
     if let Some(icon) = use_icon {
-        let icon_rect = Rect::from_center_size(pos2(rect.min.x + 17.0, rect.center().y), vec2(18.0, 18.0));
+        let icon_rect = Rect::from_center_size(pos2(start + 9.0, rect.center().y), vec2(18.0, 18.0));
         icons::paint(&painter, icon_rect, icon, text);
     }
-    let label_rect = Rect::from_min_max(pos2(rect.min.x + inset, rect.min.y), pos2(rect.max.x - 5.0, rect.max.y));
-    let mut job = egui::text::LayoutJob::simple(label.to_owned(), FontId::proportional(14.0), text, label_rect.width().max(1.0));
+    let label_rect = Rect::from_x_y_ranges(start + icon_space..=start + group_width, rect.y_range());
+    let mut job = egui::text::LayoutJob::simple(label.to_owned(), font, text, label_rect.width().max(1.0));
     job.wrap.max_rows = 2;
     job.wrap.break_anywhere = true;
     let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));

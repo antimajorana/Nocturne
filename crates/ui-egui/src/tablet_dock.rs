@@ -8,26 +8,15 @@ use crate::theme::{RADIUS_PILL, RADIUS_POPUP, Tokens};
 use egui::{Align2, Context, CornerRadius, Id, Order, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use nocturne_engine::{DockTool, ToolbarDock};
 
+mod floating;
 mod folio;
+pub use floating::{pencil_case_expanded, show_floating_pencils};
 use folio::Slot;
 use nocturne_ink::{
     Tool,
     rack::{self, Nib},
     shapes::Shape,
 };
-
-/// Renders the case with its own drawing history controls.
-pub fn show_pencil_pill(
-    ctx: &Context,
-    view_rect: Rect,
-    edge_clearance: f32,
-    studio: nocturne_engine::StudioOptions,
-    settings_open: bool,
-    view: &View<'_>,
-    t: &Tokens,
-) -> (Vec<Act>, Option<Rect>) {
-    show_pencil_pill_with_history(ctx, view_rect, edge_clearance, studio, settings_open, view, t, false)
-}
 
 /// Renders the case along the configured edge. Wide layouts can provide Undo and Redo in their header.
 #[allow(clippy::too_many_arguments)]
@@ -334,7 +323,8 @@ fn draw_tool_popovers(
             && view.nib == nib_idx
         {
             crate::ribbon::mark_popup_open(ui.ctx());
-            let mut rgb_open = ui.ctx().data(|d| d.get_temp::<Option<usize>>(rgb_open_id)) == Some(Some(nib_idx));
+            let rgb_was_open = ui.ctx().data(|d| d.get_temp::<Option<usize>>(rgb_open_id)) == Some(Some(nib_idx));
+            let mut rgb_open = rgb_was_open;
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
                 for tool in Tool::ALL {
@@ -387,7 +377,11 @@ fn draw_tool_popovers(
             });
             if rgb_open {
                 ui.add_space(4.0);
-                if let Some(rgb) = crate::ink_color::show_rgb_picker(ui, Id::unique("studio-nib-rgb-picker"), nib.colour, t) {
+                let picker = ui.scope(|ui| crate::ink_color::show_rgb_picker(ui, Id::unique("studio-nib-rgb-picker"), nib.colour, t));
+                if !rgb_was_open {
+                    picker.response.scroll_to_me_animation(Some(egui::Align::Min), egui::style::ScrollAnimation::none());
+                }
+                if let Some(rgb) = picker.inner {
                     acts.push(Act::InkRack(RackEdit::Set(nib_idx, Nib { colour: rgb, ..nib })));
                 }
             }

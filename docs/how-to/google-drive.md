@@ -5,7 +5,7 @@ Use one dedicated Nocturne sync document for a library. Nocturne saves your chan
 ## Start with the device that has your notes
 
 1. On iPad, sign in to the Google Drive app. In **Files**, tap **Browse**, open the menu, choose **Edit**, then enable **Drive**. On a computer, make sure your Drive folder is available and syncing.
-2. Open **Cloud Sync** in Nocturne and choose **Google Drive**.
+2. Open a page in Nocturne. In the top-left menu, tap **… > More options > Cloud Sync > Google Drive**.
 3. Choose **Create sync file** and save a new ZIP document in a private folder on Drive, outside your notebooks folder. Use a new name. Replacing an existing document in Files can erase its contents.
 4. On iPad, tap **Open sync file** and choose the file you just saved in Drive. This grants access for future syncs. On a computer, the new file is already selected.
 5. Wait for the file check, then choose **Sync Now**. Wait for Nocturne to finish and for Google Drive to upload the file.

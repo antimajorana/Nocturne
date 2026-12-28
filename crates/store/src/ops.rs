@@ -137,7 +137,7 @@ pub fn create_node_at(
     want_order: Option<u32>,
 ) -> Result<PathBuf> {
     let title = clean_title(title)?;
-    create_node_inner(parent, &title, kind, explicit, settings, want_order, Some(&title))
+    create_node_inner(parent, &title, kind, explicit, settings, want_order, PageStart::Dated(Some(&title)))
 }
 
 /// A page with no title of its own: the "Add Page" case. The folder is still named from
@@ -148,7 +148,18 @@ pub fn create_node_at(
 /// blank. The page stops being untitled the moment a title is written in, however short;
 /// see `set_title`.
 pub fn create_untitled_page(parent: &Path, explicit: Option<PageFormat>, want_order: Option<u32>, settings: &Settings) -> Result<PathBuf> {
-    create_node_inner(parent, tree::UNTITLED_PAGE, NodeKind::Page, explicit, settings, want_order, None)
+    create_node_inner(parent, tree::UNTITLED_PAGE, NodeKind::Page, explicit, settings, want_order, PageStart::Dated(None))
+}
+
+/// A handwriting page retains the creation time in its metadata without adding a text block.
+pub fn create_blank_page(parent: &Path, explicit: Option<PageFormat>, want_order: Option<u32>, settings: &Settings) -> Result<PathBuf> {
+    create_node_inner(parent, tree::UNTITLED_PAGE, NodeKind::Page, explicit, settings, want_order, PageStart::Blank)
+}
+
+#[derive(Clone, Copy)]
+enum PageStart<'a> {
+    Dated(Option<&'a str>),
+    Blank,
 }
 
 /// Demotes a page beneath its preceding page sibling. The page folder and everything in it
@@ -224,22 +235,24 @@ pub fn move_node(path: &Path, dest: &Path) -> Result<PathBuf> {
     let path = fs::canonicalize(path).map_err(|e| StoreError::io("open", path, e))?;
     let dest = fs::canonicalize(dest).map_err(|e| StoreError::io("open", dest, e))?;
     check_destination(&path, &dest)?;
-    let from = path.parent().map(Path::to_path_buf);
-    if from.as_deref() == Some(dest.as_path()) {
+    if path.parent() == Some(dest.as_path()) {
         return Ok(path);
     }
     let order = next_order(&dest);
     let target = unique_child(&dest, &tree::folder_name(&path));
     match fs::rename(&path, &target) {
-        Ok(()) => set_node_order(&target, order)?,
+        Ok(()) => {
+            if let Err(error) = set_node_order(&target, order) {
+                fs::rename(&target, &path).map_err(|e| StoreError::io("restore after failed move", &target, e))?;
+                return Err(error);
+            }
+        }
         Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => {
             copy_and_remove_tree(&path, &target, order)?;
         }
         Err(e) => return Err(StoreError::io("move", &target, e)),
     }
-    if let Some(from) = from {
-        compact_orders(&from)?;
-    }
+    // Keep the source siblings' order numbers and leave room for future insertions.
     Ok(target)
 }
 
@@ -267,6 +280,30 @@ pub fn copy_node(path: &Path, dest: &Path) -> Result<PathBuf> {
         return Err(e);
     }
     Ok(target)
+}
+
+/// Place a page in a new section without leaving an empty section if the transfer fails.
+pub fn transfer_page_to_new_section(
+    page: &Path,
+    parent: &Path,
+    title: &str,
+    settings: &Settings,
+    transfer: fn(&Path, &Path) -> Result<PathBuf>,
+) -> Result<PathBuf> {
+    if read_node(page).is_none_or(|node| node.kind != NodeKind::Page) {
+        return Err(StoreError::invalid("only a page can go into a new section"));
+    }
+    let section = create_node(parent, title, NodeKind::Section, None, settings)?;
+    let result = transfer(page, &section);
+    if result.is_err()
+        && fs::read_dir(&section).is_ok_and(|mut entries| {
+            entries.next().is_some_and(|entry| entry.is_ok_and(|entry| entry.file_name() == "_node.toml")) && entries.next().is_none()
+        })
+    {
+        let _ = fs::remove_file(section.join("_node.toml"));
+        let _ = fs::remove_dir(&section);
+    }
+    result
 }
 
 /// The order that puts a node last among `parent`'s children.
@@ -398,10 +435,8 @@ fn set_node_order(path: &Path, order: u32) -> Result<()> {
     write_atomic(&file, &updated)
 }
 
-/// Shared by `create_node_at` and `create_untitled_page`. `slug_title` names the folder;
-/// `page_title` is what is written into a page's own head, `None` leaving it out
-/// entirely. A section group or section always gets `slug_title` as its real title: only a
-/// page can be nameless.
+/// Set up the page body and metadata before the first write, so an empty canvas never
+/// acquires a spurious saved version containing a timestamp.
 fn create_node_inner(
     parent: &Path,
     slug_title: &str,
@@ -409,7 +444,7 @@ fn create_node_inner(
     explicit: Option<PageFormat>,
     settings: &Settings,
     want_order: Option<u32>,
-    page_title: Option<&str>,
+    start: PageStart<'_>,
 ) -> Result<PathBuf> {
     let parent_info =
         read_node(parent).ok_or_else(|| StoreError::NotFound(format!("{} is not a notebook, section, group or page", parent.display())))?;
@@ -423,9 +458,11 @@ fn create_node_inner(
     let written = (|| -> Result<()> {
         if kind == NodeKind::Page {
             let (format, _) = effective_format(Some(parent), explicit, settings);
-            let body = match format {
-                PageFormat::Html => templates::html_page(page_title, &id, order, &now),
-                PageFormat::Cmgfm => templates::markdown_page(page_title, &id, order, &now),
+            let body = match (start, format) {
+                (PageStart::Dated(title), PageFormat::Html) => templates::html_page(title, &id, order, &now),
+                (PageStart::Dated(title), PageFormat::Cmgfm) => templates::markdown_page(title, &id, order, &now),
+                (PageStart::Blank, PageFormat::Html) => html::replace_inner(&templates::html_page(None, &id, order, &now), ""),
+                (PageStart::Blank, PageFormat::Cmgfm) => frontmatter::split_front(&templates::markdown_page(None, &id, order, &now)).0,
             };
             let file = dir.join(format.file_name());
             fs::write(&file, body).map_err(|e| StoreError::io("write", &file, e))?;
@@ -781,6 +818,23 @@ mod tests {
         assert!(moved.join("assets").join("note.txt").is_file(), "with its files");
         assert_eq!(node_children(&moved).len(), 1, "and its subpage");
         assert!(order(&moved) > order(&copy), "last again");
+    }
+
+    #[test]
+    fn a_failed_move_to_a_new_section_leaves_the_source_in_place() {
+        let t = TempDir::new("ops-move-new-section-rollback");
+        let s = settings(&t);
+        let source = create_notebook(&root(&t), "Source", None, &s).expect("source notebook");
+        let dest = create_notebook(&root(&t), "Destination", None, &s).expect("destination notebook");
+        let section = create_node(&source, "Notes", NodeKind::Section, None, &s).expect("source section");
+        let page = create_node(&section, "Plan", NodeKind::Page, None, &s).expect("page");
+        let metadata = page.join(".nocturne");
+        fs::create_dir(&metadata).expect("page metadata folder");
+        fs::write(metadata.join("versions"), "a file blocking the version folder").expect("unusable version path");
+
+        assert!(transfer_page_to_new_section(&page, &dest, "New Section 1", &s, move_node).is_err());
+        assert!(crate::page::load_page(&page).is_ok(), "the page can still be opened from its source section");
+        assert!(child_dirs(&dest).is_empty(), "the failed move leaves no empty section behind");
     }
 
     #[test]

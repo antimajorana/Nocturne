@@ -174,16 +174,23 @@ fn move_current_page_to_a_different_notebook_in_tablet_studio() {
     let mut app = NocturneApp::new(Session::new(&root, settings).expect("reload notebook tree"));
     app.open_path(&page.to_string_lossy());
     let mut h = harness(app);
-    let ctx = h.ctx.clone();
-    h.state_mut().open_move_page_dialog(&ctx);
-    h.run();
+    draw_ink(&mut h);
+    let bounds = h.state().ink_bounds().expect("handwritten strokes before move");
+    click_label(&mut h, "More...");
+    click_label(&mut h, "Move page");
     click_label(&mut h, "Itinerary");
     click_label(&mut h, "Move");
+    assert_eq!(h.state().studio_notice(), Some("Moved to Travel / Itinerary"));
     assert!(!page.exists());
     let moved = nocturne_store::tree::child_dirs(&destination).into_iter().next().expect("moved page");
     assert_eq!(nocturne_store::tree::read_node(&moved).expect("moved node").id, id);
     assert_eq!(std::fs::read(moved.join("assets/list.txt")).expect("moved attachment"), b"hotel");
     assert!(moved.join("child/index.md").is_file(), "the page's subpage moved with it");
+    assert_eq!(h.state().ink_bounds(), Some(bounds), "the editor follows the moved page with its ink");
+    assert_eq!(nocturne_store::page::load_ink_drawing(&moved).expect("ink on disk").strokes.len(), 1);
+    click_label(&mut h, "Back to library");
+    assert!(h.get_by_label("Handwrite").rect().is_positive());
+    assert!(h.query_all_by_label("Itinerary").count() > 0, "the destination stays selected");
 }
 
 #[test]
@@ -220,6 +227,37 @@ fn lasso_controls_recolour_copy_and_delete_editable_ink() {
 }
 
 #[test]
+fn canvas_menu_changes_paper_per_page_and_keeps_navigation_available() {
+    let (_tmp, _, app, page) = make_ipad_app("canvas-paper");
+    let mut h = harness(app);
+    click_label(&mut h, "More...");
+    click_label(&mut h, "Page colour and template");
+    click_label(&mut h, "Blue");
+    for (label, id) in [("Grid", "grid-medium"), ("Dotted", "dots"), ("Blank", "blank")] {
+        click_label(&mut h, label);
+        let (paper, colour) = nocturne_store::page::appearance(&page).expect("paper");
+        assert_eq!(paper.as_deref(), Some(id));
+        assert_eq!(colour.as_deref(), Some("blue"));
+    }
+    h.key_press(egui::Key::Escape);
+    h.run();
+    click_label(&mut h, "More...");
+    click_label(&mut h, "Hide mini map");
+    click_label(&mut h, "More...");
+    click_label(&mut h, "Show canvas minimap");
+    let before = h.state().zoom_percent();
+    click_label(&mut h, "More...");
+    click_label(&mut h, "Lock zoom level");
+    h.state_mut().apply_external_pinch_zoom(1.5, None);
+    assert_eq!(h.state().zoom_percent(), before);
+    click_label(&mut h, "More...");
+    click_label(&mut h, "Unlock zoom level");
+    h.state_mut().apply_external_pinch_zoom(1.5, None);
+    assert!(h.state().zoom_percent() > before);
+    assert!(h.state().ink_bounds().is_none(), "touches inside the menus must not leave ink");
+}
+
+#[test]
 fn tablet_paper_and_minimized_tools_preserve_the_open_drawing() {
     use nocturne_store::page::{CanvasLayout, canvas_layout};
     let (_temp, _, app, page) = make_ipad_app("tablet-paper-tools");
@@ -234,11 +272,13 @@ fn tablet_paper_and_minimized_tools_preserve_the_open_drawing() {
         assert_eq!(h.state().ink_bounds(), bounds);
     }
     let visible = |h: &Harness<'_, NocturneApp>, id| h.ctx.memory(|m| m.areas().visible_layer_ids().iter().any(|l| l.id == egui::Id::unique(id)));
+    click_label(&mut h, "Open pencil case");
+    assert!(visible(&h, "studio-apple-pencil-pill"));
     h.state_mut().ribbon_act_for_test(ribbon::Act::ToggleTabletTools);
     h.run();
     assert!(!visible(&h, "studio-apple-pencil-pill"));
     assert!(visible(&h, "studio-pencil-minimized"));
-    click_label(&mut h, "Tools");
+    click_label(&mut h, "Open pencil case");
     assert!(visible(&h, "studio-apple-pencil-pill"));
     assert_eq!(h.state().ink_bounds(), bounds);
 }
@@ -448,7 +488,7 @@ fn zoom_15_pinch_focal_fit_all_negative_ink_and_foreground_pill_guard() {
     app.ribbon_act_for_test(ribbon::Act::InkPen(0));
     step_frame(&ctx, &mut app, egui::RawInput::default());
     let strokes_before = app.ink_stroke_count();
-    let pill = ctx.memory(|m| m.area_rect(egui::Id::unique("studio-apple-pencil-pill"))).expect("Folio pencil case");
+    let pill = ctx.memory(|m| m.area_rect(egui::Id::unique("studio-pencil-minimized"))).expect("floating pencil button");
     assert!(app.page_view_rect().expect("page view").contains(pill.center()));
     let pill_pos = pill.center();
     assert_eq!(ctx.layer_id_at(pill_pos).map(|l| l.order), Some(egui::Order::Foreground), "Pencil tool pill must sit at Order::Foreground");
@@ -804,7 +844,8 @@ fn ocr_convert_pill_does_not_overlap_selection_actions_pill_near_top_or_bottom_e
     let view = h.state().page_view_rect().expect("page view");
     // Exercise the free stretch of the top edge between the header and the minimap.
     let header = h.ctx.memory(|m| m.area_rect(egui::Id::unique("studio-header-pill"))).expect("header");
-    let top_x = header.right() + 42.0;
+    let history = h.ctx.memory(|m| m.area_rect(egui::Id::unique("folio-actions"))).expect("history");
+    let top_x = header.union(history).right() + 42.0;
 
     let draw_stroke = |h: &mut Harness<'_, NocturneApp>, x_screen: f32, y_screen: f32| {
         h.state_mut().ribbon_act_for_test(ribbon::Act::InkPen(0));

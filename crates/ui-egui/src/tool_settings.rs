@@ -28,6 +28,7 @@ pub struct ToolSettingsIn<'a> {
     pub handwriting_ocr_enabled: bool,
     pub library_view: LibraryView,
     pub studio: StudioOptions,
+    pub docked: bool,
     pub rack: &'a [Nib],
     /// The place on the rack of the pen in hand.
     pub nib: usize,
@@ -201,9 +202,11 @@ fn switches(ui: &mut Ui, input: &ToolSettingsIn<'_>, acts: &mut Vec<Act>, t: &To
     });
     heading(ui, crate::tl_id!("ui.tool_bar_position"), t);
     ui.horizontal_wrapped(|ui| {
-        // Choosing even the current automatic edge pins it across rotations.
+        if choice(ui, crate::tl_id!("ui.floating_pencils"), !input.docked, t) {
+            acts.push(Act::FloatingPencils);
+        }
         for dock in ToolbarDock::ALL {
-            if choice(ui, edge_label(dock), input.studio.toolbar_dock == dock, t) {
+            if choice(ui, edge_label(dock), input.docked && input.studio.toolbar_dock == dock, t) {
                 acts.push(Act::ToolbarDock(dock));
             }
         }
@@ -407,6 +410,7 @@ mod tests {
             handwriting_ocr_enabled: false,
             library_view: LibraryView::StudioGrid,
             studio: StudioOptions::default(),
+            docked: false,
             rack: &rack,
             nib: 0,
         };

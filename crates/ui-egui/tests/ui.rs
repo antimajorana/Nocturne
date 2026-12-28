@@ -666,8 +666,10 @@ fn pen_palette_owns_pointer_input_over_the_page_canvas() {
     let red_ink_in_popup = (y0..y1)
         .flat_map(|y| (x0..x1).map(move |x| (x, y)))
         .filter(|(x, y)| {
-            let pixel = during.get_pixel(*x, *y);
-            pixel[0] > 170 && pixel[1] < 100 && pixel[2] < 100
+            // The light theme also uses red for the palette's own focus outline.
+            // Compare against the same open popup before the stroke crossed it.
+            let red = |pixel: &image::Rgba<u8>| pixel[0] > 170 && pixel[1] < 100 && pixel[2] < 100;
+            red(during.get_pixel(*x, *y)) && !red(before.get_pixel(*x, *y))
         })
         .count();
     assert_eq!(red_ink_in_popup, 0, "the red stroke must stay beneath the palette button: {red_ink_in_popup} red pixels");
@@ -2698,7 +2700,8 @@ fn the_pen_draws_on_open_canvas_away_from_any_text() {
         pump(&mut h);
         let area = h.state().page_rect().expect("the page is on the screen");
         // Each stroke starts and stays on open canvas: beside the page column, and under the writing.
-        let strokes = [(area.max.x - 140.0, area.min.y + 120.0), (area.min.x + 60.0, area.max.y - 90.0)];
+        let map = h.ctx.memory(|m| m.area_rect(egui::Id::unique("infinite-canvas-minimap"))).expect("wide ink view shows the map");
+        let strokes = [(area.max.x - 140.0, map.bottom() + 40.0), (area.min.x + 60.0, area.max.y - 90.0)];
         for (n, (x, y)) in strokes.into_iter().enumerate() {
             ask(&mut h, "ui.press", json!({"x": x, "y": y})).expect("down");
             pump(&mut h);
@@ -3989,19 +3992,37 @@ fn ctrl_page_up_and_down_step_through_the_pages_of_the_section() {
     let _ = made;
 }
 
-/// OneNote's Move or Copy (Ctrl+Alt+M, or the row menu): pick a section from the notebooks, then
+/// Move page (Ctrl+Alt+M, or the row menu): pick a section from the notebooks, then
 /// Move takes the page there with its files and keeps it open, and Copy leaves the page and puts
 /// a copy with a new id there (issue #167).
 #[test]
 fn move_or_copy_takes_a_page_to_another_section() {
-    let (_t, app, s) = sample_app("ui-move-or-copy");
+    let (t, mut app, s) = sample_app("ui-move-or-copy");
+    let Output::Path(dest_notebook) =
+        app.session_mut().run("notebook.create", &params(&[("name", "Research"), ("empty", "true")])).expect("destination notebook")
+    else {
+        panic!("no notebook path");
+    };
+    let dest_group =
+        nocturne_store::ops::create_node(&dest_notebook, "Published", nocturne_model::NodeKind::SectionGroup, None, &app.session_mut().settings)
+            .expect("destination group");
+    let projects =
+        nocturne_store::ops::create_node(&dest_group, "Research projects", nocturne_model::NodeKind::Section, None, &app.session_mut().settings)
+            .expect("destination section");
+    let already_there =
+        nocturne_store::ops::create_node(&projects, "Earlier page", nocturne_model::NodeKind::Page, None, &app.session_mut().settings)
+            .expect("existing destination page");
+    let child = nocturne_store::ops::create_node(&s.md_page, "Child note", nocturne_model::NodeKind::Page, None, &app.session_mut().settings)
+        .expect("a subpage");
+    nocturne_store::page::save_body(&child, "Details from the source notebook").expect("child body");
+    app.session_mut().refresh();
     let mut h = harness(app, LIGHT);
     ask(&mut h, "ui.open", json!({"path": s.md_page.to_string_lossy()})).expect("open");
     settle(&mut h);
     let ideas = s.md_page.parent().expect("ideas").to_path_buf();
-    let projects = s.html_page.parent().expect("projects").to_path_buf();
     std::fs::write(s.md_page.join("assets").join("kept.txt"), "kept").expect("a file");
     let id = nocturne_store::tree::read_node(&s.md_page).map(|n| n.id).expect("id");
+    let child_id = nocturne_store::tree::read_node(&child).map(|n| n.id).expect("child id");
 
     // Ctrl+Alt+M is Cmd+Option+M on macOS, which the control channel's key command cannot send,
     // so there the dialog is opened as the row menu opens it.
@@ -4011,13 +4032,17 @@ fn move_or_copy_takes_a_page_to_another_section() {
         } else {
             ask(h, "ui.key", json!({"key": "M", "ctrl": true, "alt": true})).expect("Ctrl+Alt+M");
         }
-        settle(h);
+        pump(h);
+        pump(h);
     };
+    ask(&mut h, "ui.caret", json!({"block": 0})).expect("caret");
+    pump(&mut h);
+    ask(&mut h, "ui.text", json!({"text": "Draft moves with the page"})).expect("type before moving");
+    assert!(h.state().is_dirty(), "the move must save the pending edit");
     open_move_or_copy(&mut h, &s.md_page);
-    assert!(h.query_all_by_label("Move or Copy").next().is_some(), "the dialog is open");
-    review(&mut h, "move_or_copy");
-    h.query_all_by_label("Projects").last().expect("Projects in the dialog").click();
-    settle(&mut h);
+    assert!(h.query_all_by_label("Move page").next().is_some(), "the dialog is open");
+    h.get_by_label("Research projects").click();
+    pump(&mut h);
     h.get_by_label("Move").click();
     settle(&mut h);
 
@@ -4030,9 +4055,17 @@ fn move_or_copy_takes_a_page_to_another_section() {
     assert!(!s.md_page.exists(), "the page left its section");
     let moved =
         pages_in(&projects).into_iter().find(|p| nocturne_store::tree::read_node(p).is_some_and(|n| n.id == id)).expect("the page is in Projects");
-    assert!(moved.join("assets").join("kept.txt").is_file(), "with its files");
+    assert_eq!(std::fs::read_to_string(moved.join("assets").join("kept.txt")).expect("attachment"), "kept");
+    assert!(nocturne_store::page::load_page(&moved).expect("moved page").body.contains("Draft moves with the page"));
+    assert_eq!(pages_in(&projects), [already_there, moved.clone()], "append after existing pages");
+    let moved_child = moved.join(child.file_name().expect("child folder"));
+    assert_eq!(nocturne_store::tree::read_node(&moved_child).map(|n| n.id), Some(child_id));
+    assert!(nocturne_store::page::load_page(&moved_child).expect("child").body.contains("Details from the source notebook"));
     let open = ask(&mut h, "ui.inspect", json!({})).expect("inspect")["page"]["path"].as_str().unwrap_or_default().to_string();
-    assert!(open.ends_with(&format!("projects/{}", moved.file_name().expect("name").to_string_lossy())), "and it is still the open page: {open}");
+    assert!(
+        open.ends_with(&format!("research-projects/{}", moved.file_name().expect("name").to_string_lossy())),
+        "the moved page stays open: {open}"
+    );
 
     // Copy it back to Ideas: it stays in Projects, and the copy is a page of its own.
     open_move_or_copy(&mut h, &moved);
@@ -4047,6 +4080,46 @@ fn move_or_copy_takes_a_page_to_another_section() {
     assert_eq!(copies.len(), 1, "a copy is in Ideas: {copies:?}");
     assert!(copies[0].join("assets").join("kept.txt").is_file(), "with its files");
     assert_ne!(nocturne_store::tree::read_node(&copies[0]).map(|n| n.id), Some(id), "and an id of its own");
+    drop(h);
+
+    let mut reopened = harness(NocturneApp::new(session(&t)), LIGHT);
+    settle(&mut reopened);
+    let open = ask(&mut reopened, "ui.inspect", json!({})).expect("inspect")["page"]["path"].as_str().unwrap_or_default().to_string();
+    assert!(open.ends_with(&format!("research-projects/{}", moved.file_name().expect("name").to_string_lossy())), "the moved page reopens: {open}");
+}
+
+#[test]
+fn move_page_can_create_the_first_section_in_an_empty_notebook() {
+    let (_t, app, s) = sample_app("ui-move-page-empty-notebook");
+    let dest = app.session().tree().iter().find(|notebook| notebook.info.title == "Archive").expect("empty notebook").path.clone();
+    let mut h = sized_harness(app, DARK, egui::vec2(390.0, 650.0));
+    h.state_mut().open_path(&s.md_page.to_string_lossy());
+    settle(&mut h);
+    h.state_mut().open_move_or_copy(&s.md_page);
+    settle(&mut h);
+    assert!(h.query_all_by_label("Move page").next().is_some());
+    review(&mut h, "move_page_narrow");
+    let create = h.get_by_label("Create New Section 1");
+    assert!(create.rect().height() >= 44.0);
+    create.click();
+    settle(&mut h);
+    h.get_by_label("Cancel").click();
+    settle(&mut h);
+    assert!(s.md_page.is_dir());
+    assert!(nocturne_store::tree::child_dirs(&dest).is_empty());
+
+    h.state_mut().open_move_or_copy(&s.md_page);
+    settle(&mut h);
+    h.get_by_label("Create New Section 1").click();
+    settle(&mut h);
+    h.get_by_label("Move").click();
+    settle(&mut h);
+    assert!(!s.md_page.exists());
+    let sections = nocturne_store::tree::child_dirs(&dest);
+    assert_eq!(sections.len(), 1);
+    assert_eq!(nocturne_store::tree::child_dirs(&sections[0]).len(), 1);
+    let status = ask(&mut h, "ui.inspect", json!({})).expect("inspect")["status"]["text"].clone();
+    assert_eq!(status, json!("Moved to Archive / New Section 1"));
 }
 
 /// Issue #254: Ctrl+N and Ctrl+Alt+M did nothing while the caret was in a paragraph, because
@@ -4088,7 +4161,7 @@ fn page_shortcuts_work_while_typing_in_the_page_but_not_in_search() {
     if !cfg!(target_os = "macos") {
         ask(&mut h, "ui.key", json!({"key": "M", "ctrl": true, "alt": true})).expect("Ctrl+Alt+M");
         settle(&mut h);
-        assert!(h.query_all_by_label("Move or Copy").next().is_some(), "Ctrl+Alt+M opens Move or Copy from the paragraph");
+        assert!(h.query_all_by_label("Move page").next().is_some(), "Ctrl+Alt+M opens Move page from the paragraph");
         h.query_all_by_label("Cancel").last().expect("Cancel").click();
         settle(&mut h);
         ask(&mut h, "ui.caret", json!({"block": 0})).expect("caret again");
@@ -10914,7 +10987,7 @@ fn a_phone_keeps_everything_between_the_status_bar_and_the_navigation_bar() {
     }
     let tools = h.get_by_label("Notebook tools").rect();
     assert!(tools.min.y >= top, "the header clears the system status bar");
-    let dock = h.get_by_label("Tool settings").rect();
+    let dock = h.get_by_label("Open pencil case").rect();
     assert!(dock.max.y <= content.max.y && dock.max.y > content.max.y - 60.0);
     let band = LIGHT.tokens().editor;
     let painted = h.state().system_bar_strips(&h.ctx);
@@ -11092,6 +11165,8 @@ fn caret_geometry_and_docked_formatting_bar_safety_guards() {
     settle(&mut h);
     let source_action = if h.state().show_source() { "Hide the page source" } else { "Show the page source" };
     h.get_by_label("More...").click();
+    settle(&mut h);
+    h.get_by_label("More options").click();
     settle(&mut h);
     h.get_by_label(source_action).click();
     settle(&mut h);

@@ -810,3 +810,37 @@
 @id	ui.folio_remove_reference	Убрать материал
 @id	ui.folio_focus	Фокус
 @id	ui.folio_exit	Выйти из фокуса
+@id	ui.paper_dotted	В точку
+@id	ui.paper_ruled	В линейку
+@id	ui.paper_template	Цвет и шаблон страницы
+@id	ui.paper_lines	Линии и сетки
+@id	ui.paper_title	Шаблон
+@id	ui.paper_default	Бумага по умолчанию
+@id	ui.canvas_hide_map	Скрыть мини-карту
+@id	ui.canvas_lock	Зафиксировать масштаб
+@id	ui.canvas_unlock	Разрешить изменение масштаба
+@id	ui.canvas_options	Дополнительно
+@id	ui.floating_pencils	Плавающая
+@id	ui.canvas_back	Меню страницы
+@id	ui.page_move.title	Переместить страницу
+@id	ui.page_move.new_section_title	Новый раздел 1
+@id	ui.page_move.create_section	Создать «Новый раздел 1»
+@id	ui.page_move.current_location	Текущее расположение · {place}
+@id	ui.page_move.current_section	Текущее расположение
+@id	ui.page_move.choose_section	Выберите раздел назначения.
+@id	ui.page_move.moved_to	Перемещено в {place}
+@id	ui.page_move.copied_to	Скопировано в {place}
+@id	ui.pencils.open	Открыть пенал
+@id	ui.pencils.close	Закрыть пенал
+@id	ui.pencils.more	Другие инструменты рисования
+@id	ui.pencils.insert	Вставить на страницу
+@id	ui.pencils.space	Место
+@id	ui.pencils.math	Рукописная формула
+@id	ui.pencils.printout	Распечатка
+@id	ui.library.favourites	Избранное
+@id	ui.library.add_favourite	Добавить в избранное
+@id	ui.library.remove_favourite	Убрать из избранного
+@id	ui.library.no_favourites	В избранном пока нет страниц.
+@id	ui.library.create_notes	Создать заметки
+@id	ui.library.my_notes	Мои заметки
+@id	ui.library.page_actions	Действия для {title}

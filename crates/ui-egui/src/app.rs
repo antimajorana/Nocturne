@@ -367,6 +367,20 @@ fn insert_space_overlay(ctx: &Context, visible: egui::Rect, t: &Tokens) -> Optio
     done
 }
 
+/// Include the notebook name so that common section names are unambiguous after a move.
+fn location_label(path: &Path) -> String {
+    let mut ancestors = Vec::new();
+    for parent in path.ancestors().skip(1) {
+        let Some(info) = nocturne_store::tree::read_node(parent) else { break };
+        ancestors.push(info.title);
+        if info.kind == NodeKind::Notebook {
+            break;
+        }
+    }
+    ancestors.reverse();
+    ancestors.join(" / ")
+}
+
 fn notebook_for(path: &Path) -> Option<PathBuf> {
     let mut current = path;
     loop {
@@ -808,7 +822,9 @@ fn page_title(ui: &mut Ui, ed: &mut Editor, tokens: &Tokens, title_id: egui::Id,
     // it already, as the first block of the page.
     let y = ui.cursor().min.y + 2.0;
     let (left, right) = (ui.max_rect().min.x, ui.max_rect().max.x);
-    ui.painter().hline(left..=right, y, egui::Stroke::new(1.0, tokens.faint));
+    if !ed.title_buf.is_empty() || ed.title_focused {
+        ui.painter().hline(left..=right, y, egui::Stroke::new(1.0, tokens.faint));
+    }
     ui.add_space(8.0);
 }
 
@@ -1213,6 +1229,7 @@ pub struct NocturneApp {
     /// Whether the infinite-canvas minimap body is folded to its compact header chip.
     minimap_collapsed: bool,
     tablet_tools_minimized: bool,
+    zoom_locked: bool,
     /// Whether lifting the eraser after rubbing out ink returns to the last writing pen.
     eraser_auto_return: bool,
     /// Cached presence of a saved kDrive token so Studio top bar avoids per-frame Keychain/disk reads.
@@ -1291,6 +1308,7 @@ pub struct NocturneApp {
     /// Where the floating header of Tablet Studio was drawn last frame, when a page is open.
     header_pill_rect: Option<egui::Rect>,
     pencil_pill_rect: Option<egui::Rect>,
+    pencil_popover_rect: Option<egui::Rect>,
     math_ocr: Option<crate::math_ocr::Conversion>,
     pending_math_ocr_start: Option<nocturne_engine::OcrMode>,
     ocr_model_download: Option<crate::math_ocr::ModelDownloadWorker>,
@@ -1398,7 +1416,8 @@ impl NocturneApp {
                 None
             }
         });
-        let minimap_collapsed = session.settings.get("minimap_collapsed").map(|v| !v.trim().eq_ignore_ascii_case("false")).unwrap_or(true);
+        let minimap_collapsed = session.settings.get("minimap_collapsed").is_some_and(|v| v.trim().eq_ignore_ascii_case("true"));
+        let zoom_locked = session.settings.get("zoom_locked").as_deref() == Some("true");
         let tablet_tools_minimized = session.settings.get("tablet_tools_minimized").as_deref() == Some("true");
         let eraser_auto_return = session.settings.get("eraser_auto_return").is_some_and(|v| v.trim().eq_ignore_ascii_case("true"));
         let library_grid = crate::library_grid::LibraryGrid::load(&session.settings);
@@ -1483,6 +1502,7 @@ impl NocturneApp {
             pending_fit_bounds: None,
             minimap_override,
             minimap_collapsed,
+            zoom_locked,
             tablet_tools_minimized,
             eraser_auto_return,
             sync_has_token: None,
@@ -1526,6 +1546,7 @@ impl NocturneApp {
             tool_settings_open: false,
             header_pill_rect: None,
             pencil_pill_rect: None,
+            pencil_popover_rect: None,
             math_ocr: None,
             pending_math_ocr_start: None,
             ocr_model_download: None,
@@ -2265,7 +2286,10 @@ impl NocturneApp {
     }
 
     fn minimap_visible_now(&self) -> bool {
-        self.minimap_override.unwrap_or(false)
+        self.minimap_override.unwrap_or_else(|| {
+            self.page_view_rect.is_some_and(|pane| pane.width() >= 700.0 && pane.height() >= 420.0)
+                && self.editor.as_ref().is_some_and(|page| !page.titled || self.pointer != ribbon::Pointer::Write)
+        })
     }
 
     /// Android's Back button: closes the topmost thing over the page and says whether it did.
@@ -2449,7 +2473,7 @@ impl NocturneApp {
     pub fn apply_external_pinch_zoom(&mut self, scale_factor: f32, focal_pos: Option<egui::Pos2>) {
         // Refused where a pan is: the zoom is the page's, and a pinch over the File screen or a
         // list filling a phone's window would change it out of sight.
-        if !scale_factor.is_finite() || scale_factor <= 0.0 || self.external_gesture_blocked() {
+        if self.zoom_locked || !scale_factor.is_finite() || scale_factor <= 0.0 || self.external_gesture_blocked() {
             return;
         }
         let old_zoom = self.zoom_percent;
@@ -3133,25 +3157,14 @@ impl NocturneApp {
         ctx.request_repaint();
     }
 
-    /// The places a node of `kind` can be moved or copied to, as (path, title, depth), in tree
-    /// order: sections for a page, notebooks and section groups for a section or group. Never
-    /// the node itself or anything inside it.
-    fn move_destinations(&self, path: &Path, kind: NodeKind) -> Vec<(PathBuf, String, usize)> {
-        fn walk(nodes: &[Node], path: &Path, kind: NodeKind, depth: usize, out: &mut Vec<(PathBuf, String, usize)>) {
+    /// Walks the destination tree in display order, skipping the source and page subtrees.
+    fn move_destinations(&self, path: &Path, kind: NodeKind) -> Vec<(&Node, usize)> {
+        fn walk<'a>(nodes: &'a [Node], path: &Path, kind: NodeKind, depth: usize, out: &mut Vec<(&'a Node, usize)>) {
             for n in nodes.iter().filter(|n| n.info.kind != NodeKind::Page) {
-                if n.path.starts_with(path) {
+                if n.path.starts_with(path) || (kind != NodeKind::Page && n.info.kind == NodeKind::Section) {
                     continue;
                 }
-                let fits = match kind {
-                    NodeKind::Page => n.info.kind == NodeKind::Section,
-                    _ => matches!(n.info.kind, NodeKind::Notebook | NodeKind::SectionGroup),
-                };
-                // A notebook or group is listed even where it does not fit, as the heading of
-                // what is inside it.
-                out.push((n.path.clone(), n.info.title.clone(), depth));
-                if !fits && n.info.kind == NodeKind::Section {
-                    out.pop();
-                }
+                out.push((n, depth));
                 walk(&n.children, path, kind, depth + 1, out);
             }
         }
@@ -3162,39 +3175,61 @@ impl NocturneApp {
 
     /// Moves or copies `path` into `dest`, then keeps the window on the same page: a moved page
     /// that was open is opened again where it went.
-    fn move_or_copy(&mut self, path: &Path, dest: &Path, copy: bool) -> bool {
+    fn move_or_copy(&mut self, path: &Path, dest: &Path, new_section: bool, copy: bool) -> bool {
         self.save_now();
         if self.is_dirty() {
             return false;
         }
         let command = if copy { "node.copy" } else { "node.move" };
         let editor_path = self.editor.as_ref().map(|editor| editor.dir.clone());
-        let Some(Output::Path(new_path)) = self.run(command, &params(&[("path", &path_str(path)), ("to", &path_str(dest))])) else {
+        let mut args = params(&[("path", &path_str(path)), ("to", &path_str(dest))]);
+        if new_section {
+            args.insert("new_section".into(), crate::tl_id!("ui.page_move.new_section_title").to_string());
+        }
+        let Some(Output::Path(new_path)) = self.run(command, &args) else {
             return false;
         };
-        self.open.insert(dest.to_path_buf());
+        self.expand_to(&new_path);
+        let place = location_label(&new_path);
         if copy {
-            self.say(crate::tl_id!("ui.copied"));
+            self.say(crate::i18n::format_message_id("ui.page_move.copied_to", &[("place", &place)]));
+            self.studio_notice = Some((self.status.clone(), Instant::now()));
             return true;
         }
         self.nav.relocate(path, &new_path);
         self.library_grid.relocate(path, &new_path, &self.session.settings);
         self.workspace.relocate(path, &new_path);
-        let remap = |candidate: &Path| candidate.strip_prefix(path).map_or_else(|_| candidate.to_path_buf(), |suffix| new_path.join(suffix));
+        let remap = |candidate: &Path| match candidate.strip_prefix(path) {
+            Ok(suffix) if suffix.as_os_str().is_empty() => new_path.clone(),
+            Ok(suffix) => new_path.join(suffix),
+            Err(_) => candidate.to_path_buf(),
+        };
         self.open = self.open.iter().map(|branch| remap(branch)).collect();
         self.selected = self.selected.as_deref().map(remap);
-        self.expand_to(&new_path);
         if let Some(editor_path) = editor_path.filter(|editor_path| editor_path.starts_with(path)) {
             let relocated = remap(&editor_path);
+            self.expand_to(&relocated);
             self.library_grid.select_for_page(&relocated);
+            if let Some(notebook) = notebook_for(&relocated) {
+                self.remember_recent_notebook(&notebook);
+            }
             self.open_page_inner(&relocated);
+            if self.editor.as_ref().is_none_or(|editor| editor.dir != relocated) {
+                return true;
+            }
         }
-        self.say(crate::tl_id!("ui.moved"));
+        self.say(crate::i18n::format_message_id("ui.page_move.moved_to", &[("place", &place)]));
+        self.studio_notice = Some((self.status.clone(), Instant::now()));
         true
     }
 
     fn create_page_in(&mut self, parent: &Path) -> Option<PathBuf> {
-        if let Some(Output::Path(page)) = self.run("node.create", &params(&[("parent", &path_str(parent)), ("kind", "page")])) {
+        self.create_note_in(parent, false)
+    }
+
+    fn create_note_in(&mut self, parent: &Path, blank: bool) -> Option<PathBuf> {
+        let args = params(&[("parent", &path_str(parent)), ("kind", "page"), ("blank", if blank { "true" } else { "false" })]);
+        if let Some(Output::Path(page)) = self.run("node.create", &args) {
             self.open_page(&page);
             self.say(crate::tl_id!("ui.new_page"));
             Some(page)
@@ -4369,7 +4404,7 @@ impl NocturneApp {
             split_panes: self.split_panes,
             always_on_top: self.always_on_top,
             full_page: self.full_page,
-            rules: self.rules,
+            rules: self.paper_now(),
             hide_title: self.hide_title,
             snap: self.snap_to_grid,
             zoom_percent: self.zoom_percent,
@@ -4383,6 +4418,8 @@ impl NocturneApp {
             eraser_pixel: self.session.ink_options().eraser_kind == nocturne_engine::EraserKind::Pixel,
             eraser_width: self.session.ink_options().eraser_width,
             show_minimap: self.minimap_visible_now(),
+            docked: self.session.has_docked_tools(),
+            zoom_locked: self.zoom_locked,
             tablet_tools_minimized: self.tablet_tools_minimized,
             canvas_layout: self.editor.as_ref().map(|ed| ed.canvas_layout).unwrap_or_default(),
             table_borders: self.caret_table_has_borders(),
@@ -4499,6 +4536,18 @@ impl NocturneApp {
                 self.band_bottom = ui.min_rect().max.y;
             });
         }
+        if out.move_page {
+            self.open_move_page_dialog(ui.ctx());
+        }
+        if out.lock_zoom && self.run("view.zoom_lock", &params(&[])).is_some() {
+            self.zoom_locked = !self.zoom_locked;
+        }
+        if let Some(paper) = out.paper {
+            self.set_page_appearance(Some(paper), None);
+        }
+        if let Some(forward) = out.step_page {
+            self.step_page(forward);
+        }
         if out.focus {
             self.workspace_action(ui.ctx(), "focus", None, Some(!self.workspace.focused()));
         }
@@ -4529,7 +4578,7 @@ impl NocturneApp {
                     Some(p)
                 }
             }) {
-                self.create_page_in(&parent);
+                self.create_note_in(&parent, self.pointer != ribbon::Pointer::Write);
             } else {
                 self.dialog = Some(Dialog::NewNotebook { name: String::new(), format: None });
             }
@@ -5890,6 +5939,7 @@ impl NocturneApp {
                     }
                 }
             }
+            ribbon::Act::FloatingPencils => self.session.use_floating_pencils(),
             ribbon::Act::ToolbarDock(dock) => self.session.set_toolbar_dock(dock),
             ribbon::Act::DockRoster(roster) => self.session.set_dock_roster(roster),
             ribbon::Act::ToggleToolSettings => self.tool_settings_open = !self.tool_settings_open,
@@ -6856,7 +6906,14 @@ impl NocturneApp {
         let (path, paper, colour) = (path_str(&ed.dir), ed.paper, ed.colour);
         let pairs: Vec<(&str, &str)> = vec![
             ("path", path.as_str()),
-            ("paper", paper.map(ribbon::RuleLines::id).unwrap_or("none")),
+            (
+                "paper",
+                match paper {
+                    Some(ribbon::RuleLines::None) => "blank",
+                    Some(rule) => rule.id(),
+                    None => "none",
+                },
+            ),
             ("color", colour.map(nocturne_model::NodeColor::id).unwrap_or("none")),
         ];
         self.run("page.paper", &params(&pairs));
@@ -9606,13 +9663,23 @@ impl NocturneApp {
             self.say(&note);
             self.studio_notice = Some((note, Instant::now()));
         }
+        if let Some(dir) = out.move_page {
+            self.open_move_or_copy(&dir);
+        }
+        if let Some(dir) = out.duplicate_page
+            && let Some(parent) = dir.parent()
+        {
+            self.move_or_copy(&dir, parent, false, true);
+        }
         if let Some(page_dir) = out.open_page {
             self.expand_to(&page_dir);
             self.open_page(&page_dir);
         }
         if let Some((target_section, mode)) = out.new_page {
             if let Some(section) = target_section {
-                self.create_page_in(&section);
+                if self.create_note_in(&section, mode == crate::library_grid::NewPageMode::Handwrite).is_none() {
+                    return;
+                }
                 match mode {
                     crate::library_grid::NewPageMode::Handwrite => {
                         self.ribbon_act(ribbon::Act::InkPen(self.nib));
@@ -9700,7 +9767,7 @@ impl NocturneApp {
 
     fn central(&mut self, ui: &mut Ui) {
         let mut frame = egui::Frame::central_panel(ui.style());
-        if self.editor.is_some() && self.tokens.paper_dot != egui::Color32::TRANSPARENT {
+        if self.editor.is_some() || self.is_studio_grid(ui.ctx()) {
             frame.fill = self.tokens.editor;
         }
         egui::CentralPanel::default().frame(frame).show(ui, |ui| {
@@ -9924,9 +9991,10 @@ impl NocturneApp {
                 || (pointer_origin == crate::stylus::PointerOrigin::Finger && (self.stylus.finger_ended_this_frame() || was_scrolling)));
 
         let pin_rect = self.workspace.pin_rect.filter(|_| !in_scratchpad);
-        let over_pin = ui
-            .input(|i| i.pointer.interact_pos().or_else(|| i.pointer.hover_pos()))
-            .is_some_and(|p| pin_rect.is_some_and(|r| r.contains(p)) || (!in_scratchpad && folio_navigation::covers(ui.ctx(), p)));
+        let over_pin = ui.input(|i| i.pointer.interact_pos().or_else(|| i.pointer.hover_pos())).is_some_and(|p| {
+            pin_rect.is_some_and(|r| r.contains(p))
+                || (!in_scratchpad && (self.pencil_popover_rect.is_some_and(|r| r.contains(p)) || folio_navigation::covers(ui.ctx(), p)))
+        });
         let page_input_rect = self.page_view_rect.or(self.page_rect).filter(|_| !over_pin);
         let mut extra_wheel_pan_x = 0.0_f32;
         let mut wheel_y = 0.0_f32;
@@ -10061,11 +10129,7 @@ impl NocturneApp {
         let snap = self.snap_to_grid.then(|| if rules.on() { rules.step() } else { PLAIN_SNAP_STEP });
         // The wash behind this page, if it carries a colour: a pale tint of it over the
         // page's own background, so the words keep their contrast whatever is chosen.
-        let page_colour = self.editor.as_ref().and_then(|e| e.colour).map(|c| {
-            let dark = self.theme().mode == crate::theme::Mode::Dark;
-            let (r, g, b) = c.rgb(dark);
-            crate::theme::mix(self.tokens.editor, egui::Color32::from_rgb(r, g, b), 0.16)
-        });
+        let page_colour = self.editor.as_ref().and_then(|e| e.colour).map(|c| crate::theme::page_wash(&self.tokens, Some(c)));
         // What the title area is showing, so the page's words do not say it again.
         let shown_title = self.editor.as_ref().map(|e| e.title.clone()).unwrap_or_default();
         let mut toggle_source = false;
@@ -10099,6 +10163,7 @@ impl NocturneApp {
         let show_minimap = self.minimap_visible_now() && !self.workspace.focused();
         let pane = self.page_view_rect.unwrap_or_else(|| ui.available_rect_before_wrap());
         let studio = self.session.studio_options_for(pane.width() >= 980.0 && pane.width() > pane.height());
+        let docked = self.session.has_docked_tools();
         let folio_history = crate::tablet_chrome::history_in_header(pane) && !self.commands_open && !self.workspace.focused();
         let hide_canvas_chrome = in_scratchpad
             || self.workspace.hidden
@@ -10126,7 +10191,6 @@ impl NocturneApp {
             if !in_scratchpad && ui.input(|i| !i.raw.hovered_files.is_empty()) {
                 ui.label(egui::RichText::new(crate::tl_id!("ui.drop_a_file_onto_the_page_to_add_it")).color(tokens.muted));
             }
-            let dotted = tokens.paper_dot != egui::Color32::TRANSPARENT && !ed.blocks.iter().any(workspace::is_printout);
             let height = ui.available_height();
             let studio_view_rect = self.page_view_rect.unwrap_or_else(|| ui.available_rect_before_wrap());
             // How far the page's content reaches sideways on screen this frame (issue #188).
@@ -10168,8 +10232,6 @@ impl NocturneApp {
                         }
                         if rules.on() {
                             crate::ribbon::paint_paper_canvas(&painter, viewport, rules, zoom_scale, origin, lines.0, lines.1);
-                        } else if dotted && page_colour.is_none() {
-                            crate::folio_paper::paint(&painter, viewport, origin, zoom_scale, tokens.paper_dot);
                         }
                     }
                 }
@@ -10686,6 +10748,7 @@ impl NocturneApp {
                     self.pending_scroll_offset_y = Some(new_scroll_y);
                     ui.ctx().request_repaint();
                 }
+                self.pencil_popover_rect = None;
                 if !hide_canvas_chrome {
                     let hbar_clearance = if hbar.track.is_some() { 18.0 } else { 0.0 };
                     // The minimap sits top right, clear of a tool bar docked along the top or the right.
@@ -10700,6 +10763,7 @@ impl NocturneApp {
                             None
                         } else {
                             let pill_view = ribbon::View {
+                                space_tool: self.space_tool,
                                 rules,
                                 zoom_percent: current_zoom_pct,
                                 pointer: pen.pointer,
@@ -10726,16 +10790,31 @@ impl NocturneApp {
                                     self.header_pill_rect.map_or(0.0, |r| r.height() + 6.0)
                                 }
                             };
-                            let (acts, pill_rect) = crate::tablet_dock::show_pencil_pill_with_history(
-                                ui.ctx(),
-                                view,
-                                edge_clearance,
-                                studio,
-                                self.tool_settings_open,
-                                &pill_view,
-                                &tokens,
-                                folio_history,
-                            );
+                            let (acts, pill_rect) = if docked {
+                                crate::tablet_dock::show_pencil_pill_with_history(
+                                    ui.ctx(),
+                                    view,
+                                    edge_clearance,
+                                    studio,
+                                    self.tool_settings_open,
+                                    &pill_view,
+                                    &tokens,
+                                    folio_history,
+                                )
+                            } else {
+                                let (acts, overlay) = crate::tablet_dock::show_floating_pencils(
+                                    ui.ctx(),
+                                    view,
+                                    reserve,
+                                    hbar_clearance,
+                                    studio,
+                                    self.tool_settings_open,
+                                    &pill_view,
+                                    &tokens,
+                                );
+                                self.pencil_popover_rect = overlay.popover;
+                                (acts, overlay.case)
+                            };
                             self.pencil_pill_rect = pill_rect;
                             pill_acts = acts;
                             pill_rect
@@ -10751,16 +10830,21 @@ impl NocturneApp {
                                 handwriting_ocr_enabled: ocr_cfg.handwriting_enabled,
                                 library_view: studio.library_view,
                                 studio,
+                                docked: self.session.has_docked_tools(),
                                 rack: &self.rack,
                                 nib: self.nib,
                             };
                             pill_acts.extend(crate::tool_settings::show(ui.ctx(), view, &input, &tokens));
                         }
                         if let Some(pr) = pill_rect {
-                            match studio.toolbar_dock {
-                                nocturne_engine::ToolbarDock::Top => map_top_clearance = (pr.max.y - view.min.y + 8.0).max(0.0),
-                                nocturne_engine::ToolbarDock::Right => map_right_clearance = (view.max.x - pr.min.x + 8.0).max(reserve),
-                                _ => {}
+                            if !docked && crate::tablet_dock::pencil_case_expanded(ui.ctx()) {
+                                map_right_clearance = (view.max.x - pr.min.x + 8.0).max(reserve);
+                            } else if docked {
+                                match studio.toolbar_dock {
+                                    nocturne_engine::ToolbarDock::Top => map_top_clearance = (pr.max.y - view.min.y + 8.0).max(0.0),
+                                    nocturne_engine::ToolbarDock::Right => map_right_clearance = (view.max.x - pr.min.x + 8.0).max(reserve),
+                                    _ => {}
+                                }
                             }
                         }
                     }
@@ -10823,7 +10907,7 @@ impl NocturneApp {
                         // An explicit choice also works in split view. Place the map
                         // below the header wherever the two cannot fit side by side.
                         if let Some(header) = self.header_pill_rect
-                            && (folio_history || header.max.x + 225.0 + map_right_clearance > view.max.x)
+                            && header.max.x + (if folio_history { 98.0 } else { 0.0 }) + 225.0 + map_right_clearance > view.max.x
                         {
                             map_top_clearance = map_top_clearance.max(header.max.y - view.min.y);
                         }
@@ -10837,7 +10921,7 @@ impl NocturneApp {
                             self.minimap_collapsed,
                             map_top_clearance,
                             map_right_clearance,
-                            &ed.last_frames,
+                            if ed.blocks.is_empty() { &[] } else { &ed.last_frames },
                             &stroke_bounds,
                             &tokens,
                         );
@@ -11370,7 +11454,8 @@ impl NocturneApp {
                             self.ui_scale = 100;
                             self.ui_scale_pending = true;
                             self.minimap_override = None;
-                            self.minimap_collapsed = true;
+                            self.minimap_collapsed = false;
+                            self.zoom_locked = false;
                             self.tablet_tools_minimized = false;
                             self.qat = quickaccess::Config::default();
                             self.rack = nocturne_ink::rack::parse("");
@@ -11783,61 +11868,106 @@ impl NocturneApp {
                 }
             }
             Dialog::MoveOrCopy { path, title, kind, dest, error } => {
+                if opened_now {
+                    ctx.memory_mut(|memory| {
+                        if let Some(focused) = memory.focused() {
+                            memory.surrender_focus(focused);
+                        }
+                    });
+                }
                 let places = self.move_destinations(path, *kind);
-                let here = path.parent().map(Path::to_path_buf);
-                let fits = |p: &Path| nocturne_store::tree::read_node(p).is_some_and(|n| n.kind.may_contain().contains(kind));
-                let can = dest.is_some();
-                let moves = can && dest.as_deref() != here.as_deref();
+                let is_page = *kind == NodeKind::Page;
+                let here = path.parent();
+                let now = location_label(path);
+                let dialog_title = if is_page { crate::tl_id!("ui.page_move.title") } else { crate::tl_id!("ui.move_or_copy") };
+                let create_section = |node: &Node| {
+                    is_page
+                        && matches!(node.info.kind, NodeKind::Notebook | NodeKind::SectionGroup)
+                        && node.children.iter().all(|child| child.info.kind == NodeKind::Page)
+                };
+                let selected = dest
+                    .as_deref()
+                    .and_then(|dest| places.iter().find(|(node, _)| node.path == dest).map(|(node, _)| (node.path.clone(), create_section(node))));
                 let mut chosen: Option<bool> = None;
-                let now = places
-                    .iter()
-                    .find(|(p, _, _)| here.as_deref() == Some(p.as_path()))
-                    .map(|(_, name, _)| name.clone())
-                    .or_else(|| here.as_deref().and_then(nocturne_store::tree::read_node).map(|n| n.title))
-                    .unwrap_or_default();
-                let res = crate::modal::Modal::new("move-or-copy-modal", crate::tl_id!("ui.move_or_copy"))
+                let dialog_error = error.clone();
+                let res = crate::modal::Modal::new("move-or-copy-modal", dialog_title)
                     .backdrop_id("move-or-copy-modal-backdrop")
-                    .width(420.0)
+                    .width(488.0)
                     .show_with_footer(
                         ctx,
                         &tokens,
                         |ui| {
-                            ui.label(crate::i18n::format_message_id("ui.move_or_copy_title_to", &[("title", title.as_str())]));
+                            if is_page {
+                                ui.label(egui::RichText::new(title.as_str()).size(17.0).strong().color(tokens.strong));
+                            } else {
+                                ui.label(crate::i18n::format_message_id("ui.move_or_copy_title_to", &[("title", title.as_str())]));
+                            }
                             ui.label(
-                                egui::RichText::new(crate::i18n::format_message_id("ui.it_is_in_place_now", &[("place", now.as_str())]))
-                                    .small()
+                                egui::RichText::new(crate::i18n::format_message_id("ui.page_move.current_location", &[("place", &now)]))
+                                    .size(14.0)
                                     .color(tokens.muted),
                             );
-                            ui.add_space(8.0);
-                            if let Some(message) = error.as_deref() {
-                                ui.colored_label(tokens.warn, message);
+                            ui.add_space(12.0);
+                            if is_page {
+                                ui.label(egui::RichText::new(crate::tl_id!("ui.page_move.choose_section")).size(15.0));
                             }
-                            let minimum_row = if self.touch_controls(ctx) { 44.0 } else { ui.spacing().interact_size.y };
-                            for (place, name, depth) in &places {
+                            let minimum_row = if is_page || self.touch_controls(ctx) { 44.0 } else { ui.spacing().interact_size.y };
+                            for (node, depth) in &places {
+                                let label = node.info.title.as_str();
+                                let heading = is_page && node.info.kind != NodeKind::Section;
+                                if heading && *depth == 0 {
+                                    ui.add_space(8.0);
+                                    crate::modal::hairline(ui, &tokens);
+                                    ui.add_space(4.0);
+                                }
+                                let indent = ((*depth as f32) * 14.0).min(ui.available_width() / 4.0);
+                                if heading {
+                                    ui.horizontal(|ui| {
+                                        ui.add_space(indent);
+                                        let (rect, _) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::hover());
+                                        let icon = if node.info.kind == NodeKind::Notebook { Icon::Notebook } else { Icon::Folder };
+                                        icons::paint(ui.painter(), rect, icon, tokens.strong);
+                                        ui.label(egui::RichText::new(label).size(16.0).strong().color(tokens.strong));
+                                    });
+                                }
+                                let creates = create_section(node);
+                                if heading && !creates {
+                                    continue;
+                                }
                                 ui.horizontal(|ui| {
-                                    ui.add_space(((*depth as f32) * 16.0).min(ui.available_width() / 4.0));
-                                    if fits(place) {
-                                        let picked = dest.as_deref() == Some(place.as_path());
-                                        let shown = if here.as_deref() == Some(place.as_path()) { format!("{name} \u{2022}") } else { name.clone() };
-                                        if ui.add(egui::Button::selectable(picked, shown).min_size(vec2(ui.available_width(), minimum_row))).clicked()
-                                        {
-                                            *dest = Some(place.clone());
-                                        }
+                                    ui.add_space(indent + if creates { 14.0 } else { 0.0 });
+                                    let picked = dest.as_deref() == Some(node.path.as_path());
+                                    let text = if creates { crate::tl_id!("ui.page_move.create_section") } else { label };
+                                    let text = egui::RichText::new(text).size(15.0);
+                                    let button = if here == Some(node.path.as_path()) && !creates {
+                                        egui::Button::selectable(picked, text).shortcut_text(crate::tl_id!("ui.page_move.current_section"))
                                     } else {
-                                        ui.label(egui::RichText::new(name).strong().color(tokens.muted));
+                                        egui::Button::selectable(picked, (text, egui::Atom::grow()))
+                                    }
+                                    .wrap()
+                                    .min_size(vec2(ui.available_width(), minimum_row));
+                                    if ui.push_id(&node.path, |ui| ui.add(button)).inner.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                                        *dest = Some(node.path.clone());
+                                        *error = None;
                                     }
                                 });
                             }
                         },
                         |ui| {
+                            if let Some(message) = dialog_error.as_deref() {
+                                ui.colored_label(tokens.warn, message);
+                            }
+                            let can_copy = selected.is_some();
+                            let can_move = selected.as_ref().is_some_and(|(to, new_section)| *new_section || Some(to.as_path()) != here);
+                            use crate::modal::ButtonKind::{Primary, Secondary};
                             ui.horizontal_wrapped(|ui| {
-                                if crate::modal::secondary_button(ui, crate::tl_id!("ui.cancel"), &tokens).clicked() {
+                                if crate::modal::touch_button(ui, crate::tl_id!("ui.cancel"), Secondary, true, &tokens).clicked() {
                                     keep = false;
                                 }
-                                if crate::modal::secondary_button_enabled(ui, crate::tl_id!("ui.copy"), can, &tokens).clicked() {
+                                if crate::modal::touch_button(ui, crate::tl_id!("ui.copy"), Secondary, can_copy, &tokens).clicked() {
                                     chosen = Some(true);
                                 }
-                                if crate::modal::primary_button_enabled(ui, crate::tl_id!("ui.move"), moves, &tokens).clicked() {
+                                if crate::modal::touch_button(ui, crate::tl_id!("ui.move"), Primary, can_move, &tokens).clicked() {
                                     chosen = Some(false);
                                 }
                             });
@@ -11846,9 +11976,12 @@ impl NocturneApp {
                 if res.closed {
                     keep = false;
                 }
-                if let (Some(copy), Some(to)) = (chosen, dest.clone()) {
+                if keep {
+                    ctx.memory_mut(|memory| memory.set_modal_layer(res.modal_layer));
+                }
+                if keep && let (Some(copy), Some((to, new_section))) = (chosen, selected) {
                     let from = path.clone();
-                    keep = !self.move_or_copy(&from, &to, copy);
+                    keep = !self.move_or_copy(&from, &to, new_section, copy);
                     if keep {
                         *error = Some(self.status.clone());
                     }
@@ -12872,6 +13005,8 @@ impl NocturneApp {
                 } else if id == "sync.configure" {
                     self.sync_has_token = None;
                     self.cached_sync_config = None;
+                } else if id == "view.zoom_lock" {
+                    self.zoom_locked = self.session.settings.get("zoom_locked").as_deref() == Some("true");
                 } else if id == "view.tablet_tools" {
                     self.tablet_tools_minimized = self.session.settings.get("tablet_tools_minimized").as_deref() == Some("true");
                     if self.tablet_tools_minimized {

@@ -819,3 +819,37 @@
 @id	ui.folio_remove_reference	Retirer la référence
 @id	ui.folio_focus	Concentration
 @id	ui.folio_exit	Quitter le mode
+@id	ui.paper_dotted	Pointillé
+@id	ui.paper_ruled	Ligné
+@id	ui.paper_template	Couleur et modèle de page
+@id	ui.paper_lines	Lignes et grilles
+@id	ui.paper_title	Modèle
+@id	ui.paper_default	Papier par défaut
+@id	ui.canvas_hide_map	Masquer la mini-carte
+@id	ui.canvas_lock	Verrouiller le zoom
+@id	ui.canvas_unlock	Déverrouiller le zoom
+@id	ui.canvas_options	Plus d’options
+@id	ui.floating_pencils	Flottant
+@id	ui.canvas_back	Menu de la page
+@id	ui.page_move.title	Déplacer la page
+@id	ui.page_move.new_section_title	Nouvelle section 1
+@id	ui.page_move.create_section	Créer « Nouvelle section 1 »
+@id	ui.page_move.current_location	Emplacement actuel · {place}
+@id	ui.page_move.current_section	Emplacement actuel
+@id	ui.page_move.choose_section	Choisissez la section de destination.
+@id	ui.page_move.moved_to	Déplacement vers {place} effectué
+@id	ui.page_move.copied_to	Copie dans {place} effectuée
+@id	ui.pencils.open	Ouvrir la trousse
+@id	ui.pencils.close	Fermer la trousse
+@id	ui.pencils.more	Autres outils de dessin
+@id	ui.pencils.insert	Insérer sur la page
+@id	ui.pencils.space	Espace
+@id	ui.pencils.math	Équation manuscrite
+@id	ui.pencils.printout	Impression
+@id	ui.library.favourites	Favoris
+@id	ui.library.add_favourite	Ajouter aux favoris
+@id	ui.library.remove_favourite	Retirer des favoris
+@id	ui.library.no_favourites	Aucune page dans les favoris.
+@id	ui.library.create_notes	Créer des notes
+@id	ui.library.my_notes	Mes notes
+@id	ui.library.page_actions	Actions pour {title}

@@ -11,17 +11,21 @@ use nocturne_store::tree::Node;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+#[path = "library_grid/page_menu.rs"]
+mod page_menu;
 #[path = "library_grid/view.rs"]
 mod view;
 
 pub const LIBRARY_SEARCH_FIELD: &str = "library-grid-search-field";
 pub const RECENT_PAGES_KEY: &str = "recent_pages";
+const FAVOURITES_ROW: &str = "__favourites__";
 pub const NARROW_BREAKPOINT: f32 = 600.0;
 const MAX_RECENT_PAGES: usize = 24;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LibraryScope {
     Recents,
+    Favourites,
     Node(PathBuf),
 }
 
@@ -34,6 +38,8 @@ pub enum NewPageMode {
 #[derive(Default)]
 pub struct LibraryOut {
     pub open_page: Option<PathBuf>,
+    pub move_page: Option<PathBuf>,
+    pub duplicate_page: Option<PathBuf>,
     pub new_page: Option<(Option<PathBuf>, NewPageMode)>,
     pub import: Option<(Option<PathBuf>, ImportKind)>,
     pub new_notebook: bool,
@@ -56,6 +62,8 @@ pub struct LibraryGrid {
     thumbs: ThumbCache,
     drawer_open: bool,
     drawer_focus_pending: bool,
+    page_menu: Option<page_menu::PageMenu>,
+    restore_page_menu_focus: Option<egui::Id>,
 }
 
 impl LibraryGrid {
@@ -117,7 +125,7 @@ impl LibraryGrid {
         self.search_cards.clear();
     }
     pub fn select_for_page(&mut self, page_dir: &Path) {
-        if !matches!(self.scope, Some(LibraryScope::Recents))
+        if !matches!(self.scope, Some(LibraryScope::Recents | LibraryScope::Favourites))
             && let Some(parent) = page_dir.parent()
         {
             self.scope = Some(LibraryScope::Node(parent.to_path_buf()));
@@ -161,6 +169,7 @@ impl LibraryGrid {
         auto_expand_new_containers(tree, &mut self.seen_containers, &mut self.expanded);
         let next = match &self.scope {
             Some(LibraryScope::Recents) => Some(LibraryScope::Recents),
+            Some(LibraryScope::Favourites) => Some(LibraryScope::Favourites),
             Some(LibraryScope::Node(path)) => enclosing_container_path(tree, path).map(LibraryScope::Node),
             None => None,
         };
@@ -203,7 +212,7 @@ fn default_scope(tree: &[Node]) -> LibraryScope {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::theme::{Theme, contrast, mix};
+    use crate::theme::{Theme, contrast};
     use egui::{Rect, pos2, vec2};
     use nocturne_engine::Session;
     use nocturne_store::testing::TempDir;
@@ -225,8 +234,9 @@ mod tests {
     fn active_pill_and_secondary_text_tokens_pass_contrast_in_all_fourteen_themes() {
         for theme in Theme::all() {
             let t = theme.tokens();
-            assert!(contrast(t.band_text, t.band) >= 4.5 && contrast(t.muted, t.panel) >= 4.5);
-            assert!(contrast(t.text, mix(t.editor, t.panel, 0.35)) >= 4.5, "{} contrast < 4.5", theme.id());
+            assert!(contrast(t.btn_primary_text, t.btn_primary_bg) >= 4.5, "{} active pill contrast < 4.5", theme.id());
+            assert!(contrast(t.muted, t.sidebar) >= 4.5, "{} sidebar secondary text contrast < 4.5", theme.id());
+            assert!(contrast(t.strong, t.editor) >= 4.5, "{} heading contrast < 4.5", theme.id());
         }
     }
 

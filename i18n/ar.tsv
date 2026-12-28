@@ -810,3 +810,37 @@
 @id	ui.folio_remove_reference	إزالة المرجع
 @id	ui.folio_focus	تركيز
 @id	ui.folio_exit	إنهاء التركيز
+@id	ui.paper_dotted	منقّط
+@id	ui.paper_ruled	مسطّر
+@id	ui.paper_template	لون الصفحة وقالبها
+@id	ui.paper_lines	السطور والشبكات
+@id	ui.paper_title	القالب
+@id	ui.paper_default	الورق الافتراضي
+@id	ui.canvas_hide_map	إخفاء الخريطة المصغرة
+@id	ui.canvas_lock	تثبيت مستوى التكبير
+@id	ui.canvas_unlock	إلغاء تثبيت مستوى التكبير
+@id	ui.canvas_options	خيارات أخرى
+@id	ui.floating_pencils	عائم
+@id	ui.canvas_back	قائمة الصفحة
+@id	ui.page_move.title	نقل الصفحة
+@id	ui.page_move.new_section_title	قسم جديد 1
+@id	ui.page_move.create_section	إنشاء «قسم جديد 1»
+@id	ui.page_move.current_location	الموقع الحالي · {place}
+@id	ui.page_move.current_section	الموقع الحالي
+@id	ui.page_move.choose_section	اختر القسم الوجهة.
+@id	ui.page_move.moved_to	تم النقل إلى {place}
+@id	ui.page_move.copied_to	تم النسخ إلى {place}
+@id	ui.pencils.open	فتح المقلمة
+@id	ui.pencils.close	إغلاق المقلمة
+@id	ui.pencils.more	أدوات رسم إضافية
+@id	ui.pencils.insert	إدراج في الصفحة
+@id	ui.pencils.space	مسافة
+@id	ui.pencils.math	تحويل الحبر إلى معادلة
+@id	ui.pencils.printout	نسخة مطبوعة
+@id	ui.library.favourites	المفضلة
+@id	ui.library.add_favourite	إضافة إلى المفضلة
+@id	ui.library.remove_favourite	إزالة من المفضلة
+@id	ui.library.no_favourites	لا توجد صفحات مفضلة بعد.
+@id	ui.library.create_notes	إنشاء ملاحظات
+@id	ui.library.my_notes	ملاحظاتي
+@id	ui.library.page_actions	إجراءات الصفحة {title}

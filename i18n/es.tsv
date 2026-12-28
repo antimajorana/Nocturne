@@ -810,3 +810,37 @@
 @id	ui.folio_remove_reference	Quitar referencia
 @id	ui.folio_focus	Concentración
 @id	ui.folio_exit	Salir del modo
+@id	ui.paper_dotted	Puntos
+@id	ui.paper_ruled	Rayas
+@id	ui.paper_template	Color y plantilla de página
+@id	ui.paper_lines	Líneas y cuadrículas
+@id	ui.paper_title	Plantilla
+@id	ui.paper_default	Papel predeterminado
+@id	ui.canvas_hide_map	Ocultar minimapa
+@id	ui.canvas_lock	Bloquear zoom
+@id	ui.canvas_unlock	Desbloquear zoom
+@id	ui.canvas_options	Más opciones
+@id	ui.floating_pencils	Flotante
+@id	ui.canvas_back	Menú de página
+@id	ui.page_move.title	Mover página
+@id	ui.page_move.new_section_title	Nueva sección 1
+@id	ui.page_move.create_section	Crear «Nueva sección 1»
+@id	ui.page_move.current_location	Ubicación actual · {place}
+@id	ui.page_move.current_section	Ubicación actual
+@id	ui.page_move.choose_section	Elige una sección de destino.
+@id	ui.page_move.moved_to	Se movió a {place}
+@id	ui.page_move.copied_to	Se copió a {place}
+@id	ui.pencils.open	Abrir estuche
+@id	ui.pencils.close	Cerrar estuche
+@id	ui.pencils.more	Más herramientas de dibujo
+@id	ui.pencils.insert	Insertar en la página
+@id	ui.pencils.space	Espacio
+@id	ui.pencils.math	Tinta a ecuación
+@id	ui.pencils.printout	Impresión
+@id	ui.library.favourites	Favoritos
+@id	ui.library.add_favourite	Añadir a favoritos
+@id	ui.library.remove_favourite	Quitar de favoritos
+@id	ui.library.no_favourites	Aún no hay páginas favoritas.
+@id	ui.library.create_notes	Crear notas
+@id	ui.library.my_notes	Mis notas
+@id	ui.library.page_actions	Acciones para {title}

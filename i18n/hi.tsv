@@ -810,3 +810,37 @@
 @id	ui.folio_remove_reference	संदर्भ हटाएँ
 @id	ui.folio_focus	फ़ोकस
 @id	ui.folio_exit	फ़ोकस से बाहर जाएँ
+@id	ui.paper_dotted	बिंदु
+@id	ui.paper_ruled	लाइनदार
+@id	ui.paper_template	पेज का रंग और टेम्पलेट
+@id	ui.paper_lines	लाइनें और ग्रिड
+@id	ui.paper_title	टेम्पलेट
+@id	ui.paper_default	डिफ़ॉल्ट कागज़
+@id	ui.canvas_hide_map	छोटा नक्शा छिपाएँ
+@id	ui.canvas_lock	ज़ूम स्तर लॉक करें
+@id	ui.canvas_unlock	ज़ूम स्तर अनलॉक करें
+@id	ui.canvas_options	और विकल्प
+@id	ui.floating_pencils	फ़्लोटिंग
+@id	ui.canvas_back	पेज मेन्यू
+@id	ui.page_move.title	पेज ले जाएँ
+@id	ui.page_move.new_section_title	नया अनुभाग 1
+@id	ui.page_move.create_section	“नया अनुभाग 1” बनाएँ
+@id	ui.page_move.current_location	मौजूदा स्थान · {place}
+@id	ui.page_move.current_section	मौजूदा स्थान
+@id	ui.page_move.choose_section	गंतव्य अनुभाग चुनें।
+@id	ui.page_move.moved_to	{place} में ले जाया गया
+@id	ui.page_move.copied_to	{place} में कॉपी किया गया
+@id	ui.pencils.open	पेंसिल बॉक्स खोलें
+@id	ui.pencils.close	पेंसिल बॉक्स बंद करें
+@id	ui.pencils.more	ड्रॉइंग के और टूल
+@id	ui.pencils.insert	पेज पर डालें
+@id	ui.pencils.space	जगह
+@id	ui.pencils.math	लिखावट से सूत्र
+@id	ui.pencils.printout	प्रिंटआउट
+@id	ui.library.favourites	पसंदीदा
+@id	ui.library.add_favourite	पसंदीदा में जोड़ें
+@id	ui.library.remove_favourite	पसंदीदा से हटाएँ
+@id	ui.library.no_favourites	अभी कोई पसंदीदा पेज नहीं है।
+@id	ui.library.create_notes	नोट्स बनाएँ
+@id	ui.library.my_notes	मेरे नोट्स
+@id	ui.library.page_actions	{title} पेज की कार्रवाइयाँ

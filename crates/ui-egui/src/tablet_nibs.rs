@@ -227,6 +227,58 @@ pub fn paint_upright_nib(painter: &Painter, visual_rect: Rect, dock: ToolbarDock
     }
 }
 
+/// Renders the short length of a ceramic pen visible in the floating pencil case.
+/// The same artwork fits upright in the launcher and extends horizontally from the case sleeve.
+pub(crate) fn paint_case_nib(painter: &Painter, rect: Rect, dock: ToolbarDock, nib: Nib, t: &Tokens) {
+    let pt = |u, v| nib_pt(rect, dock, u, v);
+    let polygon = |points: &[(f32, f32)], fill, stroke| {
+        painter.add(Shape::convex_polygon(points.iter().map(|&(u, v)| pt(u, v)).collect(), fill, stroke));
+    };
+    let segment = |a: (f32, f32), b: (f32, f32), stroke| painter.line_segment([pt(a.0, a.1), pt(b.0, b.1)], stroke);
+    let ink = crate::tablet_chrome::shown_nib_color(nib.colour, t.surface_elevated);
+    let ceramic = mix(t.editor, t.surface_elevated, 0.30);
+    let shade = mix(ceramic, t.muted, 0.25);
+    let edge = Stroke::new(0.7, mix(t.border, t.muted, 0.20));
+    let marker = nib.tool == Tool::Highlighter;
+    let body_width = if marker { 0.99 } else { 0.87 };
+    let shoulder = if marker { 0.70 } else { 0.63 };
+    let neck = if marker { 0.64 } else { 0.30 };
+
+    polygon(
+        &[
+            (-body_width * 0.82, 0.02),
+            (body_width * 0.82, 0.02),
+            (body_width, 0.07),
+            (body_width, shoulder),
+            (neck, 0.86),
+            (-neck, 0.86),
+            (-body_width, shoulder),
+            (-body_width, 0.07),
+        ],
+        ceramic,
+        edge,
+    );
+    // Two facets give the taper and the barrel a continuous shaded side.
+    polygon(&[(0.20, 0.04), (body_width - 0.03, 0.073), (body_width - 0.03, shoulder), (neck, 0.85), (0.13, 0.85)], shade, Stroke::NONE);
+    let band_bottom = if marker { 0.43 } else { 0.42 };
+    let band_top = if marker { 0.62 } else { 0.59 };
+    polygon(&[(-body_width, band_bottom), (body_width, band_bottom), (body_width, band_top), (-body_width, band_top)], ink, Stroke::NONE);
+    polygon(&[(0.25, band_bottom), (body_width, band_bottom), (body_width, band_top), (0.25, band_top)], mix(ink, t.strong, 0.18), Stroke::NONE);
+    segment((-body_width, band_top), (body_width, band_top), Stroke::new(0.65, mix(ink, t.strong, 0.35)));
+    segment((-0.45, 0.13), (-0.45, 0.40), Stroke::new(0.85, mix(ceramic, t.text, 0.09)));
+
+    if marker {
+        polygon(&[(-neck, 0.86), (neck, 0.86), (neck * 0.74, 0.99), (-neck * 0.80, 0.94)], ink, edge);
+    } else {
+        let point = match nib.tool {
+            Tool::FountainPen => 0.11,
+            Tool::BrushPen => 0.13,
+            _ => 0.07,
+        };
+        polygon(&[(-neck, 0.86), (neck, 0.86), (point, 0.99), (-point, 0.99)], mix(ink, t.strong, 0.36), edge);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

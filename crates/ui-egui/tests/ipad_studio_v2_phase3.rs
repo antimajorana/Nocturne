@@ -122,7 +122,11 @@ fn the_tool_bar_sits_on_the_edge_it_is_given_and_runs_along_it() {
 #[test]
 fn the_minimap_is_top_right_and_keeps_clear_of_the_tool_bar() {
     let (_tmp, mut h) = studio("p3-minimap");
-    assert!(area(&h, "infinite-canvas-minimap").is_none());
+    let expanded = area(&h, "infinite-canvas-minimap").expect("visible on a new tablet page");
+    assert!(expanded.width() > 160.0 && expanded.height() > 108.0);
+    h.state_mut().ribbon_act_for_test(nocturne_ui_egui::ribbon::Act::ToggleMinimap);
+    steps(&mut h, 4);
+    assert!(named(&h, "Canvas minimap: tap or drag to move the view across the page").is_none());
     h.state_mut().ribbon_act_for_test(nocturne_ui_egui::ribbon::Act::ToggleMinimap);
     steps(&mut h, 4);
     let view = h.state().page_view_rect().expect("the page view");
@@ -184,6 +188,11 @@ fn the_bar_carries_the_tools_chosen_for_it_in_the_order_chosen() {
 // ---------------------------------------------------------------------------------------------
 
 fn open_tool_settings(h: &mut Harness<'_, NocturneApp>) {
+    if let Some(launcher) = named(h, "Open pencil case") {
+        click(h, launcher.center());
+        let tools = named(h, "More drawing tools").expect("tools menu");
+        click(h, tools.center());
+    }
     let more = named(h, "Tool settings").expect("the more tools button on the case").center();
     click(h, more);
     assert!(area(h, "studio-tool-settings").is_some(), "more tools opens Tool Settings");
@@ -310,18 +319,24 @@ fn an_open_page_reaches_the_top_of_the_screen_under_a_small_floating_header() {
     assert!(any_in(&h, "Back to library", header));
     assert!(any_in(&h, "Notebook tools", header));
     assert!(any_in(&h, "Search all pages", header));
-    assert!(any_in(&h, "Back", header));
-    assert!(any_in(&h, "Forward", header));
-    let actions = area(&h, "folio-actions").expect("right actions");
+    assert!(any_in(&h, "More...", header));
+    assert!(header.width() < 260.0);
+    assert!(named(&h, "Reference").is_none(), "reference tab is quiet until pinned");
+    let actions = area(&h, "folio-actions").expect("history beside the header");
     assert!(!actions.intersects(header));
-    for label in ["Undo", "Redo", "Canvas bookmarks", "Focus", "More..."] {
-        assert!(any_in(&h, label, actions), "{label} is in the right corner");
+    for label in ["Undo", "Redo"] {
+        assert!(any_in(&h, label, actions), "{label} is next to the navigation pill");
     }
 
     // The full command group and settings remain reachable from More.
     let more = named(&h, "More...").expect("more").center();
     click(&mut h, more);
-    for entry in ["All commands", "Use notebook tree", "File", "Settings", "Show the page source", "Fit all content"] {
+    for entry in ["Move page", "Page colour and template", "Canvas bookmarks", "Focus", "All commands"] {
+        assert!(named(&h, entry).is_some(), "{entry} is directly in the page menu");
+    }
+    let options = named(&h, "More options").expect("extra settings").center();
+    click(&mut h, options);
+    for entry in ["Back", "Forward", "Use notebook tree", "File", "Settings", "Show the page source", "Fit all content"] {
         assert!(labelled(&h, |l| l.eq_ignore_ascii_case(entry)).is_some(), "{entry} is in the header's menu");
     }
     assert!(labelled(&h, |l| l.eq_ignore_ascii_case("Switch to classic ribbon")).is_none());
@@ -340,6 +355,7 @@ fn an_open_page_reaches_the_top_of_the_screen_under_a_small_floating_header() {
 #[test]
 fn narrow_studio_preserves_header_actions_and_the_drawing_dock() {
     let (_tmp, mut h) = studio("p3-responsive-header");
+    run(&mut h, "ui.toolbar_dock", &[("edge", "bottom")]);
     for width in [320.0, 400.0, 480.0, 820.0] {
         h.set_size(vec2(width, 720.0));
         steps(&mut h, 5);
@@ -437,6 +453,7 @@ fn every_colour_added_in_tool_settings_is_on_the_bar() {
 #[test]
 fn a_bar_dragged_by_a_finger_lands_where_the_finger_lifted() {
     let (_tmp, mut h) = studio("p3-dock-drag-touch");
+    run(&mut h, "ui.toolbar_dock", &[("edge", "bottom")]);
     let view = h.state().page_view_rect().expect("the page view");
     let grip = named(&h, "Move the tool bar").expect("the bar has a grip").center();
     let target = pos2(view.center().x, view.min.y + 90.0);

@@ -23,6 +23,7 @@ pub struct Session {
     closed: Vec<PathBuf>,
     pub settings: Settings,
     tree: Vec<Node>,
+    favourite_pages: Vec<FavouritePage>,
     ink_tool: InkToolState,
     finger_drawing: bool,
     ink_options: InkOptions,
@@ -41,6 +42,45 @@ const CLOSED_KEY: &str = "closed_notebooks";
 const SEP: char = '|';
 /// Whether one finger draws. Off unless the file says `true`.
 const FINGER_DRAWING_KEY: &str = "finger_drawing";
+const FAVOURITE_PAGES_KEY: &str = "favourite_pages";
+
+#[derive(Clone, Debug)]
+enum FavouritePage {
+    Id(String),
+    LegacyPath(PathBuf),
+}
+
+impl FavouritePage {
+    fn matches(&self, path: &Path, id: &str) -> bool {
+        match self {
+            Self::Id(saved) => id == saved,
+            Self::LegacyPath(saved) => path == saved,
+        }
+    }
+
+    fn load(settings: &Settings) -> Vec<Self> {
+        settings
+            .get(FAVOURITE_PAGES_KEY)
+            .and_then(|raw| serde_json::from_str::<Vec<(String, Option<PathBuf>)>>(&raw).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|(id, legacy_path)| if id.is_empty() { legacy_path.map(Self::LegacyPath) } else { Some(Self::Id(id)) })
+            .collect()
+    }
+
+    fn save(entries: &[Self], settings: &Settings) -> Result<(), EngineError> {
+        let entries: Vec<_> = entries
+            .iter()
+            .map(|entry| match entry {
+                Self::Id(id) => (id.as_str(), None),
+                Self::LegacyPath(path) => ("", Some(path.as_path())),
+            })
+            .collect();
+        let value = serde_json::to_string(&entries).map_err(|e| EngineError::BadParam(e.to_string()))?;
+        settings.set(FAVOURITE_PAGES_KEY, &value)?;
+        Ok(())
+    }
+}
 
 impl Session {
     /// Opens (and creates, if needed) the notebooks folder `root`.
@@ -57,12 +97,14 @@ impl Session {
         let studio_options = StudioOptions::load(&settings);
         let dock_chosen = settings.get(StudioOptions::TOOLBAR_DOCK_KEY).and_then(|v| ToolbarDock::parse(&v)).is_some();
         let finger_drawing = settings.get(FINGER_DRAWING_KEY).is_some_and(|v| v.trim().eq_ignore_ascii_case("true"));
+        let favourite_pages = FavouritePage::load(&settings);
         let mut s = Session {
             root,
             extra,
             closed,
             settings,
             tree: Vec::new(),
+            favourite_pages,
             ink_tool: InkToolState::default(),
             finger_drawing,
             ink_options,
@@ -114,6 +156,62 @@ impl Session {
     /// The notebooks, as last read from disk. Commands that change the tree refresh it.
     pub fn tree(&self) -> &[Node] {
         &self.tree
+    }
+
+    /// Favourite pages in open notebooks, most recently added first.
+    pub fn favourite_pages(&self) -> Vec<(PathBuf, String)> {
+        fn collect(nodes: &[Node], favourites: &[FavouritePage], out: &mut Vec<(usize, PathBuf, String)>) {
+            for node in nodes {
+                if node.info.kind == nocturne_store::NodeKind::Page
+                    && let Some(index) = favourites.iter().position(|favourite| favourite.matches(&node.path, &node.info.id))
+                {
+                    out.push((index, node.path.clone(), node.info.title.clone()));
+                }
+                collect(&node.children, favourites, out);
+            }
+        }
+        let mut pages = Vec::new();
+        if !self.favourite_pages.is_empty() {
+            collect(&self.tree, &self.favourite_pages, &mut pages);
+            pages.sort_by_key(|(index, ..)| *index);
+        }
+        pages.into_iter().map(|(_, path, title)| (path, title)).collect()
+    }
+
+    pub fn is_page_favourite(&self, path: &Path, id: &str) -> bool {
+        self.favourite_pages.iter().any(|entry| entry.matches(path, id))
+    }
+
+    pub(crate) fn set_page_favourite(&mut self, path: PathBuf, id: String, enabled: bool) -> Result<(), EngineError> {
+        if enabled == self.is_page_favourite(&path, &id) {
+            return Ok(());
+        }
+        let mut entries = self.favourite_pages.clone();
+        if enabled {
+            entries.insert(0, if id.is_empty() { FavouritePage::LegacyPath(path) } else { FavouritePage::Id(id) });
+        } else {
+            entries.retain(|entry| !entry.matches(&path, &id));
+        }
+        FavouritePage::save(&entries, &self.settings)?;
+        self.favourite_pages = entries;
+        Ok(())
+    }
+
+    pub(crate) fn relocate_favourite_paths(&mut self, from: &Path, to: &Path) {
+        let mut changed = false;
+        for favourite in &mut self.favourite_pages {
+            if let FavouritePage::LegacyPath(path) = favourite
+                && let Ok(suffix) = path.strip_prefix(from)
+            {
+                *path = if suffix.as_os_str().is_empty() { to.to_path_buf() } else { to.join(suffix) };
+                changed = true;
+            }
+        }
+        if changed {
+            // The folder operation has committed. Keep the updated path for this session
+            // even if the preferences file is currently unwritable.
+            let _ = FavouritePage::save(&self.favourite_pages, &self.settings);
+        }
     }
 
     pub fn refresh(&mut self) {
@@ -347,6 +445,17 @@ impl Session {
     pub fn reset_studio_options(&mut self) {
         self.studio_options = StudioOptions::default();
         self.dock_chosen = false;
+    }
+
+    /// An explicit dock choice takes precedence over the floating pencil case.
+    pub fn has_docked_tools(&self) -> bool {
+        self.dock_chosen
+    }
+
+    pub fn use_floating_pencils(&mut self) {
+        self.dock_chosen = false;
+        self.studio_options.toolbar_dock = ToolbarDock::default();
+        let _ = self.settings.set(StudioOptions::TOOLBAR_DOCK_KEY, "floating");
     }
 
     /// Moves the Tablet Studio tool bar to an edge of the page view, and remembers it.

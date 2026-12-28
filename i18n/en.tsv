@@ -1229,3 +1229,37 @@
 @id	ui.folio_remove_reference	Remove reference
 @id	ui.folio_focus	Focus
 @id	ui.folio_exit	Exit focus
+@id	ui.paper_dotted	Dotted
+@id	ui.paper_ruled	Ruled
+@id	ui.paper_template	Page colour and template
+@id	ui.paper_lines	Lines and grids
+@id	ui.paper_title	Template
+@id	ui.paper_default	Default paper
+@id	ui.canvas_hide_map	Hide mini map
+@id	ui.canvas_lock	Lock zoom level
+@id	ui.canvas_unlock	Unlock zoom level
+@id	ui.canvas_options	More options
+@id	ui.floating_pencils	Floating
+@id	ui.canvas_back	Page menu
+@id	ui.page_move.title	Move page
+@id	ui.page_move.new_section_title	New Section 1
+@id	ui.page_move.create_section	Create New Section 1
+@id	ui.page_move.current_location	Current location: {place}
+@id	ui.page_move.current_section	Current location
+@id	ui.page_move.choose_section	Choose a destination section.
+@id	ui.page_move.moved_to	Moved to {place}
+@id	ui.page_move.copied_to	Copied to {place}
+@id	ui.pencils.open	Open pencil case
+@id	ui.pencils.close	Close pencil case
+@id	ui.pencils.more	More drawing tools
+@id	ui.pencils.insert	Insert on page
+@id	ui.pencils.space	Space
+@id	ui.pencils.math	Ink to Math
+@id	ui.pencils.printout	Printout
+@id	ui.library.favourites	Favourites
+@id	ui.library.add_favourite	Add to favourites
+@id	ui.library.remove_favourite	Remove from favourites
+@id	ui.library.no_favourites	No favourite pages yet.
+@id	ui.library.create_notes	Create Notes
+@id	ui.library.my_notes	My Notes
+@id	ui.library.page_actions	Page actions for {title}

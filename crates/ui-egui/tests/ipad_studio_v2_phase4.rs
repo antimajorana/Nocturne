@@ -257,9 +257,6 @@ fn convert_and_insert(h: &mut Harness<'_, NocturneApp>, x0: f32, y0: f32, x1: f3
 }
 
 fn click_in_tool_settings(h: &mut Harness<'_, NocturneApp>, name: &str) {
-    if area(h, "studio-tool-settings").is_none() {
-        click_named(h, "Tool settings");
-    }
     for _ in 0..12 {
         let screen = area(h, "studio-tool-settings").expect("Tool Settings is open");
         let at = named(h, name).unwrap_or_else(|| panic!("{name} is in Tool Settings"));
@@ -384,6 +381,9 @@ fn tool_settings_toggles_math_ocr_and_saves_service_without_leaking_keys() {
     const SECRET: &str = "sk-phase4-secret-never-echoed";
     let server = Server::start();
     let (_tmp, mut h, _page_dir) = studio_page("p4-tool-settings", PageFormat::Cmgfm);
+    click_named(&mut h, "Open pencil case");
+    click_named(&mut h, "More drawing tools");
+    click_named(&mut h, "Tool settings");
     click_in_tool_settings(&mut h, "Recognise handwritten equations");
     assert!(h.state().session().ocr_config().enabled);
 

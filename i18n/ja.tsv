@@ -810,3 +810,37 @@
 @id	ui.folio_remove_reference	参照を削除
 @id	ui.folio_focus	集中
 @id	ui.folio_exit	集中を終了
+@id	ui.paper_dotted	ドット
+@id	ui.paper_ruled	横罫
+@id	ui.paper_template	ページの色とテンプレート
+@id	ui.paper_lines	罫線とグリッド
+@id	ui.paper_title	テンプレート
+@id	ui.paper_default	既定の用紙
+@id	ui.canvas_hide_map	ミニマップを隠す
+@id	ui.canvas_lock	ズームを固定
+@id	ui.canvas_unlock	ズームの固定を解除
+@id	ui.canvas_options	その他のオプション
+@id	ui.floating_pencils	フローティング
+@id	ui.canvas_back	ページメニュー
+@id	ui.page_move.title	ページを移動
+@id	ui.page_move.new_section_title	新しいセクション 1
+@id	ui.page_move.create_section	「新しいセクション 1」を作成
+@id	ui.page_move.current_location	現在の場所 · {place}
+@id	ui.page_move.current_section	現在の場所
+@id	ui.page_move.choose_section	移動先のセクションを選択してください。
+@id	ui.page_move.moved_to	{place} に移動しました
+@id	ui.page_move.copied_to	{place} にコピーしました
+@id	ui.pencils.open	ペンケースを開く
+@id	ui.pencils.close	ペンケースを閉じる
+@id	ui.pencils.more	その他の描画ツール
+@id	ui.pencils.insert	ページに挿入
+@id	ui.pencils.space	スペース
+@id	ui.pencils.math	インクを数式に変換
+@id	ui.pencils.printout	印刷イメージ
+@id	ui.library.favourites	お気に入り
+@id	ui.library.add_favourite	お気に入りに追加
+@id	ui.library.remove_favourite	お気に入りから削除
+@id	ui.library.no_favourites	お気に入りのページはまだありません。
+@id	ui.library.create_notes	ノートを作成
+@id	ui.library.my_notes	マイノート
+@id	ui.library.page_actions	{title} のページ操作

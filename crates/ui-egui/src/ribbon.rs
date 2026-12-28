@@ -113,6 +113,7 @@ pub enum Act {
     /// Show or fold away the infinite-canvas minimap.
     ToggleMinimap,
     ToggleTabletTools,
+    FloatingPencils,
     CanvasLayout(nocturne_store::page::CanvasLayout),
     /// Move the Tablet Studio tool bar to an edge of the page view.
     ToolbarDock(nocturne_engine::ToolbarDock),
@@ -294,6 +295,7 @@ pub enum RackEdit {
 pub enum RuleLines {
     #[default]
     None,
+    Dots,
     /// Ruled paper, in the four spacings OneNote offers.
     Narrow,
     College,
@@ -320,6 +322,7 @@ impl RuleLines {
     pub fn id(self) -> &'static str {
         match self {
             RuleLines::None => "none",
+            RuleLines::Dots => "dots",
             RuleLines::Narrow => "narrow",
             RuleLines::College => "college",
             RuleLines::Standard => "standard",
@@ -336,6 +339,7 @@ impl RuleLines {
     pub fn label(self) -> &'static str {
         match self {
             RuleLines::None => "None",
+            RuleLines::Dots => "Dotted",
             RuleLines::Narrow => "Narrow ruled",
             RuleLines::College => "College ruled",
             RuleLines::Standard => "Standard ruled",
@@ -359,6 +363,7 @@ impl RuleLines {
     pub fn short(self) -> &'static str {
         match self {
             RuleLines::None => "None",
+            RuleLines::Dots => "Dotted",
             RuleLines::Narrow => "Narrow",
             RuleLines::College => "College",
             RuleLines::Standard => "Standard",
@@ -379,6 +384,7 @@ impl RuleLines {
     pub fn translated_mid(self) -> &'static str {
         match self {
             RuleLines::None => crate::tl_id!("ui.none"),
+            RuleLines::Dots => crate::tl_id!("ui.paper_dotted"),
             RuleLines::Narrow => crate::tl_id!("ui.narrow_ruled"),
             RuleLines::College => crate::tl_id!("ui.college_ruled"),
             RuleLines::Standard => crate::tl_id!("ui.standard_ruled"),
@@ -397,6 +403,7 @@ impl RuleLines {
     pub fn step(self) -> f32 {
         match self {
             RuleLines::None => 0.0,
+            RuleLines::Dots => crate::folio_paper::SPACING,
             RuleLines::Narrow => 16.0,
             RuleLines::College => 20.0,
             RuleLines::Standard => 24.0,
@@ -425,7 +432,10 @@ impl RuleLines {
 
     pub fn parse(text: &str) -> Option<RuleLines> {
         let want = text.trim();
-        if want == "none" {
+        if want == "dots" {
+            return Some(RuleLines::Dots);
+        }
+        if matches!(want, "none" | "blank") {
             return Some(RuleLines::None);
         }
         // "lines" and "grid" are Nocturne's own two, and the ids the first version wrote.
@@ -439,6 +449,9 @@ impl RuleLines {
 pub fn paint_paper(painter: &egui::Painter, area: egui::Rect, rules: RuleLines, scale: f32, line: egui::Color32, strong: egui::Color32) {
     if !rules.on() {
         return;
+    }
+    if rules == RuleLines::Dots {
+        return crate::folio_paper::paint(painter, area, area.min, scale, strong);
     }
     let step = (rules.step() * scale).max(4.0);
     let fives = rules.fives();
@@ -475,6 +488,9 @@ pub fn paint_paper_canvas(
 ) {
     if !rules.on() {
         return;
+    }
+    if rules == RuleLines::Dots {
+        return crate::folio_paper::paint(painter, area, anchor, scale, strong);
     }
     let base = rules.step() * scale;
     if !base.is_finite() || base <= 0.0 {
@@ -549,6 +565,8 @@ pub struct View<'a> {
     pub eraser_width: f32,
     /// Whether the infinite-canvas minimap is currently shown.
     pub show_minimap: bool,
+    pub docked: bool,
+    pub zoom_locked: bool,
     pub tablet_tools_minimized: bool,
     pub canvas_layout: nocturne_store::page::CanvasLayout,
     /// True while the caret is in a table, which is when the Table tab is offered.
@@ -3674,8 +3692,9 @@ mod tests {
     #[test]
     fn every_paper_has_a_name_an_id_and_a_spacing() {
         use std::collections::HashSet;
-        let all: Vec<RuleLines> = std::iter::once(RuleLines::None).chain(RuleLines::RULED).chain(RuleLines::GRIDS).chain(RuleLines::CRAFT).collect();
-        assert_eq!(all.len(), 11, "none, four ruled, four grids, two of ours");
+        let all: Vec<RuleLines> =
+            [RuleLines::None, RuleLines::Dots].into_iter().chain(RuleLines::RULED).chain(RuleLines::GRIDS).chain(RuleLines::CRAFT).collect();
+        assert_eq!(all.len(), 12, "blank, dots, four ruled, four grids, two of ours");
         let mut ids = HashSet::new();
         for r in &all {
             assert!(ids.insert(r.id()), "two papers share an id: {}", r.id());

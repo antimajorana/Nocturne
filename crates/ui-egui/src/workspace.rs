@@ -79,7 +79,7 @@ impl Workspace {
     }
 
     fn tabs_visible(&self) -> bool {
-        self.tabs.unwrap_or(true)
+        self.tabs.unwrap_or(false)
     }
 }
 
@@ -370,7 +370,7 @@ impl NocturneApp {
                     group(
                         tl_id!("ui.page_links"),
                         &[
-                            ("move", tl_id!("ui.move_or_copy"), true),
+                            ("move", tl_id!("ui.page_move.title"), true),
                             ("backlinks", tl_id!("ui.backlinks"), true),
                             ("equation", tl_id!("ui.insert_equation_reference"), writable),
                             ("commands", tl_id!("ui.all_commands"), true),

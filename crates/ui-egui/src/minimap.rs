@@ -5,10 +5,7 @@ use crate::theme::Tokens;
 use crate::touch_ux::{MAX_ZOOM_PERCENT, MIN_ZOOM_PERCENT};
 use egui::{Context, Id, Order, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2, pos2, vec2};
 
-const MAP_W: f32 = 178.0;
-const MAP_H: f32 = 118.0;
-const HEADER_H: f32 = 44.0;
-const ACTIONS_H: f32 = 44.0;
+const MAP_W: f32 = 198.0;
 const DEFAULT_SHEET_W: f32 = 780.0;
 const DEFAULT_SHEET_H: f32 = 520.0;
 
@@ -120,60 +117,39 @@ pub fn show(
     let content_page = content_bounds_page(container_frames, stroke_bounds);
     let view_page = viewport_in_page(view_rect, origin, zoom_scale);
     let drag_world_id = Id::new("infinite-canvas-minimap-drag-world");
-    let live_world = content_page.union(view_page).expand(24.0);
+    // Anchor the map to the page. A small pan should move the viewport indicator
+    // without chasing it by recentering the entire map.
+    let workspace = Rect::from_center_size(content_page.center(), view_page.size() * 2.5);
+    let live_world = content_page.union(workspace).union(view_page).expand(24.0);
     let world = ctx.data(|d| d.get_temp::<Rect>(drag_world_id)).unwrap_or(live_world);
 
-    let panel_w = if collapsed { 164.0 } else { MAP_W + 12.0 };
-    let panel_h = if collapsed { HEADER_H + 14.0 } else { HEADER_H + MAP_H + ACTIONS_H + 18.0 };
+    let panel_w = if collapsed { 74.0 } else { (view_rect.width() * 0.17).clamp(124.0, MAP_W) };
+    let panel_h = if collapsed { 44.0 } else { panel_w * 0.75 };
     let max_x = view_rect.max.x - 12.0 - right_clearance.max(0.0);
     // Top right, as the reference canvas has it: under whatever already sits along the top edge.
     let min_y = view_rect.min.y + 12.0 + top_clearance.max(0.0);
     let min_pos = pos2((max_x - panel_w).max(view_rect.min.x + 8.0), min_y.min((view_rect.max.y - panel_h - 8.0).max(view_rect.min.y + 8.0)));
 
-    let area_resp = egui::Area::new(Id::new("infinite-canvas-minimap"))
-        .order(Order::Foreground)
-        .fixed_pos(min_pos)
-        .constrain(false)
-        .movable(false)
-        .show(ctx, |ui| {
-            let frame = egui::Frame::NONE
-                .fill(tokens.surface_elevated.gamma_multiply(0.96))
-                .stroke(Stroke::new(1.0, tokens.border))
-                .corner_radius(crate::theme::RADIUS_CARD)
-                .shadow(tokens.shadow_popup())
-                .inner_margin(egui::Margin::same(6));
-            frame.show(ui, |ui| {
-                ui.set_width(panel_w - 12.0);
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    ui.set_height(HEADER_H);
-                    let fold_label = if collapsed { crate::tl_id!("ui.expand_minimap") } else { crate::tl_id!("ui.collapse_minimap") };
-                    let map_btn = ui
-                        .add(egui::Button::new(egui::RichText::new(crate::tl_id!("ui.minimap")).color(tokens.text)).min_size(vec2(48.0, HEADER_H)))
-                        .on_hover_text(fold_label);
-                    if map_btn.clicked() {
-                        out.toggle_collapsed = true;
-                    }
-                    let zoom_text = format!("{zoom_percent}%");
-                    ui.label(egui::RichText::new(zoom_text).color(tokens.muted));
-                    let fit_btn = ui
-                        .add(
-                            egui::Button::new(egui::RichText::new(crate::tl_id!("ui.fit_all_short")).color(tokens.text))
-                                .min_size(vec2(44.0, HEADER_H)),
-                        )
-                        .on_hover_text(crate::tl_id!("ui.fit_all_content_tip"));
-                    if fit_btn.clicked() {
-                        out.fit_all = true;
-                    }
-                });
-
-                if !collapsed {
-                    ui.add_space(4.0);
-                    let (map_rect, resp) = ui.allocate_exact_size(vec2(MAP_W, MAP_H), Sense::click_and_drag());
+    let area_resp =
+        egui::Area::new(Id::new("infinite-canvas-minimap")).order(Order::Foreground).fixed_pos(min_pos).constrain(false).movable(false).show(
+            ctx,
+            |ui| {
+                ui.set_width(panel_w);
+                if collapsed {
+                    let expand = egui::Button::new(crate::tl_id!("ui.minimap")).min_size(vec2(panel_w, panel_h)).corner_radius(22);
+                    out.toggle_collapsed = ui.add(expand).on_hover_text(crate::tl_id!("ui.expand_minimap")).clicked();
+                    ctx.data_mut(|d| d.remove::<Rect>(drag_world_id));
+                } else {
+                    let (map_rect, resp) = ui.allocate_exact_size(vec2(panel_w, panel_h), Sense::click_and_drag());
                     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, crate::tl_id!("ui.minimap_canvas_tip")));
                     let painter = ui.painter_at(map_rect);
                     painter.rect_filled(map_rect, crate::theme::RADIUS_CONTROL, tokens.editor);
-                    painter.rect_stroke(map_rect, crate::theme::RADIUS_CONTROL, Stroke::new(1.0, tokens.border_subtle), StrokeKind::Inside);
+                    painter.rect_stroke(
+                        map_rect,
+                        crate::theme::RADIUS_CONTROL,
+                        Stroke::new(1.0, crate::theme::mix(tokens.editor, tokens.border_subtle, 0.78)),
+                        StrokeKind::Inside,
+                    );
 
                     let pad_map = map_rect.shrink(4.0);
                     let sx = pad_map.width() / world.width().max(1.0);
@@ -220,17 +196,17 @@ pub fn show(
                         icons::paint(&painter, Rect::from_center_size(c, vec2(8.0, 8.0)), Icon::Pointer, tokens.accent);
                     }
 
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 4.0;
-                        ui.spacing_mut().button_padding.x = 3.0;
-                        let size = vec2((MAP_W - 4.0) * 0.5, ACTIONS_H);
-                        let button = |label: &str| egui::Button::new(egui::RichText::new(label).small()).min_size(size).wrap();
-                        out.last_stroke = ui
-                            .add_enabled(!stroke_bounds.is_empty(), button(crate::tl_id!("ui.last_stroke")))
-                            .on_hover_text(crate::tl_id!("ui.canvas_last_stroke"))
-                            .clicked();
-                        out.bookmarks =
-                            ui.add(button(crate::tl_id!("ui.canvas_bookmarks_short"))).on_hover_text(crate::tl_id!("ui.canvas_bookmarks")).clicked();
+                    resp.context_menu(|ui| {
+                        crate::ribbon::mark_popup_open(ui.ctx());
+                        ui.set_min_width(170.0);
+                        ui.spacing_mut().interact_size.y = 44.0;
+                        out.fit_all = ui.button(crate::tl_id!("ui.fit_all_content")).clicked();
+                        out.last_stroke = ui.add_enabled(!stroke_bounds.is_empty(), egui::Button::new(crate::tl_id!("ui.last_stroke"))).clicked();
+                        out.bookmarks = ui.button(crate::tl_id!("ui.canvas_bookmarks")).clicked();
+                        out.toggle_collapsed = ui.button(crate::tl_id!("ui.collapse_minimap")).clicked();
+                        if out.fit_all || out.last_stroke || out.bookmarks || out.toggle_collapsed {
+                            ui.close();
+                        }
                     });
                     if resp.dragged() || resp.is_pointer_button_down_on() {
                         ctx.data_mut(|d| {
@@ -251,11 +227,9 @@ pub fn show(
                             out.pan_to_page_center = Some(pos2(px, py));
                         }
                     }
-                } else {
-                    ctx.data_mut(|d| d.remove::<Rect>(drag_world_id));
                 }
-            });
-        });
+            },
+        );
     out.occupied_rect = Some(area_resp.response.rect);
     out
 }

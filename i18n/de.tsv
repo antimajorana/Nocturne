@@ -810,3 +810,37 @@
 @id	ui.folio_remove_reference	Referenz entfernen
 @id	ui.folio_focus	Fokus
 @id	ui.folio_exit	Fokus beenden
+@id	ui.paper_dotted	Punktraster
+@id	ui.paper_ruled	Liniert
+@id	ui.paper_template	Seitenfarbe und Vorlage
+@id	ui.paper_lines	Linien und Raster
+@id	ui.paper_title	Vorlage
+@id	ui.paper_default	Standardpapier
+@id	ui.canvas_hide_map	Minikarte ausblenden
+@id	ui.canvas_lock	Zoom sperren
+@id	ui.canvas_unlock	Zoom entsperren
+@id	ui.canvas_options	Weitere Optionen
+@id	ui.floating_pencils	Schwebend
+@id	ui.canvas_back	Seitenmenü
+@id	ui.page_move.title	Seite verschieben
+@id	ui.page_move.new_section_title	Neuer Abschnitt 1
+@id	ui.page_move.create_section	„Neuer Abschnitt 1“ erstellen
+@id	ui.page_move.current_location	Aktueller Ort · {place}
+@id	ui.page_move.current_section	Aktueller Ort
+@id	ui.page_move.choose_section	Zielabschnitt auswählen.
+@id	ui.page_move.moved_to	Nach {place} verschoben
+@id	ui.page_move.copied_to	Nach {place} kopiert
+@id	ui.pencils.open	Stiftetui öffnen
+@id	ui.pencils.close	Stiftetui schließen
+@id	ui.pencils.more	Weitere Zeichenwerkzeuge
+@id	ui.pencils.insert	Auf Seite einfügen
+@id	ui.pencils.space	Platz
+@id	ui.pencils.math	Freihand in Formel
+@id	ui.pencils.printout	Ausdruck
+@id	ui.library.favourites	Favoriten
+@id	ui.library.add_favourite	Zu Favoriten hinzufügen
+@id	ui.library.remove_favourite	Aus Favoriten entfernen
+@id	ui.library.no_favourites	Noch keine Seiten in den Favoriten.
+@id	ui.library.create_notes	Notizen erstellen
+@id	ui.library.my_notes	Meine Notizen
+@id	ui.library.page_actions	Aktionen für {title}

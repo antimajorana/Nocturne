@@ -15,10 +15,23 @@ pub(crate) use folio_header::history_in_header;
 use folio_header::show_header;
 pub use folio_header::show_header_pill;
 
-pub use crate::tablet_dock::{nearest_dock, show_pencil_pill};
+pub use crate::tablet_dock::nearest_dock;
 pub use crate::tablet_nibs::{
     ACTIVE_NIB_RAISE, DOCK_NIB_ALONG, DOCK_NIB_CROSS, NibColors, nib_colors_for_theme, nib_slot_size, nib_visual_rect, paint_upright_nib,
 };
+
+/// Renders the case with its own drawing history controls.
+pub fn show_pencil_pill(
+    ctx: &Context,
+    view_rect: Rect,
+    edge_clearance: f32,
+    studio: nocturne_engine::StudioOptions,
+    settings_open: bool,
+    view: &View<'_>,
+    t: &Tokens,
+) -> (Vec<Act>, Option<Rect>) {
+    crate::tablet_dock::show_pencil_pill_with_history(ctx, view_rect, edge_clearance, studio, settings_open, view, t, false)
+}
 
 pub const UI_LAYOUT_KEY: &str = "ui_layout_mode";
 
@@ -102,6 +115,11 @@ pub struct StudioTopBarIn<'a> {
 #[derive(Default)]
 pub struct StudioTopBarOut {
     pub notebook_tools: bool,
+    pub move_page: bool,
+    pub lock_zoom: bool,
+    pub paper: Option<RuleLines>,
+    pub step_page: Option<bool>,
+
     pub focus: bool,
     pub bookmarks: bool,
     pub toggle_drawer: bool,
@@ -251,7 +269,7 @@ fn view_menu(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut)
     crate::ribbon::mark_popup_open(ui.ctx());
     ui.set_min_width(210.0);
     ui.spacing_mut().interact_size.y = ui.spacing().interact_size.y.max(36.0);
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui.button(crate::tl_id!("ui.zoom_out")).clicked() {
             out.acts.push(Act::Zoom(-1));
         }
@@ -307,13 +325,13 @@ fn view_menu(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut)
 
 pub(crate) const STUDIO_TARGET: f32 = 44.0;
 
-fn header_menu(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, history_visible: bool, split_actions: bool) {
+fn header_menu(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, split_actions: bool) {
     crate::ribbon::mark_popup_open(ui.ctx());
     ui.set_min_width(210.0);
     ui.spacing_mut().interact_size.y = STUDIO_TARGET;
     let height = (ui.ctx().content_rect().height() - 130.0).clamp(100.0, 590.0);
-    egui::ScrollArea::vertical().max_height(height).show(ui, |ui| {
-        if ui.button(crate::tl_id!("ui.all_commands")).clicked() {
+    let mut draw = |ui: &mut Ui| {
+        if !split_actions && ui.button(crate::tl_id!("ui.all_commands")).clicked() {
             out.acts.push(Act::Tab("Home".into()));
             ui.close();
         }
@@ -352,18 +370,26 @@ fn header_menu(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOu
             ui.close();
         }
         ui.separator();
-        if !history_visible {
+        if split_actions {
             ui.horizontal_wrapped(|ui| {
-                if ui.add_enabled(input.can_back, egui::Button::new(crate::tl_id!("ui.back"))).clicked() {
-                    out.nav_back = true;
-                    ui.close();
-                }
-                if ui.add_enabled(input.can_forward, egui::Button::new(crate::tl_id!("ui.forward"))).clicked() {
-                    out.nav_forward = true;
-                    ui.close();
+                for (forward, label) in [(false, crate::tl_id!("ui.folio_previous_page")), (true, crate::tl_id!("ui.folio_next_page"))] {
+                    if ui.button(label).clicked() {
+                        out.step_page = Some(forward);
+                        ui.close();
+                    }
                 }
             });
         }
+        ui.horizontal_wrapped(|ui| {
+            if ui.add_enabled(input.can_back, egui::Button::new(crate::tl_id!("ui.back"))).clicked() {
+                out.nav_back = true;
+                ui.close();
+            }
+            if ui.add_enabled(input.can_forward, egui::Button::new(crate::tl_id!("ui.forward"))).clicked() {
+                out.nav_forward = true;
+                ui.close();
+            }
+        });
         ui.horizontal_wrapped(|ui| {
             if ui.add_enabled(input.view.can_undo, egui::Button::new(crate::tl_id!("ui.undo"))).clicked() {
                 out.acts.push(Act::Undo);
@@ -388,7 +414,13 @@ fn header_menu(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOu
                 }
             });
         }
-    });
+    };
+    if split_actions {
+        // The canvas menu already supplies the scroll container.
+        draw(ui);
+    } else {
+        egui::ScrollArea::vertical().max_height(height).show(ui, draw);
+    }
 }
 
 // i18n-ui-text: label
