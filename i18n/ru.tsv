@@ -819,7 +819,7 @@
 @id	ui.canvas_hide_map	Скрыть мини-карту
 @id	ui.canvas_lock	Зафиксировать масштаб
 @id	ui.canvas_unlock	Разрешить изменение масштаба
-@id	ui.canvas_options	Дополнительно
+@id	ui.recent_pages	Недавние страницы
 @id	ui.floating_pencils	Плавающая
 @id	ui.canvas_back	Меню страницы
 @id	ui.page_move.title	Переместить страницу
@@ -844,3 +844,5 @@
 @id	ui.library.create_notes	Создать заметки
 @id	ui.library.my_notes	Мои заметки
 @id	ui.library.page_actions	Действия для {title}
+@id	ui.deleted_pages	Удалённые страницы
+@id	ui.no_deleted_pages	Нет удалённых страниц.

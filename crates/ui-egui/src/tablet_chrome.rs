@@ -2,7 +2,7 @@
 
 use crate::icons::{self, Icon};
 use crate::ribbon::{Act, RuleLines, View};
-use crate::theme::{RADIUS_PILL, RADIUS_POPUP, Tokens};
+use crate::theme::{RADIUS_POPUP, Tokens};
 use egui::{Align2, Color32, Context, CornerRadius, Id, Order, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use nocturne_engine::{LibraryView, ToolbarDock};
 use nocturne_ink::Rgb;
@@ -34,27 +34,6 @@ pub fn show_pencil_pill(
 }
 
 pub const UI_LAYOUT_KEY: &str = "ui_layout_mode";
-
-pub(crate) fn show_minimized_tools(ctx: &Context, view: Rect, pivot: Align2, anchor: egui::Pos2, tokens: &Tokens) -> (Vec<Act>, Option<Rect>) {
-    let mut acts = Vec::new();
-    let response =
-        egui::Area::new(Id::unique("studio-pencil-minimized")).order(Order::Foreground).pivot(pivot).fixed_pos(anchor).constrain_to(view).show(
-            ctx,
-            |ui| {
-                egui::Frame::NONE
-                    .fill(tokens.surface_elevated)
-                    .stroke(Stroke::new(1.0, tokens.border))
-                    .corner_radius(RADIUS_PILL)
-                    .inner_margin(egui::Margin::same(4))
-                    .show(ui, |ui| {
-                        if ui.add(egui::Button::new(crate::tl_id!("ui.tools")).min_size(vec2(52.0, STUDIO_TARGET))).clicked() {
-                            acts.push(Act::ToggleTabletTools);
-                        }
-                    });
-            },
-        );
-    (acts, Some(response.response.rect))
-}
 
 /// How far floating Tablet Studio chrome keeps from the edge of the page view.
 pub(crate) const DOCK_MARGIN: f32 = 12.0;
@@ -109,6 +88,11 @@ pub struct StudioTopBarIn<'a> {
     pub sync_busy: bool,
     pub sync_configured: bool,
     pub show_source: bool,
+    pub map_collapsed: bool,
+    pub recent_tabs: bool,
+    pub recent_paths: &'a [std::path::PathBuf],
+    pub tree: &'a [nocturne_store::tree::Node],
+    pub active_page: Option<&'a std::path::Path>,
     pub view: View<'a>,
 }
 
@@ -116,6 +100,9 @@ pub struct StudioTopBarIn<'a> {
 pub struct StudioTopBarOut {
     pub notebook_tools: bool,
     pub move_page: bool,
+    pub fold_map: bool,
+    pub recent_tabs: Option<bool>,
+    pub open_recent: Option<std::path::PathBuf>,
     pub lock_zoom: bool,
     pub paper: Option<RuleLines>,
     pub step_page: Option<bool>,
@@ -264,8 +251,38 @@ pub fn show_error_banner(ctx: &Context, view_rect: Rect, message: &str, is_error
     dismissed
 }
 
+// i18n-ui-text: label
+fn row(ui: &mut Ui, icon: Icon, label: &str, t: &Tokens) -> bool {
+    button_row(ui, icon, label, t, false)
+}
+
+// i18n-ui-text: label
+fn button_row(ui: &mut Ui, icon: Icon, label: &str, t: &Tokens, more: bool) -> bool {
+    let width = ui.available_width();
+    let text = ui.painter().layout(label.to_owned(), egui::FontId::proportional(16.0), t.text, width - if more { 69.0 } else { 49.0 });
+    let (rect, r) = ui.allocate_exact_size(vec2(width, STUDIO_TARGET.max(text.size().y + 10.0)), Sense::click());
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    paint_studio_btn_chrome(ui, rect, &r, false, true, t);
+    icons::paint(ui.painter(), Rect::from_center_size(rect.left_center() + vec2(20.0, 0.0), vec2(23.0, 23.0)), icon, t.text);
+    ui.painter().galley(rect.left_center() + vec2(42.0, -text.size().y / 2.0), text, t.text);
+    if more {
+        let c = rect.right_center() - vec2(15.0, 0.0);
+        ui.painter().line_segment([c - vec2(2.5, 5.0), c + vec2(2.5, 0.0)], Stroke::new(1.6, t.muted));
+        ui.painter().line_segment([c + vec2(2.5, 0.0), c + vec2(-2.5, 5.0)], Stroke::new(1.6, t.muted));
+    }
+    if r.gained_focus() {
+        r.scroll_to_me(None);
+    }
+    r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+}
+
+// i18n-ui-text: label
+fn menu_action(ui: &mut Ui, icon: Icon, label: &str, canvas: Option<&Tokens>) -> bool {
+    if let Some(t) = canvas { row(ui, icon, label, t) } else { ui.button(label).clicked() }
+}
+
 /// Shared view menu for the top bar and floating header pill.
-fn view_menu(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut) {
+fn view_menu(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, canvas: Option<&Tokens>) {
     crate::ribbon::mark_popup_open(ui.ctx());
     ui.set_min_width(210.0);
     ui.spacing_mut().interact_size.y = ui.spacing().interact_size.y.max(36.0);
@@ -282,16 +299,16 @@ fn view_menu(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut)
             out.acts.push(Act::Zoom(1));
         }
     });
-    if ui.button(crate::tl_id!("ui.fit_all_content")).clicked() {
+    if menu_action(ui, Icon::ExitFullPage, crate::tl_id!("ui.fit_all_content"), canvas) {
         out.acts.push(Act::FitAllContent);
         ui.close();
     }
-    if ui.button(crate::tl_id!("ui.page_width")).clicked() {
+    if menu_action(ui, Icon::PageWidth, crate::tl_id!("ui.page_width"), canvas) {
         out.acts.push(Act::PageWidth);
         ui.close();
     }
     let mut minimap_on = input.view.show_minimap;
-    if ui.checkbox(&mut minimap_on, crate::tl_id!("ui.show_minimap")).changed() {
+    if canvas.is_none() && ui.checkbox(&mut minimap_on, crate::tl_id!("ui.show_minimap")).changed() {
         out.acts.push(Act::ToggleMinimap);
     }
     let mut minimized = input.view.tablet_tools_minimized;
@@ -304,7 +321,7 @@ fn view_menu(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut)
         ui.menu_button(crate::tl_id!("ui.canvas_layout"), |ui| crate::ribbon::canvas_layout_choices(ui, input.view.canvas_layout, &mut out.acts));
     });
     if matches!(input.view.pointer, crate::ribbon::Pointer::Lasso | crate::ribbon::Pointer::Pick)
-        && ui.button(crate::tl_id!("ui.paste_ink")).clicked()
+        && menu_action(ui, Icon::Attach, crate::tl_id!("ui.paste_ink"), canvas)
     {
         out.acts.push(Act::InkPaste);
         ui.close();
@@ -314,10 +331,10 @@ fn view_menu(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut)
         RuleLines::College => RuleLines::GridMedium,
         _ => RuleLines::None,
     };
-    if ui.button(crate::tl_id!("ui.studio_cycle_paper_lines")).clicked() {
+    if menu_action(ui, Icon::Bars, crate::tl_id!("ui.studio_cycle_paper_lines"), canvas) {
         out.acts.push(Act::RuleLines(next_rules));
     }
-    if ui.button(crate::tl_id!("ui.theme")).clicked() {
+    if menu_action(ui, Icon::Sun, crate::tl_id!("ui.theme"), canvas) {
         out.acts.push(Act::OpenThemes);
         ui.close();
     }
@@ -325,13 +342,13 @@ fn view_menu(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut)
 
 pub(crate) const STUDIO_TARGET: f32 = 44.0;
 
-fn header_menu(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, split_actions: bool) {
+fn header_menu(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, canvas: Option<&Tokens>) {
     crate::ribbon::mark_popup_open(ui.ctx());
     ui.set_min_width(210.0);
     ui.spacing_mut().interact_size.y = STUDIO_TARGET;
     let height = (ui.ctx().content_rect().height() - 130.0).clamp(100.0, 590.0);
     let mut draw = |ui: &mut Ui| {
-        if !split_actions && ui.button(crate::tl_id!("ui.all_commands")).clicked() {
+        if canvas.is_none() && ui.button(crate::tl_id!("ui.all_commands")).clicked() {
             out.acts.push(Act::Tab("Home".into()));
             ui.close();
         }
@@ -339,22 +356,18 @@ fn header_menu(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOu
             LibraryView::StudioGrid => (LibraryView::ClassicTree, crate::tl_id!("ui.use_classic_tree")),
             LibraryView::ClassicTree => (LibraryView::StudioGrid, crate::tl_id!("ui.use_library_grid")),
         };
-        if ui.button(library_label).clicked() {
-            out.acts.push(Act::LibraryView(library));
-            ui.close();
-        }
-        for (label, act) in [
-            (crate::tl_id!("ui.file"), Act::File),
-            (crate::tl_id!("ui.settings"), Act::Options),
-            (crate::tl_id!("ui.tool_settings"), Act::ToggleToolSettings),
+        for (icon, label, act) in [
+            (Icon::Folder, crate::tl_id!("ui.file"), Act::File),
+            (Icon::Settings, crate::tl_id!("ui.settings"), Act::Options),
+            (Icon::Ruler, crate::tl_id!("ui.tool_settings"), Act::ToggleToolSettings),
         ] {
-            if ui.button(label).clicked() {
+            if menu_action(ui, icon, label, canvas) {
                 out.acts.push(act);
                 ui.close();
             }
         }
         let source_label = if input.show_source { crate::tl_id!("ui.hide_the_page_source") } else { crate::tl_id!("ui.show_the_page_source") };
-        if ui.add_enabled(input.view.has_page, egui::Button::new(source_label)).clicked() {
+        if ui.add_enabled_ui(input.view.has_page, |ui| menu_action(ui, Icon::Code, source_label, canvas)).inner {
             out.acts.push(Act::ToggleSource);
             ui.close();
         }
@@ -365,12 +378,16 @@ fn header_menu(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOu
         } else {
             crate::tl_id!("ui.kdrive_sync_open_btn")
         };
-        if ui.button(sync_label).clicked() {
+        if menu_action(ui, Icon::Replay, sync_label, canvas) {
             out.acts.push(Act::OpenCloudSync);
             ui.close();
         }
+        if menu_action(ui, Icon::Notebook, library_label, canvas) {
+            out.acts.push(Act::LibraryView(library));
+            ui.close();
+        }
         ui.separator();
-        if split_actions {
+        if canvas.is_some() {
             ui.horizontal_wrapped(|ui| {
                 for (forward, label) in [(false, crate::tl_id!("ui.folio_previous_page")), (true, crate::tl_id!("ui.folio_next_page"))] {
                     if ui.button(label).clicked() {
@@ -401,8 +418,8 @@ fn header_menu(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOu
             }
         });
         ui.separator();
-        view_menu(ui, input, out);
-        if input.view.has_page && !input.show_source && !split_actions {
+        view_menu(ui, input, out, canvas);
+        if input.view.has_page && !input.show_source && canvas.is_none() {
             ui.horizontal_wrapped(|ui| {
                 if ui.button(crate::tl_id!("ui.folio_focus")).clicked() {
                     out.focus = true;
@@ -415,7 +432,7 @@ fn header_menu(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOu
             });
         }
     };
-    if split_actions {
+    if canvas.is_some() {
         // The canvas menu already supplies the scroll container.
         draw(ui);
     } else {

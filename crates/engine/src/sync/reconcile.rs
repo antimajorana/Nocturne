@@ -51,6 +51,8 @@ pub struct StagedSync {
     manifest_entries: BTreeMap<String, ManifestEntry>,
     downloads: Vec<StagedDownload>,
     local_trashes: Vec<StagedLocalTrash>,
+    page_guards: BTreeSet<String>,
+    local_moves: Vec<(String, String)>,
     pub report: SyncReport,
     pub discovered_drive_id: Option<u64>,
 }
@@ -124,6 +126,7 @@ impl StagedSync {
             .map(|d| d.rel_path.as_str())
             .chain(self.local_trashes.iter().map(|t| t.rel_path.as_str()))
             .chain(self.report.conflicts.iter().map(String::as_str))
+            .chain(self.local_moves.iter().flat_map(|(from, to)| [from.as_str(), to.as_str()]))
             .collect()
     }
 }
@@ -497,6 +500,8 @@ fn stage_sync_into_dir(
         manifest_entries: next_manifest,
         downloads,
         local_trashes: planned_local_deletes,
+        page_guards: BTreeSet::new(),
+        local_moves: Vec::new(),
         report,
         discovered_drive_id,
     })
@@ -555,6 +560,29 @@ fn stage_remote_download(
 /// target so concurrent local edits made during the sync are never overwritten.
 pub fn apply_staged_sync(mut staged: StagedSync, settings: &Settings) -> Result<SyncReport, SyncError> {
     let now = unix_now_secs();
+    for rel in &staged.page_guards {
+        if !local_path_for(&staged.local_root, rel)?.is_file() {
+            return Err(SyncError::SafetyRefused("A page moved during sync. Sync again to include the new location.".into()));
+        }
+    }
+    // A receiving device moves the whole directory, including local-only files.
+    // Preflight every move before touching the first one. Downloads are then
+    // checked against the original local hashes, now at the new location.
+    let mut renames = Vec::new();
+    for (from, to) in &staged.local_moves {
+        let source = local_path_for(&staged.local_root, from)?;
+        let dest = local_path_for(&staged.local_root, to)?;
+        if !source.is_dir() || dest.try_exists().map_err(|e| SyncError::Io(e.to_string()))? {
+            return Err(SyncError::SafetyRefused("A page location changed during sync. Check the notebooks and sync again.".into()));
+        }
+        renames.push((source, dest));
+    }
+    for (source, dest) in renames {
+        if let Some(parent) = dest.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| SyncError::Io(format!("create destination for moved page: {e}")))?;
+        }
+        std::fs::rename(&source, &dest).map_err(|e| SyncError::Io(format!("move synced page: {e}")))?;
+    }
     let downloads = std::mem::take(&mut staged.downloads);
     for dl in downloads {
         let dest = local_path_for(&staged.local_root, &dl.rel_path)?;
@@ -657,6 +685,7 @@ pub fn apply_staged_sync(mut staged: StagedSync, settings: &Settings) -> Result<
         }
     }
 
+    staged.report.moved_local = staged.local_moves;
     staged.report.finished_unix_secs = unix_now_secs();
     save_manifest(&staged.manifest_path, &staged.target_key, &staged.manifest_entries)?;
     SyncConfig::record_last_sync(settings, &staged.report);

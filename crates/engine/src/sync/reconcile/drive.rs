@@ -1,6 +1,10 @@
 //! Two-way notebook sync through one document selected in the system file picker.
 //! The native provider owns authorization. Only this document is opened for sync.
 
+#[cfg(test)]
+mod move_tests;
+mod relocation;
+
 use super::{StagedDownload, StagedSync, SyncError, SyncReport, SyncStage, local_path_for};
 use crate::sync::manifest::{ManifestEntry, is_excluded_rel_path, load_manifest, make_target_key, scan_local_tree, sha256_file, unix_now_secs};
 use nocturne_model::id::new_id;
@@ -346,12 +350,17 @@ pub(super) fn stage_drive_sync(
         ));
     }
     let mut remote = read_archive(zip, &stage.dir, cancel)?;
-    let local = scan_local_tree(local_root, cancel)?;
+    let mut local = scan_local_tree(local_root, cancel)?;
     let now = unix_now_secs();
     let mut report = SyncReport { remote_path: "Google Drive".into(), ..SyncReport::default() };
     let mut downloads = Vec::new();
-    let all: BTreeSet<_> = local.keys().chain(remote.keys()).chain(baseline.keys()).cloned().collect();
+    let mut all: BTreeSet<_> = local.keys().chain(remote.keys()).chain(baseline.keys()).cloned().collect();
     validate_paths(local_root, &all)?;
+    let moves = relocation::align(local_root, &mut local, &mut remote, &mut baseline, cancel)?;
+    if !moves.incoming.is_empty() || !moves.outgoing.is_empty() {
+        all = local.keys().chain(remote.keys()).chain(baseline.keys()).cloned().collect();
+        validate_paths(local_root, &all)?;
+    }
     for rel in all {
         check_cancel(cancel)?;
         let here = local.get(&rel);
@@ -368,7 +377,8 @@ pub(super) fn stage_drive_sync(
                 report.unchanged += 1;
             }
             (Some(l), _) if there.is_none() || same_there => {
-                let entry = Entry { path: local_path_for(local_root, &rel)?, hash: l.sha256.clone(), size: l.size };
+                let source = moves.sources.get(&rel).unwrap_or(&rel);
+                let entry = Entry { path: local_path_for(local_root, source)?, hash: l.sha256.clone(), size: l.size };
                 baseline.insert(rel.clone(), record(&entry, now));
                 remote.insert(rel.clone(), entry);
                 report.uploaded.push(rel);
@@ -391,7 +401,9 @@ pub(super) fn stage_drive_sync(
             }
         }
     }
-    if !report.uploaded.is_empty() {
+    let page_guards = relocation::guard_pages(&local, &moves, &downloads);
+    report.moved_remote = moves.outgoing;
+    if !report.uploaded.is_empty() || !report.moved_remote.is_empty() {
         let updated = stage.dir.join("updated.zip");
         history.insert(0, revision);
         write_archive(&updated, &id, &history, &remote, cancel)?;
@@ -411,6 +423,8 @@ pub(super) fn stage_drive_sync(
         manifest_entries: baseline,
         downloads,
         local_trashes: Vec::new(),
+        page_guards,
+        local_moves: moves.incoming,
         report,
         discovered_drive_id: None,
     })

@@ -59,8 +59,13 @@ Move a notebook, section or page by moving its folder. The page keeps its pictur
 live inside it.
 
 Delete from the right-click menu. Nocturne asks first and tells you how many items go with it.
-There is no recycle bin yet, so the deletion is real; if your notebooks folder is in a synced or
-version-controlled folder, your sync tool's own history is the undo.
+Deleted pages, sections and section groups go to their notebook's recycle bin. In the Studio
+library, choose **Deleted pages** in the sidebar or the **More** menu. On a narrow screen, open
+**Notebooks** to see the sidebar. Find the item under its notebook and choose **Restore** to put it
+back in its original location. If you also deleted its parent section or page, restore that first.
+
+**Delete permanently** removes an item from the recycle bin after a separate confirmation.
+Deleting an entire notebook does not send it to the recycle bin.
 
 ## Colours
 

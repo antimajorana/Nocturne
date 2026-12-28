@@ -331,11 +331,10 @@ fn an_open_page_reaches_the_top_of_the_screen_under_a_small_floating_header() {
     // The full command group and settings remain reachable from More.
     let more = named(&h, "More...").expect("more").center();
     click(&mut h, more);
-    for entry in ["Move page", "Page colour and template", "Canvas bookmarks", "Focus", "All commands"] {
+    for entry in ["Move page", "Recent pages", "Page colour and template", "Canvas bookmarks", "Focus", "All commands"] {
         assert!(named(&h, entry).is_some(), "{entry} is directly in the page menu");
     }
-    let options = named(&h, "More options").expect("extra settings").center();
-    click(&mut h, options);
+    assert!(named(&h, "More options").is_none(), "canvas actions have no second options menu");
     for entry in ["Back", "Forward", "Use notebook tree", "File", "Settings", "Show the page source", "Fit all content"] {
         assert!(labelled(&h, |l| l.eq_ignore_ascii_case(entry)).is_some(), "{entry} is in the header's menu");
     }

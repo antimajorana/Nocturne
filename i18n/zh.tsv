@@ -822,7 +822,7 @@
 @id	ui.canvas_hide_map	隐藏小地图
 @id	ui.canvas_lock	锁定缩放比例
 @id	ui.canvas_unlock	解锁缩放比例
-@id	ui.canvas_options	更多选项
+@id	ui.recent_pages	最近的页面
 @id	ui.floating_pencils	浮动
 @id	ui.canvas_back	页面菜单
 @id	ui.page_move.title	移动页面
@@ -847,3 +847,5 @@
 @id	ui.library.create_notes	创建笔记
 @id	ui.library.my_notes	我的笔记
 @id	ui.library.page_actions	{title} 的页面操作
+@id	ui.deleted_pages	已删除的页面
+@id	ui.no_deleted_pages	没有已删除的页面。

@@ -408,6 +408,14 @@ Parameters:
 
 - enabled (optional): true, false or toggle (default)
 
+## `view.minimap`
+
+Collapse, expand or hide the canvas minimap.
+
+Parameters:
+
+- mode (required): collapsed, expanded or hidden
+
 ## `view.tablet_tools`
 
 Minimize or expand the Tablet Studio tools.

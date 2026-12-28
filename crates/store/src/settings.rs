@@ -123,11 +123,18 @@ impl Settings {
     }
 
     pub fn set(&self, key: &str, value: &str) -> Result<()> {
+        self.set_many(&[(key, value)])
+    }
+
+    /// Save related preferences in a single rewrite of the settings file.
+    pub fn set_many(&self, values: &[(&str, &str)]) -> Result<()> {
         if let Some(dir) = self.path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| StoreError::io("create", dir, e))?;
         }
         let mut map = std::fs::read_to_string(&self.path).map(|t| kv::parse(&t)).unwrap_or_default();
-        map.insert(key.to_string(), value.to_string());
+        for &(key, value) in values {
+            map.insert(key.to_string(), value.to_string());
+        }
         std::fs::write(&self.path, kv::render(&map)).map_err(|e| StoreError::io("write", &self.path, e))
     }
 

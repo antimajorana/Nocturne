@@ -819,7 +819,7 @@
 @id	ui.canvas_hide_map	ミニマップを隠す
 @id	ui.canvas_lock	ズームを固定
 @id	ui.canvas_unlock	ズームの固定を解除
-@id	ui.canvas_options	その他のオプション
+@id	ui.recent_pages	最近のページ
 @id	ui.floating_pencils	フローティング
 @id	ui.canvas_back	ページメニュー
 @id	ui.page_move.title	ページを移動
@@ -844,3 +844,5 @@
 @id	ui.library.create_notes	ノートを作成
 @id	ui.library.my_notes	マイノート
 @id	ui.library.page_actions	{title} のページ操作
+@id	ui.deleted_pages	削除済みのページ
+@id	ui.no_deleted_pages	削除済みのページはありません。

@@ -177,11 +177,13 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
 - **Folio on touch screens.** The shared controls have host tests and offscreen previews.
   These do not cover a physical Pencil, VoiceOver, TalkBack, a docked system keyboard or
   device-specific safe areas. Check each on the device.
-  - The pencil case opens from the pen at the bottom right. A saved edge takes precedence.
-    Use Tool settings to choose Floating or a fixed edge.
+  - A drag on the pen or the open case's handle selects any edge. The saved edge and fold
+    state survive a restart. Tool settings also offers Floating and the four fixed edges.
     The tools scroll when space runs out. Each pen has its own pressure sensitivity.
   - The stacked pages icon opens Notebook tools. Pin a reference to reveal the Reference tab.
-    The minimap appears on wide drawing canvases. The page menu can show or hide it.
+    The page menu lists recent pages and offers a switch for tabs.
+    The minimap appears on wide drawing canvases. Folding it leaves an expand button.
+    Smaller screens can enable the minimap in the page menu.
   - A pinned reference is a snapshot. Replace it to pick up source edits. Split view allows
     editing on one side at a time. Use Swap pages to edit the other side.
   - The scratchpad lasts until it is discarded or the app closes. Save it as a new page to keep it.
@@ -192,7 +194,9 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
     `nocturne://quick-note` from Shortcuts.
 - **Google Drive sync** uses [a ZIP document](how-to/google-drive.md) in a synced desktop folder or the iPad Files app.
   Android and web builds lack this file picker. An upload on another device is invisible until the provider delivers it.
-  The document is unencrypted, covers the notebooks folder, and restores missing files. Keep separate backups and let
+  The document is unencrypted and covers the notebooks folder. Synced pages with a unique ID can move between
+  notebooks. Copies keep separate IDs. Missing files outside such moves are still restored. A first sync or existing
+  duplicate IDs do not establish which path was original. Keep separate backups and let
   Drive finish uploading before switching devices. Live Google Drive and iPad Files access still need device checks.
 - **Infomaniak kDrive sync (`api.infomaniak.com` on desktop and iPadOS) has only been verified against a loopback server in CI.**
   The kDrive REST v2/v3 client and two-phase 3-way reconciler (`crates/engine/src/sync/`) are

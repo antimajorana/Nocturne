@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 mod page_menu;
 #[path = "library_grid/view.rs"]
 mod view;
+pub(crate) use view::breadcrumb;
 
 pub const LIBRARY_SEARCH_FIELD: &str = "library-grid-search-field";
 pub const RECENT_PAGES_KEY: &str = "recent_pages";

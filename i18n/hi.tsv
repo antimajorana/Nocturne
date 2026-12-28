@@ -819,7 +819,7 @@
 @id	ui.canvas_hide_map	छोटा नक्शा छिपाएँ
 @id	ui.canvas_lock	ज़ूम स्तर लॉक करें
 @id	ui.canvas_unlock	ज़ूम स्तर अनलॉक करें
-@id	ui.canvas_options	और विकल्प
+@id	ui.recent_pages	हाल ही के पेज
 @id	ui.floating_pencils	फ़्लोटिंग
 @id	ui.canvas_back	पेज मेन्यू
 @id	ui.page_move.title	पेज ले जाएँ
@@ -844,3 +844,5 @@
 @id	ui.library.create_notes	नोट्स बनाएँ
 @id	ui.library.my_notes	मेरे नोट्स
 @id	ui.library.page_actions	{title} पेज की कार्रवाइयाँ
+@id	ui.deleted_pages	हटाए गए पेज
+@id	ui.no_deleted_pages	कोई पेज हटाया नहीं गया है।

@@ -819,7 +819,7 @@
 @id	ui.canvas_hide_map	إخفاء الخريطة المصغرة
 @id	ui.canvas_lock	تثبيت مستوى التكبير
 @id	ui.canvas_unlock	إلغاء تثبيت مستوى التكبير
-@id	ui.canvas_options	خيارات أخرى
+@id	ui.recent_pages	الصفحات الأخيرة
 @id	ui.floating_pencils	عائم
 @id	ui.canvas_back	قائمة الصفحة
 @id	ui.page_move.title	نقل الصفحة
@@ -844,3 +844,5 @@
 @id	ui.library.create_notes	إنشاء ملاحظات
 @id	ui.library.my_notes	ملاحظاتي
 @id	ui.library.page_actions	إجراءات الصفحة {title}
+@id	ui.deleted_pages	الصفحات المحذوفة
+@id	ui.no_deleted_pages	لا توجد صفحات محذوفة.
