@@ -114,7 +114,7 @@
 @id	ui.click_a_stroke_to_pick_it_up_then_move_stretch_or_delete_it	Klicken Sie auf eine Zeichnung, um sie auszuwählen, dann verschieben, strecken oder löschen
 @id	ui.click_in_a_table_first	Zuerst in eine Tabelle klicken
 @id	ui.click_in_the_page_first	Zuerst in die Seite klicken
-@id	ui.click_in_the_page_first_then_use_the_ribbon	Zuerst in die Seite klicken, dann das Menüband verwenden
+@id	ui.click_in_the_page_first_then_use_the_ribbon	Setzen Sie zuerst den Cursor auf die Seite.
 @id	ui.click_in_the_table_first	Zuerst in die Tabelle klicken
 @id	ui.clipboard	Zwischenablage
 @id	ui.close	Schließen
@@ -313,7 +313,7 @@
 @id	ui.interface_language	Oberflächensprache
 @id	ui.interface_language_language	Oberflächensprache: {language}
 @id	ui.interface_size	Oberflächengröße
-@id	ui.interface_size_hint	Vergrößert oder verkleinert Menüband, Menüs und Seite auf diesem Bildschirm.
+@id	ui.interface_size_hint	Passt die Größe der Bedienelemente, Menüs und Seiten auf diesem Bildschirm an.
 @id	ui.interface_size_percent	{percent} %
 @id	ui.issues_the_roadmap_and_the_documentation_are_all_the_2beb6e100f	Probleme, die Roadmap und die Dokumentation sind hier zu finden. Nocturne kommuniziert nicht automatisch mit diesem oder anderen Diensten.
 @id	ui.it_is_listed_so_the_page_s_folder_is_not_a_secret	Es wird aufgeführt, damit der Ordner der Seite kein Geheimnis bleibt.
@@ -576,7 +576,7 @@
 @id	ui.reset_app_preferences_2	App-Einstellungen zurücksetzen…
 @id	ui.reset_nocturne_s_saved_preferences_to_their_built_in_defaults	Gespeicherte Nocturne-Einstellungen auf die Standardwerte zurücksetzen?
 @id	ui.reset_preferences	Einstellungen zurücksetzen
-@id	ui.reset_themes_layout_ribbon_choices_and_other_saved_n_61cc3d1cfb	Themen, Layout, Bandauswahl und andere gespeicherte Nocturne-Einstellungen auf die Standardwerte zurücksetzen.
+@id	ui.reset_themes_layout_ribbon_choices_and_other_saved_n_61cc3d1cfb	Standarddesign, Werkzeuge und weitere Voreinstellungen wiederherstellen.
 @id	ui.restore	Wiederherstellen
 @id	ui.restore_pages_sections_and_groups_removed_from_this_notebook	Seiten, Abschnitte und Gruppen wiederherstellen, die aus diesem Notizbuch entfernt wurden
 @id	ui.restored_the_saved_page_version	Gespeicherte Seitenversion wiederhergestellt
@@ -799,3 +799,14 @@
 @id	ui.notes_as_plain_folders_pick_a_page_to_start	Notizen als einfache Ordner. Wähle eine Seite in der Seitenleiste aus.
 @id	ui.more_commands_to_the_left	Weitere Befehle links
 @id	ui.more_commands_to_the_right	Weitere Befehle rechts
+@id	ui.notebook_tools	Notizbuchtools
+@id	ui.all_commands	Alle Befehle
+@id	ui.close_commands	Befehle schließen
+@id	ui.folio_reference	Referenz
+@id	ui.folio_previous_page	Vorherige Seite
+@id	ui.folio_next_page	Nächste Seite
+@id	ui.folio_page_position	Seite {current} von {total}
+@id	ui.folio_show_reference	Referenz anzeigen
+@id	ui.folio_remove_reference	Referenz entfernen
+@id	ui.folio_focus	Fokus
+@id	ui.folio_exit	Fokus beenden

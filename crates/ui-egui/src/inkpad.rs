@@ -337,6 +337,15 @@ impl Pad {
             None => file.exists(),
         };
         let (drawing, flat) = read.unwrap_or_else(|| (Drawing::new(SHEET_W, SHEET_H), 0));
+        Pad::new(file, drawing, flat, incomplete)
+    }
+
+    /// An independent layer whose drawing is kept in memory.
+    pub(crate) fn temporary() -> Pad {
+        Pad::new(PathBuf::new(), Drawing::new(SHEET_W, SHEET_H), 0, false)
+    }
+
+    fn new(file: PathBuf, drawing: Drawing, flat: usize, incomplete: bool) -> Pad {
         Pad {
             file,
             drawing,
@@ -367,6 +376,29 @@ impl Pad {
             saving: None,
         }
         .with_kept()
+    }
+
+    /// Paint the saved ink as background for a separate, interactive layer.
+    pub(crate) fn paint_background(&mut self, ui: &Ui, body: egui::Rect, origin: egui::Pos2, zoom: f32, t: &Tokens) {
+        let painter = ui.ctx().layer_painter(ui.layer_id()).with_clip_rect(body.intersect(ui.clip_rect()));
+        let view = InkView { origin, zoom, pixels_per_point: ui.ctx().pixels_per_point(), dark: crate::theme::luminance(t.editor) < DARK_PAGE };
+        self.render.get_mut().paint(&painter, &self.drawing.strokes, view);
+    }
+
+    /// Positions loose scratch work near the new page's origin, preserving the
+    /// spacing and pressure of every stroke regardless of where the user panned.
+    pub(crate) fn write_scratchpad_to_page(&self, page: &Path) -> std::io::Result<()> {
+        let Some((left, top, right, bottom)) = self.drawing.bounds() else { return Ok(()) };
+        let margin = 24.0;
+        let mut drawing = Drawing::new(SHEET_W.max(right - left + margin * 2.0), SHEET_H.max(bottom - top + margin * 2.0));
+        drawing.strokes = self.drawing.strokes.clone();
+        for stroke in &mut drawing.strokes {
+            for dab in &mut stroke.dabs {
+                dab.x += margin - left;
+                dab.y += margin - top;
+            }
+        }
+        Self::write_drawing(&page.join(FILE), &drawing)
     }
 
     /// Writes the ink, with its readings, which is what the page keeps.

@@ -106,12 +106,26 @@ with zipfile.ZipFile(ipa_path, "r") as zf:
         assert entry.get("LSHandlerRank") == "Alternate", f"expected Alternate rank in {entry}"
         registered_utis.update(entry.get("LSItemContentTypes", []))
     expected_utis = {
+        "com.adobe.pdf",
         "net.daringfireball.markdown",
         "public.html",
         "com.microsoft.onenote.section",
         "com.microsoft.onenote.package",
     }
     assert expected_utis.issubset(registered_utis), f"missing document UTIs: {expected_utis - registered_utis}"
+    assert any("nocturne" in entry.get("CFBundleURLSchemes", []) for entry in plist.get("CFBundleURLTypes", []))
+
+    widget = f"{app}/PlugIns/NocturneQuickNote.appex"
+    widget_info = f"{widget}/Info.plist"
+    if widget_info in names:
+        extension = plistlib.loads(zf.read(widget_info))
+        assert extension["CFBundleIdentifier"] == f'{plist["CFBundleIdentifier"]}.QuickNoteWidget'
+        assert extension["CFBundlePackageType"] == "XPC!"
+        assert extension["CFBundleVersion"] == expected_bundle_version
+        assert extension["NSExtension"]["NSExtensionPointIdentifier"] == "com.apple.widgetkit-extension"
+        assert zf.read(f'{widget}/{extension["CFBundleExecutable"]}')[:4] == b"\xcf\xfa\xed\xfe"
+        assert f"{widget}/embedded.mobileprovision" in names
+        assert f"{app}/embedded.mobileprovision" in names
 
     imported = {d.get("UTTypeIdentifier") for d in plist.get("UTImportedTypeDeclarations", [])}
     for uti in ("net.daringfireball.markdown", "com.microsoft.onenote.section", "com.microsoft.onenote.package"):

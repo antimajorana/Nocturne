@@ -11,8 +11,10 @@ every Android pointer, including fingers, which caused Nocturne's stylus classif
 treat every finger touch as a pen and disable one-finger panning, two-finger panning,
 and pinch zoom.
 
-Every other platform is unchanged: iOS and Windows already attach touch force only for
-stylus or force-touch contacts.
+The iOS event-loop builder can also pass an application delegate class to
+`UIApplicationMain`. Nocturne uses this hook to receive incoming document and widget
+URLs. Winit continues to observe UIKit lifecycle notifications directly.
 
-When an upstream winit release gates Android touch force on stylus/eraser tool types,
-remove this folder and its `[patch.crates-io]` line in the workspace `Cargo.toml`.
+When upstream winit gates Android touch force on stylus/eraser tool types and offers
+an iOS application delegate hook, remove this folder and its `[patch.crates-io]` line
+in the workspace `Cargo.toml`.

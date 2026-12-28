@@ -78,6 +78,12 @@ fn render_pdf(pdf_path: &Path, workspace: &Path) -> Result<Vec<PathBuf>, String>
     let settings = RenderSettings { x_scale: 2.0, y_scale: 2.0, bg_color: WHITE, ..Default::default() };
     let mut pages = Vec::with_capacity(pdf.pages().len());
     for (index, page) in pdf.pages().iter().enumerate() {
+        // Bound each raster before Hayro allocates its intermediate rendering buffers.
+        let (w, h) = page.render_dimensions();
+        let (w, h) = (w * settings.x_scale, h * settings.y_scale);
+        if !(1.0..=16384.0).contains(&w) || !(1.0..=16384.0).contains(&h) || w * h > 32_000_000.0 {
+            return Err(format!("PDF page {} is too large or has invalid dimensions", index + 1));
+        }
         let pixmap = render_pdf_page(page, &interpreter, &settings);
         let path = pages_dir.join(format!("page-{:03}.png", index + 1));
         let png = pixmap.into_png().map_err(|e| format!("cannot encode PDF page {} as PNG: {e}", index + 1))?;

@@ -6,8 +6,8 @@ for yourself what your notes are made of.
 
 ## Open it and close it
 
-Press the **`< >`** button beside the page. The page steps aside, the files of the page take its
-place, and a **Source** tab appears on the ribbon. Press the button again to go back.
+Open **More… > Show the page source**. The file list and viewer take the page's place.
+To return to the page, choose **More… > Hide the page source**.
 
 While the code view is open the page is not drawn. There is only one copy of the page you can
 change at a time, so what you see is what is in the file. When you close the view, Nocturne reads

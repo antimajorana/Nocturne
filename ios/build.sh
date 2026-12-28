@@ -10,6 +10,8 @@
 #
 # Signing: on macOS, signs Payload/Nocturne.app using IOS_CODESIGN_IDENTITY, defaulting to
 # ad-hoc ("-"), which SideStore / AltStore re-signs with your Apple ID during sideloading.
+# Supply IOS_PROVISIONING_PROFILE and IOS_WIDGET_PROVISIONING_PROFILE with a signing
+# identity to include the Quick Note widget in a device bundle.
 set -Eeuo pipefail
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -38,7 +40,7 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         -h|--help)
-            sed -n '2,12p' "$0"
+            sed -n '2,14p' "$0"
             exit 0
             ;;
         *)
@@ -152,15 +154,69 @@ for edition in ("html", "cmgfm"):
     shutil.copytree(os.path.join(src, edition), os.path.join(dst, edition), dirs_exist_ok=True)
 PY
 
-# 5. Ad-hoc (or identity) code sign on macOS.
+# 5. Build the WidgetKit extension for the simulator or a specially provisioned device bundle.
+WIDGET_PROFILE="${IOS_WIDGET_PROVISIONING_PROFILE:-}"
+APP_PROFILE="${IOS_PROVISIONING_PROFILE:-}"
+SIGN_IDENTITY="${IOS_CODESIGN_IDENTITY:--}"
+if [[ "$SIMULATOR" == 1 ]]; then
+    WIDGET_PROFILE=""
+    APP_PROFILE=""
+    SIGN_IDENTITY="-"
+fi
+APP_ENTITLEMENTS="$ROOT/ios/entitlements.plist"
+WIDGET_ENTITLEMENTS="$ROOT/ios/entitlements.plist"
+ON_MACOS=0
 if [[ "$(uname -s)" == "Darwin" ]]; then
-    codesign --force --sign "${IOS_CODESIGN_IDENTITY:--}" --entitlements "$ROOT/ios/entitlements.plist" "$APP"
+    ON_MACOS=1
+fi
+
+if [[ -n "$WIDGET_PROFILE" || -n "$APP_PROFILE" ]]; then
+    [[ "$ON_MACOS" == 1 && "$SIGN_IDENTITY" != "-" && -f "$APP_PROFILE" ]] || {
+        echo "device provisioning requires macOS, IOS_CODESIGN_IDENTITY and a readable IOS_PROVISIONING_PROFILE" >&2
+        exit 1
+    }
+    APP_ENTITLEMENTS="$WORK/app-entitlements.plist"
+    security cms -D -i "$APP_PROFILE" > "$WORK/app-profile.plist"
+    APP_TEAM="$(python3 "$ROOT/ios/widget/profile_entitlements.py" "$WORK/app-profile.plist" io.github.antimajorana.nocturne "$APP_ENTITLEMENTS")"
+    cp "$APP_PROFILE" "$APP/embedded.mobileprovision"
+fi
+
+if [[ "$ON_MACOS" == 1 && ( "$SIMULATOR" == 1 || -n "$WIDGET_PROFILE" ) ]]; then
+    WIDGET="$APP/PlugIns/NocturneQuickNote.appex"
+    mkdir -p "$WIDGET"
+    if [[ "$SIMULATOR" == 1 ]]; then
+        SDK=iphonesimulator
+        SWIFT_TARGET=arm64-apple-ios15.0-simulator
+        PLATFORM=iPhoneSimulator
+    else
+        [[ -f "$WIDGET_PROFILE" ]] || { echo "missing widget provisioning profile: $WIDGET_PROFILE" >&2; exit 1; }
+        SDK=iphoneos
+        SWIFT_TARGET=arm64-apple-ios15.0
+        PLATFORM=iPhoneOS
+        WIDGET_ENTITLEMENTS="$WORK/widget-entitlements.plist"
+        security cms -D -i "$WIDGET_PROFILE" > "$WORK/widget-profile.plist"
+        WIDGET_TEAM="$(python3 "$ROOT/ios/widget/profile_entitlements.py" "$WORK/widget-profile.plist" io.github.antimajorana.nocturne.QuickNoteWidget "$WIDGET_ENTITLEMENTS")"
+        [[ "$APP_TEAM" == "$WIDGET_TEAM" ]] || { echo "the app and widget profiles must use the same signing team" >&2; exit 1; }
+        cp "$WIDGET_PROFILE" "$WIDGET/embedded.mobileprovision"
+    fi
+    sed -e "s/@VERSION@/$SHORT_VERSION/g" -e "s/@BUNDLE_VERSION@/$BUNDLE_VERSION/g" -e "s/@PLATFORM@/$PLATFORM/g" \
+        "$ROOT/ios/widget/Info.plist.in" > "$WIDGET/Info.plist"
+    plutil -lint "$WIDGET/Info.plist" >/dev/null
+    xcrun --sdk "$SDK" swiftc -sdk "$(xcrun --sdk "$SDK" --show-sdk-path)" -target "$SWIFT_TARGET" \
+        -parse-as-library -application-extension -O -module-name NocturneQuickNote \
+        "$ROOT/ios/widget/QuickNoteWidget.swift" -o "$WIDGET/NocturneQuickNote"
+    codesign --force --sign "$SIGN_IDENTITY" --entitlements "$WIDGET_ENTITLEMENTS" "$WIDGET"
+fi
+
+# 6. Sign the app after its nested code.
+if [[ "$ON_MACOS" == 1 ]]; then
+    codesign --force --sign "$SIGN_IDENTITY" --entitlements "$APP_ENTITLEMENTS" "$APP"
     codesign --verify --deep --strict "$APP"
 else
     echo "warning: not on macOS; skipping strip -x and codesign" >&2
 fi
 
-# 6. Package simulator .app or release .ipa + .sha256.
+# 7. Package simulator .app or release .ipa + .sha256.
 if [[ "$SIMULATOR" == 1 ]]; then
     SIM_APP="$DIST/Nocturne.app"
     rm -rf "$SIM_APP"

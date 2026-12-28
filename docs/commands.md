@@ -307,6 +307,29 @@ Parameters:
 - q (required): text to find
 - limit (optional): at most this many hits (default 40, at most 500)
 
+## `page.backlinks`
+
+Find pages linking to a page.
+
+Parameters:
+
+- path (required): the target page
+
+## `page.equations`
+
+List display equations in open pages.
+
+No parameters.
+
+## `page.equation_reference`
+
+Create a link to a display equation.
+
+Parameters:
+
+- path (required): the equation's page
+- key (required): the equation key from page.equations
+
 ## `tags.find`
 
 Find tagged notes.
@@ -485,24 +508,57 @@ Parameters:
 
 ## `ui.layout_mode`
 
-Choose whether Nocturne uses Tablet Studio, Classic Ribbon, or automatic layout.
+Report the Tablet Studio interface layout.
 
 Parameters:
 
-- mode (optional): auto, tablet_studio (or tablet), or classic_ribbon (or classic); without it, reports the current mode
+- mode (optional): tablet_studio, tablet, or a legacy layout name; all accepted values report Tablet Studio
+
+## `page.annotated_pdf`
+
+Export all printout images with ink to a new PDF in the notebooks folder.
+
+Parameters:
+
+- path (required): page
+- sheets (required): JSON array of printout frames in page points with src, x, y, width, height
+- margin (optional): extra writing space on each side as a percentage of page width, 0 to 100, default 20
+
+## `view.canvas`
+
+Read a page's local view and bookmarks, remember its position, or manage named views.
+
+Parameters:
+
+- path (required): page
+- action (optional): get, remember, bookmark, jump or remove
+- name (for bookmark, jump and remove): bookmark name
+- view (for remember and bookmark): JSON object with zoom, pan_x, pan_y, scroll and fit_width
+
+## `view.workspace`
+
+Resolve a canvas action for a window, or change the recent tabs preference.
+
+Parameters:
+
+- action (required): tabs, focus, split, unsplit, pin, unpin, last_stroke, scratchpad, save_scratchpad or discard_scratchpad
+- enabled (for tabs and focus): true or false
+- path (for split, pin and last_stroke): page
 
 ## `sync.status`
 
-Show Infomaniak kDrive sync settings and last sync summary.
+Show the active cloud sync provider, settings and last sync summary.
 
 No parameters.
 
 ## `sync.configure`
 
-Configure Infomaniak kDrive sync settings and Personal API Token (changes the tree).
+Configure Google Drive file sync or Infomaniak kDrive sync (changes the tree).
 
 Parameters:
 
+- provider (optional): google_drive, kdrive or off. Selecting off keeps the files on both sides
+- sync_file (Google Drive): absolute path to a Nocturne sync document or the system file picker reference
 - endpoint (optional): kDrive API base URL (default https://api.infomaniak.com)
 - drive_id (optional): numeric kDrive ID, or auto to detect automatically
 - remote_path (optional): folder path inside kDrive (default The Oracle/Nocturne)
@@ -515,7 +571,7 @@ Parameters:
 
 ## `sync.now`
 
-Run a two-way kDrive sync for the notebooks folder (changes the tree).
+Run a two-way sync for the notebooks folder using the active provider (changes the tree).
 
 No parameters.
 

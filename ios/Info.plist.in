@@ -69,6 +69,18 @@
   <array>
     <dict>
       <key>CFBundleTypeName</key>
+      <string>PDF Document</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSHandlerRank</key>
+      <string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>com.adobe.pdf</string>
+      </array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
       <string>Markdown Document</string>
       <key>CFBundleTypeRole</key>
       <string>Editor</string>
@@ -113,6 +125,19 @@
       <key>LSItemContentTypes</key>
       <array>
         <string>com.microsoft.onenote.package</string>
+      </array>
+    </dict>
+  </array>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>CFBundleURLName</key>
+      <string>io.github.antimajorana.nocturne.quick-note</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>nocturne</string>
       </array>
     </dict>
   </array>

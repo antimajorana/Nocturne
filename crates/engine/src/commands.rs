@@ -14,6 +14,9 @@ use nocturne_store::{StoreError, assets, check, ops, page, page_templates, recyc
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+#[path = "page_links.rs"]
+mod page_links;
+
 pub type Params = BTreeMap<String, String>;
 
 #[derive(Debug)]
@@ -544,9 +547,9 @@ fn ui_library_view(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
 
 fn ui_layout_mode(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
     if let Some(raw) = p.get("mode") {
-        let mode = crate::UiLayoutMode::parse(raw)
-            .ok_or_else(|| EngineError::BadParam("mode must be auto, tablet_studio (or tablet), or classic_ribbon (or classic)".into()))?;
-        s.set_layout_mode(mode);
+        let mode =
+            crate::UiLayoutMode::parse(raw).ok_or_else(|| EngineError::BadParam("mode must be tablet_studio or a legacy layout name".into()))?;
+        let _ = s.settings.set(crate::StudioOptions::LAYOUT_MODE_KEY, mode.id());
     }
     Ok(Output::Json(serde_json::json!({ "layout_mode": s.layout_mode().id() })))
 }
@@ -579,10 +582,26 @@ pub(crate) fn parse_opt_bool(p: &Params, key: &'static str) -> Result<Option<boo
 }
 
 fn sync_status_json(s: &Session) -> Result<serde_json::Value, EngineError> {
+    use crate::sync::SyncProvider;
+    let (last_unix, last_summary) = crate::sync::SyncConfig::last_sync_info(&s.settings);
+    let provider = SyncProvider::load(&s.settings);
+    if provider != SyncProvider::KDrive {
+        let linked = matches!(&provider, SyncProvider::GoogleDrive { library, .. } if *library == crate::sync::drive_library_key(s.root()));
+        return Ok(serde_json::json!({
+            "provider": if linked { "google_drive" } else { "off" },
+            "supported": crate::sync::drive_available(),
+            "connected": linked,
+            "auto_sync": linked && matches!(provider, SyncProvider::GoogleDrive { auto_sync: true, .. }),
+            "propagate_deletes": false,
+            "last_sync_unix": last_unix,
+            "last_sync_summary": last_summary,
+        }));
+    }
     let cfg = crate::sync::SyncConfig::load(&s.settings);
     let has_token = s.sync_secrets().get_secret(crate::sync::KDRIVE_TOKEN_KEY).map(|opt| opt.is_some()).unwrap_or(false);
-    let (last_unix, last_summary) = crate::sync::SyncConfig::last_sync_info(&s.settings);
     Ok(serde_json::json!({
+        "provider": "kdrive",
+        "connected": has_token,
         "supported": s.sync_http().is_supported() && s.sync_secrets().is_supported(),
         "has_token": has_token,
         "endpoint": cfg.endpoint,
@@ -601,6 +620,41 @@ fn sync_status(s: &mut Session, _p: &Params) -> Result<Output, EngineError> {
 }
 
 fn sync_configure(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    use crate::sync::SyncProvider;
+    let provider = p.get("provider").map(String::as_str);
+    match provider {
+        Some("off") => {
+            SyncProvider::Off.save(&s.settings).map_err(|e| EngineError::BadParam(e.to_string()))?;
+            return Ok(Output::Json(sync_status_json(s)?));
+        }
+        Some("google_drive") => {
+            let document = p.get("sync_file").ok_or_else(|| EngineError::BadParam("Choose a Nocturne sync file.".into()))?;
+            let auto_sync = parse_opt_bool(p, "auto_sync")?.unwrap_or(false);
+            let library = crate::sync::drive_library_key(s.root());
+            let prepared = s.drive_selection.take().and_then(|v| v.for_document(document, &library));
+            let archive_id = match (prepared, SyncProvider::load(&s.settings)) {
+                (Some(id), _) => id,
+                (None, SyncProvider::GoogleDrive { document: active, library: previous, archive_id, .. })
+                    if active == *document && previous == library =>
+                {
+                    archive_id
+                }
+                _ => crate::sync::inspect_drive_document(s.root(), document)
+                    .map_err(|e| EngineError::BadParam(e.to_string()))?
+                    .for_document(document, &library)
+                    .ok_or_else(|| EngineError::BadParam("The notebooks folder changed. Select the file again.".into()))?,
+            };
+            SyncProvider::GoogleDrive { document: document.clone(), auto_sync, library, archive_id }
+                .save(&s.settings)
+                .map_err(|e| EngineError::BadParam(e.to_string()))?;
+            return Ok(Output::Json(sync_status_json(s)?));
+        }
+        Some("kdrive") | None => {}
+        Some(_) => return Err(EngineError::BadParam("Choose google_drive, kdrive or off.".into())),
+    }
+    if p.contains_key("sync_file") {
+        return Err(EngineError::BadParam("Choose Google Drive to use a sync file.".into()));
+    }
     let mut cfg = crate::sync::SyncConfig::load(&s.settings);
     if let Some(ep) = p.get("endpoint").map(|v| v.trim()).filter(|v| !v.is_empty()) {
         cfg.endpoint = ep.trim_end_matches('/').to_string();
@@ -630,6 +684,9 @@ fn sync_configure(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
     }
 
     cfg.save(&s.settings).map_err(|e| EngineError::BadParam(e.to_string()))?;
+    if provider == Some("kdrive") {
+        SyncProvider::KDrive.save(&s.settings).map_err(|e| EngineError::BadParam(e.to_string()))?;
+    }
     if cfg.markdown_default {
         s.settings.set_default_format(PageFormat::Cmgfm)?;
     }
@@ -922,6 +979,27 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
         run: search_query,
     },
     CommandSpec {
+        id: "page.backlinks",
+        label: "Find pages linking to a page",
+        params: "path (required): the target page",
+        changes_tree: false,
+        run: page_links::backlinks,
+    },
+    CommandSpec {
+        id: "page.equations",
+        label: "List display equations in open pages",
+        params: "",
+        changes_tree: false,
+        run: page_links::list_equations,
+    },
+    CommandSpec {
+        id: "page.equation_reference",
+        label: "Create a link to a display equation",
+        params: "path (required): the equation's page\nkey (required): the equation key from page.equations",
+        changes_tree: false,
+        run: page_links::reference,
+    },
+    CommandSpec {
         id: "tags.find",
         label: "Find tagged notes",
         params: "scope (optional): a page, section, section group or notebook to look in, relative to the notebooks folder; every open notebook when left out\npage (optional): true to look in the scope page alone, without its subpages\ntag (optional): only this tag, by its id (todo, important, question and the rest)\nunchecked (optional): true for only the To Do items not yet ticked\nlimit (optional): at most this many lines (default 500, at most 2000)",
@@ -1064,28 +1142,49 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
     },
     CommandSpec {
         id: "ui.layout_mode",
-        label: "Choose whether Nocturne uses Tablet Studio, Classic Ribbon, or automatic layout",
-        params: "mode (optional): auto, tablet_studio (or tablet), or classic_ribbon (or classic); without it, reports the current mode",
+        label: "Report the Tablet Studio interface layout",
+        params: "mode (optional): tablet_studio, tablet, or a legacy layout name; all accepted values report Tablet Studio",
         changes_tree: false,
         run: ui_layout_mode,
     },
     CommandSpec {
+        id: "page.annotated_pdf",
+        label: "Export all printout images with ink to a new PDF in the notebooks folder",
+        params: "path (required): page\nsheets (required): JSON array of printout frames in page points with src, x, y, width, height\nmargin (optional): extra writing space on each side as a percentage of page width, 0 to 100, default 20",
+        changes_tree: false,
+        run: crate::annotated_pdf::export,
+    },
+    CommandSpec {
+        id: "view.canvas",
+        label: "Read a page's local view and bookmarks, remember its position, or manage named views",
+        params: "path (required): page\naction (optional): get, remember, bookmark, jump or remove\nname (for bookmark, jump and remove): bookmark name\nview (for remember and bookmark): JSON object with zoom, pan_x, pan_y, scroll and fit_width",
+        changes_tree: false,
+        run: crate::canvas::canvas,
+    },
+    CommandSpec {
+        id: "view.workspace",
+        label: "Resolve a canvas action for a window, or change the recent tabs preference",
+        params: "action (required): tabs, focus, split, unsplit, pin, unpin, last_stroke, scratchpad, save_scratchpad or discard_scratchpad\nenabled (for tabs and focus): true or false\npath (for split, pin and last_stroke): page",
+        changes_tree: false,
+        run: crate::canvas::workspace,
+    },
+    CommandSpec {
         id: "sync.status",
-        label: "Show Infomaniak kDrive sync settings and last sync summary",
+        label: "Show the active cloud sync provider, settings and last sync summary",
         params: "",
         changes_tree: false,
         run: sync_status,
     },
     CommandSpec {
         id: "sync.configure",
-        label: "Configure Infomaniak kDrive sync settings and Personal API Token",
-        params: "endpoint (optional): kDrive API base URL (default https://api.infomaniak.com)\ndrive_id (optional): numeric kDrive ID, or auto to detect automatically\nremote_path (optional): folder path inside kDrive (default The Oracle/Nocturne)\nauto_sync (optional): true or false\nmarkdown_default (optional): true or false; when true, sets global default_format to cmgfm\npropagate_deletes (optional): true or false; default false\ntoken (optional): Personal API Token with drive scope, stored only in the secret store\nclear_token (optional): true to remove the stored token\nconvert_notebooks_to_markdown (optional): true to set _node.toml format = cmgfm on existing user notebooks",
+        label: "Configure Google Drive file sync or Infomaniak kDrive sync",
+        params: "provider (optional): google_drive, kdrive or off. Selecting off keeps the files on both sides\nsync_file (Google Drive): absolute path to a Nocturne sync document or the system file picker reference\nendpoint (optional): kDrive API base URL (default https://api.infomaniak.com)\ndrive_id (optional): numeric kDrive ID, or auto to detect automatically\nremote_path (optional): folder path inside kDrive (default The Oracle/Nocturne)\nauto_sync (optional): true or false\nmarkdown_default (optional): true or false; when true, sets global default_format to cmgfm\npropagate_deletes (optional): true or false; default false\ntoken (optional): Personal API Token with drive scope, stored only in the secret store\nclear_token (optional): true to remove the stored token\nconvert_notebooks_to_markdown (optional): true to set _node.toml format = cmgfm on existing user notebooks",
         changes_tree: true,
         run: sync_configure,
     },
     CommandSpec {
         id: "sync.now",
-        label: "Run a two-way kDrive sync for the notebooks folder",
+        label: "Run a two-way sync for the notebooks folder using the active provider",
         params: "",
         changes_tree: true,
         run: sync_now,
@@ -1141,6 +1240,48 @@ mod tests {
 
     fn p(pairs: &[(&str, &str)]) -> Params {
         pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    }
+
+    #[test]
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    fn google_drive_commands_sync_without_a_token_and_disconnect_safely() {
+        let tmp = TempDir::new("drive-commands");
+        let mut s = session(&tmp);
+        std::fs::create_dir_all(s.root().join("physics")).expect("notebook");
+        std::fs::write(s.root().join("physics/example.md"), "hello").expect("note");
+        let doc = tmp.path().join("private-name.zip");
+        crate::sync::DriveFile::create(&doc, s.root()).expect("document");
+        let args = p(&[("provider", "google_drive"), ("sync_file", doc.to_str().expect("path")), ("auto_sync", "true")]);
+        s.run("sync.configure", &args).expect("connect");
+        let status = sync_status_json(&s).expect("status");
+        assert_eq!(status["provider"], "google_drive");
+        assert_eq!(status["auto_sync"], true);
+        assert!(!status.to_string().contains("private-name"));
+        assert!(!crate::sync::SyncConfig::load(&s.settings).auto_sync);
+        assert!(crate::sync::SyncProvider::active_config(&s.settings).auto_sync);
+        let before = std::fs::read(&doc).expect("before");
+        s.run("sync.now", &Params::new()).expect("sync");
+        let after = std::fs::read(&doc).expect("after");
+        assert_ne!(before, after);
+        let unrelated = tmp.path().join("unrelated.zip");
+        std::fs::write(&unrelated, b"unrelated").expect("unrelated file");
+        let bad = p(&[("provider", "google_drive"), ("sync_file", unrelated.to_str().expect("path"))]);
+        assert!(s.run("sync.configure", &bad).is_err());
+        s.run("sync.now", &Params::new()).expect("original connection retained");
+        let other_root = tmp.path().join("other");
+        std::fs::create_dir_all(&other_root).expect("other root");
+        let mut other = Session::new(&other_root, s.settings.clone()).expect("other session");
+        assert!(other.run("sync.now", &Params::new()).is_err());
+        assert!(!other_root.join("physics/example.md").exists());
+        assert!(s.run("sync.configure", &p(&[("provider", "other")])).is_err());
+        assert_eq!(sync_status_json(&s).expect("status")["provider"], "google_drive");
+        s.run("sync.configure", &p(&[("provider", "off")])).expect("disconnect");
+        assert_eq!(sync_status_json(&s).expect("status")["provider"], "off");
+        assert!(s.run("sync.now", &Params::new()).is_err());
+        assert_eq!(std::fs::read(&doc).expect("remote"), after);
+        assert_eq!(std::fs::read_to_string(s.root().join("physics/example.md")).expect("local"), "hello");
+        s.run("sync.configure", &p(&[("provider", "kdrive")])).expect("switch");
+        assert_eq!(sync_status_json(&s).expect("status")["provider"], "kdrive");
     }
 
     fn text_of(out: Output) -> String {

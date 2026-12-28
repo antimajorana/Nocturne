@@ -20,11 +20,18 @@ LOG_FILE=""
 CREATE_ERR=""
 SIM_CHECK_ERR=""
 SIMCTL_JSON_FILE=""
+SHORTCUT_BUILD=""
+SHORTCUT_PID=""
+SHORTCUT_SIGNALS=""
 on_err() {
     local code="$?"
     echo "::error::ios/sim_smoke.sh failed at line $1 (exit $code): $2"
 }
 cleanup() {
+    if [[ -n "$SHORTCUT_PID" ]]; then
+        [[ -z "$SHORTCUT_SIGNALS" ]] || touch "$SHORTCUT_SIGNALS/finished" || true
+        wait "$SHORTCUT_PID" || true
+    fi
     mkdir -p "$DIST"
     if [[ -n "$LOG_FILE" && -f "$LOG_FILE" ]]; then
         cp "$LOG_FILE" "$DIST/ipad-simulator-nocturne.log" >/dev/null 2>&1 || true
@@ -40,6 +47,7 @@ cleanup() {
     [[ -z "$CREATE_ERR" ]] || rm -f "$CREATE_ERR"
     [[ -z "$SIM_CHECK_ERR" ]] || rm -f "$SIM_CHECK_ERR"
     [[ -z "$SIMCTL_JSON_FILE" ]] || rm -f "$SIMCTL_JSON_FILE"
+    [[ -z "$SHORTCUT_BUILD" ]] || rm -rf "$SHORTCUT_BUILD"
 }
 trap 'on_err "$LINENO" "$BASH_COMMAND"' ERR
 trap cleanup EXIT
@@ -190,4 +198,77 @@ fi
 
 cp "$LOG_FILE" "$DIST/ipad-simulator-nocturne.log"
 xcrun simctl io "$UDID" screenshot "$DIST/ipad-simulator-boot.png"
-echo "ok iPadOS Simulator smoke + control E2E passed (log + screenshots written to $DIST)"
+
+WIDGET_PLIST="$APP/PlugIns/NocturneQuickNote.appex/Info.plist"
+[[ "$(plutil -extract NSExtension.NSExtensionPointIdentifier raw "$WIDGET_PLIST")" == "com.apple.widgetkit-extension" ]]
+QUICK_NOTES="$DATA_DIR/Documents/Nocturne/quick-notes/handwritten"
+
+quick_note_count() {
+    # Each live page has a direct child folder. A recursive search also
+    # counts its saved copies under .nocturne/versions/<id>/index.md.
+    local page count=0
+    for page in "$QUICK_NOTES"/*; do
+        if [[ -f "$page/index.md" || -f "$page/index.html" ]]; then
+            count=$((count + 1))
+        fi
+    done
+    echo "$count"
+}
+
+check_quick_note_count() {
+    local expected="$1"
+    local count=0 opened=0
+    for _ in $(seq 1 60); do
+        count="$(quick_note_count)"
+        opened="$(grep -cF 'Quick Note opened for handwriting' "$LOG_FILE" || true)"
+        if [[ "$count" == "$expected" && "$opened" == "$expected" ]]; then
+            echo "Verified $count handwritten pages and $opened Quick Note launches"
+            return
+        fi
+        sleep 1
+    done
+    echo "::error::Expected $expected handwritten notes, found $count pages and $opened launches" >&2
+    xcrun simctl io "$UDID" screenshot "$DIST/ipad-quick-note-$expected.png" || true
+    xcrun simctl spawn "$UDID" log show --last 2m --style compact \
+        --predicate 'eventMessage CONTAINS "Nocturne URL delegate" OR (process == "SpringBoard" AND eventMessage CONTAINS[c] "nocturne")' \
+        | tail -n 40 >&2 || true
+    cat "$LOG_FILE" >&2
+    return 1
+}
+
+# simctl openurl can return while SpringBoard is awaiting confirmation.
+# Keep a single prompt handler on this simulator through both invocations.
+# Synchronize in the test runner's own sandbox, outside the app's library.
+SHORTCUT_BUILD="$(mktemp -d "${TMPDIR:-/tmp}/nocturne-shortcuts.XXXXXX")"
+RUNNER_ID="io.github.antimajorana.nocturne.QuickNoteUITests.xctrunner"
+xcodebuild -project "$ROOT/ios/ShortcutTests/QuickNote.xcodeproj" -scheme QuickNote \
+    -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO \
+    -derivedDataPath "$SHORTCUT_BUILD" test &
+SHORTCUT_PID=$!
+for _ in $(seq 1 150); do
+    if RUNNER_DIR="$(xcrun simctl get_app_container "$UDID" "$RUNNER_ID" data 2>/dev/null)" &&
+        [[ -f "$RUNNER_DIR/Documents/ready" ]]; then
+        SHORTCUT_SIGNALS="$RUNNER_DIR/Documents"
+        break
+    fi
+    kill -0 "$SHORTCUT_PID" 2>/dev/null || break
+    sleep 1
+done
+if [[ -z "$SHORTCUT_SIGNALS" ]]; then
+    echo "::error::Quick Note confirmation runner did not start" >&2
+    exit 1
+fi
+
+xcrun simctl openurl "$UDID" "nocturne://quick-note"
+check_quick_note_count 1
+xcrun simctl terminate "$UDID" io.github.antimajorana.nocturne
+xcrun simctl openurl "$UDID" "nocturne://quick-note"
+check_quick_note_count 2
+touch "$SHORTCUT_SIGNALS/finished"
+wait "$SHORTCUT_PID"
+SHORTCUT_PID=""
+if grep -q "PANIC" "$LOG_FILE"; then
+    echo "::error::Nocturne panicked during Quick Note launch" >&2
+    exit 1
+fi
+echo "ok iPadOS Simulator smoke, control E2E and Quick Note URLs passed (log + screenshots in $DIST)"

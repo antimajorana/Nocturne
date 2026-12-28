@@ -66,7 +66,8 @@ pub fn show(ui: &mut Ui, body: egui::Rect, acts: &mut Vec<Act>, t: &Tokens) {
     picked |= bar.picked;
 
     let out = floating::pressed_outside(ui, opened_now, |p| area.rect.contains(p) || bar.rect.contains(p));
-    if picked || out || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+    // One Escape closes only this menu, keeping the command panel underneath open.
+    if picked || out || ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
         ui.data_mut(|d| d.remove::<egui::Pos2>(id()));
     }
 }

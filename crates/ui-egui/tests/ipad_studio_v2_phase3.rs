@@ -106,13 +106,25 @@ fn the_tool_bar_sits_on_the_edge_it_is_given_and_runs_along_it() {
         } else {
             assert!(bar.width() > bar.height() * 2.0, "{dock:?}: the bar runs across the page: {bar:?}");
         }
-        assert!(named(&h, "Undo").is_some_and(|undo| bar.expand(1.0).contains_rect(undo)), "{dock:?}: its buttons are on it");
+        let actions = area(&h, "folio-actions").expect("wide Folio header actions");
+        assert!(any_in(&h, "Undo", actions), "{dock:?}: Undo is available in the header");
+        assert!(any_in(&h, "Redo", actions), "{dock:?}: Redo is available in the header");
+        assert!(!any_in(&h, "Undo", bar), "{dock:?}: drawing history has one visible location");
+        assert!(any_in(&h, "Put the pointer back to the words and the caret", bar), "{dock:?}: Write is contained in the dock");
+        if !dock.is_vertical() {
+            let grip = named(&h, "Move the tool bar").expect("dock grip");
+            let write = named(&h, "Put the pointer back to the words and the caret").expect("write action");
+            assert!((grip.center().y - write.center().y).abs() <= 1.0, "{dock:?}: dock lane and drag grip share a baseline");
+        }
     }
 }
 
 #[test]
 fn the_minimap_is_top_right_and_keeps_clear_of_the_tool_bar() {
     let (_tmp, mut h) = studio("p3-minimap");
+    assert!(area(&h, "infinite-canvas-minimap").is_none());
+    h.state_mut().ribbon_act_for_test(nocturne_ui_egui::ribbon::Act::ToggleMinimap);
+    steps(&mut h, 4);
     let view = h.state().page_view_rect().expect("the page view");
     for dock in ToolbarDock::ALL {
         run(&mut h, "ui.toolbar_dock", &[("edge", dock.id())]);
@@ -132,6 +144,7 @@ fn a_bar_let_go_near_an_edge_lands_on_that_edge() {
     assert_eq!(nearest_dock(view, pos2(-500.0, 400.0)), ToolbarDock::Left, "past the edge is still that edge");
 
     let (_tmp, mut h) = studio("p3-dock-drag");
+    run(&mut h, "ui.toolbar_dock", &[("edge", "bottom")]);
     let view = h.state().page_view_rect().expect("the page view");
     let grip = named(&h, "Move the tool bar").expect("the bar has a grip").center();
     let target = pos2(view.min.x + 30.0, view.center().y);
@@ -151,6 +164,7 @@ fn a_bar_let_go_near_an_edge_lands_on_that_edge() {
 #[test]
 fn the_bar_carries_the_tools_chosen_for_it_in_the_order_chosen() {
     let (_tmp, mut h) = studio("p3-roster");
+    run(&mut h, "ui.toolbar_dock", &[("edge", "bottom")]);
     let x_of = |h: &Harness<'_, NocturneApp>, name: &str| named(h, name).map(|r| r.center().x);
     let eraser_x = |h: &Harness<'_, NocturneApp>| labelled(h, |l| l.starts_with("Switch between the eraser")).map(|r| r.center().x);
     let (lasso, shapes) = (x_of(&h, "Lasso select").expect("lasso"), x_of(&h, "Shapes").expect("shapes"));
@@ -158,7 +172,7 @@ fn the_bar_carries_the_tools_chosen_for_it_in_the_order_chosen() {
 
     run(&mut h, "ink.configure_tools", &[("tools", "shapes,-lasso,-history")]);
     assert_eq!(x_of(&h, "Lasso select"), None, "a hidden tool is off the bar");
-    assert_eq!(x_of(&h, "Undo"), None);
+    assert!(!any_in(&h, "Undo", tool_bar(&h)), "hidden history leaves the dock");
     let (shapes, eraser) = (x_of(&h, "Shapes").expect("shapes"), eraser_x(&h).expect("eraser"));
     assert!(shapes < eraser, "the shapes were put first");
     assert!(named(&h, "Tool settings").is_some(), "the way to Tool Settings is always there");
@@ -170,9 +184,9 @@ fn the_bar_carries_the_tools_chosen_for_it_in_the_order_chosen() {
 // ---------------------------------------------------------------------------------------------
 
 fn open_tool_settings(h: &mut Harness<'_, NocturneApp>) {
-    let dots = named(h, "Tool settings").expect("the three dots on the tool bar").center();
-    click(h, dots);
-    assert!(area(h, "studio-tool-settings").is_some(), "the three dots open Tool Settings");
+    let more = named(h, "Tool settings").expect("the more tools button on the case").center();
+    click(h, more);
+    assert!(area(h, "studio-tool-settings").is_some(), "more tools opens Tool Settings");
 }
 
 #[test]
@@ -293,22 +307,63 @@ fn an_open_page_reaches_the_top_of_the_screen_under_a_small_floating_header() {
     assert!(header.width() < view.width() * 0.6, "it is a pill, not a bar: {header:?}");
     assert!(labelled(&h, |l| l.eq_ignore_ascii_case("Add page")).is_some(), "a new page is one tap away");
     assert!(any_in(&h, "Add page", header), "and it is on the header");
+    assert!(any_in(&h, "Back to library", header));
+    assert!(any_in(&h, "Notebook tools", header));
+    assert!(any_in(&h, "Search all pages", header));
+    assert!(any_in(&h, "Back", header));
+    assert!(any_in(&h, "Forward", header));
+    let actions = area(&h, "folio-actions").expect("right actions");
+    assert!(!actions.intersects(header));
+    for label in ["Undo", "Redo", "Canvas bookmarks", "Focus", "More..."] {
+        assert!(any_in(&h, label, actions), "{label} is in the right corner");
+    }
 
-    // Everything else is behind the three dots.
+    // The full command group and settings remain reachable from More.
     let more = named(&h, "More...").expect("more").center();
     click(&mut h, more);
-    for entry in ["Back", "Forward", "Search all pages", "File", "Fit all content", "Switch to classic ribbon"] {
+    for entry in ["All commands", "Use notebook tree", "File", "Settings", "Show the page source", "Fit all content"] {
         assert!(labelled(&h, |l| l.eq_ignore_ascii_case(entry)).is_some(), "{entry} is in the header's menu");
     }
+    assert!(labelled(&h, |l| l.eq_ignore_ascii_case("Switch to classic ribbon")).is_none());
+    click(&mut h, more);
     let search = named(&h, "Search all pages").expect("search").center();
     click(&mut h, search);
     steps(&mut h, 2);
-    assert!(h.state().focused_text_field(&h.ctx).is_some(), "choosing search opens the search box in the header, with the keyboard");
+    assert!(h.state().focused_text_field(&h.ctx).is_some(), "the direct search action opens and focuses the search field");
 
     // A tool bar docked along the top sits under the header, not across it.
     run(&mut h, "ui.toolbar_dock", &[("edge", "top")]);
     let (header, bar) = (area(&h, "studio-header-pill").expect("header"), tool_bar(&h));
     assert!(!header.intersects(bar), "the header {header:?} and the tool bar {bar:?} do not overlap");
+}
+
+#[test]
+fn narrow_studio_preserves_header_actions_and_the_drawing_dock() {
+    let (_tmp, mut h) = studio("p3-responsive-header");
+    for width in [320.0, 400.0, 480.0, 820.0] {
+        h.set_size(vec2(width, 720.0));
+        steps(&mut h, 5);
+        let view = h.state().page_view_rect().expect("page view");
+        let header = area(&h, "studio-header-pill").expect("editor header");
+        let dock = tool_bar(&h);
+        assert!(view.expand(1.0).contains_rect(header), "header {header:?} spills outside a {width}pt view");
+        assert!(view.expand(1.0).contains_rect(dock), "dock {dock:?} spills outside a {width}pt view");
+        for action in ["Back to library", "Add page", "Notebook tools", "Search all pages", "More..."] {
+            assert!(any_in(&h, action, header), "{action} is missing at {width}pt");
+        }
+        if width == 320.0 {
+            let ppp = h.ctx.pixels_per_point();
+            assert!(
+                h.query_all_by_role(egui::accesskit::Role::ScrollBar).any(|node| {
+                    node.accesskit_node().bounding_box().is_some_and(|b| {
+                        let rect = Rect::from_min_max(pos2(b.x0 as f32 / ppp, b.y0 as f32 / ppp), pos2(b.x1 as f32 / ppp, b.y1 as f32 / ppp));
+                        rect.width() > rect.height() && dock.expand(1.0).contains_rect(rect)
+                    })
+                }),
+                "the narrow dock shows a horizontal scrollbar"
+            );
+        }
+    }
 }
 
 /// Whether something with this name lies inside `within`. The same name can be on the screen
@@ -347,6 +402,7 @@ fn a_dialog_over_the_page_does_not_move_the_page() {
 #[test]
 fn every_colour_added_in_tool_settings_is_on_the_bar() {
     let (_tmp, mut h) = studio("p3-all-pens-on-bar");
+    run(&mut h, "ui.toolbar_dock", &[("edge", "bottom")]);
     let on_bar = |h: &Harness<'_, NocturneApp>| {
         let bar = tool_bar(h);
         let ppp = h.ctx.pixels_per_point();

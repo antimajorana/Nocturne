@@ -50,7 +50,7 @@ rules below; they must not become hidden editor-only state.
 | `Heading`, `Paragraph`, `Quote`, `Rule` | Markdown heading, text, quote, thematic break | `h1`-`h6`, `p`, `blockquote`, `hr` |
 | `Item` | Bullet/number marker, task marker, indentation | `ul`/`ol`, `li`, task glyph, nested lists |
 | `Code` | Fenced block; `mermaid` identifies a diagram; `123\|rust` numbers the lines ([code-blocks.md](code-blocks.md)) | `pre`, with a class identifying the language or diagram |
-| `MathBlock` | `$$` display-math fence | `p.math` |
+| `MathBlock` | `$$` display-math fence, with an optional trailing TeX `\label{...}` | `p.math`, carrying the same optional label |
 | `Table` | GFM table | `table`, rows, header and data cells |
 | `Image` and inline image `Span` | Markdown image/link syntax | `img` with `src` and `alt` |
 | Inline `Span` marks, links and font size | Emphasis, code, strike, math and links; font size uses `<span style="font-size: Npt">` | `b`, `i`, `s`, `code`, `span.math`, `a`, and a `span` with `font-size` |
@@ -74,6 +74,17 @@ Work in progress: the shared span model can read and write font families, underl
 subscripts and superscripts. The font-family selector, installed-font loading and editor
 interaction for these marks are not yet complete. Do not treat this model work as finished
 font-formatting support.
+
+Display equations are numbered in the order of the page's stored blocks, including
+equations in separate boxes. An equation reference is a
+regular link whose fragment starts with `#eq-<label>`. Nocturne reuses an existing unique TeX
+label or writes one when the target page's body can be rewritten as-is. On other
+pages, a fallback link matches the formula and its occurrence among identical
+formulas. The fragment also records the generated caption. The reading view shows
+the current number while the caption matches that original. A custom caption displays
+as written. Renumbering leaves the saved source page unchanged. The destination uses
+the equation label and page ID to follow a labelled equation when it or its page moves.
+Backlinks come from the links in open pages.
 
 ## 2. The rules
 

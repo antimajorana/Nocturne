@@ -17,7 +17,11 @@ nocturne-store = { workspace = true }
 nocturne-ink = { workspace = true }
 image = { workspace = true }
 serde_json = { workspace = true }
+serde = { version = "1", features = ["derive"] }
+flate2 = "1"
 sha2 = "0.10"
+unicode-normalization = "0.1"
+zip = { workspace = true }
 web-time = { workspace = true }
 
 [target.'cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))'.dependencies]

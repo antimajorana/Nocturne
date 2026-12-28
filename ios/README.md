@@ -27,9 +27,15 @@ Native `egui` + `wgpu` Metal build of Nocturne packaged as a universal iPhone/iP
   `LSSupportsOpeningDocumentsInPlace` expose `<HOME>/Documents/Nocturne` under
   **Files > On My iPad > Nocturne**, alongside exported runtime diagnostics at
   `nocturne-diagnostics.log` ([`src/diagnostics.rs`](src/diagnostics.rs)).
-- **Document import**: `CFBundleDocumentTypes` and `UTImportedTypeDeclarations` register `.md`,
-  `.html`, `.one`, and `.onepkg` (`LSHandlerRank = Alternate`) so iPadOS offers **Nocturne**
-  in Share / Open In sheets ([`src/inbox.rs`](src/inbox.rs)).
+- **Files and Photos**: Tablet Studio opens the system Files picker for attachments and PDF
+  printouts. Choose **Files** or **Photos** to add a picture. The system Photos picker supplies
+  the image you select without requesting access to the rest of your library.
+- **Document import**: Nocturne registers PDF, Markdown, HTML, and OneNote document types
+  for the system Share / Open In action. A PDF opens as an annotatable printout with its source
+  attached ([`src/inbox.rs`](src/inbox.rs)).
+- **Quick Note widget**: A tap opens a new page in **Quick Notes > Handwritten** with the pen
+  ready. The widget is included in simulator bundles and device bundles built with the signing
+  profiles described below.
 - **Opaque RGB icons**: [`generate_icons.py`](generate_icons.py) composites any RGBA icon onto an
   opaque `#12164A` RGB canvas (`mode="RGB"`, no alpha channel) so iOS, Sideloadly, SideStore, and
   AltStore accept all six required `AppIcon*.png` sizes (including `167x167` for iPad Air 4th gen).
@@ -133,10 +139,9 @@ Get-Content .\nocturne-0.0.10-ios-arm64.ipa.sha256
   `UIPanGestureRecognizer`, while pinching with two fingers zooms (`50%` to `250%`) via
   `UIPinchGestureRecognizer` ([`src/gestures.rs`](src/gestures.rs),
   [`touch_ux.rs`](../crates/ui-egui/src/touch_ux.rs)). Finger drawing is off by default and is
-  remembered in `settings.toml`. In Tablet Studio it is the **Draw with finger** switch in Tool
-  Settings (the three dots on the tool bar); in the classic ribbon it is the **Finger
-  drawing** toggle on the Draw tab. With it on, 1-finger drags draw ink while 2-finger pan and
-  pinch zoom remain active, and tapping into text/boxes enters text editing.
+  remembered in `settings.toml`. Enable **Draw with finger** in Tool Settings, opened from
+  the three dots on the tool bar. With it on, one finger draws and two fingers still pan or
+  pinch to zoom. Tapping text enters text editing.
 - **Apple Pencil direct draw & `UIPencilInteraction` tool toggle**: Apple Pencil touches
   (`UITouchTypePencil`) bypass native pan/pinch recognizers and draw immediately with palm
   separation. [`PencilBridge`](src/pencil.rs) listens to `UIPencilInteraction` double-tap (and
@@ -185,17 +190,41 @@ well. Because `UIFileSharingEnabled` and `LSSupportsOpeningDocumentsInPlace` are
 
 ---
 
-## 5. Importing `.one`, `.onepkg`, `.md`, and `.html` via Share > Nocturne
+## 5. Importing documents and pictures
 
-1. Locate a `.one` (OneNote section), `.onepkg` (OneNote package), `.md` (Markdown), or `.html`
-   file in **Files**, **Mail**, **Safari**, or an **AirDrop** transfer.
+To insert a PDF on the current page, choose **Insert printout** and pick the PDF in **Files**.
+You can also use **Import > Document** from the library to give the PDF a new page.
+Use **Insert picture** or **Import > Picture** for an image in **Files** or **Photos**.
+
+1. Locate a `.pdf`, `.one`, `.onepkg`, `.md`, or `.html` file in **Files**, **Mail**,
+   **Safari**, or an **AirDrop** transfer.
 2. Tap **Share** (or long-press the file and tap **Share** / **Open In**).
 3. Select **Nocturne** from the app row (tap **More** if it is not yet in your favorites row).
-4. iPadOS copies the file into `Documents/Inbox` and switches to Nocturne, which automatically
-   imports `.md`/`.markdown`/`.html`/`.htm` into **Quick Notes / Imported** and `.one`/`.onepkg`
-   directly into your notebooks folder (you can also drop files into
-   **Files > On My iPad > Nocturne > Inbox**). Unsupported or unreadable files are moved to
-   `Documents/Inbox-Failed/` without data loss.
+4. Nocturne imports PDF, Markdown, and HTML into **Quick Notes / Imported** and OneNote sections
+   and packages directly into your notebooks folder. A PDF page opens with the pen selected.
+   You can also drop documents into **Files > On My iPad > Nocturne > Inbox**. Unsupported
+   or unreadable files go to **Inbox-Failed**.
+
+### Quick Note on the Home Screen
+
+Touch and hold the Home Screen and choose **Edit > Add Widget**. Search for **Nocturne**,
+then add **Quick Note**. Every tap creates a separate page in **Quick Notes > Handwritten** and
+selects the pen. Apple Pencil can write immediately. Enable **Draw with finger** if you write with
+touch.
+
+The widget has its own bundle identifier and provisioning profile. The standard ad-hoc IPA for
+SideStore, AltStore, and Sideloadly contains the Nocturne app and its Files and Photos integrations.
+To include the widget in a device build, use a signing identity and explicit profiles for
+`io.github.antimajorana.nocturne` and `io.github.antimajorana.nocturne.QuickNoteWidget` from the
+same Apple Developer team. Use profiles that match your signing certificate and device or
+distribution method. The widget opens the app through a URL and needs no App Group entitlement.
+
+```bash
+IOS_CODESIGN_IDENTITY="Apple Development: Your Name" \
+IOS_PROVISIONING_PROFILE=/path/to/Nocturne.mobileprovision \
+IOS_WIDGET_PROVISIONING_PROFILE=/path/to/QuickNote.mobileprovision \
+bash ios/build.sh
+```
 
 ---
 
@@ -263,3 +292,8 @@ protocol documented in [`docs/control-protocol.md`](../docs/control-protocol.md)
    `"light-default"` via `ui.theme`, captures `<dist_dir>/ipad-control-render.png` via
    `ui.screenshot` (checking PNG signature and size > 1000 bytes), and verifies
    `<data_dir>/Documents/Nocturne/nocturne-diagnostics.log` exists and is non-empty.
+3. The smoke script checks the embedded widget bundle and uses `simctl openurl` to open the
+   Quick Note URL in the running app and after termination. If iPadOS asks to open the link in
+   Nocturne, a [standalone UI test](ShortcutTests/QuickNoteTests.swift) taps **Open**. Both phases use the same simulator and
+   installed app. The script checks for one handwritten page on disk after the first launch
+   and two after the second. The UI test requires an iPadOS 16.4 or newer simulator.

@@ -7,12 +7,15 @@ use egui::{Context, Id, Order, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2, pos2
 
 const MAP_W: f32 = 178.0;
 const MAP_H: f32 = 118.0;
-const HEADER_H: f32 = 30.0;
+const HEADER_H: f32 = 44.0;
+const ACTIONS_H: f32 = 44.0;
 const DEFAULT_SHEET_W: f32 = 780.0;
 const DEFAULT_SHEET_H: f32 = 520.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct MinimapOut {
+    pub last_stroke: bool,
+    pub bookmarks: bool,
     pub pan_to_page_center: Option<Pos2>,
     pub fit_all: bool,
     pub toggle_collapsed: bool,
@@ -120,8 +123,8 @@ pub fn show(
     let live_world = content_page.union(view_page).expand(24.0);
     let world = ctx.data(|d| d.get_temp::<Rect>(drag_world_id)).unwrap_or(live_world);
 
-    let panel_w = if collapsed { 148.0 } else { MAP_W + 12.0 };
-    let panel_h = if collapsed { HEADER_H + 8.0 } else { HEADER_H + MAP_H + 14.0 };
+    let panel_w = if collapsed { 164.0 } else { MAP_W + 12.0 };
+    let panel_h = if collapsed { HEADER_H + 14.0 } else { HEADER_H + MAP_H + ACTIONS_H + 18.0 };
     let max_x = view_rect.max.x - 12.0 - right_clearance.max(0.0);
     // Top right, as the reference canvas has it: under whatever already sits along the top edge.
     let min_y = view_rect.min.y + 12.0 + top_clearance.max(0.0);
@@ -143,21 +146,20 @@ pub fn show(
                 ui.set_width(panel_w - 12.0);
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
+                    ui.set_height(HEADER_H);
                     let fold_label = if collapsed { crate::tl_id!("ui.expand_minimap") } else { crate::tl_id!("ui.collapse_minimap") };
                     let map_btn = ui
-                        .add(
-                            egui::Button::new(egui::RichText::new(crate::tl_id!("ui.minimap")).small().color(tokens.text)).min_size(vec2(48.0, 24.0)),
-                        )
+                        .add(egui::Button::new(egui::RichText::new(crate::tl_id!("ui.minimap")).color(tokens.text)).min_size(vec2(48.0, HEADER_H)))
                         .on_hover_text(fold_label);
                     if map_btn.clicked() {
                         out.toggle_collapsed = true;
                     }
                     let zoom_text = format!("{zoom_percent}%");
-                    ui.label(egui::RichText::new(zoom_text).small().color(tokens.muted));
+                    ui.label(egui::RichText::new(zoom_text).color(tokens.muted));
                     let fit_btn = ui
                         .add(
-                            egui::Button::new(egui::RichText::new(crate::tl_id!("ui.fit_all_short")).small().color(tokens.text))
-                                .min_size(vec2(42.0, 24.0)),
+                            egui::Button::new(egui::RichText::new(crate::tl_id!("ui.fit_all_short")).color(tokens.text))
+                                .min_size(vec2(44.0, HEADER_H)),
                         )
                         .on_hover_text(crate::tl_id!("ui.fit_all_content_tip"));
                     if fit_btn.clicked() {
@@ -218,6 +220,18 @@ pub fn show(
                         icons::paint(&painter, Rect::from_center_size(c, vec2(8.0, 8.0)), Icon::Pointer, tokens.accent);
                     }
 
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        ui.spacing_mut().button_padding.x = 3.0;
+                        let size = vec2((MAP_W - 4.0) * 0.5, ACTIONS_H);
+                        let button = |label: &str| egui::Button::new(egui::RichText::new(label).small()).min_size(size).wrap();
+                        out.last_stroke = ui
+                            .add_enabled(!stroke_bounds.is_empty(), button(crate::tl_id!("ui.last_stroke")))
+                            .on_hover_text(crate::tl_id!("ui.canvas_last_stroke"))
+                            .clicked();
+                        out.bookmarks =
+                            ui.add(button(crate::tl_id!("ui.canvas_bookmarks_short"))).on_hover_text(crate::tl_id!("ui.canvas_bookmarks")).clicked();
+                    });
                     if resp.dragged() || resp.is_pointer_button_down_on() {
                         ctx.data_mut(|d| {
                             if d.get_temp::<Rect>(drag_world_id).is_none() {

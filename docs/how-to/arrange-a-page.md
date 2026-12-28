@@ -15,7 +15,12 @@ Both are saved into the page as soon as you let go.
 
 ## Copy and paste a box
 
-Select a box (click its bar), then **Ctrl+C** copies the whole of it and **Ctrl+X** cuts it, as the right-click menu's Copy and Cut do. Put the caret in the place it should go, a new box started on open paper for instance, and **Ctrl+V**, or the ribbon's Paste, puts the box back as it was: its headings are headings, its links links, its diagrams diagrams. Pasted into another program, or into another window of Nocturne, it is its Markdown text. Text from elsewhere is read as it arrives: several lines are lines of their own, and text with tabs between cells is a table.
+Select a box by its handle, then copy or cut with **Ctrl+C** or **Ctrl+X** (**Cmd+C** or
+**Cmd+X** on Mac). The box menu also has **Copy** and **Cut**. Put the caret where the
+content should go and use **Ctrl+V** (**Cmd+V** on Mac) or **More… > All commands > Home > Paste**.
+Headings, links, and diagrams remain editable. On a new page, pasted content uses the main page
+layout. Other apps can read the clipboard's text version. Nocturne makes separate paragraphs
+from lines of pasted text and can make a table from tab-separated cells.
 
 ## Start a new box
 

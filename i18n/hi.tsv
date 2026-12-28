@@ -114,7 +114,7 @@
 @id	ui.click_a_stroke_to_pick_it_up_then_move_stretch_or_delete_it	इसे चुनने के लिए एक स्ट्रोक पर क्लिक करें, फिर इसे खिसकाएं, खींचें या हटाएं
 @id	ui.click_in_a_table_first	पहले तालिका में क्लिक करें
 @id	ui.click_in_the_page_first	पहले पृष्ठ में क्लिक करें
-@id	ui.click_in_the_page_first_then_use_the_ribbon	पहले पृष्ठ में क्लिक करें, फिर रिबन का उपयोग करें
+@id	ui.click_in_the_page_first_then_use_the_ribbon	पहले पेज पर कर्सर रखें।
 @id	ui.click_in_the_table_first	पहले तालिका में क्लिक करें
 @id	ui.clipboard	क्लिपबोर्ड
 @id	ui.close	बंद करें
@@ -313,7 +313,7 @@
 @id	ui.interface_language	इंटरफ़ेस भाषा
 @id	ui.interface_language_language	इंटरफ़ेस भाषा: {language}
 @id	ui.interface_size	इंटरफ़ेस का आकार
-@id	ui.interface_size_hint	इस स्क्रीन पर रिबन, मेनू और पेज को बड़ा या छोटा करता है।
+@id	ui.interface_size_hint	इस स्क्रीन पर कंट्रोल, मेन्यू और पेज का आकार बदलें।
 @id	ui.interface_size_percent	{percent}%
 @id	ui.issues_the_roadmap_and_the_documentation_are_all_the_2beb6e100f	समस्याएं, रोडमैप और दस्तावेज़ीकरण सब उपलब्ध हैं। Nocturne स्वतः किसी भी सेवा से बात नहीं करता है।
 @id	ui.it_is_listed_so_the_page_s_folder_is_not_a_secret	इसे सूचीबद्ध किया गया है ताकि पृष्ठ का फ़ोल्डर गुप्त न रहे।
@@ -576,7 +576,7 @@
 @id	ui.reset_app_preferences_2	ऐप प्राथमिकताओं को रीसेट करें...
 @id	ui.reset_nocturne_s_saved_preferences_to_their_built_in_defaults	Nocturne की सहेजी गई प्राथमिकताओं को उनके इनबिल्ट डिफ़ॉल्ट पर रीसेट करें?
 @id	ui.reset_preferences	प्राथमिकताएं रीसेट करें
-@id	ui.reset_themes_layout_ribbon_choices_and_other_saved_n_61cc3d1cfb	थीम्स, लेआउट, रिबन चयनों और अन्य सहेजी गई Nocturne प्राथमिकताओं को उनके डिफ़ॉल्ट पर रीसेट करें।
+@id	ui.reset_themes_layout_ribbon_choices_and_other_saved_n_61cc3d1cfb	थीम, टूल और अन्य प्राथमिकताओं को डिफ़ॉल्ट पर वापस लाएँ।
 @id	ui.restore	पुनर्स्थापित करें
 @id	ui.restore_pages_sections_and_groups_removed_from_this_notebook	इस नोटबुक से हटाए गए पृष्ठ, खंड और समूहों को पुनर्स्थापित करें
 @id	ui.restored_the_saved_page_version	सहेजे गए पृष्ठ संस्करण की पुनर्स्थापना की गई
@@ -799,3 +799,14 @@
 @id	ui.notes_as_plain_folders_pick_a_page_to_start	Notes as plain folders. Pick a page in the sidebar to open it.
 @id	ui.more_commands_to_the_left	More commands to the left
 @id	ui.more_commands_to_the_right	More commands to the right
+@id	ui.notebook_tools	नोटबुक टूल
+@id	ui.all_commands	सभी कमांड
+@id	ui.close_commands	कमांड बंद करें
+@id	ui.folio_reference	संदर्भ
+@id	ui.folio_previous_page	पिछला पेज
+@id	ui.folio_next_page	अगला पेज
+@id	ui.folio_page_position	{total} में से पेज {current}
+@id	ui.folio_show_reference	संदर्भ दिखाएँ
+@id	ui.folio_remove_reference	संदर्भ हटाएँ
+@id	ui.folio_focus	फ़ोकस
+@id	ui.folio_exit	फ़ोकस से बाहर जाएँ

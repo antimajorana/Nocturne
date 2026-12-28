@@ -29,6 +29,16 @@ pub fn named_family(name: &str) -> egui::FontFamily {
     egui::FontFamily::Name(format!("nocturne-system-font:{name}").into())
 }
 
+/// Folio's display serif with the usual fallback chain for other scripts.
+pub fn folio_title_family(ctx: &egui::Context) -> egui::FontFamily {
+    let family = folio_serif();
+    if ctx.fonts(|fonts| fonts.definitions().families.contains_key(&family)) { family } else { egui::FontFamily::Proportional }
+}
+
+fn folio_serif() -> egui::FontFamily {
+    egui::FontFamily::Name("nocturne-folio-serif".into())
+}
+
 pub fn page_families(blocks: &[nocturne_formats::Block]) -> BTreeSet<String> {
     use nocturne_formats::Block;
     let mut families = BTreeSet::new();
@@ -124,13 +134,17 @@ pub fn definitions() -> egui::FontDefinitions {
             fonts.families.entry(family).or_default().push(name.to_owned());
         }
     }
-    // The KaTeX maths faces, each in a family of its own, `katex-<face>`: an equation names the
-    // face a glyph comes from, and nothing falls back to them or from them.
+    // Equations address each KaTeX face directly with its own `katex-<face>` family.
     for (face, bytes) in nocturne_text::katex::FACES {
         let name = format!("katex-{face}");
         fonts.font_data.insert(name.clone(), Arc::new(egui::FontData::from_static(bytes)));
         fonts.families.insert(egui::FontFamily::Name(name.clone().into()), vec![name]);
     }
+    let mut folio = vec!["katex-Main-Regular".to_owned()];
+    if let Some(proportional) = fonts.families.get(&egui::FontFamily::Proportional) {
+        folio.extend(proportional.iter().cloned());
+    }
+    fonts.families.insert(folio_serif(), folio);
     fonts
 }
 
@@ -159,6 +173,20 @@ pub fn install_once(ctx: &egui::Context) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_folio_serif_keeps_the_proportional_language_fallbacks() {
+        let fonts = definitions();
+        let folio = &fonts.families[&folio_serif()];
+        assert_eq!(folio.first().map(String::as_str), Some("katex-Main-Regular"));
+        assert_eq!(&folio[1..], fonts.families[&egui::FontFamily::Proportional].as_slice());
+        let ctx = egui::Context::default();
+        ctx.set_fonts(fonts);
+        ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
+        assert_eq!(folio_title_family(&ctx), folio_serif());
+        let title = egui::FontId::new(32.0, folio_title_family(&ctx));
+        assert!(ctx.fonts_mut(|fonts| fonts.has_glyphs(&title, "Folio مرحبا שלום नमस्ते 你好")));
+    }
 
     #[test]
     fn page_font_requests_cover_tables_and_report_missing_families() {

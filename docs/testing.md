@@ -138,12 +138,18 @@ No test reads or writes the system clipboard. The app takes its clipboard as a b
 `crates/ui-egui/tests/support/clipboard.rs`. That double is the one mock the rules allow (see
 `AGENTS.md`). Copies are read from it, and the UI suite runs in parallel.
 
+## Check Google Drive sync
+
+Run `cargo test -p nocturne-engine drive` to exercise local sync archives. The tests use separate notebook roots, actual ZIP files and the same commands as the app. They cover changes in both directions, conflicting edits, an older Drive copy, cancellation, path validation and disconnecting. For the Cloud Sync dialog, run `cargo test -p nocturne-ui-egui --lib sync_ui::`.
+
+For the [device check](how-to/google-drive.md), use a small test library. Create the file on iPad, reopen it in Files, sync, quit and relaunch. Open the same file on desktop after Drive finishes uploading. Verify that a page and its ink appear. Edit the page, sync it back and verify the edit after relaunch. Disconnect and confirm both copies remain. Import a PDF from Drive separately and verify the original remains unchanged.
+
 ## What is not tested yet
 
 - Keyboard editing inside the text area (that behaviour is egui's).
 - The OS file-drop event itself (the attach command is tested).
 - macOS and Linux: the code avoids OS features, but it has only been built and run on Windows.
-- Real cloud sync, beyond the one OneDrive test recorded in the prototype's README.
+- Live Google Drive provider access on iPad or desktop and live kDrive accounts.
 - Long documents and very large attachments.
 
 For focused serialization and editor checks, see [Literal text regression checks](testing-literal-text.md).

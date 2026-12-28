@@ -6,13 +6,13 @@ you look at it, and nothing is sent anywhere.
 
 ## See one, and change it
 
-1. Put a diagram in a page. Insert, then **Diagram**, adds a starter one; or write your own.
+1. Choose **More… > All commands > Insert > Diagram** to add a starter diagram, or write your own.
 2. It is drawn in the page, where it stands. A diagram that cannot be drawn shows its source, and
    says why.
 3. **Click the drawing** to put the caret in it. Its source opens to edit, with the drawing still
    above it, and the drawing follows what you type. Click away and it is the drawing again.
 
-The **`< >`** button opens the page's files in the code view, which shows the page's text as it is,
+**More… > Show the page source** opens the code view, which shows the page's text as it is,
 with no drawing: the place to fix a page by hand.
 
 ## How a diagram is kept

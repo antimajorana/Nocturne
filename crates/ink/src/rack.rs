@@ -16,11 +16,15 @@ pub struct Nib {
     /// Width at full pressure, in tenths of a point, so a nib can be compared and written
     /// down without a floating point number in the way.
     pub tenths: u16,
+    /// Pressure sensitivity from 0 to 100. Older nibs inherit the app's original
+    /// sensitivity preference until changed.
+    pub sensitivity: Option<u8>,
 }
 
 /// The thinnest and thickest a nib may be, in tenths of a point.
 pub const MIN_TENTHS: u16 = 4;
 pub const MAX_TENTHS: u16 = 800;
+pub const DEFAULT_SENSITIVITY: u8 = 50;
 
 /// No rack may be longer than this: it has to fit on a ribbon, and a damaged settings file
 /// must not be able to fill one.
@@ -28,7 +32,7 @@ pub const MAX_NIBS: usize = 24;
 
 impl Nib {
     pub fn new(tool: Tool, colour: Rgb, tenths: u16) -> Nib {
-        Nib { tool, colour, tenths: tenths.clamp(MIN_TENTHS, MAX_TENTHS) }
+        Nib { tool, colour, tenths: tenths.clamp(MIN_TENTHS, MAX_TENTHS), sensitivity: None }
     }
 
     /// Width in points, which is what a stroke is drawn with.
@@ -36,9 +40,17 @@ impl Nib {
         f32::from(self.tenths) / 10.0
     }
 
-    /// `kind:#rrggbb:tenths`.
+    pub fn pressure_sensitivity(self) -> u8 {
+        self.sensitivity.unwrap_or(DEFAULT_SENSITIVITY)
+    }
+
+    /// `kind:#rrggbb:tenths`, with an optional `:sensitivity` suffix.
     pub fn write(self) -> String {
-        format!("{}:{}:{}", self.tool.id(), self.colour.hex(), self.tenths)
+        let mut line = format!("{}:{}:{}", self.tool.id(), self.colour.hex(), self.tenths);
+        if let Some(value) = self.sensitivity {
+            line.push_str(&format!(":{}", value.min(100)));
+        }
+        line
     }
 
     /// Reads one back. Anything it cannot make sense of is `None`, so a damaged line costs
@@ -48,10 +60,14 @@ impl Nib {
         let tool = Tool::parse(parts.next()?)?;
         let colour = Rgb::parse(parts.next()?)?;
         let tenths: u16 = parts.next()?.trim().parse().ok()?;
+        let sensitivity = match parts.next() {
+            Some(value) => Some(value.trim().parse::<u8>().ok()?.min(100)),
+            None => None,
+        };
         if parts.next().is_some() {
             return None;
         }
-        Some(Nib::new(tool, colour, tenths))
+        Some(Nib { sensitivity, ..Nib::new(tool, colour, tenths) })
     }
 }
 
@@ -167,6 +183,19 @@ mod tests {
         // And a file that tries to fill the ribbon is cut short.
         let many = vec!["pen:#202020:30"; MAX_NIBS + 20].join("|");
         assert_eq!(parse(&many).len(), MAX_NIBS);
+    }
+
+    #[test]
+    fn sensitivity_stays_with_each_nib_when_the_rack_is_reordered_and_reloaded() {
+        let mut rack = fresh();
+        rack[0].sensitivity = Some(0);
+        rack[1].sensitivity = Some(75);
+        shift(&mut rack, 1, true);
+        let reloaded = parse(&write(&rack));
+        assert_eq!(reloaded, rack);
+        assert_eq!(reloaded[0].sensitivity, Some(75));
+        assert_eq!(reloaded[1].sensitivity, Some(0));
+        assert_eq!(reloaded[2].sensitivity, None);
     }
 
     #[test]

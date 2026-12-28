@@ -2,9 +2,8 @@
 
 ## Themes
 
-The sun or moon at the top right opens the theme chooser: **light and dark**, each in seven
-accents (default, red, green, yellow, blue, gray, purple), so 14 in all. **View**, then
-**Theme** opens the same chooser.
+Open **More… > Theme**. The **light and dark** modes each offer seven accents, including red,
+green, yellow, blue, gray, and purple.
 
 A swatch picks that mode: clicking a dark swatch gives you a dark window even if Nocturne was
 following the system. The switch at the bottom, **Follow the system light or dark setting**, is
@@ -13,22 +12,15 @@ the way back.
 Every colour in every theme is checked against its background by a test, so no theme can ship
 text you cannot read. [docs/themes.md](../themes.md) lists the targets.
 
-## The title bar
+## Controls around the page
 
-The coloured band across the top is the window's title bar, as in OneNote. On it, from the
-left: the logo and the Quick Access Toolbar (Back, Forward, Undo, Redo), the page's title in the
-middle, then Search, the theme button and the window's own buttons. The ribbon's tab names sit
-under them, **File** first; the chosen tab joins the ribbon below it. Drag the band to move the
-window, double-click it to maximise, and drag any edge or corner to resize.
+Folio's floating header has controls for adding pages and searching. Tap the section name
+or notebook icon to open **Notebook tools**.
+Open **More… > All commands** to show the full command panel at the bottom of the window.
+**Ctrl+F1** on Windows and Linux or **Cmd+F1** on Mac toggles that panel.
 
-The band takes the colour of your theme, darkened until white writing reads on it.
-
-If you would rather have the title bar your system draws, right-click a bare part of the band and
-choose **Use the system title bar**. The same menu brings Nocturne's own back. The choice is kept
-in the settings file as `window_frame`, `own` or `system`.
-
-New notebook, Expand all and Collapse all are above the notebook list. The format new pages are
-written in is at the right of the status bar.
+Open **Tool settings** from **More…** or from the **+** on the pencil case. You can
+choose which tools the case shows and move it to any edge of the page.
 
 ## Colours for notebooks and sections
 
@@ -38,28 +30,20 @@ so it travels with the folder.
 
 ## The page's own view
 
-Beside the page, three buttons:
-
-| Button | What it does |
+| Control | What it does |
 |---|---|
-| **`< >`** | Opens the page's files in the code view, and adds a **Source** tab to the ribbon |
-| Magnifier | Puts the caret in the search box |
-| Arrows | Full page view: the notebooks step aside until you press it again |
+| **More… > Show the page source** | Opens the page's files in the code view |
+| **Search all pages** in the floating header | Opens search. Press **Ctrl+F** or **Cmd+F** from the page to focus it |
+| **Notebook tools > Full screen writing** | Hides the controls while you write. Pause to reveal them, then choose **Exit focus** or press **Escape** |
 
-**View** adds rule lines (none, lines or squares behind the page), hiding the page title, and
-zoom with the View tab's Zoom Out, Zoom In, percentage selector, 100% reset and Page Width
-controls. Zoom changes page text, the title and rule spacing while the ribbon stays the same
-size. Some page elements do not scale yet; see [what is missing](../gaps.md).
+**More…** has **Zoom Out**, **Zoom In**, **100%**, **Page Width**, and **Fit All Content**.
+Use **All commands > View** for more page appearance choices, including rule lines and hiding
+the title. Zoom scales the page while keeping the controls at their usual size.
 
-## Two columns, or one tree
+## Browse the library as a grid or a tree
 
-**View**, then **Panes**, then **Separate pages**: the notebooks, section groups and sections
-go in one column and the pages of the chosen section in the next, which is how OneNote
-arranges them. Without it, everything is one tree, which is how Nocturne started.
-
-The three-bar button at the top left hides the notebooks column and leaves the pages. Pressing
-it from the one-tree layout switches to the two columns with the notebooks hidden, the way that
-button behaves in OneNote. The choice is remembered.
+The library opens as a grid. To change it, open **Tool settings > Library view** and choose
+**Notebook tree** or **Library grid**. Nocturne remembers your choice.
 
 ## Opening where you left off
 
@@ -67,9 +51,8 @@ Nocturne reopens the page you closed on, with the sections above it expanded.
 
 ## Which version is this
 
-**File**, then **About**: the version, a link to the code
-(<https://github.com/antimajorana/Nocturne>), the licence status, and what the window is
-built with. Nothing in Nocturne contacts that address, or any other, by itself.
+Open **More… > File > About** to find the version, licence information, and a link to the
+source code. [Nocturne on GitHub](https://github.com/antimajorana/Nocturne)
 
 ## Settings on disk
 

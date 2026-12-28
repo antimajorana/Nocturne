@@ -158,7 +158,7 @@
 @id	ui.click_a_stroke_to_pick_it_up_then_move_stretch_or_delete_it	Click a stroke to pick it up, then move, stretch or delete it
 @id	ui.click_in_a_table_first	Click in a table first
 @id	ui.click_in_the_page_first	Click in the page first
-@id	ui.click_in_the_page_first_then_use_the_ribbon	Click in the page first, then use the ribbon
+@id	ui.click_in_the_page_first_then_use_the_ribbon	Place the cursor on the page first.
 @id	ui.click_in_the_table_first	Click in the table first
 @id	ui.clipboard	Clipboard
 @id	ui.close	Close
@@ -171,7 +171,6 @@
 @id	ui.collapse	Collapse
 @id	ui.collapse_all	Collapse all
 @id	ui.collapse_subpages	Collapse Subpages
-@id	ui.collapse_the_ribbon_ctrl_f1	Collapse the ribbon (Ctrl+F1)
 @id	ui.college	College
 @id	ui.college_ruled	College ruled
 @id	ui.colour	Colour
@@ -370,7 +369,7 @@
 @id	ui.interface_language	Interface language
 @id	ui.interface_language_language	Interface language: {language}
 @id	ui.interface_size	Interface size
-@id	ui.interface_size_hint	Makes the ribbon, the menus and the page larger or smaller on this screen.
+@id	ui.interface_size_hint	Adjusts the size of controls, menus and pages on this screen.
 @id	ui.interface_size_percent	{percent}%
 @id	ui.issues_the_roadmap_and_the_documentation_are_all_the_2beb6e100f	Issues, the roadmap and the documentation are all there. Nothing in Nocturne talks to it, or to any other service, by itself.
 @id	ui.it_is_listed_so_the_page_s_folder_is_not_a_secret	It is listed so the page's folder is not a secret.
@@ -640,7 +639,7 @@
 @id	ui.reset_app_preferences_2	Reset app preferences…
 @id	ui.reset_nocturne_s_saved_preferences_to_their_built_in_defaults	Reset Nocturne's saved preferences to their built-in defaults?
 @id	ui.reset_preferences	Reset preferences
-@id	ui.reset_themes_layout_ribbon_choices_and_other_saved_n_61cc3d1cfb	Reset themes, layout, ribbon choices, and other saved Nocturne preferences to their defaults.
+@id	ui.reset_themes_layout_ribbon_choices_and_other_saved_n_61cc3d1cfb	Restore the default theme, tools and other preferences.
 @id	ui.restore	Restore
 @id	ui.restore_pages_sections_and_groups_removed_from_this_notebook	Restore pages, sections and groups removed from this notebook
 @id	ui.restored_the_saved_page_version	Restored the saved page version
@@ -685,7 +684,6 @@
 @id	ui.show_the_notebooks_folder	Show the notebooks folder
 @id	ui.show_the_page_at_100	Show the page at 100%
 @id	ui.show_the_page_source	Show the page source
-@id	ui.show_the_ribbon_ctrl_f1	Show the ribbon (Ctrl+F1)
 @id	ui.show_the_strokes	Show the strokes
 @id	ui.size_kb	{size} KB
 @id	ui.size_pt	{size} pt
@@ -983,6 +981,25 @@
 @id	ui.fit_all_content	Fit All Content
 @id	ui.fit_all_content_tip	Zoom and pan so every container and ink stroke on this page fits in view
 @id	ui.fit_all_short	Fit
+@id	ui.drive_checking	Checking the sync file…
+@id	ui.drive_create	Create sync file
+@id	ui.drive_disconnect	Disconnect Drive
+@id	ui.drive_disconnected	Drive disconnected. Your notebooks and sync file are unchanged.
+@id	ui.drive_exported	Saved to Files. Choose Open sync file and select the new document in Drive to finish linking.
+@id	ui.drive_import	For a PDF or picture, use Notebook tools and choose the file in Drive.
+@id	ui.drive_in_files	Sync document in Files
+@id	ui.drive_intro_desktop	Choose a folder synced by Google Drive for desktop. Create one sync file, then open that same file on your other devices.
+@id	ui.drive_intro_ios	Choose Drive in Files. Create a file with a new name. Replacing a file erases it. Then open the same sync file on each device.
+@id	ui.drive_kdrive	kDrive
+@id	ui.drive_name	Google Drive
+@id	ui.drive_open	Open sync file
+@id	ui.drive_path_invalid	Choose a file with a name Nocturne can read.
+@id	ui.drive_pending	Choose Save to link this file or Sync Now to start.
+@id	ui.drive_picker_busy	Finish selecting the previous file in Files.
+@id	ui.drive_saved	Google Drive sync settings saved.
+@id	ui.drive_scope	Sync includes all notebooks in this library. The ZIP file is unencrypted. Missing files are restored and conflicting edits are kept as copies.
+@id	ui.drive_summary	Google Drive finished syncing. Uploaded {up}, downloaded {down}, kept {conflicts} conflict copies.
+@id	ui.drive_unavailable	Drive file sync needs the Files app on iPad or a synced folder on a computer.
 @id	ui.kdrive_advanced_section	Advanced sync options
 @id	ui.kdrive_auto_sync_label	Sync automatically (on launch, resume, and after edits)
 @id	ui.kdrive_clear_token	Clear Token
@@ -995,14 +1012,14 @@
 @id	ui.kdrive_propagate_deletes_label	Propagate file deletions (moves deleted files to trash)
 @id	ui.kdrive_remote_folder_label	kDrive folder path
 @id	ui.kdrive_settings_saved	Saved kDrive sync settings.
-@id	ui.kdrive_sync_cancelled	Cancelled kDrive sync.
+@id	ui.kdrive_sync_cancelled	Sync cancelled.
 @id	ui.kdrive_sync_finished_summary	kDrive sync finished: {up} uploaded, {down} downloaded, {conflicts} conflicts
-@id	ui.kdrive_sync_in_progress	Syncing with kDrive...
+@id	ui.kdrive_sync_in_progress	Syncing notebooks…
 @id	ui.kdrive_sync_intro	Syncs plain notebook folders with Infomaniak kDrive (including free kDrive plans) using a Personal API Token with the 'drive' scope.
 @id	ui.kdrive_sync_now_btn	Sync Now
-@id	ui.kdrive_sync_open_btn	Infomaniak kDrive Sync...
-@id	ui.kdrive_sync_tip	Configure or run Infomaniak kDrive notebook sync
-@id	ui.kdrive_sync_title	Infomaniak kDrive Sync
+@id	ui.kdrive_sync_open_btn	Cloud Sync…
+@id	ui.kdrive_sync_tip	Set up or sync notebooks with Google Drive or kDrive
+@id	ui.kdrive_sync_title	Cloud Sync
 @id	ui.kdrive_sync_unsupported_build	kDrive network sync is not available in this browser or runtime build.
 @id	ui.kdrive_token_cleared	Removed the stored kDrive Personal API Token.
 @id	ui.kdrive_token_label	Personal API Token ('drive' scope)
@@ -1017,16 +1034,12 @@
 @id	ui.save	Save
 @id	ui.show_minimap	Show canvas minimap
 @id	ui.studio_cycle_paper_lines	Cycle paper lines (None / Ruled / Grid)
-@id	ui.studio_short	Studio
 @id	ui.studio_toggle_drawer	Show or hide the notebooks drawer
-@id	ui.switch_to_classic_ribbon	Switch to Classic Ribbon
 @id	ui.sync_setup_short	Sync...
 @id	ui.sync_short	Sync
 @id	ui.syncing_short	Syncing
-@id	ui.tablet_and_cloud_sync_heading	Tablet Studio and Cloud Sync
 @id	ui.toggle_minimap	Canvas Minimap
 @id	ui.toggle_minimap_tip	Show or hide the collapsible infinite-canvas minimap
-@id	ui.toggle_studio_layout_btn	Switch Tablet Studio / Classic Ribbon
 @id	ui.draw_with_finger	Draw with finger
 @id	ui.object_eraser	Object eraser
 @id	ui.pixel_eraser	Pixel eraser
@@ -1101,18 +1114,13 @@
 @id	ui.back_to_library	Back to library
 @id	ui.library_view_heading	Library view
 @id	ui.library_view_grid	Library grid
-@id	ui.library_view_tree	Classic tree
-@id	ui.use_classic_tree	Use classic tree
+@id	ui.library_view_tree	Notebook tree
+@id	ui.use_classic_tree	Use notebook tree
 @id	ui.use_library_grid	Use library grid
 @id	ui.dock_tool_picture	Picture
 @id	ui.dock_tool_math_ocr	Math OCR
 @id	ui.dock_insert_picture	Insert picture
 @id	ui.dock_math_ocr	Recognise equation
-@id	ui.layout_mode_label	Interface layout
-@id	ui.layout_mode_auto	Auto
-@id	ui.layout_mode_classic_ribbon	Classic Ribbon
-@id	ui.layout_mode_tablet_studio	Tablet Studio
-@id	ui.layout_mode_hint	Auto uses Tablet Studio on iPad and Classic Ribbon on desktop.
 @id	ui.ocr_provider_apple_vision	Apple Vision
 @id	ui.ocr_provider_local_model	Local model
 @id	ui.ocr_apple_vision_desc	Built-in Apple Vision recognition runs free and offline on iPad, iPhone, and Mac. Nothing leaves this device.
@@ -1152,3 +1160,72 @@
 @id	ui.notes_as_plain_folders_pick_a_page_to_start	Notes as plain folders. Pick a page in the sidebar to open it.
 @id	ui.more_commands_to_the_left	More commands to the left
 @id	ui.more_commands_to_the_right	More commands to the right
+@id	ui.all_commands	All commands
+@id	ui.dock_pen_slot	{tool} {slot}, {colour}
+@id	ui.close_commands	Close commands
+@id	ui.quick_access_separate	Show on a separate row
+@id	ui.quick_access_inline	Show inline
+@id	ui.scratchpad	Scratchpad
+@id	ui.scratchpad_discard	Discard scratchpad
+@id	ui.scratchpad_save	Save as new page
+@id	ui.scratchpad_saved	Scratchpad saved
+@id	ui.scratchpad_close_confirm	Discard the unsaved scratchpad?
+@id	ui.scratchpad_save_failed	Could not save the scratchpad. {error}
+@id	ui.pen_pressure_sensitivity	Pressure sensitivity
+@id	ui.ios_import_from_files	Files
+@id	ui.ios_import_from_photos	Photos
+@id	ui.ios_file_picker_failed	Could not open the picker or import the selected file.
+@id	ui.ios_shared_file_failed	Could not open the shared document.
+@id	ui.ios_finish_scratchpad_to_open_item	Save or discard the scratchpad to open the incoming item.
+@id	ui.library_search_results	Search results
+@id	ui.backlinks	Backlinks
+@id	ui.no_backlinks	No pages link to this page.
+@id	ui.insert_equation_reference	Insert Equation Reference
+@id	ui.no_equations_in_open_notebooks	No equations in open notebooks.
+@id	ui.equation_reference_missing	The linked equation could not be found.
+@id	ui.equation_reference_number	Equation {number}
+@id	ui.equation_reference_select_text	Click or tap where you want to insert the equation reference.
+@id	ui.notebook_tools	Notebook tools
+@id	ui.canvas_bookmarks	Canvas bookmarks
+@id	ui.bookmark_name	Name this view
+@id	ui.bookmark_save	Save view
+@id	ui.last_stroke	Last stroke
+@id	ui.canvas_last_stroke	Return to last stroke
+@id	ui.recent_tabs	Recent page tabs
+@id	ui.writing_focus	Full screen writing
+@id	ui.stop_writing_focus	Exit full screen writing
+@id	ui.reference_pin	Pin selection or view
+@id	ui.reference_title	Floating reference
+@id	ui.reference_source	Go to source
+@id	ui.reference_swap	Swap pages
+@id	ui.split_open	Split page view
+@id	ui.split_choose	Choose a second page
+@id	ui.split_close	Close split view
+@id	ui.pin_close	Close reference
+@id	ui.annotate_pdf	Insert PDF printout
+@id	ui.export_pdf	Export annotated PDF
+@id	ui.pdf_margin	Extra margin on each side
+@id	ui.pdf_ink_hint	Exports printed pages and ink inside their margins. The original PDF stays unchanged.
+@id	ui.pdf_saved	Annotated PDF saved to {path}
+@id	ui.pdf_not_ready	Wait for all printout pages to load before exporting.
+@id	ui.pdf_section	PDF and files
+@id	ui.picture_insert	Insert picture
+@id	ui.file_insert	Attach file
+@id	ui.page_links	Pages and links
+@id	ui.workspace_view	Writing and navigation
+@id	ui.reference_fit	Fit
+@id	ui.reference_close_symbol	×
+@id	ui.reference_zoom_out	−
+@id	ui.reference_zoom_in	+
+@id	ui.split_empty	Create another page to use split view.
+@id	ui.pdf_continue	Write inside margins
+@id	ui.canvas_bookmarks_short	Bookmarks
+@id	ui.cloud_sync_heading	Cloud sync
+@id	ui.folio_reference	Reference
+@id	ui.folio_previous_page	Previous page
+@id	ui.folio_next_page	Next page
+@id	ui.folio_page_position	Page {current} of {total}
+@id	ui.folio_show_reference	Show reference
+@id	ui.folio_remove_reference	Remove reference
+@id	ui.folio_focus	Focus
+@id	ui.folio_exit	Exit focus

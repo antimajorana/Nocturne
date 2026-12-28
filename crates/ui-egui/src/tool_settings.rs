@@ -9,7 +9,7 @@
 //! same kind of pen are that pen in several colours. Nothing new is stored for them.
 
 use crate::ribbon::{Act, RackEdit};
-use crate::tablet_chrome::{NIB_COLOURS, paint_studio_btn_chrome, shown_nib_color};
+use crate::tablet_chrome::{NIB_COLOURS, STUDIO_TARGET, paint_studio_btn_chrome, shown_nib_color};
 use crate::theme::{RADIUS_CONTROL, RADIUS_POPUP, Tokens};
 use egui::{Align2, Context, CornerRadius, Id, Order, Rect, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
 use nocturne_engine::{DockTool, LibraryView, StudioOptions, ToolbarDock};
@@ -71,21 +71,20 @@ fn choice(ui: &mut Ui, label: &str, chosen: bool, t: &Tokens) -> bool {
         .stroke(if chosen { Stroke::new(1.5, t.accent) } else { Stroke::new(1.0, t.border) })
         .corner_radius(CornerRadius::same(RADIUS_CONTROL))
         .selected(chosen)
-        .min_size(vec2(78.0, 36.0));
+        .min_size(vec2(78.0, STUDIO_TARGET));
     let resp = ui.add(button);
     if resp.has_focus() {
         ui.painter().rect_stroke(resp.rect.expand(1.5), CornerRadius::same(RADIUS_CONTROL + 2), Stroke::new(2.0, t.accent), StrokeKind::Outside);
     }
-    resp.clicked() && !chosen
+    resp.clicked()
 }
 
 /// A small square button with a picture on it and a name for what it does. The picture is one
 /// of the drawn icons, not a letter: the fonts the app carries have no arrows or minus sign.
 // i18n-ui-text: name
 fn sign_button(ui: &mut Ui, icon: crate::icons::Icon, name: &str, enabled: bool, t: &Tokens) -> bool {
-    let (rect, response) = ui.allocate_exact_size(vec2(36.0, 36.0), if enabled { Sense::click() } else { Sense::hover() });
-    let name = name.to_string();
-    response.widget_info(move || egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, &name));
+    let (rect, response) = ui.allocate_exact_size(vec2(STUDIO_TARGET, STUDIO_TARGET), if enabled { Sense::click() } else { Sense::hover() });
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, name));
     let pressed = enabled && response.is_pointer_button_down_on();
     let r = CornerRadius::same(RADIUS_CONTROL);
     if pressed {
@@ -109,19 +108,20 @@ fn sign_button(ui: &mut Ui, icon: crate::icons::Icon, name: &str, enabled: bool,
         t.text
     };
     crate::icons::paint(ui.painter(), Rect::from_center_size(rect.center(), vec2(16.0, 16.0)), icon, fg);
-    response.clicked()
+    if enabled { response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(name).clicked() } else { false }
 }
 
 /// Draws the screen over the page, in the middle of `view`, and returns what was asked for.
 pub fn show(ctx: &Context, view: Rect, input: &ToolSettingsIn<'_>, t: &Tokens) -> Vec<Act> {
     let mut acts = Vec::new();
-    let width = (view.width() - 48.0).clamp(280.0, 460.0);
-    let scroll_height = (view.height() - 120.0).max(160.0);
+    let width = (view.width() - 46.0).clamp(24.0, 460.0);
+    let scroll_height = (view.height() - 104.0).max(24.0);
     egui::Area::new(Id::unique("studio-tool-settings"))
         .order(Order::Foreground)
         .pivot(Align2::CENTER_CENTER)
         .fixed_pos(view.center())
-        .constrain(true)
+        .default_width(width + 30.0)
+        .constrain_to(view)
         .show(ctx, |ui| {
             crate::ribbon::mark_popup_open(ui.ctx());
             egui::Frame::NONE
@@ -133,13 +133,20 @@ pub fn show(ctx: &Context, view: Rect, input: &ToolSettingsIn<'_>, t: &Tokens) -
                 .show(ui, |ui| {
                     ui.set_width(width);
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(crate::tl_id!("ui.tool_settings")).strong().size(17.0).color(t.strong));
+                        let label = crate::tl_id!("ui.tool_settings");
+                        let title_width = (width - 72.0 - ui.spacing().item_spacing.x).max(0.0);
+                        ui.add_sized(
+                            vec2(title_width, STUDIO_TARGET),
+                            egui::Label::new(RichText::new(label).strong().size(17.0).color(t.strong)).truncate(),
+                        )
+                        .on_hover_text(label);
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let close = ui.add(
                                 egui::Button::new(RichText::new(crate::tl_id!("ui.close")).color(t.text))
                                     .fill(t.panel)
                                     .stroke(Stroke::new(1.0, t.border))
-                                    .min_size(vec2(72.0, 36.0)),
+                                    .min_size(vec2(72.0, STUDIO_TARGET))
+                                    .truncate(),
                             );
                             if close.has_focus() {
                                 ui.painter().rect_stroke(
@@ -160,8 +167,8 @@ pub fn show(ctx: &Context, view: Rect, input: &ToolSettingsIn<'_>, t: &Tokens) -
                         .max_height(scroll_height)
                         .min_scrolled_height(scroll_height)
                         .show(ui, |ui| {
-                            ui.set_width(width - 12.0);
-                            ui.spacing_mut().interact_size.y = ui.spacing().interact_size.y.max(36.0);
+                            ui.set_width((width - 12.0).max(12.0));
+                            ui.spacing_mut().interact_size.y = STUDIO_TARGET;
                             switches(ui, input, &mut acts, t);
                             roster(ui, input, &mut acts, t);
                             pens(ui, input, &mut acts, t);
@@ -187,13 +194,14 @@ fn switches(ui: &mut Ui, input: &ToolSettingsIn<'_>, acts: &mut Vec<Act>, t: &To
     heading(ui, crate::tl_id!("ui.tool_settings_eraser"), t);
     ui.horizontal_wrapped(|ui| {
         for (pixel, label) in [(false, crate::tl_id!("ui.object_eraser")), (true, crate::tl_id!("ui.pixel_eraser"))] {
-            if choice(ui, label, input.eraser_pixel == pixel, t) {
+            if choice(ui, label, input.eraser_pixel == pixel, t) && input.eraser_pixel != pixel {
                 acts.push(Act::EraserPixel(pixel));
             }
         }
     });
     heading(ui, crate::tl_id!("ui.tool_bar_position"), t);
     ui.horizontal_wrapped(|ui| {
+        // Choosing even the current automatic edge pins it across rotations.
         for dock in ToolbarDock::ALL {
             if choice(ui, edge_label(dock), input.studio.toolbar_dock == dock, t) {
                 acts.push(Act::ToolbarDock(dock));
@@ -217,7 +225,7 @@ fn switches(ui: &mut Ui, input: &ToolSettingsIn<'_>, acts: &mut Vec<Act>, t: &To
         egui::Button::new(RichText::new(crate::tl_id!("ui.recognition_service_open")).color(t.text))
             .fill(t.panel)
             .stroke(Stroke::new(1.0, t.border))
-            .min_size(vec2(160.0, 36.0)),
+            .min_size(vec2(160.0, STUDIO_TARGET)),
     );
     if ocr_btn.has_focus() {
         ui.painter().rect_stroke(ocr_btn.rect.expand(1.5), CornerRadius::same(RADIUS_CONTROL + 2), Stroke::new(2.0, t.accent), StrokeKind::Outside);
@@ -230,7 +238,7 @@ fn switches(ui: &mut Ui, input: &ToolSettingsIn<'_>, acts: &mut Vec<Act>, t: &To
         for (view, label) in
             [(LibraryView::StudioGrid, crate::tl_id!("ui.library_view_grid")), (LibraryView::ClassicTree, crate::tl_id!("ui.library_view_tree"))]
         {
-            if choice(ui, label, input.library_view == view, t) {
+            if choice(ui, label, input.library_view == view, t) && input.library_view != view {
                 acts.push(Act::LibraryView(view));
             }
         }
@@ -245,7 +253,13 @@ fn roster(ui: &mut Ui, input: &ToolSettingsIn<'_>, acts: &mut Vec<Act>, t: &Toke
         let label = dock_tool_label(tool);
         ui.horizontal(|ui| {
             let mut on = shown;
-            if ui.checkbox(&mut on, label).changed() {
+            let label_width = (ui.available_width() - 2.0 * STUDIO_TARGET - 3.0 * ui.spacing().item_spacing.x).max(0.0);
+            let checked = ui.allocate_ui_with_layout(vec2(label_width, STUDIO_TARGET), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.set_width(label_width);
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+                ui.checkbox(&mut on, label).changed()
+            });
+            if checked.inner {
                 let mut edited = input.studio.roster;
                 edited.set_shown(tool, on);
                 acts.push(Act::DockRoster(edited));
@@ -277,11 +291,11 @@ fn pens(ui: &mut Ui, input: &ToolSettingsIn<'_>, acts: &mut Vec<Act>, t: &Tokens
         let places: Vec<usize> = input.rack.iter().enumerate().filter(|(_, nib)| nib.tool == tool).map(|(i, _)| i).collect();
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
-            ui.add_sized(vec2(92.0, 36.0), egui::Label::new(RichText::new(label).color(t.text)).truncate());
+            ui.add_sized(vec2(92.0, STUDIO_TARGET), egui::Label::new(RichText::new(label).color(t.text)).truncate());
             for (n, &place) in places.iter().enumerate() {
                 let nib = input.rack[place];
                 let in_hand = place == input.nib;
-                let (rect, swatch) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::click());
+                let (rect, swatch) = ui.allocate_exact_size(vec2(STUDIO_TARGET, STUDIO_TARGET), Sense::click());
                 let name = crate::i18n::format_message_id("ui.colour_slot_named", &[("tool", label), ("n", &(n + 1).to_string())]);
                 swatch.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, in_hand, &name));
                 paint_studio_btn_chrome(ui, rect, &swatch, in_hand, true, t);
@@ -316,11 +330,10 @@ fn pens(ui: &mut Ui, input: &ToolSettingsIn<'_>, acts: &mut Vec<Act>, t: &Tokens
             let mut rgb_open = ui.ctx().data(|d| d.get_temp::<Option<usize>>(rgb_open_id)) == Some(Some(input.nib));
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
-                ui.add_space(96.0);
                 for rgb in NIB_COLOURS {
                     let chosen = nib.colour == rgb;
-                    let (rect, swatch) = ui.allocate_exact_size(vec2(34.0, 34.0), Sense::click());
-                    swatch.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, crate::tl_id!("ui.pen_colour")));
+                    let (rect, swatch) = ui.allocate_exact_size(vec2(STUDIO_TARGET, STUDIO_TARGET), Sense::click());
+                    swatch.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, chosen, crate::tl_id!("ui.pen_colour")));
                     paint_studio_btn_chrome(ui, rect, &swatch, chosen, true, t);
                     ui.painter().circle_filled(rect.center(), 9.5, shown_nib_color(rgb, t.surface_elevated));
                     ui.painter().circle_stroke(rect.center(), 9.5, Stroke::new(1.0, t.border));
@@ -332,13 +345,13 @@ fn pens(ui: &mut Ui, input: &ToolSettingsIn<'_>, acts: &mut Vec<Act>, t: &Tokens
                     }
                 }
                 let is_preset = NIB_COLOURS.contains(&nib.colour);
-                if crate::ink_color::custom_color_button(ui, vec2(34.0, 34.0), rgb_open, nib.colour, is_preset, t).clicked() {
+                if crate::ink_color::custom_color_button(ui, vec2(STUDIO_TARGET, STUDIO_TARGET), rgb_open, nib.colour, is_preset, t).clicked() {
                     rgb_open = !rgb_open;
                 }
                 ui.separator();
                 for tenths in rack::THICKNESSES {
                     let chosen = nib.tenths.abs_diff(tenths) <= 3;
-                    let (rect, dot) = ui.allocate_exact_size(vec2(34.0, 34.0), Sense::click());
+                    let (rect, dot) = ui.allocate_exact_size(vec2(STUDIO_TARGET, STUDIO_TARGET), Sense::click());
                     dot.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, chosen, crate::tl_id!("ui.pen_thickness")));
                     paint_studio_btn_chrome(ui, rect, &dot, chosen, true, t);
                     ui.painter().circle_filled(rect.center(), (f32::from(tenths) / 20.0).clamp(1.5, 8.0), if chosen { t.accent } else { t.text });
@@ -350,10 +363,21 @@ fn pens(ui: &mut Ui, input: &ToolSettingsIn<'_>, acts: &mut Vec<Act>, t: &Tokens
             if rgb_open {
                 ui.add_space(4.0);
                 if let Some(rgb) = crate::ink_color::show_rgb_picker(ui, Id::unique("tool-settings-nib-rgb-picker"), nib.colour, t) {
-                    acts.push(Act::InkRack(RackEdit::Set(input.nib, Nib::new(nib.tool, rgb, nib.tenths))));
+                    acts.push(Act::InkRack(RackEdit::Set(input.nib, Nib { colour: rgb, ..nib })));
                 }
             }
+            pressure_slider(ui, input.nib, nib, acts);
             ui.ctx().data_mut(|d| d.insert_temp(rgb_open_id, rgb_open.then_some(input.nib)));
+        }
+    }
+}
+
+pub(crate) fn pressure_slider(ui: &mut Ui, index: usize, nib: Nib, acts: &mut Vec<Act>) {
+    if nib.tool != nocturne_ink::Tool::Highlighter {
+        let mut sensitivity = nib.pressure_sensitivity();
+        let caption = ui.label(crate::tl_id!("ui.pen_pressure_sensitivity"));
+        if ui.add(egui::Slider::new(&mut sensitivity, 0..=100)).labelled_by(caption.id).changed() {
+            acts.push(Act::InkRack(RackEdit::Set(index, Nib { sensitivity: Some(sensitivity), ..nib })));
         }
     }
 }

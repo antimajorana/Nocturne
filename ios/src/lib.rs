@@ -10,6 +10,10 @@ pub mod app;
 #[cfg(target_os = "ios")]
 pub mod clipboard;
 pub mod diagnostics;
+#[cfg(target_os = "ios")]
+mod documents;
+#[cfg(target_os = "ios")]
+mod drive;
 pub mod edit_menu;
 pub mod gestures;
 pub mod http;

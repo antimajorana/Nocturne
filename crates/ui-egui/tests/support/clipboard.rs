@@ -54,11 +54,12 @@ impl Board for MemoryBoard {
     }
 
     fn picture(&mut self) -> Option<Picture> {
-        None
+        let (png, width, height) = self.read_ink_png()?;
+        Some(Picture { png, width, height })
     }
 
     fn has_picture(&mut self) -> bool {
-        false
+        self.0.lock().is_ok_and(|held| held.ink_png.is_some())
     }
 
     fn set_text(&mut self, text: &str) -> Result<(), String> {

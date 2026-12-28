@@ -1,0 +1,566 @@
+//! Responsive Studio library layout. A compact drawer and the fixed sidebar use the same controls.
+
+use super::{ImportKind, LIBRARY_SEARCH_FIELD, LibraryGrid, LibraryOut, LibraryScope, NARROW_BREAKPOINT, NewPageMode, pick_import_file};
+use crate::icons::{self, Icon};
+use crate::library_thumbs::{
+    CARD_GAP, LibraryAction, card_grid_metrics, collect_pages, draw_page_card, find_node, node_visuals, page_count, resolve_recents,
+    resolve_search_cards, resolve_section_parent_for_path, sidebar_pill, target_section_for_path,
+};
+use crate::ribbon::Act;
+use crate::theme::{Tokens, mix};
+use egui::{Align, Align2, Color32, CornerRadius, FontId, Id, Key, Layout, Rect, Response, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+use nocturne_engine::{LibraryView, Output, Params, Session};
+use nocturne_model::NodeKind;
+use nocturne_store::tree::Node;
+use std::path::{Path, PathBuf};
+
+const SIDEBAR_WIDTH: f32 = 264.0;
+const TARGET: f32 = 44.0;
+const ACTION_GAP: f32 = 8.0;
+const DRAWER: &str = "studio-library-drawer";
+const DRAWER_OPEN: &str = "studio-library-drawer-button";
+const DRAWER_CLOSE: &str = "studio-library-drawer-close";
+
+impl LibraryGrid {
+    pub fn show(&mut self, ui: &mut Ui, session: &mut Session, t: &Tokens, sync_busy: bool, sync_configured: bool) -> LibraryOut {
+        let mut out = LibraryOut::default();
+        self.sync_tree_state(session.tree());
+        let recents = resolve_recents(session.root(), session.tree(), &self.recent_pages);
+        let full = ui.available_rect_before_wrap();
+        let sidebar = if full.width() >= NARROW_BREAKPOINT {
+            self.drawer_open = false;
+            self.drawer_focus_pending = false;
+            let width = SIDEBAR_WIDTH.min((full.width() * 0.34).max(204.0));
+            Some(full.with_max_x(full.min.x + width))
+        } else {
+            None
+        };
+        let main = sidebar.map_or(full, |left| full.with_min_x(left.max.x));
+        ui.painter().rect_filled(full, 0.0, mix(t.editor, t.panel, 0.35));
+        if let Some(left) = sidebar {
+            self.sidebar(ui, session.tree(), recents.len(), left, t, (sync_busy, sync_configured, false), &mut out);
+        }
+        let drawer = self.drawer_open && sidebar.is_none();
+        let ctx = ui.ctx().clone();
+        let area = egui::Area::new(Id::unique(DRAWER)).order(egui::Order::Foreground).fixed_pos(full.min).constrain(false).movable(false);
+        if drawer {
+            ctx.memory_mut(|m| m.set_modal_layer(area.layer()));
+        }
+        ui.add_enabled_ui(!drawer, |ui| self.pages(ui, session, &recents, main, sidebar.is_none(), t, &mut out));
+
+        if self.drawer_open && sidebar.is_none() {
+            let layer = area.layer();
+            let may_close =
+                !ctx.any_popup_open() && !egui::Popup::is_any_open(&ctx) && ctx.memory(|m| m.top_modal_layer().is_none_or(|top| top == layer));
+            let mut close = may_close && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape));
+            area.show(&ctx, |ui| {
+                ui.set_clip_rect(full);
+                ui.set_min_size(full.size());
+                let width = SIDEBAR_WIDTH.min((full.width() - 36.0).max(1.0));
+                let left = full.with_max_x(full.min.x + width);
+                let scrim = full.with_min_x(left.max.x);
+                ui.painter().rect_filled(scrim, 0.0, t.scrim);
+                if ui.interact(scrim, Id::unique("studio-library-drawer-scrim"), Sense::CLICK | Sense::DRAG).clicked() {
+                    close = true;
+                }
+                self.sidebar(ui, session.tree(), recents.len(), left, t, (sync_busy, sync_configured, true), &mut out);
+            });
+            if close || out.new_notebook || out.new_section_in.is_some() || !out.ribbon_acts.is_empty() || !out.actions.is_empty() {
+                self.drawer_open = false;
+            }
+            if !self.drawer_open || !drawer {
+                // The opening frame measures the overlay with its controls disabled.
+                // Wait for the next pass so the focus target can accept a key.
+                self.drawer_focus_pending = true;
+                ctx.request_repaint();
+            } else if std::mem::take(&mut self.drawer_focus_pending) {
+                ctx.memory_mut(|m| m.request_focus(Id::unique(DRAWER_CLOSE)));
+            }
+        } else if std::mem::take(&mut self.drawer_focus_pending) {
+            ctx.memory_mut(|m| m.request_focus(Id::unique(DRAWER_OPEN)));
+        }
+        out
+    }
+
+    fn sidebar(
+        &mut self,
+        ui: &mut Ui,
+        tree: &[Node],
+        recent_count: usize,
+        rect: Rect,
+        t: &Tokens,
+        (sync_busy, sync_configured, drawer): (bool, bool, bool),
+        out: &mut LibraryOut,
+    ) {
+        ui.painter().rect_filled(rect, 0.0, t.panel);
+        ui.painter().line_segment([rect.right_top(), rect.right_bottom()], Stroke::new(1.0, t.border_subtle));
+        let pad = 12.0_f32.min(rect.width() * 0.1);
+        let footer_height = if rect.width() >= 250.0 { TARGET + 2.0 * pad } else { 2.0 * TARGET + ACTION_GAP + 2.0 * pad };
+        // In a short landscape window, the footer scrolls with the sidebar so creation stays reachable.
+        let fixed_footer = rect.height() > footer_height + 175.0;
+        let split = if fixed_footer { rect.max.y - footer_height } else { rect.max.y };
+        let body = rect.with_max_y(split).shrink2(vec2(pad, pad));
+        ui.scope_builder(egui::UiBuilder::new().id_salt("studio-library-sidebar").max_rect(body), |ui| {
+            ui.set_clip_rect(body.intersect(ui.clip_rect()));
+            ui.set_width(body.width());
+            egui::ScrollArea::vertical().id_salt("studio-library-tree-scroll").auto_shrink([false, false]).show(ui, |ui| {
+                ui.spacing_mut().interact_size.y = TARGET;
+                ui.horizontal(|ui| {
+                    ui.add(egui::Label::new(RichText::new(crate::tl_id!("ui.notebooks")).strong().size(21.0).color(t.text)).truncate());
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if drawer {
+                            let name = crate::tl_id!("ui.close");
+                            let response = control_at(ui, name, None, ui.available_width().min(58.0), false, t, Some(Id::unique(DRAWER_CLOSE)));
+                            if response.clicked() {
+                                self.drawer_open = false;
+                            }
+                        } else {
+                            more_menu(ui, sync_busy, sync_configured, t, out);
+                        }
+                    });
+                });
+                if drawer {
+                    more_menu(ui, sync_busy, sync_configured, t, out);
+                }
+                ui.add_space(10.0);
+                let recent = (Path::new("__recents__"), crate::tl_id!("ui.library_recents"), recent_count);
+                let active = matches!(self.scope, Some(LibraryScope::Recents));
+                if sidebar_pill(ui, recent, (Icon::Clock, t.accent_text), (active, 0, None), None, t, &mut out.actions).0 {
+                    self.scope = Some(LibraryScope::Recents);
+                    if drawer {
+                        self.drawer_open = false;
+                    }
+                }
+                ui.add_space(8.0);
+                if tree.is_empty() {
+                    ui.label(RichText::new(crate::tl_id!("ui.no_notebooks_yet_use_new_notebook")).color(t.muted));
+                } else {
+                    tree.iter().for_each(|node| self.tree_row(ui, node, 0, drawer, t, &mut out.actions));
+                }
+                if !fixed_footer {
+                    ui.add_space(12.0);
+                    self.create_notebook_controls(ui, tree, false, t, out);
+                }
+            });
+        });
+        if fixed_footer {
+            ui.painter().line_segment([pos2(rect.min.x, split), pos2(rect.max.x, split)], Stroke::new(1.0, t.border_subtle));
+            let footer = rect.with_min_y(split).shrink2(vec2(pad, pad));
+            ui.scope_builder(egui::UiBuilder::new().id_salt("studio-library-bottom").max_rect(footer), |ui| {
+                ui.set_clip_rect(footer.intersect(ui.clip_rect()));
+                ui.set_width(footer.width());
+                self.create_notebook_controls(ui, tree, rect.width() >= 250.0, t, out);
+            });
+        }
+    }
+
+    fn create_notebook_controls(&self, ui: &mut Ui, tree: &[Node], side_by_side: bool, t: &Tokens, out: &mut LibraryOut) {
+        let mut buttons = |ui: &mut Ui| {
+            let width = if side_by_side { (ui.available_width() - ACTION_GAP) * 0.5 } else { ui.available_width() };
+            if control(ui, crate::tl_id!("ui.new_notebook"), None, width, tree.is_empty(), t).clicked() {
+                out.new_notebook = true;
+            }
+            if control(ui, crate::tl_id!("ui.new_section_button"), None, width, false, t).clicked() {
+                if let Some(parent) = resolve_section_parent_for_path(tree, self.scope_node_path()) {
+                    out.new_section_in = Some(parent);
+                } else {
+                    out.new_notebook = true;
+                }
+            }
+        };
+        if side_by_side {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = ACTION_GAP;
+                buttons(ui);
+            });
+        } else {
+            ui.spacing_mut().item_spacing.y = ACTION_GAP;
+            buttons(ui);
+        }
+    }
+
+    fn tree_row(&mut self, ui: &mut Ui, node: &Node, depth: usize, drawer: bool, t: &Tokens, actions: &mut Vec<LibraryAction>) {
+        if node.info.kind == NodeKind::Page {
+            return;
+        }
+        let has_children = node.children.iter().any(|child| child.info.kind != NodeKind::Page);
+        let expanded = self.expanded.contains(&node.path);
+        let active = self.scope_node_path() == Some(node.path.as_path());
+        let row = (node.path.as_path(), node.info.title.as_str(), page_count(node));
+        let layout = (active, depth, has_children.then_some(expanded));
+        let (select, disclose) = sidebar_pill(ui, row, node_visuals(node, expanded, t), layout, Some((node.info.kind, node.count())), t, actions);
+        if disclose {
+            if !self.expanded.remove(&node.path) {
+                self.expanded.insert(node.path.clone());
+            }
+        } else if select {
+            self.scope = Some(LibraryScope::Node(node.path.clone()));
+            if has_children {
+                self.expanded.insert(node.path.clone());
+            }
+            if drawer {
+                self.drawer_open = false;
+            }
+        }
+        if has_children && self.expanded.contains(&node.path) {
+            for child in &node.children {
+                self.tree_row(ui, child, depth + 1, drawer, t, actions);
+            }
+        }
+    }
+
+    fn pages(
+        &mut self,
+        ui: &mut Ui,
+        session: &mut Session,
+        recents: &[(PathBuf, String)],
+        rect: Rect,
+        compact: bool,
+        t: &Tokens,
+        out: &mut LibraryOut,
+    ) {
+        let gutter: f32 = if compact { 16.0 } else { 28.0 };
+        let content = rect.shrink2(vec2(gutter.min(rect.width() * 0.1), 0.0));
+        let scope_node = self.scope_node_path().and_then(|path| find_node(session.tree(), path));
+        let title = scope_node.map_or(crate::tl_id!("ui.library_recents"), |node| node.info.title.as_str()).to_owned();
+        let parents = scope_node.and_then(|node| node.path.parent()).map_or_else(String::new, |path| breadcrumb(session.tree(), path));
+        let target = target_section_for_path(session.tree(), self.scope_node_path());
+
+        ui.scope_builder(egui::UiBuilder::new().id_salt("studio-library-right").max_rect(content), |ui| {
+            ui.set_clip_rect(rect.intersect(ui.clip_rect()));
+            ui.set_width(content.width());
+            egui::ScrollArea::vertical().id_salt("studio-library-cards-scroll").auto_shrink([false, false]).show(ui, |ui| {
+                ui.add_space(if compact { 14.0 } else { 24.0 });
+                if compact {
+                    if control_at(ui, crate::tl_id!("ui.notebooks"), Some(Icon::Bars), 126.0, false, t, Some(Id::unique(DRAWER_OPEN))).clicked() {
+                        self.drawer_open = true;
+                    }
+                    ui.add_space(10.0);
+                }
+                if !parents.is_empty() {
+                    ui.add(egui::Label::new(RichText::new(parents).size(13.0).color(t.muted)).truncate());
+                }
+                let title_text = RichText::new(&title).size(if compact { 27.0 } else { 32.0 }).color(t.text);
+                let title_text =
+                    if t.theme.uses_folio_paper() { title_text.family(crate::fonts::folio_title_family(ui.ctx())) } else { title_text.strong() };
+                ui.add(egui::Label::new(title_text).wrap());
+                ui.add_space(12.0);
+                self.search(ui, t);
+                ui.add_space(12.0);
+                page_actions(ui, &target, t, out);
+                ui.add_space(20.0);
+
+                let (cards, searching, context) = self.cards(session, recents);
+                ui.horizontal(|ui| {
+                    let heading = if searching { crate::tl_id!("ui.library_search_results") } else { crate::tl_id!("ui.pages") };
+                    ui.label(RichText::new(heading).strong().size(17.0).color(t.text));
+                    ui.label(RichText::new(cards.len().to_string()).size(13.0).color(t.muted));
+                });
+                ui.add_space(7.0);
+                if cards.is_empty() {
+                    let text = if searching {
+                        crate::tl_id!("ui.no_pages_match")
+                    } else if session.tree().is_empty() {
+                        crate::tl_id!("ui.no_notebooks_yet_use_new_notebook")
+                    } else if matches!(self.scope, Some(LibraryScope::Recents)) {
+                        crate::tl_id!("ui.library_no_recent_pages")
+                    } else {
+                        crate::tl_id!("ui.no_pages_in_this_section_yet")
+                    };
+                    egui::Frame::new().fill(t.surface_elevated).stroke(Stroke::new(1.0, t.border_subtle)).corner_radius(12).inner_margin(16).show(
+                        ui,
+                        |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.label(RichText::new(text).color(t.muted));
+                            if compact && !self.drawer_open && session.tree().is_empty() && !searching {
+                                ui.add_space(6.0);
+                                if control(ui, crate::tl_id!("ui.new_notebook"), Some(Icon::Plus), 155.0, true, t).clicked() {
+                                    out.new_notebook = true;
+                                }
+                            }
+                        },
+                    );
+                }
+                let metrics = card_grid_metrics(ui.available_width());
+                for row in cards.chunks(metrics.0) {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = CARD_GAP;
+                        for (dir, name) in row {
+                            let count = find_node(session.tree(), dir).map_or(1, Node::count);
+                            let location = if context { dir.parent().map(|path| breadcrumb(session.tree(), path)) } else { None };
+                            let thumb = self.thumbs.get_or_build(dir, name);
+                            if draw_page_card(ui, (dir, name, count, location.as_deref()), thumb, (metrics.1, metrics.2), t, &mut out.actions) {
+                                out.open_page = Some(dir.clone());
+                            }
+                        }
+                    });
+                    ui.add_space(CARD_GAP);
+                }
+                ui.add_space(12.0);
+            });
+        });
+    }
+
+    fn cards(&mut self, session: &mut Session, recents: &[(PathBuf, String)]) -> (Vec<(PathBuf, String)>, bool, bool) {
+        let query = self.search_query.trim();
+        if !query.is_empty() {
+            if query != self.last_searched {
+                let params = Params::from([("q".to_string(), query.to_owned()), ("limit".to_string(), "100".to_string())]);
+                let hits = match session.run("search.query", &params) {
+                    Ok(Output::Hits(hits)) => hits.into_iter().map(|hit| hit.path).collect(),
+                    _ => Vec::new(),
+                };
+                self.search_cards = resolve_search_cards(session.tree(), &hits);
+                self.last_searched = query.to_string();
+            }
+            return (self.search_cards.clone(), true, true);
+        }
+        if matches!(self.scope, Some(LibraryScope::Recents)) {
+            return (recents.to_vec(), false, true);
+        }
+        let mut cards = Vec::new();
+        let mut context = false;
+        if let Some(node) = self.scope_node_path().and_then(|p| find_node(session.tree(), p)) {
+            collect_pages(node, &mut cards);
+            context = node.info.kind != NodeKind::Section;
+        }
+        (cards, false, context)
+    }
+
+    fn search(&mut self, ui: &mut Ui, t: &Tokens) {
+        let width = ui.available_width().min(530.0);
+        let id = Id::unique(LIBRARY_SEARCH_FIELD);
+        let mut clear = false;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = ACTION_GAP;
+            let label = crate::tl_id!("ui.library_clear_search");
+            let show_clear = !self.search_query.is_empty();
+            let clear_width = if show_clear { action_width(ui, label, None).min(width * 0.52) } else { 0.0 };
+            let field_width = (width - clear_width - if show_clear { ACTION_GAP } else { 0.0 }).max(1.0);
+            egui::Frame::new()
+                .fill(t.surface_elevated)
+                .stroke(Stroke::new(1.0, t.border))
+                .corner_radius(10)
+                .inner_margin(egui::Margin::symmetric(10, 4))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        let (icon, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
+                        icons::paint(ui.painter(), icon, Icon::Search, t.accent_text);
+                        let edit = egui::TextEdit::singleline(&mut self.search_query)
+                            .id(id)
+                            .hint_text(crate::tl_id!("ui.search_all_pages"))
+                            .text_color(t.text)
+                            .frame(egui::Frame::NONE)
+                            .desired_width((field_width - 50.0).max(1.0))
+                            .min_size(vec2(0.0, 34.0));
+                        let response = ui.add(edit);
+                        if response.gained_focus() {
+                            response.scroll_to_me(None);
+                        }
+                        if response.has_focus() {
+                            let bounds = Rect::from_min_max(pos2(icon.min.x - 10.0, response.rect.min.y - 4.0), response.rect.max + vec2(10.0, 4.0));
+                            ui.painter().rect_stroke(bounds, CornerRadius::same(10), Stroke::new(2.0, t.accent_text), StrokeKind::Inside);
+                        }
+                    });
+                });
+            if show_clear {
+                clear = control(ui, label, None, clear_width, false, t).clicked();
+            }
+        });
+        if clear {
+            self.clear_search();
+            ui.memory_mut(|m| m.request_focus(id));
+        }
+    }
+}
+
+fn breadcrumb(tree: &[Node], path: &Path) -> String {
+    let labels: Vec<_> = path.ancestors().filter_map(|ancestor| find_node(tree, ancestor).map(|node| node.info.title.as_str())).collect();
+    labels.into_iter().rev().collect::<Vec<_>>().join(" / ")
+}
+
+fn more_menu(ui: &mut Ui, sync_busy: bool, sync_configured: bool, t: &Tokens, out: &mut LibraryOut) {
+    let label = crate::tl_id!("ui.more");
+    let response = control(ui, label, None, action_width(ui, label, None), false, t);
+    egui::Popup::menu(&response).show(|ui| {
+        ui.spacing_mut().interact_size.y = TARGET;
+        crate::ribbon::mark_popup_open(ui.ctx());
+        ui.set_min_width(210.0);
+        let mut action = |ui: &mut Ui, label: &str, action: Act| {
+            if ui.button(label).clicked() {
+                out.ribbon_acts.push(action);
+                ui.close();
+            }
+        };
+        action(ui, crate::tl_id!("ui.use_classic_tree"), Act::LibraryView(LibraryView::ClassicTree));
+        ui.separator();
+        if sync_configured {
+            let label = if sync_busy { crate::tl_id!("ui.syncing_short") } else { crate::tl_id!("ui.kdrive_sync_now_btn") };
+            if ui.add_enabled(!sync_busy, egui::Button::new(label)).clicked() {
+                out.sync_now = true;
+                ui.close();
+            }
+        }
+        action(ui, crate::tl_id!("ui.kdrive_sync_open_btn"), Act::OpenCloudSync);
+        action(ui, crate::tl_id!("ui.theme"), Act::OpenThemes);
+        action(ui, crate::tl_id!("ui.settings"), Act::Options);
+        action(ui, crate::tl_id!("ui.file"), Act::File);
+    });
+}
+
+fn page_actions(ui: &mut Ui, target: &Option<PathBuf>, t: &Tokens, out: &mut LibraryOut) {
+    let labels = [
+        (crate::tl_id!("ui.library_handwrite"), Icon::Pen),
+        (crate::tl_id!("ui.library_type"), Icon::Page),
+        (crate::tl_id!("ui.library_import"), Icon::Attach),
+    ];
+    let widths = labels.map(|(label, icon)| action_width(ui, label, Some(icon)));
+    let available = ui.available_width();
+    let mut draw = |ui: &mut Ui, index: usize, width: f32| {
+        let (label, icon) = labels[index];
+        let response = control(ui, label, Some(icon), width, index == 0, t);
+        match index {
+            0 if response.clicked() => out.new_page = Some((target.clone(), NewPageMode::Handwrite)),
+            1 if response.clicked() => out.new_page = Some((target.clone(), NewPageMode::Type)),
+            2 => {
+                egui::Popup::menu(&response).show(|ui| {
+                    ui.spacing_mut().interact_size.y = TARGET;
+                    crate::ribbon::mark_popup_open(ui.ctx());
+                    ui.set_min_width(170.0);
+                    for (label, kind) in [
+                        (crate::tl_id!("ui.library_import_document"), ImportKind::Document),
+                        (crate::tl_id!("ui.library_import_picture"), ImportKind::Picture),
+                    ] {
+                        if ui.button(label).clicked() {
+                            trigger_import(ui.ctx(), target, kind, out);
+                            ui.close();
+                        }
+                    }
+                });
+            }
+            _ => {}
+        }
+    };
+    if widths.iter().sum::<f32>() + ACTION_GAP * 2.0 <= available {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = ACTION_GAP;
+            for (index, width) in widths.into_iter().enumerate() {
+                draw(ui, index, width);
+            }
+        });
+    } else {
+        draw(ui, 0, available);
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = ACTION_GAP;
+            let half = ((available - ACTION_GAP) * 0.5).max(1.0);
+            draw(ui, 1, half);
+            draw(ui, 2, half);
+        });
+    }
+}
+
+pub(super) fn trigger_import(ctx: &egui::Context, target: &Option<PathBuf>, kind: ImportKind, out: &mut LibraryOut) {
+    let Some(section) = target.as_ref() else {
+        out.new_notebook = true;
+        return;
+    };
+    if cfg!(target_os = "ios") {
+        out.import = Some((Some(section.clone()), kind));
+    } else if ctx.os() == egui::os::OperatingSystem::IOS {
+        out.notice = Some(crate::tl_id!("ui.ios_no_file_picker").to_string());
+    } else if let Some(file) = pick_import_file(kind) {
+        out.actions.push(LibraryAction::ImportFile { section: section.clone(), kind, file });
+    }
+}
+
+fn action_width(ui: &Ui, label: &str, icon: Option<Icon>) -> f32 {
+    let text = ui.painter().layout_no_wrap(label.to_string(), FontId::proportional(14.0), Color32::PLACEHOLDER);
+    (text.size().x + if icon.is_some() { 48.0 } else { 24.0 }).max(TARGET)
+}
+
+// i18n-ui-text: label
+fn control(ui: &mut Ui, label: &str, icon: Option<Icon>, width: f32, primary: bool, t: &Tokens) -> Response {
+    control_at(ui, label, icon, width, primary, t, None)
+}
+
+// i18n-ui-text: label
+fn control_at(ui: &mut Ui, label: &str, icon: Option<Icon>, width: f32, primary: bool, t: &Tokens, id: Option<Id>) -> Response {
+    let (auto_id, rect) = ui.allocate_space(vec2(width.min(ui.available_width()).max(1.0), TARGET));
+    let response = ui.interact(rect, id.unwrap_or(auto_id), Sense::click());
+    if response.gained_focus() {
+        response.scroll_to_me(None);
+    }
+    let name = label.to_owned();
+    let enabled = response.enabled();
+    response.widget_info(move || egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, &name));
+    let active = response.hovered() || response.is_pointer_button_down_on();
+    let (fill, text) = if primary {
+        (if active { t.btn_primary_hover } else { t.btn_primary_bg }, t.btn_primary_text)
+    } else {
+        (if active { t.row_hover } else { t.surface_elevated }, t.text)
+    };
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 10.0, fill);
+    let border = if response.has_focus() {
+        t.accent_text
+    } else if primary {
+        fill
+    } else {
+        t.border
+    };
+    painter.rect_stroke(rect, 10.0, Stroke::new(if response.has_focus() { 2.0 } else { 1.0 }, border), StrokeKind::Inside);
+    let use_icon = icon.filter(|_| rect.width() >= 74.0);
+    let inset = if use_icon.is_some() { 32.0 } else { 5.0 };
+    if let Some(icon) = use_icon {
+        let icon_rect = Rect::from_center_size(pos2(rect.min.x + 17.0, rect.center().y), vec2(18.0, 18.0));
+        icons::paint(&painter, icon_rect, icon, text);
+    }
+    let label_rect = Rect::from_min_max(pos2(rect.min.x + inset, rect.min.y), pos2(rect.max.x - 5.0, rect.max.y));
+    let mut job = egui::text::LayoutJob::simple(label.to_owned(), FontId::proportional(14.0), text, label_rect.width().max(1.0));
+    job.wrap.max_rows = 2;
+    job.wrap.break_anywhere = true;
+    let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+    let anchor = if use_icon.is_some() { Align2::LEFT_CENTER } else { Align2::CENTER_CENTER };
+    let at = if use_icon.is_some() { label_rect.left_center() } else { label_rect.center() };
+    painter.galley(anchor.anchor_size(at, galley.size()).min, galley, text);
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theme::Theme;
+    use egui::{Context, Event, Modifiers, RawInput};
+    use nocturne_store::{Settings, testing::TempDir};
+
+    #[test]
+    fn compact_notebook_drawer_moves_keyboard_focus_and_dismisses_with_escape() {
+        let temp = TempDir::new("library-drawer-keyboard");
+        let settings = Settings::at(temp.path().join("settings.toml"));
+        let mut session = Session::new(&temp.path().join("notebooks"), settings).expect("session");
+        let ctx = Context::default();
+        let mut grid = LibraryGrid::default();
+        let render = |session: &mut Session, grid: &mut LibraryGrid, key: Option<Key>| {
+            let events =
+                key.into_iter().map(|key| Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE }).collect();
+            let input = RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(320.0, 560.0))), events, ..Default::default() };
+            let mut frame = ctx.run_ui(input, |ui| {
+                grid.show(ui, session, &Theme::DEFAULT.tokens(), false, false);
+            });
+            frame.textures_delta.clear();
+        };
+        render(&mut session, &mut grid, None);
+        ctx.memory_mut(|memory| memory.request_focus(Id::unique(DRAWER_OPEN)));
+        render(&mut session, &mut grid, Some(Key::Enter));
+        assert!(grid.drawer_open());
+        render(&mut session, &mut grid, None);
+        assert!(ctx.memory(|memory| memory.has_focus(Id::unique(DRAWER_CLOSE))));
+
+        render(&mut session, &mut grid, Some(Key::Escape));
+        assert!(!grid.drawer_open());
+        render(&mut session, &mut grid, None);
+        assert!(ctx.memory(|memory| memory.has_focus(Id::unique(DRAWER_OPEN))));
+    }
+}

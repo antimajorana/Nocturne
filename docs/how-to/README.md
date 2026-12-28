@@ -4,6 +4,7 @@ Short guides for getting work done. Each one is a page; none is longer than a sc
 
 | Guide | What it covers |
 |---|---|
+| [Use Nocturne on iPad, Android and PC](ipad.md) | Find the controls, use split view, mark up a PDF, reference equations and start a Quick Note |
 | [Start a notebook](start-a-notebook.md) | The first notebook, sections, pages and sub-pages |
 | [Arrange a page in boxes](arrange-a-page.md) | Containers: moving and resizing them, and where the arrangement is kept |
 | [Draw diagrams and charts](draw-diagrams.md) | Mermaid diagrams and charts: where they are kept, how to see them drawn, and what happens when one cannot be |
@@ -14,6 +15,7 @@ Short guides for getting work done. Each one is a page; none is longer than a sc
 | [Write right to left](write-right-to-left.md) | Arabic and Hebrew: the three direction controls and where the setting is kept |
 | [Draw with a pen](draw-with-a-pen.md) | Ink: the pens, the eraser, pressure, and what the drawing file holds |
 | [Add pictures and files](add-pictures-and-files.md) | Dropping a file on a page, copying it in or linking to it |
+| [Sync with Google Drive](google-drive.md) | Link an iPad and a computer, or bring in PDFs and pictures from Drive |
 | [Sync a notebook](sync-a-notebook.md) | Putting notebooks in a synced folder, and the rules that keep sync happy |
 | [Choose the page format](choose-the-page-format.md) | HTML or CommonMark, and where the choice is made |
 | [Make it yours](make-it-yours.md) | Themes, colours for notebooks and sections, full page view, zoom |

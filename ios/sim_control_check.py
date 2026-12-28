@@ -112,7 +112,7 @@ def verify(data_dir: Path, dist_dir: Path) -> None:
         assert (client.call("ui.inspect").get("theme") or {}).get("id") == "light-default"
 
         time.sleep(0.2)
-        sandbox_shot = data_dir / "Library" / "Application Support" / "Nocturne" / "ipad-control-render.png"
+        sandbox_shot = notebooks_dir / "ipad-control-render.png"
         sandbox_shot.unlink(missing_ok=True)
         try:
             client.call("ui.screenshot", {"path": str(sandbox_shot)})

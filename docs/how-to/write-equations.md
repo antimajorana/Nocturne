@@ -5,7 +5,7 @@ write TeX; the page keeps the TeX as plain text.
 
 ## Put one in
 
-- **Insert, then Equation** opens a list of equations to start from: fractions, roots, sums,
+- **More… > All commands > Insert > Equation** opens a gallery with fractions, roots, sums,
   integrals, limits, matrices, cases, aligned equations, the quadratic formula and more. Each is
   drawn as it will look. Pick one and its TeX goes in at the caret, between dollar signs.
 - **Type it.** TeX between single dollar signs is an inline formula that flows with the words:

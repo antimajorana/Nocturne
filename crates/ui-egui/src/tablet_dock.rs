@@ -1,53 +1,22 @@
-//! Floating Apple Pencil dock pill, four-edge drag grip, and tool option popovers for
-//! Tablet Studio.
+//! The Folio pencil case and its tool options.
 
 use crate::icons::Icon;
 use crate::ribbon::{Act, Pointer, RackEdit, View};
-use crate::tablet_chrome::{DOCK_MARGIN, NIB_COLOURS, paint_studio_btn_chrome, shown_nib_color, studio_icon_btn};
-use crate::tablet_nibs::{DOCK_NIB_ALONG, nib_colors_for_theme, nib_slot_size, nib_visual_rect, paint_nib_state, paint_upright_nib};
+use crate::tablet_chrome::{DOCK_MARGIN, NIB_COLOURS, STUDIO_TARGET, paint_studio_btn_chrome, shown_nib_color, studio_icon_btn};
+use crate::tablet_nibs::{nib_colors_for_theme, nib_slot_size, nib_visual_rect, paint_nib_state, paint_upright_nib};
 use crate::theme::{RADIUS_PILL, RADIUS_POPUP, Tokens};
 use egui::{Align2, Context, CornerRadius, Id, Order, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
-use nocturne_engine::{DockRoster, DockTool, ToolbarDock};
+use nocturne_engine::{DockTool, ToolbarDock};
+
+mod folio;
+use folio::Slot;
 use nocturne_ink::{
     Tool,
     rack::{self, Nib},
     shapes::Shape,
 };
 
-/// Natural along-axis extent of the visible tools inside the dock scroll region, so horizontal
-/// docks size cleanly on frame 1 (no multi-frame creep) and vertical docks hug their content.
-fn tools_natural_extent(roster: DockRoster, rack_len: usize) -> f32 {
-    let mut extent = 0.0_f32;
-    let mut items = 0usize;
-    let mut add = |w: f32| {
-        if items > 0 {
-            extent += 4.0;
-        }
-        extent += w;
-        items += 1;
-    };
-    for tool in roster.shown() {
-        match tool {
-            DockTool::Pens => {
-                for _ in 0..rack_len {
-                    add(DOCK_NIB_ALONG);
-                }
-            }
-            DockTool::History => {
-                add(40.0);
-                add(40.0);
-                add(6.0);
-            }
-            DockTool::Write | DockTool::Eraser | DockTool::Lasso | DockTool::Select | DockTool::Shapes | DockTool::Picture | DockTool::MathOcr => {
-                add(40.0);
-            }
-        }
-    }
-    extent.max(40.0)
-}
-
-/// Renders the floating Apple Pencil tool pill at `Order::Foreground` along the chosen edge of
-/// `view_rect`. Returns `(acts, occupied_rect)`.
+/// Renders the case with its own drawing history controls.
 pub fn show_pencil_pill(
     ctx: &Context,
     view_rect: Rect,
@@ -57,13 +26,24 @@ pub fn show_pencil_pill(
     view: &View<'_>,
     t: &Tokens,
 ) -> (Vec<Act>, Option<Rect>) {
+    show_pencil_pill_with_history(ctx, view_rect, edge_clearance, studio, settings_open, view, t, false)
+}
+
+/// Renders the case along the configured edge. Wide layouts can provide Undo and Redo in their header.
+#[allow(clippy::too_many_arguments)]
+pub fn show_pencil_pill_with_history(
+    ctx: &Context,
+    view_rect: Rect,
+    edge_clearance: f32,
+    studio: nocturne_engine::StudioOptions,
+    settings_open: bool,
+    view: &View<'_>,
+    t: &Tokens,
+    history_in_header: bool,
+) -> (Vec<Act>, Option<Rect>) {
     let mut acts = Vec::new();
-    if view_rect.width() < 320.0 || view_rect.height() < 160.0 {
+    if view_rect.width() < 160.0 || view_rect.height() < 112.0 {
         return (acts, None);
-    }
-    if view.tablet_tools_minimized {
-        let (pivot, anchor) = dock_anchor(view_rect, studio.toolbar_dock, edge_clearance);
-        return crate::tablet_chrome::show_minimized_tools(ctx, pivot, anchor, t);
     }
     let palette_id = Id::unique("studio-nib-palette-open");
     let shapes_open_id = Id::unique("studio-shapes-palette-open");
@@ -82,15 +62,34 @@ pub fn show_pencil_pill(
 
     let dock = studio.toolbar_dock;
     let vertical = dock.is_vertical();
-    let (pivot, anchor) = dock_anchor(view_rect, dock, edge_clearance);
-    // How much room the bar has along its own length before it has to scroll.
-    let extent = if vertical { view_rect.height() } else { view_rect.width() }
-        // A bar down the left edge is centred, so it gives the floating header its height twice.
-        - if dock == ToolbarDock::Left { 2.0 * (edge_clearance.max(0.0) + DOCK_MARGIN) } else { 0.0 };
-    let natural_tools = tools_natural_extent(studio.roster, view.rack.len());
+    let mut dock_view = view_rect;
+    if dock == ToolbarDock::Left {
+        dock_view.min.y += edge_clearance.min((view_rect.height() - 150.0).max(0.0));
+    } else if dock == ToolbarDock::Right {
+        let dock_x = view_rect.max.x - edge_clearance - DOCK_MARGIN;
+        let header_id = Id::unique("studio-header-pill");
+        if let Some(header) = ctx.memory(|m| m.area_rect(header_id)).filter(|h| h.max.x > dock_x - 64.0) {
+            dock_view.min.y = (header.max.y + 4.0).clamp(view_rect.min.y, (view_rect.max.y - 150.0).max(view_rect.min.y));
+        }
+    }
+    let (pivot, anchor) = dock_anchor(dock_view, dock, edge_clearance);
+    if view.tablet_tools_minimized {
+        return crate::tablet_chrome::show_minimized_tools(ctx, view_rect, pivot, anchor, t);
+    }
+    let extent = if vertical { (dock_view.height() - 2.0 * DOCK_MARGIN - 14.0).min(380.0) } else { dock_view.width() - 2.0 * DOCK_MARGIN - 22.0 };
+    let slots = folio::slots(studio.roster, view.rack, history_in_header);
+    let natural_tools = slots
+        .iter()
+        .map(|slot| match slot {
+            Slot::Tool(DockTool::History) => 2.0 * (STUDIO_TARGET + 4.0) + 10.0,
+            _ => STUDIO_TARGET + 4.0,
+        })
+        .sum::<f32>()
+        - 4.0;
     let popover_open = palette_for.is_some() || eraser_open || (shapes_open && matches!(view.pointer, Pointer::Shape(_)));
-    let popover_max_w = if vertical { (view_rect.width() - 120.0).clamp(200.0, 340.0) } else { (view_rect.width() - 48.0).clamp(240.0, 560.0) };
-    let default_area_w = if vertical { 66.0 } else { (natural_tools + 104.0).min(extent.max(200.0)) };
+    let popover_w = if vertical { (view_rect.width() - 112.0).clamp(72.0, 340.0) } else { (view_rect.width() - 52.0).clamp(72.0, 560.0) };
+    let popover_h = (dock_view.height() - if vertical { 40.0 } else { 132.0 + edge_clearance }).max(72.0);
+    let default_area_w = if vertical { 66.0 } else { (natural_tools + 118.0).min(view_rect.width() - 2.0 * DOCK_MARGIN) };
 
     let last_dock_id = Id::unique("studio-pencil-last-dock");
     let dock_changed = ctx.data_mut(|d| {
@@ -104,7 +103,7 @@ pub fn show_pencil_pill(
         .pivot(pivot)
         .fixed_pos(anchor)
         .default_width(default_area_w)
-        .constrain(true)
+        .constrain_to(dock_view)
         .movable(false)
         .sizing_pass(dock_changed)
         .show(ctx, |ui| {
@@ -113,61 +112,72 @@ pub fn show_pencil_pill(
                 .stroke(Stroke::new(1.0, t.border))
                 .corner_radius(CornerRadius::same(if popover_open { RADIUS_POPUP } else { RADIUS_PILL }))
                 .shadow(if popover_open { t.shadow_popup() } else { t.shadow_floating() })
-                .inner_margin(egui::Margin { left: 10, right: 10, top: 6, bottom: 6 });
+                .inner_margin(egui::Margin { left: if vertical { 8 } else { 10 }, right: if vertical { 8 } else { 10 }, top: 6, bottom: 6 });
             frame.show(ui, |ui| {
                 let mut draw = |ui: &mut Ui, options: bool| {
                     if options {
-                        draw_tool_popovers(ui, view, t, popover_max_w, &mut palette_for, eraser_open, shapes_open, &mut acts);
+                        draw_tool_popovers(ui, view, t, vec2(popover_w, popover_h), &mut palette_for, eraser_open, shapes_open, &mut acts);
                     } else {
-                        let (moved_to, settings_tapped) = dock_row(ui, vertical, extent - 24.0, natural_tools, view_rect, settings_open, t, |ui| {
+                        let (moved_to, settings_tapped) = dock_row(ui, vertical, extent, natural_tools, view_rect, settings_open, t, |ui| {
                             ui.spacing_mut().item_spacing.x = 4.0;
-                            for tool in studio.roster.shown() {
-                                match tool {
-                                    DockTool::Write => {
-                                        if studio_icon_btn(
+                            for slot in &slots {
+                                match *slot {
+                                    Slot::Tool(DockTool::Write) => {
+                                        if folio::type_button(
                                             ui,
-                                            Icon::DirLtr,
                                             view.pointer == Pointer::Write,
-                                            true,
                                             crate::tl_id!("ui.put_the_pointer_back_to_the_words_and_the_caret"),
                                             t,
-                                        )
-                                        .clicked()
-                                        {
+                                        ) {
                                             palette_for = None;
                                             shapes_open = false;
                                             acts.push(Act::InkPointer(Pointer::Write));
                                         }
                                     }
-                                    DockTool::Pens => {
-                                        // Every pen on the rack is on the bar as an upright colour-banded nib;
-                                        // the active pen rises inward toward the canvas while the full 34pt slot is clickable.
-                                        for (i, &nib) in view.rack.iter().enumerate() {
-                                            let active = view.pointer == Pointer::Draw && view.nib == i;
-                                            let tool_label = crate::tl!(nib.tool.label());
-                                            let (slot_rect, _) = ui.allocate_exact_size(nib_slot_size(dock), Sense::hover());
-                                            let visual_rect = nib_visual_rect(slot_rect, dock, active);
-                                            let slot_resp = ui.interact(slot_rect, ui.id().with(("studio-nib-slot", i)), Sense::click());
-                                            let ns = ui.interact(visual_rect, ui.id().with(("studio-nib", i)), Sense::click());
-                                            ns.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, active, tool_label));
-                                            let hovered = ns.hovered() || slot_resp.hovered();
-                                            let pressed = ns.is_pointer_button_down_on() || slot_resp.is_pointer_button_down_on();
-                                            let focused = ns.has_focus() || slot_resp.has_focus();
-                                            paint_nib_state(ui.painter(), slot_rect, visual_rect, active, hovered, pressed, focused, t);
+                                    Slot::Nib(i) => {
+                                        let nib = view.rack[i];
+                                        let active = view.pointer == Pointer::Draw && view.nib == i;
+                                        let tool_label = crate::tl!(nib.tool.label());
+                                        let (slot_rect, slot) = ui.allocate_exact_size(vec2(STUDIO_TARGET, STUDIO_TARGET), Sense::click());
+                                        let visual = Rect::from_center_size(slot_rect.center(), nib_slot_size(dock));
+                                        let visual_rect = nib_visual_rect(visual, dock, active);
+                                        let colour = format!("#{:02X}{:02X}{:02X}", nib.colour.0, nib.colour.1, nib.colour.2);
+                                        let label = crate::i18n::format_message_id(
+                                            "ui.dock_pen_slot",
+                                            &[("tool", tool_label), ("colour", &colour), ("slot", &(i + 1).to_string())],
+                                        );
+                                        slot.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, active, tool_label));
+                                        if slot.gained_focus() {
+                                            slot.scroll_to_me(None);
+                                        }
+                                        paint_nib_state(
+                                            ui.painter(),
+                                            slot_rect,
+                                            visual_rect,
+                                            active,
+                                            slot.hovered(),
+                                            slot.is_pointer_button_down_on(),
+                                            slot.has_focus(),
+                                            t,
+                                        );
+                                        if vertical {
+                                            folio::paint_pencil(ui.painter(), slot_rect, dock, nib, active, slot.hovered(), t);
+                                        } else {
                                             let colors = nib_colors_for_theme(t, nib.colour, active);
                                             paint_upright_nib(ui.painter(), visual_rect, dock, nib, active, colors);
-                                            if ns.on_hover_text(tool_label).clicked() || slot_resp.clicked() {
-                                                shapes_open = false;
-                                                if active {
-                                                    palette_for = if palette_for == Some(i) { None } else { Some(i) };
-                                                } else {
-                                                    palette_for = None;
-                                                    acts.push(Act::InkPen(i));
-                                                }
+                                        }
+                                        if slot.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(label).clicked() {
+                                            shapes_open = false;
+                                            if active {
+                                                palette_for = if palette_for == Some(i) { None } else { Some(i) };
+                                            } else {
+                                                palette_for = None;
+                                                acts.push(Act::InkPen(i));
                                             }
                                         }
                                     }
-                                    DockTool::Eraser => {
+                                    Slot::Tool(DockTool::Pens) => {}
+                                    Slot::Tool(DockTool::Eraser) => {
                                         if studio_icon_btn(
                                             ui,
                                             Icon::Eraser,
@@ -188,7 +198,7 @@ pub fn show_pencil_pill(
                                             }
                                         }
                                     }
-                                    DockTool::Lasso => {
+                                    Slot::Tool(DockTool::Lasso) => {
                                         if studio_icon_btn(ui, Icon::Lasso, view.pointer == Pointer::Lasso, true, crate::tl_id!("ui.lasso_select"), t)
                                             .clicked()
                                         {
@@ -197,7 +207,7 @@ pub fn show_pencil_pill(
                                             acts.push(Act::InkPointer(Pointer::Lasso));
                                         }
                                     }
-                                    DockTool::Select => {
+                                    Slot::Tool(DockTool::Select) => {
                                         if studio_icon_btn(ui, Icon::Pointer, view.pointer == Pointer::Pick, true, crate::tl_id!("ui.select"), t)
                                             .clicked()
                                         {
@@ -206,7 +216,7 @@ pub fn show_pencil_pill(
                                             acts.push(Act::InkPointer(Pointer::Pick));
                                         }
                                     }
-                                    DockTool::Shapes => {
+                                    Slot::Tool(DockTool::Shapes) => {
                                         let shape_active = matches!(view.pointer, Pointer::Shape(_));
                                         if studio_icon_btn(ui, Icon::Shapes, shape_active, true, crate::tl_id!("ui.shapes"), t).clicked() {
                                             palette_for = None;
@@ -218,14 +228,14 @@ pub fn show_pencil_pill(
                                             }
                                         }
                                     }
-                                    DockTool::Picture => {
+                                    Slot::Tool(DockTool::Picture) => {
                                         if studio_icon_btn(ui, Icon::Picture, false, true, crate::tl_id!("ui.dock_insert_picture"), t).clicked() {
                                             palette_for = None;
                                             shapes_open = false;
                                             acts.push(Act::AddPicture);
                                         }
                                     }
-                                    DockTool::MathOcr => {
+                                    Slot::Tool(DockTool::MathOcr) => {
                                         let ocr_ready = view.math_ocr_enabled && view.holding_ink;
                                         if studio_icon_btn(ui, Icon::Equation, ocr_ready, true, crate::tl_id!("ui.dock_math_ocr"), t).clicked() {
                                             palette_for = None;
@@ -233,7 +243,7 @@ pub fn show_pencil_pill(
                                             acts.push(Act::DockMathOcr);
                                         }
                                     }
-                                    DockTool::History => {
+                                    Slot::Tool(DockTool::History) => {
                                         if studio_icon_btn(ui, Icon::Undo, false, view.can_undo, crate::tl_id!("ui.undo"), t).clicked() {
                                             acts.push(Act::Undo);
                                         }
@@ -242,7 +252,9 @@ pub fn show_pencil_pill(
                                         {
                                             acts.push(Act::Redo);
                                         }
-                                        ui.separator();
+                                        if vertical || view_rect.width() > 480.0 {
+                                            ui.separator();
+                                        }
                                     }
                                 }
                             }
@@ -307,14 +319,14 @@ fn draw_tool_popovers(
     ui: &mut Ui,
     view: &View<'_>,
     t: &Tokens,
-    popover_max_w: f32,
+    popover_size: egui::Vec2,
     palette_for: &mut Option<usize>,
     eraser_open: bool,
     shapes_open: bool,
     acts: &mut Vec<Act>,
 ) {
-    ui.scope(|ui| {
-        ui.set_max_width(popover_max_w);
+    egui::ScrollArea::vertical().id_salt("studio-dock-options").max_height(popover_size.y).show(ui, |ui| {
+        ui.set_max_width(popover_size.x);
         let rgb_open_id = Id::unique("studio-rgb-picker-open");
         if let Some(nib_idx) = *palette_for
             && let Some(&nib) = view.rack.get(nib_idx)
@@ -331,7 +343,7 @@ fn draw_tool_popovers(
                     let btn = ui.add(
                         egui::Button::new(RichText::new(tool_label).small().color(if chosen_tool { t.strong } else { t.text }))
                             .selected(chosen_tool)
-                            .min_size(vec2(56.0, 36.0)),
+                            .min_size(vec2(56.0, STUDIO_TARGET)),
                     );
                     if btn.clicked() && !chosen_tool {
                         let mut updated = nib;
@@ -350,7 +362,7 @@ fn draw_tool_popovers(
                 ui.spacing_mut().item_spacing = vec2(5.0, 4.0);
                 for rgb in NIB_COLOURS {
                     let c = shown_nib_color(rgb, t.surface_elevated);
-                    let (sw, sr) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::click());
+                    let (sw, sr) = ui.allocate_exact_size(vec2(STUDIO_TARGET, STUDIO_TARGET), Sense::click());
                     sr.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, crate::tl_id!("ui.pen_colour")));
                     paint_studio_btn_chrome(ui, sw, &sr, nib.colour == rgb, true, t);
                     ui.painter().circle_filled(sw.center(), 11.0, c);
@@ -359,26 +371,27 @@ fn draw_tool_popovers(
                         ui.painter().circle_stroke(sw.center(), 13.5, Stroke::new(2.0, t.accent));
                     }
                     if sr.clicked() {
-                        acts.push(Act::InkRack(RackEdit::Set(nib_idx, Nib::new(nib.tool, rgb, nib.tenths))));
+                        acts.push(Act::InkRack(RackEdit::Set(nib_idx, Nib { colour: rgb, ..nib })));
                     }
                 }
                 let is_preset = NIB_COLOURS.contains(&nib.colour);
-                if crate::ink_color::custom_color_button(ui, vec2(36.0, 36.0), rgb_open, nib.colour, is_preset, t).clicked() {
+                if crate::ink_color::custom_color_button(ui, vec2(STUDIO_TARGET, STUDIO_TARGET), rgb_open, nib.colour, is_preset, t).clicked() {
                     rgb_open = !rgb_open;
                 }
                 ui.separator();
                 for tenths in rack::THICKNESSES {
                     if crate::tablet_nibs::thickness_button(ui, tenths, nib.tenths == tenths, t) {
-                        acts.push(Act::InkRack(RackEdit::Set(nib_idx, Nib::new(nib.tool, nib.colour, tenths))));
+                        acts.push(Act::InkRack(RackEdit::Set(nib_idx, Nib { tenths, ..nib })));
                     }
                 }
             });
             if rgb_open {
                 ui.add_space(4.0);
                 if let Some(rgb) = crate::ink_color::show_rgb_picker(ui, Id::unique("studio-nib-rgb-picker"), nib.colour, t) {
-                    acts.push(Act::InkRack(RackEdit::Set(nib_idx, Nib::new(nib.tool, rgb, nib.tenths))));
+                    acts.push(Act::InkRack(RackEdit::Set(nib_idx, Nib { colour: rgb, ..nib })));
                 }
             }
+            crate::tool_settings::pressure_slider(ui, nib_idx, nib, acts);
             ui.ctx().data_mut(|d| d.insert_temp(rgb_open_id, rgb_open.then_some(nib_idx)));
             ui.separator();
         } else if palette_for.is_some() {
@@ -394,7 +407,7 @@ fn draw_tool_popovers(
                     let chosen = view.eraser_pixel == pixel;
                     let button = egui::Button::new(RichText::new(label).small().color(if chosen { t.strong } else { t.text }))
                         .selected(chosen)
-                        .min_size(vec2(96.0, 36.0));
+                        .min_size(vec2(96.0, STUDIO_TARGET));
                     if ui.add(button).clicked() && !chosen {
                         acts.push(Act::EraserPixel(pixel));
                     }
@@ -404,7 +417,7 @@ fn draw_tool_popovers(
                     let chosen = (view.eraser_width - width).abs() < 0.05;
                     let size = name.to_ascii_uppercase();
                     let label = crate::i18n::format_message_id("ui.eraser_size_named", &[("size", &size)]);
-                    let (rect, resp) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::click());
+                    let (rect, resp) = ui.allocate_exact_size(vec2(STUDIO_TARGET, STUDIO_TARGET), Sense::click());
                     resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, chosen, &label));
                     paint_studio_btn_chrome(ui, rect, &resp, chosen, true, t);
                     ui.painter().circle_filled(rect.center(), (width / 4.0).clamp(1.8, 11.0), if chosen { t.accent } else { t.text });
@@ -417,7 +430,7 @@ fn draw_tool_popovers(
                 let auto_color = if view.eraser_auto_return { t.strong } else { t.text };
                 let auto_btn = egui::Button::new(RichText::new(crate::tl_id!("ui.eraser_auto_return")).small().color(auto_color))
                     .selected(view.eraser_auto_return)
-                    .min_size(vec2(140.0, 36.0));
+                    .min_size(vec2(140.0, STUDIO_TARGET));
                 if ui.add(auto_btn).on_hover_text(crate::tl_id!("ui.eraser_auto_return_tip")).clicked() {
                     acts.push(Act::ToggleEraserAutoReturn);
                 }
@@ -432,7 +445,7 @@ fn draw_tool_popovers(
                 for shape in Shape::ALL {
                     let here = current_shape == shape;
                     let label = crate::tl!(shape.label());
-                    let (sr, resp) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::click());
+                    let (sr, resp) = ui.allocate_exact_size(vec2(STUDIO_TARGET, STUDIO_TARGET), Sense::click());
                     resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, here, label));
                     paint_studio_btn_chrome(ui, sr, &resp, here, true, t);
                     let box_ = Rect::from_center_size(sr.center(), vec2(16.0, 16.0));
@@ -487,7 +500,7 @@ fn dock_target_rect(view: Rect, dock: ToolbarDock) -> Rect {
 }
 
 /// Lays the tool bar out along its length, across the page or down it: the grip it is dragged
-/// by, then its tools, then the three dots for Tool Settings.
+/// by, then its tools, then the plus for Tool settings.
 #[allow(clippy::too_many_arguments)]
 fn dock_row(
     ui: &mut Ui,
@@ -499,22 +512,28 @@ fn dock_row(
     t: &Tokens,
     add: impl FnOnce(&mut Ui),
 ) -> (Option<ToolbarDock>, bool) {
-    let room = (room - 96.0).max(120.0);
+    let room = (room - 2.0 * STUDIO_TARGET - 8.0).max(STUDIO_TARGET);
     let content_extent = natural_tools.min(room);
     let mut ends = (None, false);
     let row = |ui: &mut Ui| {
-        ends.0 = dock_grip(ui, view, vertical, t);
-        let scroll = egui::containers::scroll_area::ScrollSource { scroll_bar: false, ..Default::default() };
+        ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+        let (dock, grip_clicked) = dock_grip(ui, view, vertical, t);
+        ends.0 = dock;
+        ui.spacing_mut().scroll = egui::style::ScrollStyle {
+            bar_width: 6.0,
+            floating_allocated_width: 5.0,
+            dormant_handle_opacity: 0.22,
+            ..egui::style::ScrollStyle::floating()
+        };
         if vertical {
             egui::ScrollArea::vertical()
                 .id_salt("studio-dock-scroll-down")
-                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-                .scroll_source(scroll)
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
                 .max_height(room)
                 .min_scrolled_height(content_extent)
                 .show(ui, |ui| {
                     ui.vertical(|ui| {
-                        ui.set_max_width(44.0);
+                        ui.set_max_width(STUDIO_TARGET);
                         ui.spacing_mut().item_spacing.y = 4.0;
                         add(ui);
                     });
@@ -522,46 +541,47 @@ fn dock_row(
         } else {
             egui::ScrollArea::horizontal()
                 .id_salt("studio-dock-scroll")
-                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-                .scroll_source(scroll)
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
                 .max_width(room)
+                .max_height(STUDIO_TARGET + ui.spacing().scroll.allocated_width())
                 .min_scrolled_width(content_extent)
-                .show(ui, |ui| ui.horizontal(add));
+                .show(ui, |ui| {
+                    // Give the tool lane its own top-aligned row rather than centering a nested row.
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), add);
+                });
         }
-        ends.1 = dots_btn(ui, settings_open, crate::tl_id!("ui.tool_settings"), t).clicked();
+        ends.1 = studio_icon_btn(ui, Icon::Plus, settings_open, true, crate::tl_id!("ui.tool_settings"), t).clicked() || grip_clicked;
     };
     if vertical {
         ui.vertical(|ui| {
-            ui.set_max_width(44.0);
+            ui.set_max_width(STUDIO_TARGET);
             row(ui);
         });
     } else {
-        ui.horizontal(row);
+        ui.horizontal_top(row);
     }
     ends
 }
 
 /// The grip the tool bar is dragged by. While it is dragged the edge it would land on is
 /// outlined; let go, it asks to be moved there.
-fn dock_grip(ui: &mut Ui, view: Rect, vertical: bool, t: &Tokens) -> Option<ToolbarDock> {
-    let size = if vertical { vec2(40.0, 24.0) } else { vec2(24.0, 40.0) };
-    let (rect, grip) = ui.allocate_exact_size(size, Sense::drag());
+fn dock_grip(ui: &mut Ui, view: Rect, vertical: bool, t: &Tokens) -> (Option<ToolbarDock>, bool) {
+    let (rect, grip) = ui.allocate_exact_size(vec2(STUDIO_TARGET, STUDIO_TARGET), Sense::click_and_drag());
+    let grip = grip.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text(crate::tl_id!("ui.move_tool_bar"));
     grip.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, crate::tl_id!("ui.move_tool_bar")));
     paint_studio_btn_chrome(ui, rect, &grip, grip.dragged(), true, t);
-    let step = if vertical { vec2(7.0, 0.0) } else { vec2(0.0, 7.0) };
-    let dot_color = if grip.dragged() {
+    let size = if vertical { vec2(22.0, 4.0) } else { vec2(4.0, 22.0) };
+    let colour = if grip.dragged() {
         t.accent
     } else if grip.hovered() {
         t.text
     } else {
         t.muted
     };
-    for k in [-1.0_f32, 0.0, 1.0] {
-        ui.painter().circle_filled(rect.center() + step * k, 2.0, dot_color);
-    }
+    ui.painter().rect_filled(Rect::from_center_size(rect.center(), size), CornerRadius::same(3), colour);
     let last_id = Id::unique("studio-dock-grip-at");
     let at = ui.ctx().pointer_interact_pos().or_else(|| ui.data(|d| d.get_temp::<Pos2>(last_id)));
-    let at = at?;
+    let Some(at) = at else { return (None, grip.clicked()) };
     if grip.dragged() {
         ui.data_mut(|d| d.insert_temp(last_id, at));
         let painter = ui.ctx().layer_painter(egui::LayerId::new(Order::Foreground, Id::unique("studio-dock-target")));
@@ -571,21 +591,7 @@ fn dock_grip(ui: &mut Ui, view: Rect, vertical: bool, t: &Tokens) -> Option<Tool
     }
     if grip.drag_stopped() {
         ui.data_mut(|d| d.remove::<Pos2>(last_id));
-        return Some(nearest_dock(view, at));
+        return (Some(nearest_dock(view, at)), false);
     }
-    None
-}
-
-/// A button of three dots: more, here the Tool Settings screen.
-// i18n-ui-text: label
-fn dots_btn(ui: &mut Ui, active: bool, label: &str, t: &Tokens) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::click());
-    let label_owned = label.to_string();
-    resp.widget_info(move || egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label_owned));
-    paint_studio_btn_chrome(ui, rect, &resp, active, true, t);
-    let fg = if active || resp.is_pointer_button_down_on() { t.accent } else { t.text };
-    for k in [-1.0_f32, 0.0, 1.0] {
-        ui.painter().circle_filled(rect.center() + vec2(6.0 * k, 0.0), 2.0, fg);
-    }
-    resp
+    (None, grip.clicked())
 }

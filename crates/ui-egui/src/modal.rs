@@ -74,7 +74,7 @@ pub fn responsive_body_max_height(viewport_height: f32, max_height_fraction: f32
         return 420.0;
     }
     let fraction = max_height_fraction.clamp(0.4, 0.95);
-    let chrome = if has_footer { 148.0 } else { 96.0 };
+    let chrome = if has_footer { 164.0 } else { 112.0 };
     (viewport_height * fraction - chrome).max(120.0)
 }
 
@@ -89,7 +89,7 @@ pub fn backdrop(ctx: &Context, id: Id, t: &Tokens) -> (LayerId, bool) {
 }
 
 fn backdrop_with_sizing(ctx: &Context, id: Id, t: &Tokens) -> (LayerId, bool, bool) {
-    let screen = ctx.viewport_rect();
+    let screen = ctx.content_rect();
     let mut clicked = false;
     let mut sizing = false;
     let layer_id = egui::Area::new(id)
@@ -133,7 +133,7 @@ pub fn frame(t: &Tokens) -> egui::Frame {
 pub fn header(ui: &mut Ui, title: &str, closable: bool, t: &Tokens) -> bool {
     let mut close_clicked = false;
     ui.horizontal(|ui| {
-        let close_reserve = if closable { 36.0 } else { 0.0 };
+        let close_reserve = if closable { 44.0 + ui.spacing().item_spacing.x } else { 0.0 };
         let title_w = (ui.available_width() - close_reserve).max(80.0);
         ui.allocate_ui_with_layout(vec2(title_w, 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
             ui.add(egui::Label::new(RichText::new(title).strong().size(17.0).color(t.strong)).wrap());
@@ -161,7 +161,7 @@ pub fn hairline(ui: &mut Ui, t: &Tokens) {
 }
 
 fn close_button(ui: &mut Ui, t: &Tokens) -> Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(44.0, 44.0), Sense::click());
     let hovered = resp.hovered() || resp.is_pointer_button_down_on();
     let painter = ui.painter();
     if hovered {
@@ -185,11 +185,20 @@ fn close_button(ui: &mut Ui, t: &Tokens) -> Response {
 
 /// Styled modal button with normal, hover, pressed, disabled, and keyboard-focus ring states.
 pub fn button(ui: &mut Ui, label: &str, kind: ButtonKind, enabled: bool, t: &Tokens) -> Response {
+    sized_button(ui, label, kind, enabled, t, BUTTON_HEIGHT)
+}
+
+pub(crate) fn touch_button(ui: &mut Ui, label: &str, kind: ButtonKind, enabled: bool, t: &Tokens) -> Response {
+    sized_button(ui, label, kind, enabled, t, 44.0)
+}
+
+fn sized_button(ui: &mut Ui, label: &str, kind: ButtonKind, enabled: bool, t: &Tokens, height: f32) -> Response {
+    let enabled = enabled && ui.is_enabled();
     let font = FontId::proportional(13.5);
     let text_w = ui.painter().layout_no_wrap(label.to_owned(), font.clone(), t.text).size().x;
     let width = (text_w + 32.0).max(84.0).min(ui.available_width().max(84.0));
     let sense = if enabled { Sense::click() } else { Sense::hover() };
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, BUTTON_HEIGHT), sense);
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, height), sense);
 
     let dark = t.is_dark();
     let pressed = enabled && resp.is_pointer_button_down_on();
@@ -392,7 +401,7 @@ impl<'a> Modal<'a> {
     }
 
     fn show_shell<R>(self, ctx: &Context, t: &Tokens, has_footer: bool, content: impl FnOnce(&mut Ui, f32) -> R) -> ModalResponse<R> {
-        let screen = ctx.viewport_rect();
+        let screen = ctx.content_rect();
         let outer_w = responsive_width(screen.width(), self.desired_width);
         let inner_w = (outer_w - 32.0).max(128.0);
         let body_max_h = responsive_body_max_height(screen.height(), self.max_height_fraction, has_footer);
@@ -401,26 +410,28 @@ impl<'a> Modal<'a> {
         let (backdrop_layer, backdrop_clicked, backdrop_sizing) = backdrop_with_sizing(ctx, backdrop_id, t);
 
         let mut close_clicked = false;
-        let area_out =
-            egui::Area::new(self.id).order(Order::Foreground).anchor(Align2::CENTER_CENTER, Vec2::ZERO).movable(false).constrain(true).show(
-                ctx,
-                |ui| {
-                    stay_above(ctx, backdrop_layer, ui.layer_id());
-                    frame(t)
-                        .show(ui, |ui| {
-                            ui.set_width(inner_w);
-                            ui.set_max_width(inner_w);
-                            ui.visuals_mut().override_text_color = Some(t.text);
+        let area_out = egui::Area::new(self.id)
+            .order(Order::Foreground)
+            .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+            .movable(false)
+            .default_size(vec2(outer_w, screen.height() * self.max_height_fraction))
+            .constrain_to(screen)
+            .show(ctx, |ui| {
+                stay_above(ctx, backdrop_layer, ui.layer_id());
+                frame(t)
+                    .show(ui, |ui| {
+                        ui.set_width(inner_w);
+                        ui.set_max_width(inner_w);
+                        ui.visuals_mut().override_text_color = Some(t.text);
 
-                            if header(ui, self.title, self.closable, t) {
-                                close_clicked = true;
-                            }
+                        if header(ui, self.title, self.closable, t) {
+                            close_clicked = true;
+                        }
 
-                            content(ui, body_max_h)
-                        })
-                        .inner
-                },
-            );
+                        content(ui, body_max_h)
+                    })
+                    .inner
+            });
 
         let escaped = self.close_on_escape && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
         let closed = close_clicked || escaped;

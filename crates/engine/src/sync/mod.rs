@@ -16,11 +16,15 @@
 mod kdrive;
 pub(crate) use kdrive::is_loopback_http;
 mod manifest;
+mod provider;
 mod reconcile;
 mod transport;
 
 pub use kdrive::{KDriveClient, RemoteEntry};
 pub use manifest::{is_excluded_rel_path, sha256_bytes, sha256_file};
+pub(crate) use provider::open_drive_document;
+pub use provider::{SyncProvider, drive_available, drive_library_key, forget_drive_grant, register_drive_opener};
+pub use reconcile::drive::{DriveDocument, DriveFile, VerifiedDrive, create_drive_document, inspect_drive_document};
 pub use reconcile::{StagedSync, apply_staged_sync, run_sync_blocking, stage_sync};
 pub use transport::{
     FileSecretStore, SecretStore, SyncHttpClient, SyncHttpMethod, SyncHttpRequest, SyncHttpResponse, UnsupportedSecretStore, UnsupportedSyncClient,

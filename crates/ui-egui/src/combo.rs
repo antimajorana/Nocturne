@@ -86,7 +86,12 @@ pub fn show(ui: &mut Ui, text: Color32, spec: Spec<'_>) -> Outcome {
 
     if open {
         crate::ribbon::mark_popup_open(ui.ctx());
-        let list = Area::new(spec.id.with("list")).order(Order::Foreground).fixed_pos(value_box.rect.left_bottom()).show(ui.ctx(), |ui| {
+        let (anchor, position) = if value_box.rect.center().y > ui.ctx().content_rect().center().y {
+            (egui::Align2::LEFT_BOTTOM, value_box.rect.left_top())
+        } else {
+            (egui::Align2::LEFT_TOP, value_box.rect.left_bottom())
+        };
+        let list = Area::new(spec.id.with("list")).order(Order::Foreground).pivot(anchor).fixed_pos(position).show(ui.ctx(), |ui| {
             Frame::popup(ui.style()).show(ui, |ui| {
                 ui.set_min_width(value_box.rect.width());
                 if spec.items.is_empty() {

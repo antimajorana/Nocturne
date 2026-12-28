@@ -22,6 +22,9 @@ Pressure remains continuous. It must not be quantized to the thickness steps.
 
 ## Pressure response
 
+The rack stores sensitivity with each pen. The existing app-wide setting supplies the
+starting sensitivity for pens saved before this change.
+
 The selected thickness is the baseline full-pressure width at neutral sensitivity. The upper
 half of the sensitivity control also exposes the broader diagnostic range: at 100 the
 full-pressure maximum is four times the selected baseline, matching the pressure canvas's

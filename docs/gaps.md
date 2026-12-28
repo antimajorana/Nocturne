@@ -117,7 +117,7 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
   - Not covered by a test: the picture menu and the container menu staying open when a held
     finger lifts (they use the same rule as the page menu, which is tested), and a failure that
     was shown in an alert box not being repeated in the banner.
-  - Tablet Studio no longer floats a status box over the page for routine messages, so a
+  - Folio no longer floats a status box over the page for routine messages, so a
     message such as a finished save is not shown there at all. The one exception is a sync the
     user started by hand: its result is shown on one line for six seconds or until it is tapped
     (a sync that ran by itself stays quiet). A failure is shown on one line
@@ -136,8 +136,8 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
     middle pressure, so it is taken for a pen and not a finger. Read from the winit and
     egui-winit sources; not seen on such a pencil.
   - Finger drawing is off by default, is remembered in `settings.toml`, and its switch in
-    Tablet Studio is the labelled `Draw with finger` entry of the Tool Settings screen (the
-    three dots on the tool bar).
+    Folio is the labelled `Draw with finger` entry of the Tool Settings screen (the
+    plus on the pencil case).
 - **The two erasers and hold to straighten (2026-11-20) are tested on the host only.** What they
   do, and what is still open:
   - The eraser has a kind (`ink.eraser_mode`: `object` takes the whole stroke, `pixel` cuts out
@@ -153,8 +153,7 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
     stroke is lost; nothing says so on screen.
   - A drag of either eraser is one step to undo. The eraser shows a ring as wide as itself
     while it is over the page.
-  - In Tablet Studio a tap on the eraser already in hand opens its kind and size above the tool
-    pill. The classic ribbon has no control for them yet: there they are set by command only.
+  - Select the active eraser again to open its kind and size above the tool bar.
   - A pen held still for two seconds (within 5 points on the screen) at the end of a stroke
     makes it the straight line between its ends, whose end then follows the pen until it lifts
     (`ink.hold_to_straighten`, on by default, in `settings.toml`). Only a stroke at least 12
@@ -175,29 +174,26 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
   new key. Live external services (Anthropic, Gemini, OpenAI, Mathpix) and physical iPad
   hardware have not been exercised in the cloud; the request shapes and default model names come
   from each service's reference documentation.
-- **The movable tool bar, Tool Settings and the floating header of Tablet Studio (2026-11-20) are
-  tested on the host only, and were not looked at as pictures.** What they do, and what is open:
-  - The tool bar sits on the bottom, top, left or right edge of the page view (`ui.toolbar_dock`,
-    kept in `settings.toml`). It is moved by dragging its grip, which outlines the edge it
-    would land on, or from Tool Settings. On the left and right it runs down the page and
-    scrolls when it is taller than the view. What a tool opens (colours, the eraser's kinds,
-    shapes) is drawn on the side facing the page. The safe area and a docked keyboard are not
-    taken into account beyond what the page view already allows for.
-  - Which tools are on the bar and in what order is a setting (`ink.configure_tools`). The
-    tools are text, pens, eraser, lasso, select, shapes, and undo with redo. Picture and
-    equation recognition are not tools on the bar yet.
-  - Tool Settings (the three dots on the bar) holds Draw with finger, hold to straighten, the
-    eraser's kind, the bar's edge, the tools on the bar, and each kind of pen with its colours.
-    A pen's colours are places on the pen rack: up to 12 for one kind of pen, and 24 on the
-    rack in all, so not every kind can have 12 at once. The thickness shown is that of the pen
-    in hand. The pressure curve is still one setting for all pens.
-  - The pens on the bar are still drawn as the small pen pictures they were, not as the upright
-    colour-banded pens of the reference picture, and the pen in hand is outlined, not raised.
-  - With a page open, the bar across the top of the window is replaced by a small floating
-    header at the top left of the page: the drawer, a new page, sync, and three dots for back,
-    forward, search, the File screen and the view menu. It lies over the top left of the page,
-    title included. With no page open, the bar across the top is still drawn.
-  - The minimap is at the top right and moves clear of a tool bar docked at the top or right.
+- **Folio on touch screens.** The shared controls have host tests and offscreen previews.
+  These do not cover a physical Pencil, VoiceOver, TalkBack, a docked system keyboard or
+  device-specific safe areas. Check each on the device.
+  - The pencil case starts on the left in wide landscape windows and along the bottom otherwise.
+    A saved position takes precedence. Drag the handle or use Tool settings to choose an edge.
+    The tools scroll when space runs out. Each pen has its own pressure sensitivity.
+  - The section name or notebook icon opens Notebook tools. The page counter and Reference tab
+    hide when space is tight. The minimap starts hidden and can be turned on in More.
+  - A pinned reference is a snapshot. Replace it to pick up source edits. Split view allows
+    editing on one side at a time. Use Swap pages to edit the other side.
+  - The scratchpad lasts until it is discarded or the app closes. Save it as a new page to keep it.
+    Bookmarks and restored view positions are local to the device.
+  - Annotated PDF export writes the rendered printout and ink in its margins to a separate file.
+    Typed notes and the original PDF text layer are excluded.
+  - The Quick Note widget requires app and extension provisioning. The ad-hoc IPA can open
+    `nocturne://quick-note` from Shortcuts.
+- **Google Drive sync** uses [a ZIP document](how-to/google-drive.md) in a synced desktop folder or the iPad Files app.
+  Android and web builds lack this file picker. An upload on another device is invisible until the provider delivers it.
+  The document is unencrypted, covers the notebooks folder, and restores missing files. Keep separate backups and let
+  Drive finish uploading before switching devices. Live Google Drive and iPad Files access still need device checks.
 - **Infomaniak kDrive sync (`api.infomaniak.com` on desktop and iPadOS) has only been verified against a loopback server in CI.**
   The kDrive REST v2/v3 client and two-phase 3-way reconciler (`crates/engine/src/sync/`) are
   tested against an in-process loopback HTTP server on desktop, and `ios/src/http.rs`
@@ -206,10 +202,10 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
   `ureq` and physical iPad `NSURLSession` + Keychain) still require an account check with a real
   Personal API Token (`drive` scope). Browser (`wasm32`) and Android builds do not provide
   HTTP/secret-store backends for kDrive sync yet and say so in the Cloud Sync window.
-- **No desktop folder or file picker.** Open a notebook folder, Import, Add file or picture, Print
-  out, Save picture as, and Export telemetry use the `filepicker.ios.rs` stand-in, returning no
-  selection and posting a status notice pointing to `Files > On My iPad > Nocturne` or
-  `Share > Nocturne`.
+- **Some folder and save dialogs still use Files directly.** The app now uses the native
+  Files picker for documents and printouts, and Files or Photos for pictures.
+  Open a notebook folder, Save picture as and Export telemetry still need a native destination
+  picker. See [the iPad guide](how-to/ipad.md).
 - **No external folder reveal or attachment launcher.** Revealing a folder or opening a linked
   attachment in an external viewer returns `Unsupported` instead of spawning a desktop file
   manager (`open_folder` and `open_file_for_viewer`); manage notebooks in the Files app instead.
@@ -321,7 +317,7 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
   keep only the To Do items not yet ticked, and takes the caret to a line when it is clicked. It lists
   what the pages said when it last looked; Refresh looks again. OneNote's other groupings (by section,
   title or date), its search box and Create Summary Page are not built.
-- **Page zoom scales the document.** The View tab and Tablet Studio zoom menu have Zoom Out and
+- **Page zoom scales the document.** The Folio zoom menu has Zoom Out and
   Zoom In buttons, a percentage selector, 100% reset, Page Width, Fit All Content, and a
   collapsible infinite-canvas minimap; Ctrl+mouse wheel and two-finger pinch adjust the same
   unified `15%..=250%` zoom range. Text, pictures, diagrams, equations, handwriting, tables,
@@ -467,9 +463,9 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
 - **A dropped file can be copied in, linked, or inserted as a printout.** PDF rasterization is
   native Rust (`hayro`), and dark mode adapts rasterized printout pages (`*.printout-NNN.png`)
   with hue-preserving lightness inversion in memory so dark-mode ink remains legible against
-  printouts without modifying files on disk or inverting regular photos. Still missing: PDF text-layer
-  selection, copy, and search, plus a continuous multi-page PDF annotation layer (ink stays in
-  page coordinates over printout blocks). LibreOffice (`soffice`) is still needed on desktop to
+  printouts without modifying files on disk or inverting regular photos. Annotated PDF export
+  combines printed page images with vector ink and adjustable side margins. Ink stays in page
+  coordinates over printout blocks. PDF text selection, copy, and search remain unavailable. LibreOffice (`soffice`) is still needed on desktop to
   convert Office documents and is unavailable inside the iPadOS sandbox; without a renderer, the
   printout action reports an error rather than creating an incomplete page.
 - **The clipboard carries text, HTML and pictures, through one boundary.** A copied selection

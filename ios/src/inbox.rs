@@ -1,8 +1,8 @@
 //! Imports files staged in `Documents/Inbox` on iPadOS / iOS.
 //!
-//! Supported formats (`.md`/`.markdown`, `.html`/`.htm`, `.one`, `.onepkg`) are imported
-//! into the active [`Session`] and removed from `Inbox`. Anything unsupported or unreadable
-//! is moved to `<Documents>/Inbox-Failed/` with a unique filename so user files are never discarded.
+//! Notes and OneNote files are imported into the active [`Session`] and removed from
+//! `Inbox`. PDFs go through the shared printout editor. Unsupported or unreadable files
+//! are moved to `<Documents>/Inbox-Failed/` with a unique filename.
 
 use nocturne_engine::{Output, Params, Session};
 use nocturne_formats::{frontmatter, html};
@@ -11,6 +11,7 @@ use nocturne_model::{NodeKind, PageFormat};
 use nocturne_store::Node;
 use nocturne_store::ops;
 use nocturne_store::page::MAX_PAGE_BYTES;
+use nocturne_ui_egui::NocturneApp;
 use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::fs;
@@ -18,6 +19,7 @@ use std::path::{Path, PathBuf};
 
 const QUICK_NOTES_NOTEBOOK: &str = "Quick Notes";
 const IMPORTED_SECTION: &str = "Imported";
+const HANDWRITTEN_SECTION: &str = "Handwritten";
 const FAILED_FOLDER: &str = "Inbox-Failed";
 const DEFAULT_NOTE_TITLE: &str = "Imported note";
 
@@ -28,6 +30,8 @@ pub struct IngestReport {
     pub last_opened: Option<PathBuf>,
     /// Human-readable notices/errors to surface to the user.
     pub notices: Vec<String>,
+    /// PDFs to render and persist through the shared editor.
+    pub printouts: Vec<PathBuf>,
 }
 
 /// Imports every supported regular file currently waiting in `inbox`.
@@ -37,29 +41,78 @@ pub struct IngestReport {
 /// `<Documents>/Inbox-Failed/` without data loss.
 pub fn ingest_inbox(inbox: &Path, session: &mut Session) -> IngestReport {
     let mut report = IngestReport::default();
-    if !inbox.is_dir() {
-        return report;
+    ingest_directory(inbox, session, &mut report);
+    // Security-scoped files that UIKit did not place in its reserved Inbox are
+    // staged separately by document_bridge.m. Drain them even on cold launch.
+    if let Some(parent) = inbox.parent() {
+        ingest_directory(&parent.join(".Nocturne-Imports"), session, &mut report);
+    }
+    report
+}
+
+fn ingest_directory(inbox: &Path, session: &mut Session, report: &mut IngestReport) {
+    if inbox.is_symlink() || !inbox.is_dir() {
+        return;
     }
 
     let files = match collect_inbox_files(inbox) {
         Ok(files) => files,
         Err(err) => {
             report.notices.push(format!("Could not inspect Inbox {}: {err}.", inbox.display()));
-            return report;
+            return;
         }
     };
 
     for file_path in files {
         let ext = file_path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase());
         match ext.as_deref() {
-            Some("md" | "markdown") => import_text_note(inbox, &file_path, session, PageFormat::Cmgfm, &mut report),
-            Some("html" | "htm") => import_text_note(inbox, &file_path, session, PageFormat::Html, &mut report),
-            Some("one" | "onepkg") => import_onenote(inbox, &file_path, session, &mut report),
-            _ => quarantine_with_notice(inbox, &file_path, "unsupported file type", &mut report),
+            Some("md" | "markdown") => import_text_note(inbox, &file_path, session, PageFormat::Cmgfm, report),
+            Some("html" | "htm") => import_text_note(inbox, &file_path, session, PageFormat::Html, report),
+            Some("one" | "onepkg") => import_onenote(inbox, &file_path, session, report),
+            Some("pdf") => report.printouts.push(file_path),
+            _ => quarantine_with_notice(inbox, &file_path, "unsupported file type", report),
         }
     }
+}
 
+/// Imports a PDF using the editor that renders and stores printout pages.
+pub fn import_printout(inbox: &Path, file: &Path, app: &mut NocturneApp) -> IngestReport {
+    let mut report = IngestReport::default();
+    app.save_page_now();
+    if app.is_dirty() {
+        return report;
+    }
+    let stem = file.file_stem().and_then(OsStr::to_str).unwrap_or_default();
+    let title = nocturne_import::clean_title(stem, DEFAULT_NOTE_TITLE);
+    let session = app.session_mut();
+    let format = session.settings.global_format().0;
+    match create_page(session, IMPORTED_SECTION, &title, format) {
+        Ok(page) if app.import_shared_pdf(&page, file) => {
+            report.last_opened = Some(page);
+            if let Err(error) = fs::remove_file(file) {
+                report.notices.push(format!("Imported {title}, but could not remove its Inbox copy: {error}."));
+            }
+        }
+        Ok(page) => {
+            let reason = app.status().to_owned();
+            app.close_to_library();
+            let session = app.session_mut();
+            if let Err(error) = ops::delete_node(session.root(), &page) {
+                report.notices.push(format!("Could not remove the incomplete printout page: {error}."));
+            }
+            session.refresh();
+            quarantine_with_notice(inbox, file, &reason, &mut report);
+        }
+        Err(reason) => quarantine_with_notice(inbox, file, &reason, &mut report),
+    }
     report
+}
+
+/// Creates the page opened by the Quick Note widget.
+pub fn create_quick_note(session: &mut Session) -> Result<PathBuf, String> {
+    let format = session.settings.global_format().0;
+    // Start the Pencil on clear paper. The creation time remains in the page metadata.
+    create_and_save_page(session, HANDWRITTEN_SECTION, "Quick Note", format, "")
 }
 
 fn collect_inbox_files(inbox: &Path) -> std::io::Result<Vec<PathBuf>> {
@@ -112,7 +165,7 @@ fn import_text_note(inbox: &Path, file_path: &Path, session: &mut Session, forma
     let raw_stem = file_path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let title = nocturne_import::clean_title(&raw_stem, DEFAULT_NOTE_TITLE);
 
-    match create_and_save_page(session, &title, format, &body) {
+    match create_and_save_page(session, IMPORTED_SECTION, &title, format, &body) {
         Ok(page_path) => {
             report.last_opened = Some(page_path);
             let file_name = display_name(file_path);
@@ -170,7 +223,7 @@ fn import_onenote(inbox: &Path, file_path: &Path, session: &mut Session, report:
     }
 }
 
-fn ensure_imported_section(session: &mut Session) -> Result<PathBuf, String> {
+fn ensure_quick_notes_section(session: &mut Session, name: &str) -> Result<PathBuf, String> {
     let notebook_path = match session.tree().iter().find(|node| node.info.kind == NodeKind::Notebook && node.info.title == QUICK_NOTES_NOTEBOOK) {
         Some(notebook) => notebook.path.clone(),
         None => {
@@ -183,24 +236,18 @@ fn ensure_imported_section(session: &mut Session) -> Result<PathBuf, String> {
         .tree()
         .iter()
         .find(|node| node.path == notebook_path)
-        .and_then(|notebook| notebook.children.iter().find(|child| child.info.kind == NodeKind::Section && child.info.title == IMPORTED_SECTION))
+        .and_then(|notebook| notebook.children.iter().find(|child| child.info.kind == NodeKind::Section && child.info.title == name))
     {
         return Ok(section.path.clone());
     }
 
     let nb_str = path_utf8(&notebook_path)?;
-    let out =
-        session.run("node.create", &params(&[("parent", nb_str), ("kind", "section"), ("title", IMPORTED_SECTION)])).map_err(|e| e.to_string())?;
+    let out = session.run("node.create", &params(&[("parent", nb_str), ("kind", "section"), ("title", name)])).map_err(|e| e.to_string())?;
     output_path(out, "node.create")
 }
 
-fn create_and_save_page(session: &mut Session, title: &str, format: PageFormat, body: &str) -> Result<PathBuf, String> {
-    let section_path = ensure_imported_section(session)?;
-    let section_str = path_utf8(&section_path)?;
-    let out = session
-        .run("node.create", &params(&[("parent", section_str), ("kind", "page"), ("title", title), ("format", format.id())]))
-        .map_err(|e| e.to_string())?;
-    let page_path = output_path(out, "node.create")?;
+fn create_and_save_page(session: &mut Session, section: &str, title: &str, format: PageFormat, body: &str) -> Result<PathBuf, String> {
+    let page_path = create_page(session, section, title, format)?;
     let page_str = path_utf8(&page_path)?;
 
     if let Err(err) = session.run("page.save", &params(&[("path", page_str), ("body", body)])) {
@@ -210,6 +257,15 @@ fn create_and_save_page(session: &mut Session, title: &str, format: PageFormat, 
     }
 
     Ok(page_path)
+}
+
+fn create_page(session: &mut Session, section: &str, title: &str, format: PageFormat) -> Result<PathBuf, String> {
+    let section_path = ensure_quick_notes_section(session, section)?;
+    let section_str = path_utf8(&section_path)?;
+    let out = session
+        .run("node.create", &params(&[("parent", section_str), ("kind", "page"), ("title", title), ("format", format.id())]))
+        .map_err(|e| e.to_string())?;
+    output_path(out, "node.create")
 }
 
 fn quarantine_dir(inbox: &Path) -> PathBuf {
@@ -340,6 +396,97 @@ mod tests {
         assert_eq!(ingest_inbox(&inbox, &mut session), IngestReport::default());
         assert!(inbox.join(".DS_Store").is_file(), "hidden dot-files are left untouched");
         assert!(session.tree().is_empty());
+    }
+
+    #[test]
+    fn provider_documents_can_arrive_without_a_system_inbox() {
+        let temp = TempDir::new("ios-provider-imports");
+        let (inbox, mut session) = test_session(&temp);
+        let stage = inbox.parent().expect("documents").join(".Nocturne-Imports");
+        fs::create_dir_all(&stage).expect("provider staging");
+        fs::write(stage.join("Provider.md"), "An external note").expect("note");
+        fs::write(stage.join(".incoming-incomplete"), "still being copied").expect("pending");
+        let report = ingest_inbox(&inbox, &mut session);
+        let page = report.last_opened.expect("imported note");
+        assert!(load_page(&page).expect("read note").body.contains("An external note"));
+        assert!(!inbox.exists());
+        assert!(stage.join(".incoming-incomplete").is_file());
+        assert_eq!(ingest_inbox(&inbox, &mut session), IngestReport::default());
+    }
+
+    #[test]
+    fn shared_pdf_is_saved_as_an_ink_ready_printout() {
+        let temp = TempDir::new("ios-inbox-printout");
+        let (inbox, session) = test_session(&temp);
+        fs::create_dir_all(&inbox).expect("inbox directory");
+        let path = inbox.join("Marked document.PDF");
+        let pdf = b"%PDF-1.4\n1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n2 0 obj\n<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj\n3 0 obj\n<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]/Contents 4 0 R/Resources<<>>>>\nendobj\n4 0 obj\n<</Length 33>>\nstream\n0.8 0.1 0.1 rg 20 20 100 100 re f\nendstream\nendobj\nxref\n0 5\n0000000000 65535 f \n0000000009 00000 n \n0000000054 00000 n \n0000000105 00000 n \n0000000199 00000 n \ntrailer\n<</Root 1 0 R/Size 5>>\nstartxref\n280\n%%EOF\n";
+        fs::write(&path, pdf).expect("write sample PDF");
+        let mut app = NocturneApp::new(session);
+        let report = ingest_inbox(&inbox, app.session_mut());
+        assert_eq!(report.printouts.as_slice(), std::slice::from_ref(&path));
+        assert!(path.exists(), "preserve source until the printout is saved");
+        let page = import_printout(&inbox, &path, &mut app).last_opened.expect("open saved printout");
+        let file_assets =
+            fs::read_dir(page.join("assets")).expect("printout assets").map(|entry| entry.expect("asset directory entry").path()).collect::<Vec<_>>();
+        assert!(file_assets.iter().any(|asset| fs::read(asset).is_ok_and(|bytes| bytes == pdf)));
+        assert!(file_assets.iter().any(|asset| asset.to_string_lossy().ends_with(".printout-001.png")));
+        assert!(load_page(&page).expect("read persisted printout").body.contains(".printout-001.png"));
+        assert_eq!(app.session().ink_tool_state().active_mode, nocturne_engine::InkActiveMode::Draw);
+        assert!(!path.exists());
+        assert_eq!(ingest_inbox(&inbox, app.session_mut()), IngestReport::default());
+    }
+
+    #[test]
+    fn broken_pdf_is_preserved_without_leaving_a_blank_page() {
+        let temp = TempDir::new("ios-inbox-invalid-pdf");
+        let (inbox, session) = test_session(&temp);
+        fs::create_dir_all(&inbox).expect("inbox directory");
+        let path = inbox.join("broken.pdf");
+        fs::write(&path, b"incomplete document").expect("write broken PDF");
+        let mut app = NocturneApp::new(session);
+        let report = import_printout(&inbox, &path, &mut app);
+        assert!(report.last_opened.is_none());
+        assert_eq!(fs::read(quarantine_dir(&inbox).join("broken.pdf")).expect("quarantined PDF"), b"incomplete document");
+        assert!(app.session().tree()[0].children[0].children.is_empty());
+    }
+
+    #[test]
+    fn quick_notes_after_a_shared_markdown_import_survive_relaunch() {
+        let temp = TempDir::new("ios-widget-after-import");
+        let (inbox, mut session) = test_session(&temp);
+        session.settings.set_default_format(PageFormat::Cmgfm).expect("iPad page format");
+        fs::create_dir_all(&inbox).expect("inbox");
+        fs::write(inbox.join("smoke-note.md"), "# iPad Smoke Test\n\nBooted in iPadOS Simulator.\n").expect("shared note");
+        let imported = ingest_inbox(&inbox, &mut session).last_opened.expect("imported note");
+        let root = session.root().to_path_buf();
+        let mut app = NocturneApp::new(session);
+        app.open_path(&imported.to_string_lossy());
+        let warm = create_quick_note(app.session_mut()).expect("quick note while running");
+        assert!(app.open_quick_ink_note(&warm));
+        drop(app);
+        let (_, mut reopened) = test_session(&temp);
+        let cold = create_quick_note(&mut reopened).expect("quick note after launch");
+        assert_ne!(warm, cold);
+        for page in [warm, cold] {
+            assert_eq!(page.parent().expect("section"), root.join("quick-notes/handwritten"));
+            assert!(page.join("index.md").is_file(), "{}", page.display());
+        }
+        assert!(imported.join("index.md").is_file());
+    }
+
+    #[test]
+    fn quick_notes_create_distinct_pages_and_open_in_draw_mode() {
+        let temp = TempDir::new("ios-widget-quick-note");
+        let (_, session) = test_session(&temp);
+        let mut app = NocturneApp::new(session);
+        let first = create_quick_note(app.session_mut()).expect("first quick note");
+        let second = create_quick_note(app.session_mut()).expect("second quick note");
+        assert_ne!(first, second);
+        assert_eq!(first.parent(), second.parent());
+        assert!(app.open_quick_ink_note(&second));
+        assert_eq!(app.session().ink_tool_state().active_mode, nocturne_engine::InkActiveMode::Draw);
+        assert!(load_page(&second).expect("read quick note").body.trim().is_empty());
     }
 
     #[test]

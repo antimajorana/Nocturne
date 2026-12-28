@@ -22,13 +22,14 @@ pub mod containers;
 pub mod control;
 pub mod datetime;
 pub mod diagramview;
-pub mod update;
-// Android and iOS have no `rfd`: app.rs reaches the platform stand-in under that name there.
-#[cfg(any(target_os = "android", target_os = "ios"))]
-#[cfg_attr(target_os = "android", path = "filepicker.android.rs")]
-#[cfg_attr(target_os = "ios", path = "filepicker.ios.rs")]
+#[cfg(target_os = "android")]
+#[path = "filepicker.android.rs"]
 pub(crate) mod filepicker;
+#[cfg(target_os = "ios")]
+#[path = "filepicker.ios.rs"]
+pub mod filepicker;
 pub mod floating;
+mod folio_paper;
 pub mod fonts;
 pub mod gridcraft;
 pub mod highlight;
@@ -41,10 +42,12 @@ pub mod language_flag;
 pub mod library_grid;
 pub mod library_thumbs;
 pub mod turn;
+pub mod update;
 pub mod input_language {
     pub use nocturne_input_language::{Watcher, is_rtl, watch_changes};
 }
 mod canvas_paper;
+pub mod drive_picker;
 pub mod ink_color;
 pub mod ink_raster;
 mod ink_selection;

@@ -27,6 +27,8 @@ pub struct Session {
     finger_drawing: bool,
     ink_options: InkOptions,
     studio_options: StudioOptions,
+    dock_chosen: bool,
+    pub(crate) drive_selection: Option<crate::sync::VerifiedDrive>,
     sync_http: Arc<dyn SyncHttpClient>,
     sync_secrets: Arc<dyn SecretStore>,
     native_ocr: Option<Arc<dyn NativeOcrBackend>>,
@@ -53,6 +55,7 @@ impl Session {
         let sync_secrets = default_secret_store(&settings);
         let ink_options = InkOptions::load(&settings);
         let studio_options = StudioOptions::load(&settings);
+        let dock_chosen = settings.get(StudioOptions::TOOLBAR_DOCK_KEY).and_then(|v| ToolbarDock::parse(&v)).is_some();
         let finger_drawing = settings.get(FINGER_DRAWING_KEY).is_some_and(|v| v.trim().eq_ignore_ascii_case("true"));
         let mut s = Session {
             root,
@@ -64,6 +67,8 @@ impl Session {
             finger_drawing,
             ink_options,
             studio_options,
+            dock_chosen,
+            drive_selection: None,
             sync_http,
             sync_secrets,
             native_ocr: None,
@@ -77,6 +82,11 @@ impl Session {
     pub fn set_sync_backends(&mut self, http: Arc<dyn SyncHttpClient>, secrets: Arc<dyn SecretStore>) {
         self.sync_http = http;
         self.sync_secrets = secrets;
+    }
+
+    /// Supply the picker result for the upcoming sync.configure command.
+    pub fn set_drive_selection(&mut self, choice: Option<crate::sync::VerifiedDrive>) {
+        self.drive_selection = choice;
     }
 
     pub fn sync_http(&self) -> Arc<dyn SyncHttpClient> {
@@ -324,8 +334,24 @@ impl Session {
         self.studio_options
     }
 
+    /// Resolve the automatic edge for this pane without saving an orientation change.
+    pub fn studio_options_for(&self, wide_landscape: bool) -> StudioOptions {
+        let mut options = self.studio_options;
+        if !self.dock_chosen && wide_landscape {
+            options.toolbar_dock = ToolbarDock::Left;
+        }
+        options
+    }
+
+    /// Re-read the defaults after resetting the settings file.
+    pub fn reset_studio_options(&mut self) {
+        self.studio_options = StudioOptions::default();
+        self.dock_chosen = false;
+    }
+
     /// Moves the Tablet Studio tool bar to an edge of the page view, and remembers it.
     pub fn set_toolbar_dock(&mut self, dock: ToolbarDock) {
+        self.dock_chosen = true;
         self.studio_options.toolbar_dock = dock;
         let _ = self.settings.set(StudioOptions::TOOLBAR_DOCK_KEY, dock.id());
     }
@@ -347,15 +373,9 @@ impl Session {
         let _ = self.settings.set(StudioOptions::LIBRARY_VIEW_KEY, view.id());
     }
 
-    /// Which top-level interface layout Nocturne presents (`auto`, `tablet_studio`, or `classic_ribbon`).
-    pub fn layout_mode(&self) -> UiLayoutMode {
-        self.studio_options.layout_mode
-    }
-
-    /// Sets the top-level interface layout mode and remembers it in the settings file.
-    pub fn set_layout_mode(&mut self, mode: UiLayoutMode) {
-        self.studio_options.layout_mode = mode;
-        let _ = self.settings.set(StudioOptions::LAYOUT_MODE_KEY, mode.id());
+    /// Reports the interface layout for compatibility with existing clients.
+    pub const fn layout_mode(&self) -> UiLayoutMode {
+        UiLayoutMode::TabletStudio
     }
 }
 
