@@ -21,11 +21,17 @@ CREATE_ERR=""
 SIM_CHECK_ERR=""
 SIMCTL_JSON_FILE=""
 SHORTCUT_BUILD=""
+SHORTCUT_PID=""
+SHORTCUT_SIGNALS=""
 on_err() {
     local code="$?"
     echo "::error::ios/sim_smoke.sh failed at line $1 (exit $code): $2"
 }
 cleanup() {
+    if [[ -n "$SHORTCUT_PID" ]]; then
+        [[ -z "$SHORTCUT_SIGNALS" ]] || touch "$SHORTCUT_SIGNALS/finished" || true
+        wait "$SHORTCUT_PID" || true
+    fi
     mkdir -p "$DIST"
     if [[ -n "$LOG_FILE" && -f "$LOG_FILE" ]]; then
         cp "$LOG_FILE" "$DIST/ipad-simulator-nocturne.log" >/dev/null 2>&1 || true
@@ -218,20 +224,37 @@ check_quick_note_count() {
     return 1
 }
 
-# simctl openurl returns as soon as SpringBoard presents its confirmation.
-# Use a standalone XCTest runner to follow the real link and handle that prompt.
-# Keep both phases on the booted simulator so the counts see the same library.
+# simctl openurl can return while SpringBoard is awaiting confirmation.
+# Keep a single prompt handler on this simulator through both invocations.
+# Synchronize in the test runner's own sandbox, outside the app's library.
 SHORTCUT_BUILD="$(mktemp -d "${TMPDIR:-/tmp}/nocturne-shortcuts.XXXXXX")"
-SHORTCUT_TEST=(
-    xcodebuild -project "$ROOT/ios/ShortcutTests/QuickNote.xcodeproj" -scheme QuickNote
-    -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO
-    -derivedDataPath "$SHORTCUT_BUILD"
-)
-"${SHORTCUT_TEST[@]}" build-for-testing
-"${SHORTCUT_TEST[@]}" test-without-building -only-testing:QuickNoteUITests/QuickNoteTests/testWarmLaunch
+RUNNER_ID="io.github.antimajorana.nocturne.QuickNoteUITests.xctrunner"
+xcodebuild -project "$ROOT/ios/ShortcutTests/QuickNote.xcodeproj" -scheme QuickNote \
+    -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO \
+    -derivedDataPath "$SHORTCUT_BUILD" test &
+SHORTCUT_PID=$!
+for _ in $(seq 1 150); do
+    if RUNNER_DIR="$(xcrun simctl get_app_container "$UDID" "$RUNNER_ID" data 2>/dev/null)" &&
+        [[ -f "$RUNNER_DIR/Documents/ready" ]]; then
+        SHORTCUT_SIGNALS="$RUNNER_DIR/Documents"
+        break
+    fi
+    kill -0 "$SHORTCUT_PID" 2>/dev/null || break
+    sleep 1
+done
+if [[ -z "$SHORTCUT_SIGNALS" ]]; then
+    echo "::error::Quick Note confirmation runner did not start" >&2
+    exit 1
+fi
+
+xcrun simctl openurl "$UDID" "nocturne://quick-note"
 check_quick_note_count 1
-"${SHORTCUT_TEST[@]}" test-without-building -only-testing:QuickNoteUITests/QuickNoteTests/testColdLaunch
+xcrun simctl terminate "$UDID" io.github.antimajorana.nocturne
+xcrun simctl openurl "$UDID" "nocturne://quick-note"
 check_quick_note_count 2
+touch "$SHORTCUT_SIGNALS/finished"
+wait "$SHORTCUT_PID"
+SHORTCUT_PID=""
 if grep -q "PANIC" "$LOG_FILE"; then
     echo "::error::Nocturne panicked during Quick Note launch" >&2
     exit 1
