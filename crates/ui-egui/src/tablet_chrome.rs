@@ -123,13 +123,13 @@ pub struct StudioTopBarOut {
 pub(crate) fn paint_studio_btn_chrome(ui: &Ui, rect: Rect, resp: &egui::Response, active: bool, enabled: bool, t: &Tokens) {
     let pressed = enabled && resp.is_pointer_button_down_on();
     let hovered = enabled && resp.hovered();
-    let r = CornerRadius::same(RADIUS_POPUP);
+    let r = CornerRadius::same(if rect.width() <= STUDIO_TARGET { 22 } else { RADIUS_POPUP });
     if pressed {
         ui.painter().rect_filled(rect, r, t.row_selected);
         ui.painter().rect_stroke(rect, r, Stroke::new(1.5, t.accent), StrokeKind::Inside);
     } else if active {
         ui.painter().rect_filled(rect, r, t.row_selected);
-        ui.painter().rect_stroke(rect, r, Stroke::new(1.0, t.accent), StrokeKind::Inside);
+        ui.painter().rect_stroke(rect.shrink(1.0), r, Stroke::new(1.0, t.accent_text), StrokeKind::Inside);
     } else if hovered {
         ui.painter().rect_filled(rect, r, t.row_hover);
         ui.painter().rect_stroke(rect, r, Stroke::new(1.0, t.border_subtle), StrokeKind::Inside);
@@ -154,7 +154,7 @@ pub(crate) fn studio_icon_btn(ui: &mut Ui, icon: Icon, active: bool, enabled: bo
     } else {
         t.text
     };
-    icons::paint(ui.painter(), Rect::from_center_size(rect.center(), vec2(18.0, 18.0)), icon, fg);
+    icons::paint(ui.painter(), Rect::from_center_size(rect.center(), vec2(22.0, 22.0)), icon, fg);
     if enabled { resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip) } else { resp.on_hover_text(tip) }
 }
 
@@ -189,7 +189,7 @@ pub fn show_top_bar(ui: &mut Ui, input: &StudioTopBarIn<'_>, search: &mut String
     let result = egui::Frame::NONE
         .fill(t.panel)
         .inner_margin(egui::Margin { left: 8, right: 8, top: 5, bottom: 5 })
-        .show(ui, |ui| show_header(ui, width, input, search, focus_search, t, false));
+        .show(ui, |ui| show_header(ui, width, input, search, focus_search, t));
     let rect = result.response.rect;
     ui.painter().hline(rect.x_range(), rect.max.y, Stroke::new(1.0, t.border));
     result.inner
@@ -198,8 +198,7 @@ pub fn show_top_bar(ui: &mut Ui, input: &StudioTopBarIn<'_>, search: &mut String
 /// The narrowest the failure banner is drawn.
 pub const ERROR_BANNER_MIN_WIDTH: f32 = 240.0;
 
-/// Shows a failure on one line at the top of the view, clearing any visible floating header pill,
-/// until tapped away or superseded.
+/// Keep failures at the top and transient library confirmations clear of search.
 pub fn show_error_banner(ctx: &Context, view_rect: Rect, message: &str, is_error: bool, tokens: &Tokens) -> bool {
     let message = message.trim();
     if message.is_empty() {
@@ -207,47 +206,45 @@ pub fn show_error_banner(ctx: &Context, view_rect: Rect, message: &str, is_error
     }
     let margin = egui::Margin { left: 12, right: 12, top: 7, bottom: 7 };
     let widest = (view_rect.width() - 32.0).max(ERROR_BANNER_MIN_WIDTH);
-    let header_clear = ctx
-        .memory(|m| {
-            let id = Id::unique("studio-header-pill");
-            m.areas().visible_layer_ids().iter().any(|l| l.id == id).then(|| m.area_rect(id)).flatten()
-        })
-        .map_or(view_rect.min.y + 56.0, |h| h.max.y + 8.0);
-    let y = (view_rect.min.y + 12.0).max(header_clear).min((view_rect.max.y - 52.0).max(view_rect.min.y + 12.0));
-    let pos = pos2(view_rect.center().x, y);
+    let header = ctx.memory(|m| {
+        let id = Id::unique("studio-header-pill");
+        m.areas().visible_layer_ids().iter().any(|l| l.id == id).then(|| m.area_rect(id)).flatten()
+    });
+    let (anchor, pos) = if !is_error && header.is_none() {
+        (Align2::CENTER_BOTTOM, view_rect.center_bottom() - vec2(0.0, 20.0))
+    } else {
+        let header_clear = header.map_or(view_rect.min.y + 56.0, |h| h.max.y + 8.0);
+        let y = (view_rect.min.y + 12.0).max(header_clear).min((view_rect.max.y - 52.0).max(view_rect.min.y + 12.0));
+        (Align2::CENTER_TOP, pos2(view_rect.center().x, y))
+    };
     let mut dismissed = false;
-    egui::Area::new(Id::unique("studio-error-banner")).order(Order::Foreground).pivot(Align2::CENTER_TOP).fixed_pos(pos).constrain(true).show(
-        ctx,
-        |ui| {
-            let frame = egui::Frame::NONE
-                .fill(tokens.surface_elevated)
-                .stroke(Stroke::new(1.0, if is_error { tokens.warn } else { tokens.border }))
-                .corner_radius(CornerRadius::same(RADIUS_POPUP))
-                .shadow(tokens.shadow_popup())
-                .inner_margin(margin)
-                .show(ui, |ui| {
-                    ui.set_min_width(ERROR_BANNER_MIN_WIDTH - f32::from(margin.left + margin.right));
-                    ui.set_max_width(widest - f32::from(margin.left + margin.right));
-                    ui.add(
-                        egui::Label::new(RichText::new(message).color(if is_error { tokens.warn } else { tokens.text })).truncate().selectable(false),
-                    );
-                });
-            let tap = ui.interact(frame.response.rect, Id::unique("studio-error-banner-tap"), Sense::click());
-            if tap.is_pointer_button_down_on() {
-                ui.painter().rect_stroke(frame.response.rect, CornerRadius::same(RADIUS_POPUP), Stroke::new(1.5, tokens.accent), StrokeKind::Inside);
-            }
-            if tap.has_focus() {
-                ui.painter().rect_stroke(
-                    frame.response.rect.expand(1.5),
-                    CornerRadius::same(RADIUS_POPUP + 2),
-                    Stroke::new(2.0, tokens.accent),
-                    StrokeKind::Outside,
-                );
-            }
-            tap.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, message));
-            dismissed = tap.clicked();
-        },
-    );
+    egui::Area::new(Id::unique("studio-error-banner")).order(Order::Foreground).pivot(anchor).fixed_pos(pos).constrain(true).show(ctx, |ui| {
+        let frame = egui::Frame::NONE
+            .fill(tokens.surface_elevated)
+            .stroke(Stroke::new(1.0, if is_error { tokens.warn } else { tokens.border }))
+            .corner_radius(CornerRadius::same(RADIUS_POPUP))
+            .shadow(tokens.shadow_popup())
+            .inner_margin(margin)
+            .show(ui, |ui| {
+                ui.set_min_width(ERROR_BANNER_MIN_WIDTH - f32::from(margin.left + margin.right));
+                ui.set_max_width(widest - f32::from(margin.left + margin.right));
+                ui.add(egui::Label::new(RichText::new(message).color(if is_error { tokens.warn } else { tokens.text })).truncate().selectable(false));
+            });
+        let tap = ui.interact(frame.response.rect, Id::unique("studio-error-banner-tap"), Sense::click());
+        if tap.is_pointer_button_down_on() {
+            ui.painter().rect_stroke(frame.response.rect, CornerRadius::same(RADIUS_POPUP), Stroke::new(1.5, tokens.accent), StrokeKind::Inside);
+        }
+        if tap.has_focus() {
+            ui.painter().rect_stroke(
+                frame.response.rect.expand(1.5),
+                CornerRadius::same(RADIUS_POPUP + 2),
+                Stroke::new(2.0, tokens.accent),
+                StrokeKind::Outside,
+            );
+        }
+        tap.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, message));
+        dismissed = tap.clicked();
+    });
     dismissed
 }
 
@@ -276,169 +273,7 @@ fn button_row(ui: &mut Ui, icon: Icon, label: &str, t: &Tokens, more: bool) -> b
     r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }
 
-// i18n-ui-text: label
-fn menu_action(ui: &mut Ui, icon: Icon, label: &str, canvas: Option<&Tokens>) -> bool {
-    if let Some(t) = canvas { row(ui, icon, label, t) } else { ui.button(label).clicked() }
-}
-
-/// Shared view menu for the top bar and floating header pill.
-fn view_menu(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, canvas: Option<&Tokens>) {
-    crate::ribbon::mark_popup_open(ui.ctx());
-    ui.set_min_width(210.0);
-    ui.spacing_mut().interact_size.y = ui.spacing().interact_size.y.max(36.0);
-    ui.horizontal_wrapped(|ui| {
-        if ui.button(crate::tl_id!("ui.zoom_out")).clicked() {
-            out.acts.push(Act::Zoom(-1));
-        }
-        // i18n-exempt: 100% is a numeric zoom reset value.
-        if ui.button("100%").clicked() {
-            out.acts.push(Act::Zoom(0));
-            ui.close();
-        }
-        if ui.button(crate::tl_id!("ui.zoom_in")).clicked() {
-            out.acts.push(Act::Zoom(1));
-        }
-    });
-    if menu_action(ui, Icon::ExitFullPage, crate::tl_id!("ui.fit_all_content"), canvas) {
-        out.acts.push(Act::FitAllContent);
-        ui.close();
-    }
-    if menu_action(ui, Icon::PageWidth, crate::tl_id!("ui.page_width"), canvas) {
-        out.acts.push(Act::PageWidth);
-        ui.close();
-    }
-    let mut minimap_on = input.view.show_minimap;
-    if canvas.is_none() && ui.checkbox(&mut minimap_on, crate::tl_id!("ui.show_minimap")).changed() {
-        out.acts.push(Act::ToggleMinimap);
-    }
-    let mut minimized = input.view.tablet_tools_minimized;
-    if ui.checkbox(&mut minimized, crate::tl_id!("ui.minimize_drawing_tools")).changed() {
-        out.acts.push(Act::ToggleTabletTools);
-        ui.close();
-    }
-    ui.separator();
-    ui.add_enabled_ui(input.view.has_page && !input.show_source, |ui| {
-        ui.menu_button(crate::tl_id!("ui.canvas_layout"), |ui| crate::ribbon::canvas_layout_choices(ui, input.view.canvas_layout, &mut out.acts));
-    });
-    if matches!(input.view.pointer, crate::ribbon::Pointer::Lasso | crate::ribbon::Pointer::Pick)
-        && menu_action(ui, Icon::Attach, crate::tl_id!("ui.paste_ink"), canvas)
-    {
-        out.acts.push(Act::InkPaste);
-        ui.close();
-    }
-    let next_rules = match input.view.rules {
-        RuleLines::None => RuleLines::College,
-        RuleLines::College => RuleLines::GridMedium,
-        _ => RuleLines::None,
-    };
-    if menu_action(ui, Icon::Bars, crate::tl_id!("ui.studio_cycle_paper_lines"), canvas) {
-        out.acts.push(Act::RuleLines(next_rules));
-    }
-    if menu_action(ui, Icon::Sun, crate::tl_id!("ui.theme"), canvas) {
-        out.acts.push(Act::OpenThemes);
-        ui.close();
-    }
-}
-
 pub(crate) const STUDIO_TARGET: f32 = 44.0;
-
-fn header_menu(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, canvas: Option<&Tokens>) {
-    crate::ribbon::mark_popup_open(ui.ctx());
-    ui.set_min_width(210.0);
-    ui.spacing_mut().interact_size.y = STUDIO_TARGET;
-    let height = (ui.ctx().content_rect().height() - 130.0).clamp(100.0, 590.0);
-    let mut draw = |ui: &mut Ui| {
-        if canvas.is_none() && ui.button(crate::tl_id!("ui.all_commands")).clicked() {
-            out.acts.push(Act::Tab("Home".into()));
-            ui.close();
-        }
-        let (library, library_label) = match input.library_view {
-            LibraryView::StudioGrid => (LibraryView::ClassicTree, crate::tl_id!("ui.use_classic_tree")),
-            LibraryView::ClassicTree => (LibraryView::StudioGrid, crate::tl_id!("ui.use_library_grid")),
-        };
-        for (icon, label, act) in [
-            (Icon::Folder, crate::tl_id!("ui.file"), Act::File),
-            (Icon::Settings, crate::tl_id!("ui.settings"), Act::Options),
-            (Icon::Ruler, crate::tl_id!("ui.tool_settings"), Act::ToggleToolSettings),
-        ] {
-            if menu_action(ui, icon, label, canvas) {
-                out.acts.push(act);
-                ui.close();
-            }
-        }
-        let source_label = if input.show_source { crate::tl_id!("ui.hide_the_page_source") } else { crate::tl_id!("ui.show_the_page_source") };
-        if ui.add_enabled_ui(input.view.has_page, |ui| menu_action(ui, Icon::Code, source_label, canvas)).inner {
-            out.acts.push(Act::ToggleSource);
-            ui.close();
-        }
-        let sync_label = if input.sync_busy {
-            crate::tl_id!("ui.syncing_short")
-        } else if input.sync_configured {
-            crate::tl_id!("ui.sync_short")
-        } else {
-            crate::tl_id!("ui.kdrive_sync_open_btn")
-        };
-        if menu_action(ui, Icon::Replay, sync_label, canvas) {
-            out.acts.push(Act::OpenCloudSync);
-            ui.close();
-        }
-        if menu_action(ui, Icon::Notebook, library_label, canvas) {
-            out.acts.push(Act::LibraryView(library));
-            ui.close();
-        }
-        ui.separator();
-        if canvas.is_some() {
-            ui.horizontal_wrapped(|ui| {
-                for (forward, label) in [(false, crate::tl_id!("ui.folio_previous_page")), (true, crate::tl_id!("ui.folio_next_page"))] {
-                    if ui.button(label).clicked() {
-                        out.step_page = Some(forward);
-                        ui.close();
-                    }
-                }
-            });
-        }
-        ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(input.can_back, egui::Button::new(crate::tl_id!("ui.back"))).clicked() {
-                out.nav_back = true;
-                ui.close();
-            }
-            if ui.add_enabled(input.can_forward, egui::Button::new(crate::tl_id!("ui.forward"))).clicked() {
-                out.nav_forward = true;
-                ui.close();
-            }
-        });
-        ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(input.view.can_undo, egui::Button::new(crate::tl_id!("ui.undo"))).clicked() {
-                out.acts.push(Act::Undo);
-                ui.close();
-            }
-            if ui.add_enabled(input.view.can_redo || input.view.can_ink_redo, egui::Button::new(crate::tl_id!("ui.redo"))).clicked() {
-                out.acts.push(Act::Redo);
-                ui.close();
-            }
-        });
-        ui.separator();
-        view_menu(ui, input, out, canvas);
-        if input.view.has_page && !input.show_source && canvas.is_none() {
-            ui.horizontal_wrapped(|ui| {
-                if ui.button(crate::tl_id!("ui.folio_focus")).clicked() {
-                    out.focus = true;
-                    ui.close();
-                }
-                if ui.button(crate::tl_id!("ui.canvas_bookmarks_short")).clicked() {
-                    out.bookmarks = true;
-                    ui.close();
-                }
-            });
-        }
-    };
-    if canvas.is_some() {
-        // The canvas menu already supplies the scroll container.
-        draw(ui);
-    } else {
-        egui::ScrollArea::vertical().max_height(height).show(ui, draw);
-    }
-}
 
 // i18n-ui-text: label
 pub(crate) fn studio_more_btn(ui: &mut Ui, active: bool, label: &str, t: &Tokens) -> egui::Response {

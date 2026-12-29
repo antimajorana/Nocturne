@@ -41,7 +41,7 @@ pub fn show_header_pill(
                     .shadow(shadow)
                     .corner_radius(24)
                     .inner_margin(egui::Margin::symmetric(5, 1))
-                    .show(ui, |ui| show_header(ui, width, input, search, focus_search, t, true))
+                    .show(ui, |ui| show_header(ui, width, input, search, focus_search, t))
                     .inner
             });
         bounds = area.response.rect;
@@ -113,7 +113,6 @@ pub(super) fn show_header(
     search: &mut String,
     focus_search: &mut bool,
     t: &Tokens,
-    floating: bool,
 ) -> StudioTopBarOut {
     let mut out = StudioTopBarOut::default();
     let search_id = Id::unique("studio-search-open");
@@ -145,11 +144,7 @@ pub(super) fn show_header(
             }
         }
         let more = studio_more_btn(ui, false, crate::tl_id!("ui.more"), t);
-        if floating {
-            canvas_menu::popup(ui, &more, start.x, input, &mut out, t);
-        } else {
-            egui::Popup::menu(&more).show(|ui| header_menu(ui, input, &mut out, None));
-        }
+        canvas_menu::popup(ui, &more, start.x, input, &mut out, t);
     });
     let search_field = Id::unique(crate::app::SEARCH_FIELD);
     // TextEdit may surrender keyboard focus before reporting the Escape key.

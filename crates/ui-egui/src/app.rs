@@ -11103,7 +11103,15 @@ impl NocturneApp {
             self.ribbon_act(act);
         }
         for act in pill_acts {
+            let opening = !self.tool_settings_open;
+            let recognition = matches!(act, ribbon::Act::DockMathOcr);
             self.ribbon_act(act);
+            if opening && self.tool_settings_open {
+                crate::tool_settings::reset(ui.ctx());
+                if recognition {
+                    crate::tool_settings::reveal_recognition(ui.ctx());
+                }
+            }
         }
         if let Some(mode) = start_ocr.or_else(|| self.pending_math_ocr_start.take()) {
             self.start_math_ocr(ui.ctx(), mode);

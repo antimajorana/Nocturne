@@ -24,12 +24,18 @@ fn gpu() -> std::sync::MutexGuard<'static, ()> {
 
 const CANVAS: f32 = 40.0;
 const SIZE: f32 = 17.0;
-const ALL: [Icon; 68] = [
+const ALL: [Icon; 74] = [
     Icon::Notebook,
     Icon::SectionGroup,
     Icon::SectionGroupOpen,
     Icon::Section,
     Icon::Page,
+    Icon::Folder,
+    Icon::Cloud,
+    Icon::Bookmark,
+    Icon::RecycleBin,
+    Icon::ZoomLock,
+    Icon::Map,
     Icon::PageStack,
     Icon::MoveUp,
     Icon::MoveDown,
@@ -105,6 +111,11 @@ fn name(icon: Icon) -> &'static str {
         Icon::SectionGroupOpen => "section-group-open",
         Icon::Section => "section",
         Icon::Page => "page",
+        Icon::Cloud => "cloud",
+        Icon::Bookmark => "bookmark",
+        Icon::RecycleBin => "recyclebin",
+        Icon::ZoomLock => "zoomlock",
+        Icon::Map => "map",
         Icon::Folder => "folder",
         Icon::PageStack => "page-stack",
         Icon::MoveUp => "move-up",
@@ -207,6 +218,48 @@ fn reference(painter: &Painter, origin: Pos2, color: Color32, icon: Icon, nudge:
             poly(&[(5.0, 3.0), (8.5, 3.0), (8.5, 21.0), (5.0, 21.0)], shade(color, 35)),
             Shape::line_segment([at(11.5, 8.5), at(16.5, 8.5)], thin),
             Shape::line_segment([at(11.5, 12.0), at(16.5, 12.0)], thin),
+        ],
+        Icon::Cloud => vec![closed(&[
+            (6.0, 18.5),
+            (4.1, 18.0),
+            (2.7, 16.5),
+            (2.2, 14.4),
+            (2.7, 12.4),
+            (4.0, 11.0),
+            (5.5, 10.5),
+            (6.0, 8.2),
+            (7.5, 6.3),
+            (9.5, 5.1),
+            (12.0, 4.7),
+            (14.6, 5.2),
+            (16.6, 6.7),
+            (18.0, 9.3),
+            (20.0, 10.1),
+            (21.5, 11.9),
+            (22.0, 14.0),
+            (21.4, 16.2),
+            (19.8, 17.9),
+            (17.7, 18.5),
+        ])],
+        Icon::Bookmark => {
+            vec![closed(&[(6.0, 21.0), (6.0, 5.0), (6.6, 3.8), (7.8, 3.2), (16.2, 3.2), (17.4, 3.8), (18.0, 5.0), (18.0, 21.0), (12.0, 16.8)])]
+        }
+        Icon::RecycleBin => vec![
+            open(&[(5.5, 6.5), (6.6, 20.0), (8.0, 21.0), (16.0, 21.0), (17.4, 20.0), (18.5, 6.5)]),
+            open(&[(9.0, 6.5), (9.0, 3.3), (15.0, 3.3), (15.0, 6.5)]),
+            seg((3.0, 6.5), (21.0, 6.5)),
+            seg((10.0, 10.0), (10.0, 17.5)),
+            seg((14.0, 10.0), (14.0, 17.5)),
+        ],
+        Icon::ZoomLock => vec![
+            closed(&[(5.2, 10.0), (18.8, 10.0), (18.8, 20.5), (5.2, 20.5)]),
+            open(&[(7.6, 10.0), (7.6, 7.1), (8.1, 5.4), (9.8, 3.6), (12.0, 3.0), (14.2, 3.6), (15.9, 5.4), (16.4, 7.1), (16.4, 10.0)]),
+            seg((12.0, 13.4), (12.0, 17.2)),
+        ],
+        Icon::Map => vec![
+            closed(&[(3.0, 6.0), (9.0, 3.8), (15.0, 6.0), (21.0, 3.8), (21.0, 18.0), (15.0, 20.2), (9.0, 18.0), (3.0, 20.2)]),
+            seg((9.0, 3.8), (9.0, 18.0)),
+            seg((15.0, 6.0), (15.0, 20.2)),
         ],
         Icon::Folder => vec![closed(&[(3.0, 7.0), (9.0, 7.0), (11.0, 9.0), (21.0, 9.0), (21.0, 20.0), (3.0, 20.0), (3.0, 7.0)])],
         Icon::Undo => {

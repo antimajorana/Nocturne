@@ -1,5 +1,5 @@
-//! Page actions, recent pages and the paper chooser share a single anchored popover.
-//! Replacing its contents keeps both levels reachable on a phone.
+//! Page and View share one anchored menu. Switching sections never covers the
+//! page with another menu, and returning to the canvas resets the selection.
 use super::*;
 use nocturne_model::NodeColor;
 
@@ -7,8 +7,10 @@ use nocturne_model::NodeColor;
 enum Panel {
     #[default]
     Page,
+    View,
     Template,
     Recents,
+    Layout,
 }
 
 pub(super) fn popup(ui: &Ui, more: &egui::Response, left: f32, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, t: &Tokens) {
@@ -18,13 +20,7 @@ pub(super) fn popup(ui: &Ui, more: &egui::Response, left: f32, input: &StudioTop
         panel = Panel::Page;
     }
     let screen = ui.ctx().content_rect();
-    let width = (screen.width() - 48.0).clamp(
-        150.0,
-        match panel {
-            Panel::Template | Panel::Recents => 320.0,
-            Panel::Page => 272.0,
-        },
-    );
+    let width = (screen.width() - 48.0).clamp(150.0, 300.0);
     let height = (screen.bottom() - more.rect.bottom() - 42.0).max(88.0);
     let frame = egui::Frame::NONE
         .fill(if panel == Panel::Template { t.panel } else { t.surface_elevated })
@@ -43,87 +39,34 @@ pub(super) fn popup(ui: &Ui, more: &egui::Response, left: f32, input: &StudioTop
             crate::ribbon::mark_popup_open(ui.ctx());
             ui.set_width(width);
             ui.set_max_height(height);
-            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
             ui.spacing_mut().interact_size.y = STUDIO_TARGET;
             let previous = panel;
-            // Keep All commands within reach above the software keyboard.
-            // In very short windows the entire list can scroll together.
-            let fixed_footer = previous == Panel::Page && height >= 4.0 * STUDIO_TARGET;
-            let list_height = if fixed_footer { height - STUDIO_TARGET - 10.0 } else { height };
-            egui::ScrollArea::vertical().id_salt(("canvas-menu", panel as u8)).max_height(list_height).show(ui, |ui| {
+            let root = matches!(previous, Panel::Page | Panel::View);
+            let fixed = height >= 4.0 * STUDIO_TARGET;
+            let start = ui.cursor().top();
+            if fixed {
+                section_header(ui, &mut panel, t);
+            }
+            let footer = fixed && root;
+            let list_height = height - (ui.cursor().top() - start) - if footer { STUDIO_TARGET + 10.0 } else { 0.0 };
+            egui::ScrollArea::vertical().id_salt(("canvas-menu", previous as u8)).max_height(list_height).show(ui, |ui| {
                 ui.set_width(width);
-                if panel != Panel::Page {
-                    ui.horizontal(|ui| {
-                        if studio_navigation_btn(ui, false, false, true, crate::tl_id!("ui.canvas_back"), t).clicked() {
-                            panel = Panel::Page;
-                        }
-                        let title = if previous == Panel::Template { crate::tl_id!("ui.paper_title") } else { crate::tl_id!("ui.recent_pages") };
-                        ui.add_sized(vec2(width - 96.0, STUDIO_TARGET), egui::Label::new(RichText::new(title).size(17.0).strong().color(t.strong)));
-                    });
-                    ui.separator();
+                if !fixed {
+                    section_header(ui, &mut panel, t);
                 }
                 match previous {
                     Panel::Template => paper(ui, input, out, t),
                     Panel::Recents => recents(ui, input, out, t),
-                    Panel::Page => {
-                        if row(ui, Icon::PageStack, crate::tl_id!("ui.page_move.title"), t) {
-                            out.move_page = true;
-                            ui.close();
-                        }
-                        if button_row(ui, Icon::Clock, crate::tl_id!("ui.recent_pages"), t, true) {
-                            panel = Panel::Recents;
-                        }
-                        if button_row(ui, Icon::Pen, crate::tl_id!("ui.paper_template"), t, true) {
-                            panel = Panel::Template;
-                        }
-                        let lock = if input.view.zoom_locked { crate::tl_id!("ui.canvas_unlock") } else { crate::tl_id!("ui.canvas_lock") };
-                        if row(ui, Icon::ZoomIn, lock, t) {
-                            out.lock_zoom = true;
-                            ui.close();
-                        }
-                        let map = if !input.view.show_minimap {
-                            crate::tl_id!("ui.show_minimap")
-                        } else if input.map_collapsed {
-                            crate::tl_id!("ui.expand_minimap")
-                        } else {
-                            crate::tl_id!("ui.collapse_minimap")
-                        };
-                        if row(ui, Icon::PageWidth, map, t) {
-                            out.fold_map = true;
-                            ui.close();
-                        }
-                        ui.separator();
-                        if row(ui, Icon::Page, crate::tl_id!("ui.canvas_bookmarks"), t) {
-                            out.bookmarks = true;
-                            ui.close();
-                        }
-                        if row(ui, Icon::Clock, crate::tl_id!("ui.page_versions_2"), t) {
-                            out.acts.push(Act::PageVersions);
-                            ui.close();
-                        }
-                        if row(ui, Icon::Undo, crate::tl_id!("ui.deleted_pages"), t) {
-                            out.acts.push(Act::RecycleBin);
-                            ui.close();
-                        }
-                        if row(ui, Icon::FullPage, crate::tl_id!("ui.folio_focus"), t) {
-                            out.focus = true;
-                            ui.close();
-                        }
-                        ui.separator();
-                        ui.scope(|ui| {
-                            ui.visuals_mut().button_frame = false;
-                            ui.style_mut().text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(15.0));
-                            ui.with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
-                                header_menu(ui, input, out, Some(t));
-                            });
-                        });
-                        if !fixed_footer {
-                            menu_footer(ui, out, t);
-                        }
-                    }
+                    Panel::Layout => crate::ribbon::canvas_layout_choices(ui, input.view.canvas_layout, &mut out.acts),
+                    Panel::Page => page(ui, input, out, &mut panel, t),
+                    Panel::View => view(ui, input, out, &mut panel, t),
+                }
+                if !fixed && root {
+                    menu_footer(ui, out, t);
                 }
             });
-            if fixed_footer {
+            if footer {
                 menu_footer(ui, out, t);
             }
             if previous != panel {
@@ -131,6 +74,237 @@ pub(super) fn popup(ui: &Ui, more: &egui::Response, left: f32, input: &StudioTop
             }
         });
     ui.ctx().data_mut(|d| d.insert_temp(key, panel));
+}
+
+fn section_header(ui: &mut Ui, panel: &mut Panel, t: &Tokens) {
+    let width = ui.available_width();
+    if matches!(panel, Panel::Page | Panel::View) {
+        let tray = Rect::from_min_size(ui.cursor().min, vec2(width, STUDIO_TARGET));
+        ui.painter().rect_filled(tray, 14, t.faint);
+        ui.horizontal(|ui| {
+            for (target, label) in [(Panel::Page, crate::tl_id!("ui.page")), (Panel::View, crate::tl_id!("ui.view"))] {
+                let active = *panel == target;
+                let (r, button) = ui.allocate_exact_size(vec2(width * 0.5, STUDIO_TARGET), Sense::click());
+                button.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, active, label));
+                let edge = if button.has_focus() {
+                    Stroke::new(2.0, t.accent_text)
+                } else if active {
+                    Stroke::new(1.0, t.border_subtle)
+                } else {
+                    Stroke::NONE
+                };
+                let fill = if button.is_pointer_button_down_on() {
+                    t.row_selected
+                } else if active {
+                    t.surface_elevated
+                } else if button.hovered() {
+                    t.row_hover
+                } else {
+                    t.faint
+                };
+                ui.painter().rect(r.shrink(3.0), 11, fill, edge, StrokeKind::Inside);
+                ui.painter_at(r).text(
+                    r.center(),
+                    Align2::CENTER_CENTER,
+                    label,
+                    egui::FontId::proportional(16.0),
+                    if active { t.accent_text } else { t.text },
+                );
+                if button.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    *panel = target;
+                }
+            }
+        });
+        ui.add_space(5.0);
+        return;
+    }
+    let (parent, title) = match panel {
+        Panel::Layout => (Panel::View, crate::tl_id!("ui.canvas_layout")),
+        Panel::Template => (Panel::Page, crate::tl_id!("ui.paper_title")),
+        _ => (Panel::Page, crate::tl_id!("ui.recent_pages")),
+    };
+    ui.horizontal(|ui| {
+        let back = if parent == Panel::View { crate::tl_id!("ui.view") } else { crate::tl_id!("ui.canvas_back") };
+        if studio_navigation_btn(ui, false, false, true, back, t).clicked() {
+            *panel = parent;
+        }
+        ui.add_sized(vec2(width - 88.0, STUDIO_TARGET), egui::Label::new(RichText::new(title).size(17.0).strong().color(t.strong)));
+    });
+    ui.separator();
+}
+
+fn page(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, panel: &mut Panel, t: &Tokens) {
+    if !input.view.has_page || input.show_source {
+        library_choice(ui, input, out, t);
+    }
+    if !history_in_header(ui.ctx().content_rect()) || input.show_source {
+        ui.horizontal(|ui| {
+            let width = ui.available_width() / 2.0;
+            for (enabled, label, act) in [
+                (input.view.can_undo, crate::tl_id!("ui.undo"), Act::Undo),
+                (input.view.can_redo || input.view.can_ink_redo, crate::tl_id!("ui.redo"), Act::Redo),
+            ] {
+                if ui.add_enabled_ui(enabled, |ui| ui.add_sized(vec2(width, STUDIO_TARGET), egui::Button::new(label).frame(false))).inner.clicked() {
+                    out.acts.push(act);
+                    ui.close();
+                }
+            }
+        });
+    }
+    if input.show_source && row(ui, Icon::Code, crate::tl_id!("ui.hide_the_page_source"), t) {
+        out.acts.push(Act::ToggleSource);
+        ui.close();
+    }
+    if button_row(ui, Icon::Clock, crate::tl_id!("ui.recent_pages"), t, true) {
+        *panel = Panel::Recents;
+    }
+    if input.view.has_page {
+        if row(ui, Icon::PageStack, crate::tl_id!("ui.page_move.title"), t) {
+            out.move_page = true;
+            ui.close();
+        }
+        if !input.show_source {
+            if matches!(input.view.pointer, crate::ribbon::Pointer::Lasso | crate::ribbon::Pointer::Pick)
+                && row(ui, Icon::Attach, crate::tl_id!("ui.paste_ink"), t)
+            {
+                out.acts.push(Act::InkPaste);
+                ui.close();
+            }
+            if button_row(ui, Icon::Pen, crate::tl_id!("ui.paper_template"), t, true) {
+                *panel = Panel::Template;
+            }
+            if row(ui, Icon::Bookmark, crate::tl_id!("ui.canvas_bookmarks"), t) {
+                out.bookmarks = true;
+                ui.close();
+            }
+            if row(ui, Icon::FullPage, crate::tl_id!("ui.folio_focus"), t) {
+                out.focus = true;
+                ui.close();
+            }
+        }
+        ui.separator();
+        if row(ui, Icon::Replay, crate::tl_id!("ui.page_versions_2"), t) {
+            out.acts.push(Act::PageVersions);
+            ui.close();
+        }
+    }
+    if row(ui, Icon::RecycleBin, crate::tl_id!("ui.deleted_pages"), t) {
+        out.acts.push(Act::RecycleBin);
+        ui.close();
+    }
+    ui.separator();
+    let sync = if input.sync_busy {
+        crate::tl_id!("ui.syncing_short")
+    } else if input.sync_configured {
+        crate::tl_id!("ui.sync_short")
+    } else {
+        crate::tl_id!("ui.kdrive_sync_open_btn")
+    };
+    ui.horizontal(|ui| {
+        let width = ui.available_width() / 3.0;
+        for (icon, label, act) in [
+            (Icon::Folder, crate::tl_id!("ui.file"), Act::File),
+            (Icon::Cloud, sync, Act::OpenCloudSync),
+            (Icon::Settings, crate::tl_id!("ui.settings"), Act::Options),
+        ] {
+            let text = ui.painter().layout(label.into(), egui::FontId::proportional(14.0), t.text, width - 6.0);
+            let (rect, r) = ui.allocate_exact_size(vec2(width, text.size().y + 40.0), Sense::click());
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+            if r.gained_focus() {
+                r.scroll_to_me(None);
+            }
+            paint_studio_btn_chrome(ui, rect, &r, false, true, t);
+            icons::paint(ui.painter(), Rect::from_center_size(rect.center_top() + vec2(0.0, 18.0), vec2(24.0, 24.0)), icon, t.text);
+            ui.painter().galley(rect.center_top() + vec2(-text.size().x * 0.5, 33.0), text, t.text);
+            if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                out.acts.push(act);
+                ui.close();
+            }
+        }
+    });
+}
+
+fn view(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, panel: &mut Panel, t: &Tokens) {
+    if input.view.has_page && !input.show_source {
+        ui.horizontal(|ui| {
+            if studio_icon_btn(ui, Icon::Minus, false, true, crate::tl_id!("ui.zoom_out"), t).clicked() {
+                out.acts.push(Act::Zoom(-1));
+            }
+            let percent = format!("{}%", input.view.zoom_percent);
+            if ui
+                .add_sized(
+                    vec2(ui.available_width() - STUDIO_TARGET, STUDIO_TARGET),
+                    egui::Button::new(RichText::new(percent).size(16.0).color(t.strong)).frame(false),
+                )
+                .on_hover_text(crate::tl_id!("ui.zoom_to_100"))
+                .clicked()
+            {
+                out.acts.push(Act::Zoom(0));
+            }
+            if studio_icon_btn(ui, Icon::Plus, false, true, crate::tl_id!("ui.zoom_in"), t).clicked() {
+                out.acts.push(Act::Zoom(1));
+            }
+        });
+        let lock = if input.view.zoom_locked { crate::tl_id!("ui.canvas_unlock") } else { crate::tl_id!("ui.canvas_lock") };
+        if row(ui, Icon::ZoomLock, lock, t) {
+            out.lock_zoom = true;
+            ui.close();
+        }
+        let map = if !input.view.show_minimap {
+            crate::tl_id!("ui.show_minimap")
+        } else if input.map_collapsed {
+            crate::tl_id!("ui.expand_minimap")
+        } else {
+            crate::tl_id!("ui.collapse_minimap")
+        };
+        if row(ui, Icon::Map, map, t) {
+            out.fold_map = true;
+            ui.close();
+        }
+        if row(ui, Icon::ExitFullPage, crate::tl_id!("ui.fit_all_content"), t) {
+            out.acts.push(Act::FitAllContent);
+            ui.close();
+        }
+        if row(ui, Icon::PageWidth, crate::tl_id!("ui.page_width"), t) {
+            out.acts.push(Act::PageWidth);
+            ui.close();
+        }
+        if button_row(ui, Icon::Page, crate::tl_id!("ui.canvas_layout"), t, true) {
+            *panel = Panel::Layout;
+        }
+        ui.separator();
+        if row(ui, Icon::Ruler, crate::tl_id!("ui.tool_settings"), t) {
+            out.acts.push(Act::ToggleToolSettings);
+            ui.close();
+        }
+        if row(ui, Icon::Code, crate::tl_id!("ui.show_the_page_source"), t) {
+            out.acts.push(Act::ToggleSource);
+            ui.close();
+        }
+        ui.separator();
+        if crate::tool_settings::switch(ui, crate::tl_id!("ui.minimize_drawing_tools"), input.view.tablet_tools_minimized, t).clicked() {
+            out.acts.push(Act::ToggleTabletTools);
+            ui.close();
+        }
+    }
+    if row(ui, Icon::Sun, crate::tl_id!("ui.theme"), t) {
+        out.acts.push(Act::OpenThemes);
+        ui.close();
+    }
+    if input.view.has_page && !input.show_source {
+        library_choice(ui, input, out, t);
+    }
+}
+
+fn library_choice(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, t: &Tokens) {
+    let (library, label) = match input.library_view {
+        LibraryView::StudioGrid => (LibraryView::ClassicTree, crate::tl_id!("ui.use_classic_tree")),
+        LibraryView::ClassicTree => (LibraryView::StudioGrid, crate::tl_id!("ui.use_library_grid")),
+    };
+    if row(ui, Icon::Notebook, label, t) {
+        out.acts.push(Act::LibraryView(library));
+        ui.close();
+    }
 }
 
 fn menu_footer(ui: &mut Ui, out: &mut StudioTopBarOut, t: &Tokens) {
@@ -142,15 +316,8 @@ fn menu_footer(ui: &mut Ui, out: &mut StudioTopBarOut, t: &Tokens) {
 }
 
 fn recents(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, t: &Tokens) {
-    let mut tabs = input.recent_tabs;
-    if ui
-        .add_sized(
-            vec2(ui.available_width(), STUDIO_TARGET),
-            egui::Checkbox::new(&mut tabs, RichText::new(crate::tl_id!("ui.recent_tabs")).size(16.0).color(t.text)),
-        )
-        .changed()
-    {
-        out.recent_tabs = Some(tabs);
+    if crate::tool_settings::switch(ui, crate::tl_id!("ui.recent_tabs"), input.recent_tabs, t).clicked() {
+        out.recent_tabs = Some(!input.recent_tabs);
     }
     ui.separator();
     for path in input.recent_paths {
@@ -185,6 +352,26 @@ fn recents(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, t
             }
         });
     }
+    ui.separator();
+    // Keep the history controls distinct from the section's reading order.
+    let width = ui.available_width();
+    ui.horizontal_wrapped(|ui| {
+        if studio_navigation_btn(ui, false, true, input.can_back, crate::tl_id!("ui.back"), t).clicked() {
+            out.nav_back = true;
+            ui.close();
+        }
+        if studio_navigation_btn(ui, true, true, input.can_forward, crate::tl_id!("ui.forward"), t).clicked() {
+            out.nav_forward = true;
+            ui.close();
+        }
+        ui.add_space((width - 4.0 * STUDIO_TARGET - 1.0).max(0.0));
+        for (next, label) in [(false, crate::tl_id!("ui.folio_previous_page")), (true, crate::tl_id!("ui.folio_next_page"))] {
+            if studio_navigation_btn(ui, next, false, input.view.has_page, label, t).clicked() {
+                out.step_page = Some(next);
+                ui.close();
+            }
+        }
+    });
 }
 
 fn heading(ui: &mut Ui, text: &str, t: &Tokens) {
@@ -254,4 +441,12 @@ fn paper(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, t: 
             });
         }
     });
+
+    if row(ui, Icon::Bars, crate::tl_id!("ui.studio_cycle_paper_lines"), t) {
+        out.paper = Some(match input.view.rules {
+            RuleLines::None => RuleLines::College,
+            RuleLines::College => RuleLines::GridMedium,
+            _ => RuleLines::None,
+        });
+    }
 }

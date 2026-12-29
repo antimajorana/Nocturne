@@ -11166,6 +11166,13 @@ fn caret_geometry_and_docked_formatting_bar_safety_guards() {
     let source_action = if h.state().show_source() { "Hide the page source" } else { "Show the page source" };
     h.get_by_label("More...").click();
     settle(&mut h);
+    // The full command panel also has a View tab. Choose the one beside Page.
+    let tab = h
+        .query_all_by_label("View")
+        .find(|view| h.query_all_by_label("Page").any(|page| (page.rect().right_center() - view.rect().left_center()).length() < 1.0))
+        .expect("View in the page menu");
+    tab.click();
+    settle(&mut h);
     h.get_by_label(source_action).scroll_to_me();
     settle(&mut h);
     h.get_by_label(source_action).click();

@@ -384,6 +384,7 @@ fn tool_settings_toggles_math_ocr_and_saves_service_without_leaking_keys() {
     click_named(&mut h, "Open pencil case");
     click_named(&mut h, "More drawing tools");
     click_named(&mut h, "Tool settings");
+    click_in_tool_settings(&mut h, "Handwriting & equation recognition");
     click_in_tool_settings(&mut h, "Recognise handwritten equations");
     assert!(h.state().session().ocr_config().enabled);
 

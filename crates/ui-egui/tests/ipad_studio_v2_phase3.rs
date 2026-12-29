@@ -229,9 +229,32 @@ fn tool_settings_holds_the_switches_the_eraser_and_the_bars_edge() {
 }
 
 #[test]
+fn phone_tool_settings_blocks_the_minimap_and_keeps_each_edge_in_reach() {
+    let (_tmp, mut h) = studio("p3-settings-phone");
+    h.set_size(vec2(390.0, 768.0));
+    run(&mut h, "view.minimap", &[("mode", "collapsed")]);
+    open_tool_settings(&mut h);
+
+    let area = area(&h, "infinite-canvas-minimap").expect("the minimap still has a position");
+    assert_ne!(h.ctx.layer_id_at(area.center()).map(|layer| layer.id), Some(egui::Id::unique("infinite-canvas-minimap")));
+
+    let floating = named(&h, "Floating").expect("floating placement");
+    for label in ["Bottom", "Top", "Left", "Right"] {
+        let edge = named(&h, label).expect("edge placement");
+        assert_eq!(edge.center().y, floating.center().y, "{label} fits beside Floating at 390pt");
+    }
+
+    let close = named(&h, "Close").expect("close tool settings").center();
+    click(&mut h, close);
+    assert!(named(&h, "Draw with finger").is_none());
+}
+
+#[test]
 fn tool_settings_hides_and_reorders_the_tools_on_the_bar() {
     let (_tmp, mut h) = studio("p3-settings-roster");
     open_tool_settings(&mut h);
+    let tools = reveal(&mut h, "Tools on the bar");
+    click(&mut h, tools);
     let lasso = reveal(&mut h, "Lasso");
     click(&mut h, lasso);
     assert_eq!(h.state().session().studio_options().roster.write(), "history,write,pens,eraser,-lasso,select,shapes,picture,math_ocr");
@@ -246,6 +269,8 @@ fn tool_settings_hides_and_reorders_the_tools_on_the_bar() {
 fn each_kind_of_pen_keeps_its_own_colours_up_to_twelve() {
     let (_tmp, mut h) = studio("p3-settings-pens");
     open_tool_settings(&mut h);
+    let colors = reveal(&mut h, "Pens and colours");
+    click(&mut h, colors);
     let pens = |h: &Harness<'_, NocturneApp>, tool: nocturne_ink::Tool| h.state().pen_rack().iter().filter(|n| n.tool == tool).count();
     let before = pens(&h, nocturne_ink::Tool::Pencil);
     let total = h.state().pen_rack().len();
@@ -256,9 +281,11 @@ fn each_kind_of_pen_keeps_its_own_colours_up_to_twelve() {
 
     // The new colour is the pen in hand: a colour picked now is its colour.
     let slot = h.state().session().ink_tool_state().rack_index;
-    let swatch = reveal(&mut h, "Pen colour");
+    let colour = nocturne_ui_egui::tablet_chrome::NIB_COLOURS[2];
+    let swatch = reveal(&mut h, &format!("Pen colour {}", colour.hex()));
     click(&mut h, swatch);
     assert_eq!(h.state().pen_rack()[slot].tool, nocturne_ink::Tool::Pencil);
+    assert_eq!(h.state().pen_rack()[slot].colour, colour);
 
     let remove = reveal(&mut h, "Remove a colour from Pencil");
     click(&mut h, remove);
@@ -281,7 +308,8 @@ fn reveal(h: &mut Harness<'_, NocturneApp>, name: &str) -> Pos2 {
     for _ in 0..12 {
         let screen = area(h, "studio-tool-settings").expect("Tool Settings is open");
         let at = named(h, name).unwrap_or_else(|| panic!("{name} is in Tool Settings"));
-        if screen.shrink(6.0).contains_rect(at) {
+        let body = Rect::from_min_max(screen.min + vec2(12.0, 76.0), screen.max - vec2(12.0, 12.0));
+        if body.contains_rect(at) {
             return at.center();
         }
         let over = screen.center();
@@ -335,7 +363,20 @@ fn an_open_page_reaches_the_top_of_the_screen_under_a_small_floating_header() {
         assert!(named(&h, entry).is_some(), "{entry} is directly in the page menu");
     }
     assert!(named(&h, "More options").is_none(), "canvas actions have no second options menu");
-    for entry in ["Back", "Forward", "Use notebook tree", "File", "Settings", "Show the page source", "Fit all content"] {
+    for entry in ["File", "Settings", "Deleted pages", "Cloud Sync…"] {
+        assert!(named(&h, entry).is_some(), "{entry} stays directly reachable");
+    }
+    assert!(named(&h, "Fit all content").is_none());
+    let recent = named(&h, "Recent pages").expect("history").center();
+    click(&mut h, recent);
+    for entry in ["Back", "Forward", "Previous page", "Next page"] {
+        assert!(named(&h, entry).is_some(), "{entry} sits with the recent pages");
+    }
+    let previous = named(&h, "Page menu").expect("back to page menu").center();
+    click(&mut h, previous);
+    let view = named(&h, "View").expect("view controls").center();
+    click(&mut h, view);
+    for entry in ["Use notebook tree", "Show the page source", "Fit all content"] {
         assert!(labelled(&h, |l| l.eq_ignore_ascii_case(entry)).is_some(), "{entry} is in the header's menu");
     }
     assert!(labelled(&h, |l| l.eq_ignore_ascii_case("Switch to classic ribbon")).is_none());
@@ -436,6 +477,8 @@ fn every_colour_added_in_tool_settings_is_on_the_bar() {
     let before = h.state().pen_rack().len();
     assert_eq!(on_bar(&h), before, "every pen of a fresh rack is on the bar");
     open_tool_settings(&mut h);
+    let colors = reveal(&mut h, "Pens and colours");
+    click(&mut h, colors);
     for _ in 0..3 {
         let add = reveal(&mut h, "Add a colour to Pen");
         click(&mut h, add);

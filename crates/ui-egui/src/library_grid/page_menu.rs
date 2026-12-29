@@ -42,7 +42,7 @@ impl LibraryGrid {
         let favourite = session.is_page_favourite(&path, &node.info.id);
         let safe = ctx.content_rect().shrink(GUTTER);
         let width = WIDTH.min(safe.width().max(1.0));
-        let menu_height = 5.0 * ROW + 2.0 * f32::from(PAD) + 10.0;
+        let menu_height = 5.0 * ROW + 2.0 * f32::from(PAD) + 18.0;
         let height = menu_height.min(safe.height().max(1.0));
         let at = menu_origin(safe, menu.anchor, width, height);
         let area = Area::new(Id::unique("library-page-menu"))
@@ -121,19 +121,19 @@ fn menu_rows(ui: &mut Ui, favourite: bool, t: &Tokens) -> Option<Choice> {
     ui.spacing_mut().item_spacing.y = 0.0;
     let favourite_label = if favourite { crate::tl_id!("ui.library.remove_favourite") } else { crate::tl_id!("ui.library.add_favourite") };
     let choices = [
+        (Choice::Favourite, favourite_label, None),
         (Choice::Move, crate::tl_id!("ui.page_move.title"), Some(Icon::Folder)),
         (Choice::Rename, crate::tl_id!("ui.rename"), Some(Icon::Pen)),
         (Choice::Duplicate, crate::tl_id!("ui.duplicate"), Some(Icon::PageStack)),
-        (Choice::Favourite, favourite_label, None),
         (Choice::Delete, crate::tl_id!("ui.delete"), None),
     ];
     let mut result = None;
     for (choice, label, icon) in choices {
-        if matches!(choice, Choice::Delete) {
+        if matches!(choice, Choice::Move | Choice::Delete) {
             let (rule, _) = ui.allocate_exact_size(vec2(ui.available_width(), 8.0), Sense::hover());
             ui.painter().hline(rule.min.x + 7.0..=rule.max.x - 7.0, rule.center().y, Stroke::new(1.0, t.border_subtle));
         }
-        if menu_row(ui, choice, label, icon, t).clicked() {
+        if menu_row(ui, choice, label, icon, favourite, t).clicked() {
             result = Some(choice);
         }
     }
@@ -141,7 +141,7 @@ fn menu_rows(ui: &mut Ui, favourite: bool, t: &Tokens) -> Option<Choice> {
 }
 
 // i18n-ui-text: label
-fn menu_row(ui: &mut Ui, choice: Choice, label: &str, icon: Option<Icon>, t: &Tokens) -> Response {
+fn menu_row(ui: &mut Ui, choice: Choice, label: &str, icon: Option<Icon>, favourite: bool, t: &Tokens) -> Response {
     let (auto_id, rect) = ui.allocate_space(vec2(ui.available_width().max(1.0), ROW));
     let id = if matches!(choice, Choice::Move) { Id::unique(MOVE_ROW) } else { auto_id };
     let response = ui.interact(rect, id, Sense::click());
@@ -170,7 +170,7 @@ fn menu_row(ui: &mut Ui, choice: Choice, label: &str, icon: Option<Icon>, t: &To
     if let Some(icon) = icon {
         icons::paint(&painter, icon_rect, icon, ink);
     } else if matches!(choice, Choice::Favourite) {
-        paint_star(&painter, icon_rect, ink, false);
+        paint_star(&painter, icon_rect, ink, favourite);
     } else {
         paint_trash(&painter, icon_rect.center(), ink);
     }
