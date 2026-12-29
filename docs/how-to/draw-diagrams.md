@@ -12,7 +12,7 @@ you look at it, and nothing is sent anywhere.
 3. **Click the drawing** to put the caret in it. Its source opens to edit, with the drawing still
    above it, and the drawing follows what you type. Click away and it is the drawing again.
 
-**More… > Show the page source** opens the code view, which shows the page's text as it is,
+**… > View > Show the page source** opens the code view, which shows the page's text as it is,
 with no drawing: the place to fix a page by hand.
 
 ## How a diagram is kept

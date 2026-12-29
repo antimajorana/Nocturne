@@ -278,16 +278,20 @@ fn canvas_menu_changes_paper_per_page_and_keeps_navigation_available() {
     h.key_press(egui::Key::Escape);
     h.run();
     click_label(&mut h, "More...");
+    click_label(&mut h, "View");
     click_label(&mut h, "Fold the canvas minimap");
     assert!(h.get_by_label("Expand the canvas minimap").rect().height() >= 44.0);
     click_label(&mut h, "More...");
+    click_label(&mut h, "View");
     click_label(&mut h, "Expand the canvas minimap");
     let before = h.state().zoom_percent();
     click_label(&mut h, "More...");
+    click_label(&mut h, "View");
     click_label(&mut h, "Lock zoom level");
     h.state_mut().apply_external_pinch_zoom(1.5, None);
     assert_eq!(h.state().zoom_percent(), before);
     click_label(&mut h, "More...");
+    click_label(&mut h, "View");
     click_label(&mut h, "Unlock zoom level");
     h.state_mut().apply_external_pinch_zoom(1.5, None);
     assert!(h.state().zoom_percent() > before);
@@ -958,4 +962,35 @@ fn a_page_open_on_the_receiving_device_follows_a_drive_move() {
     h.state_mut().save_open_page();
     assert!(nocturne_store::page::load_page(&moved).expect("received").body.contains("Still editing on the iPad"));
     assert!(!page.exists(), "saving the open note must not recreate its old directory");
+}
+
+#[test]
+fn page_menu_keeps_everyday_actions_in_view_and_separates_layout_controls() {
+    for (os, size) in
+        [(OperatingSystem::IOS, vec2(1180.0, 820.0)), (OperatingSystem::Android, vec2(390.0, 770.0)), (OperatingSystem::Windows, vec2(1024.0, 768.0))]
+    {
+        let (_tmp, _, app, page) = make_ipad_app("folio-switch-menu");
+        let mut h = harness(app);
+        h.ctx.set_os(os);
+        h.set_size(size);
+        h.run();
+        click_label(&mut h, "More...");
+        for label in ["Page", "View", "Recent pages", "Move page", "Deleted pages", "File", "Settings", "Cloud Sync…", "All commands"] {
+            let rect = h.get_by_label(label).rect();
+            assert!(h.ctx.content_rect().contains_rect(rect), "{os:?}: {label} offscreen {rect:?}");
+            assert!(rect.width() >= 43.9 && rect.height() >= 43.9, "{os:?}: {label} too small {rect:?}");
+        }
+        assert!(h.query_by_label("Canvas layout").is_none());
+        click_label(&mut h, "View");
+        assert!(h.query_by_label("Move page").is_none());
+        click_label(&mut h, "Canvas layout");
+        click_label(&mut h, "Portrait pages");
+        assert_eq!(nocturne_store::page::canvas_layout(&page).expect("stored layout"), nocturne_store::page::CanvasLayout::Portrait);
+        click_label(&mut h, "More...");
+        assert!(h.query_by_label("Recent pages").is_some());
+        h.key_press(egui::Key::Escape);
+        h.run();
+        assert!(h.query_by_label("Recent pages").is_none());
+        assert!(h.state().ink_bounds().is_none());
+    }
 }

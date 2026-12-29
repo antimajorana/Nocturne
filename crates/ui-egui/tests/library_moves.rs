@@ -107,6 +107,8 @@ fn move_between_notebooks(width: f32, compact: bool) {
     click(&mut h, ACTIONS);
     click(&mut h, "Add to favourites");
     transfer(&mut h, "Archive", "Move");
+    let notice = h.ctx.memory(|m| m.area_rect(egui::Id::unique("studio-error-banner"))).expect("move confirmation");
+    assert!(notice.top() > h.ctx.content_rect().center().y, "move confirmation stays clear of search: {notice:?}");
 
     assert!(!page.exists(), "Move removed the source folder");
     assert_eq!(read_node(&moved).expect("destination page").id, page_id);

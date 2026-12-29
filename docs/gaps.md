@@ -181,9 +181,9 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
     state survive a restart. Tool settings also offers Floating and the four fixed edges.
     The tools scroll when space runs out. Each pen has its own pressure sensitivity.
   - The stacked pages icon opens Notebook tools. Pin a reference to reveal the Reference tab.
-    The page menu lists recent pages and offers a switch for tabs.
+    The Page menu includes Recent pages, Move page and Deleted pages. Recent pages has a switch for tabs.
     The minimap appears on wide drawing canvases. Folding it leaves an expand button.
-    Smaller screens can enable the minimap in the page menu.
+    Smaller screens can enable the minimap under View in the page menu.
   - A pinned reference is a snapshot. Replace it to pick up source edits. Split view allows
     editing on one side at a time. Use Swap pages to edit the other side.
   - The scratchpad lasts until it is discarded or the app closes. Save it as a new page to keep it.

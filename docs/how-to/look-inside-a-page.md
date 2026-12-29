@@ -6,7 +6,7 @@ for yourself what your notes are made of.
 
 ## Open it and close it
 
-Open **More… > Show the page source**. The file list and viewer take the page's place.
+Open **… > View > Show the page source**. The file list and viewer take the page's place.
 To return to the page, choose **More… > Hide the page source**.
 
 While the code view is open the page is not drawn. There is only one copy of the page you can

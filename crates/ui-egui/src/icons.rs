@@ -22,6 +22,11 @@ pub enum Icon {
     Page,
     /// An open folder with a tab.
     Folder,
+    Cloud,
+    Bookmark,
+    RecycleBin,
+    ZoomLock,
+    Map,
     /// A stack of sheets: a page that has sub-pages, shown while collapsed.
     PageStack,
     /// An arrow showing a page moving earlier among its siblings.
@@ -225,6 +230,48 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             path(&[(14.0, 3.0), (14.0, 8.0), (19.0, 8.0)]),
             line((8.5, 13.0), (15.5, 13.0)),
             line((8.5, 16.5), (15.5, 16.5)),
+        ],
+        Icon::Cloud => vec![closed(&[
+            (6.0, 18.5),
+            (4.1, 18.0),
+            (2.7, 16.5),
+            (2.2, 14.4),
+            (2.7, 12.4),
+            (4.0, 11.0),
+            (5.5, 10.5),
+            (6.0, 8.2),
+            (7.5, 6.3),
+            (9.5, 5.1),
+            (12.0, 4.7),
+            (14.6, 5.2),
+            (16.6, 6.7),
+            (18.0, 9.3),
+            (20.0, 10.1),
+            (21.5, 11.9),
+            (22.0, 14.0),
+            (21.4, 16.2),
+            (19.8, 17.9),
+            (17.7, 18.5),
+        ])],
+        Icon::Bookmark => {
+            vec![closed(&[(6.0, 21.0), (6.0, 5.0), (6.6, 3.8), (7.8, 3.2), (16.2, 3.2), (17.4, 3.8), (18.0, 5.0), (18.0, 21.0), (12.0, 16.8)])]
+        }
+        Icon::RecycleBin => vec![
+            path(&[(5.5, 6.5), (6.6, 20.0), (8.0, 21.0), (16.0, 21.0), (17.4, 20.0), (18.5, 6.5)]),
+            path(&[(9.0, 6.5), (9.0, 3.3), (15.0, 3.3), (15.0, 6.5)]),
+            line((3.0, 6.5), (21.0, 6.5)),
+            line((10.0, 10.0), (10.0, 17.5)),
+            line((14.0, 10.0), (14.0, 17.5)),
+        ],
+        Icon::ZoomLock => vec![
+            closed(&[(5.2, 10.0), (18.8, 10.0), (18.8, 20.5), (5.2, 20.5)]),
+            path(&[(7.6, 10.0), (7.6, 7.1), (8.1, 5.4), (9.8, 3.6), (12.0, 3.0), (14.2, 3.6), (15.9, 5.4), (16.4, 7.1), (16.4, 10.0)]),
+            line((12.0, 13.4), (12.0, 17.2)),
+        ],
+        Icon::Map => vec![
+            closed(&[(3.0, 6.0), (9.0, 3.8), (15.0, 6.0), (21.0, 3.8), (21.0, 18.0), (15.0, 20.2), (9.0, 18.0), (3.0, 20.2)]),
+            line((9.0, 3.8), (9.0, 18.0)),
+            line((15.0, 6.0), (15.0, 20.2)),
         ],
         Icon::Folder => vec![closed(&[(3.0, 7.0), (9.0, 7.0), (11.0, 9.0), (21.0, 9.0), (21.0, 20.0), (3.0, 20.0), (3.0, 7.0)])],
         Icon::PageStack => vec![
@@ -681,13 +728,18 @@ pub fn paint_moon(painter: &Painter, rect: Rect, color: Color32, behind: Color32
 mod tests {
     use super::*;
 
-    pub const ALL: [Icon; 69] = [
+    pub const ALL: [Icon; 74] = [
         Icon::Notebook,
         Icon::SectionGroup,
         Icon::SectionGroupOpen,
         Icon::Section,
         Icon::Page,
         Icon::Folder,
+        Icon::Cloud,
+        Icon::Bookmark,
+        Icon::RecycleBin,
+        Icon::ZoomLock,
+        Icon::Map,
         Icon::PageStack,
         Icon::MoveUp,
         Icon::MoveDown,

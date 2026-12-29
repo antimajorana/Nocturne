@@ -2,7 +2,7 @@
 
 ## Themes
 
-Open **… > Theme**. The **light and dark** modes each offer seven accents, including red,
+Open **… > View > Theme**. The **light and dark** modes each offer seven accents, including red,
 green, yellow, blue, gray, and purple.
 
 A swatch picks that mode: clicking a dark swatch gives you a dark window even if Nocturne was
@@ -20,7 +20,8 @@ Open **… > All commands** to show the full command panel at the bottom of the 
 **Ctrl+F1** on Windows and Linux or **Cmd+F1** on Mac toggles that panel.
 
 Drag the round pen or the open case's handle to any edge. Use the chevron to fold the case and tap the pen to reopen it.
-Tap the handle to open **Tool settings**, choose which tools appear, or select **Floating** to return to the bottom right.
+Tap the handle to open **Tool settings**. Choose **Floating** to return to the bottom right.
+Expand **Tools on the bar** to show, hide or reorder tools. Choose **Pens and colours** to edit your pens.
 
 ## Colours for notebooks and sections
 
@@ -32,11 +33,12 @@ so it travels with the folder.
 
 | Control | What it does |
 |---|---|
-| **… > Show the page source** | Opens the page's files in the code view |
+| **… > View > Show the page source** | Opens the page's files in the code view |
 | **Search all pages** in the floating header | Opens search. Press **Ctrl+F** or **Cmd+F** from the page to focus it |
-| **Notebook tools > Full screen writing** | Hides the controls while you write. Pause to reveal them, then choose **Exit focus** or press **Escape** |
+| **… > Focus** | Hides the controls while you write. Pause to reveal them, then choose **Exit focus** or press **Escape** |
 
-**…** has **Zoom Out**, **Zoom In**, **100%**, **Page Width**, and **Fit All Content**.
+Choose **… > View**. Use **-** or **+** to adjust the zoom. Tap the percentage to reset to 100%.
+**Page Width** and **Fit all content** are in the same view.
 Use **All commands > View** for more page appearance choices, including rule lines and hiding
 the title. Zoom scales the page while keeping the controls at their usual size.
 

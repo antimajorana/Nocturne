@@ -78,7 +78,7 @@ unrecognized formulas visible as text. [Write equations](write-equations.md)
 
 ## The page source
 
-Open **More… > Show the page source**. The code view lists every file the page owns and shows the one you pick. The page file's
+Open **… > View > Show the page source**. The code view lists every file the page owns and shows the one you pick. The page file's
 body can be typed in, and the page is drawn again from it when you close the view. See
 [Look inside a page](look-inside-a-page.md).
 

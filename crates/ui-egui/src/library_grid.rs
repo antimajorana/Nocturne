@@ -61,6 +61,7 @@ pub struct LibraryGrid {
     last_searched: String,
     search_cards: Vec<(PathBuf, String)>,
     thumbs: ThumbCache,
+    sidebar_collapsed: bool,
     drawer_open: bool,
     drawer_focus_pending: bool,
     page_menu: Option<page_menu::PageMenu>,

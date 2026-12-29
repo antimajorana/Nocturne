@@ -1,6 +1,6 @@
 //! Pointer and persistence checks for the Studio library using the real app and notebook store.
 
-use egui::{Event, Key, Modifiers, PointerButton, Pos2, TouchDeviceId, TouchId, TouchPhase, vec2};
+use egui::{Event, Key, Modifiers, PointerButton, Pos2, TouchDeviceId, TouchId, TouchPhase, accesskit::Role, vec2};
 use egui_kittest::{Harness, kittest::Queryable};
 use nocturne_engine::{LibraryView, Output, Params, Session};
 use nocturne_store::{Settings, testing::TempDir};
@@ -56,6 +56,62 @@ fn pointer_click(h: &mut Harness<'_, NocturneApp>, pos: Pos2, button: PointerBut
         h.step();
     }
     h.run_steps(4);
+}
+
+#[test]
+fn phone_and_desktop_keep_creation_and_search_reachable() {
+    for width in [320.0, 390.0, 768.0, 1200.0] {
+        let temp = TempDir::new("library-creation-and-search");
+        let mut session = start_session(&temp);
+        populate(&mut session);
+        let mut h = library(NocturneApp::new(session), width);
+
+        let write = h.get_by_label("Handwrite").rect();
+        let type_note = h.get_by_label("Type").rect();
+        let import = h.get_by_label("Import").rect();
+        assert!(write.width() >= 43.0 && type_note.width() >= 43.0 && import.width() >= 43.0, "creation target width at {width}");
+        assert!(write.max.x <= type_note.min.x && type_note.max.x <= import.min.x, "creation actions stay on one row at {width}");
+        assert_eq!(write.min.y, type_note.min.y);
+        assert_eq!(write.min.y, import.min.y);
+
+        let search = h.get_by_role(Role::TextInput).rect();
+        let more = h.get_by_label("More...").rect();
+        assert_eq!(search.center().y, more.center().y, "search and overflow share the toolbar at {width}");
+        assert!(search.max.x <= more.min.x, "overflow leaves its own target at {width}");
+        pointer_click(&mut h, search.center(), PointerButton::Primary);
+        h.input_mut().events.push(Event::Text("Field Survey".into()));
+        h.run_steps(4);
+        assert_eq!(h.query_all_by_label("Search results").count(), 1);
+        assert_eq!(h.query_all_by_label("Page actions for Field Survey").count(), 1);
+
+        let clear = h.get_by_label("Clear search").rect();
+        assert!(clear.width() >= 43.0 && clear.height() >= 43.0);
+        pointer_click(&mut h, clear.center(), PointerButton::Primary);
+        assert_eq!(h.query_all_by_label("Search results").count(), 0);
+        assert_eq!(h.query_all_by_label("Handwrite").count(), 1);
+    }
+}
+
+#[test]
+fn desktop_sidebar_can_fold_and_reopen_without_switching_sections() {
+    let temp = TempDir::new("library-sidebar-toggle");
+    let mut session = start_session(&temp);
+    populate(&mut session);
+    let mut h = library(NocturneApp::new(session), 1200.0);
+
+    let card = h.get_by_label("Field Survey").rect();
+    let disclosure = h.get_by_label("Collapse Field Notes").rect();
+    assert!(disclosure.width() >= 44.0 && disclosure.height() >= 44.0);
+    let hide = h.get_by_label("Show or hide the notebooks column").rect();
+    assert!(hide.width() >= 44.0 && hide.height() >= 44.0);
+    pointer_click(&mut h, hide.center(), PointerButton::Primary);
+    assert_eq!(h.query_all_by_label("Recents (0)").count(), 0);
+    assert!(h.get_by_label("Field Survey").rect().min.x < card.min.x);
+
+    let show = h.get_by_label("Show the notebooks again").rect();
+    pointer_click(&mut h, show.center(), PointerButton::Primary);
+    assert_eq!(h.query_all_by_label("Recents (0)").count(), 1);
+    assert_eq!(h.get_by_label("Field Survey").rect(), card);
 }
 
 #[test]

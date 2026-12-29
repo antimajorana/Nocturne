@@ -4,11 +4,13 @@ Folio is the shared layout on iPad, Android and PC. It opens automatically, even
 
 ## Find your way around
 
-- Choose a notebook or section in the library. On a small screen, tap **Notebooks** to show the list. Tap **Handwrite** for a blank canvas, **Type** for a text note or **Import** to bring in a file.
+- Choose a notebook or section in the library. On a wide screen, tap the three lines beside the title to hide or show the notebook list. On a small screen, tap **Notebooks**. Tap **Handwrite** for a blank canvas, **Type** for a text note or **Import** to bring in a file.
 - Tap a thumbnail to open a page. Tap its **…** or hold the thumbnail for page actions. Use **Add to favourites** to keep a page in the **Favourites** list on this device.
 - In the top-left corner of a page, the back arrow returns to the library. The stacked pages open **Notebook tools**, **+** adds a page and the magnifying glass opens search. You can also search with **Ctrl+F** or **Cmd+F**.
 - Tap **… > Recent pages** to switch notes without leaving the canvas. The current page is highlighted. Look under the title for its notebook and section. Turn on **Recent page tabs** here to keep your recent pages across the top of the canvas.
-- Scroll down in **…** for **Previous page**, **Next page**, **Settings** and **Cloud Sync**. [Connect Google Drive](google-drive.md) or kDrive here. A configured connection is labelled **Sync**.
+- In **Recent pages**, the left pair of arrows takes you back and forward through your history. The right pair opens the previous or next page in order.
+- Tap **…** for page actions, **File**, **Settings** and **Cloud Sync**. [Connect Google Drive](google-drive.md) or kDrive here. A configured connection is labelled **Sync**.
+- Choose **View** at the top of the same menu to change the zoom, map, canvas layout, theme or drawing tools. Tap **Page** to return.
 - Choose **… > All commands** for editing groups such as **Home**, **Insert**, **Draw** and **View**. Scroll sideways to reach additional commands. Press **Ctrl+F1** to toggle the panel, or use **Close commands**. It starts closed each time you open the app.
 - Adjust the interface size in **Settings**. Use **Tab** and **Shift+Tab** to move between controls, **Enter** to activate a focused button and **Escape** to dismiss a popup. See [Make it yours](make-it-yours.md) for themes and layout choices.
 
@@ -26,17 +28,17 @@ Open **Deleted pages** in the library sidebar or tap **… > Deleted pages** on 
 
 - Tap the round pen to open the pencil case. It starts at the bottom right. Choose a pen, highlighter, eraser or lasso, then tap the chevron to fold the case back into the pen.
 - Drag the round pen to the left, right, top or bottom edge. With the case open, drag its handle. Release when the edge you want lights up. The case stays open or folded as you move it. Nocturne remembers both choices on this device.
-- To change sides without dragging, tap the handle to open **Tool settings**. Choose an edge or **Floating** to return to the bottom corner. Each pen remembers its own **Pressure sensitivity**. A highlighter keeps a constant width.
-- Tap **… > Page colour and template** at the top left. Choose a paper colour and **Blank**, **Grid**, **Ruled** or **Dotted**. Changes apply to the open page. Use **Lock zoom level** to prevent accidental zoom gestures while writing. You can still pan.
+- To change sides without dragging, tap the handle to open **Tool settings**. Choose an edge or **Floating** to return to the bottom corner. Open **Pens and colours** to adjust **Pressure sensitivity** for each pen. A highlighter keeps a constant width.
+- Tap **… > Page colour and template** at the top left. Choose a paper colour and **Blank**, **Grid**, **Ruled** or **Dotted**. Changes apply to the open page. Use **… > View > Lock zoom level** to prevent accidental zoom gestures while writing. You can still pan.
 - Choose **… > Focus** to hide controls while writing. Pause briefly, then tap **Exit focus** or press **Escape**.
-- The mini map appears in the upper right on wide drawing canvases. Tap or drag in it to move around. Tap the inward arrows to shrink it to a **Map** button. Tap that button to expand it again. Hold or right-click the map for navigation options. On smaller screens, choose **… > Show canvas minimap** to turn it on.
+- The mini map appears in the upper right on wide drawing canvases. Tap or drag in it to move around. Tap the inward arrows to shrink it to a **Map** button. Tap that button to expand it again. Hold or right-click the map for navigation options. On smaller screens, choose **… > View > Show canvas minimap** to turn it on.
 - To bookmark a place, pan and zoom there, tap **… > Canvas bookmarks**, name the view and tap **Save view**. Tap its name to return. Reusing the name updates it.
 - Each page remembers its last zoom and position. Views and bookmarks stay on this device.
 - **Scratchpad** puts a temporary, pannable drawing layer over the page. **Save as new page** keeps just the new strokes alongside the original page. **Discard scratchpad** leaves the original alone. Save before quitting the app.
 
 ## Work across pages
 
-**Split page view** opens a second page beside your writing. Drag to pan the second page and use **−**, **+** and **Fit** to zoom it independently. Use **Swap pages** to edit the other page. In a narrow window the second page appears below the first.
+In **Notebook tools**, **Split page view** opens a second page beside your writing. Drag to pan the second page and use **−**, **+** and **Fit** to zoom it independently. Use **Swap pages** to edit the other page. In a narrow window the second page appears below the first.
 
 Select words or lasso ink and tap **Notebook tools > Pin selection or view**. With no selection, it pins the visible area. The floating window holds a snapshot while you change pages. Drag the title to move it. **Go to source** takes you back. Close the window and tap **Reference** to reopen the same snapshot. Use **Pin selection or view** again to replace it.
 

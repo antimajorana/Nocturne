@@ -458,8 +458,10 @@ fn picture_and_math_ocr_are_configurable_dock_tools_with_deterministic_actions()
     assert!(pic_btn.center().x < ocr_btn.center().x, "Insert picture precedes Recognise equation: {pic_btn:?} vs {ocr_btn:?}");
     assert!(in_rect(&h, "Shapes", bar).is_none(), "hidden Shapes tool is omitted from dock");
 
-    // Verify Picture and Math OCR checkboxes exist inside Tool Settings.
+    // Picture and Math OCR can be enabled or hidden in the tool roster.
     open_tool_settings(&mut h);
+    let tools = reveal(&mut h, "Tools on the bar");
+    click(&mut h, tools);
     let _ = reveal(&mut h, "Picture");
     let _ = reveal(&mut h, "Math OCR");
     let close = named(&h, "Close").expect("Close button in Tool Settings").center();
@@ -472,6 +474,7 @@ fn picture_and_math_ocr_are_configurable_dock_tools_with_deterministic_actions()
     let ocr_center = in_rect(&h, "Recognise equation", tool_bar(&h)).expect("Recognise equation button").center();
     click(&mut h, ocr_center);
     assert!(area(&h, "studio-tool-settings").is_some(), "tapping Recognise equation while disabled opens Tool Settings");
+    let _ = reveal(&mut h, "Recognise handwritten equations");
     assert!(!OcrConfig::load(&h.state().session().settings).enabled, "opening Tool Settings must not silently enable Math OCR");
 
     let close_again = named(&h, "Close").expect("Close button in Tool Settings").center();

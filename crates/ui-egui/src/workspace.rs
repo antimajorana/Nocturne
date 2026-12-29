@@ -327,37 +327,36 @@ impl NocturneApp {
         let mut action = None;
         let mut chosen = None;
         let mut bookmark = None;
-        let focused = self.workspace.before_focus.is_some();
         let writable = self.page_is_writable() && !self.show_source;
-        let mut tabs = self.workspace.tabs_visible();
         let tokens = self.tokens;
-        let res = Modal::new(("notebook-tools", panel as u8), title).width(536.0).show(ctx, &tokens, |ui| {
+        let res = Modal::new(("notebook-tools", panel as u8), title).width(536.0).max_height_fraction(0.94).show(ctx, &tokens, |ui| {
             ui.spacing_mut().interact_size.y = 44.0;
             ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
             match panel {
                 Panel::Tools => {
                     let has_printout = self.editor.as_ref().is_some_and(|e| e.blocks.iter().any(is_printout));
                     let mut group = |heading: &str, items: &[(&str, &str, bool)]| {
-                        ui.label(egui::RichText::new(heading).color(tokens.strong).strong());
-                        let n = if ui.available_width() >= 430.0 { 2 } else { 1 };
-                        for row in items.chunks(n) {
-                            ui.horizontal(|ui| {
-                                let width = (ui.available_width() - ui.spacing().item_spacing.x * (n - 1) as f32) / n as f32;
-                                for &(id, label, enabled) in row {
-                                    if tool_button(ui, &tokens, width, id, label, enabled).clicked() {
-                                        action = Some(id.to_string());
+                        ui.label(egui::RichText::new(heading).color(tokens.muted).size(14.0).strong());
+                        egui::Frame::NONE.fill(tokens.faint).corner_radius(14).inner_margin(4).show(ui, |ui| {
+                            ui.spacing_mut().item_spacing = vec2(4.0, 0.0);
+                            let n = if ui.available_width() >= 430.0 { 2 } else { 1 };
+                            for row in items.chunks(n) {
+                                ui.horizontal(|ui| {
+                                    let width = (ui.available_width() - ui.spacing().item_spacing.x * (n - 1) as f32) / n as f32;
+                                    for &(id, label, enabled) in row {
+                                        if tool_button(ui, &tokens, width, id, label, enabled).clicked() {
+                                            action = Some(id.to_string());
+                                        }
                                     }
-                                }
-                            });
-                        }
-                        ui.add_space(6.0);
+                                });
+                            }
+                        });
+                        ui.add_space(2.0);
                     };
                     group(
                         tl_id!("ui.workspace_view"),
                         &[
-                            ("focus", if focused { tl_id!("ui.stop_writing_focus") } else { tl_id!("ui.writing_focus") }, true),
                             ("scratchpad", tl_id!("ui.scratchpad"), true),
-                            ("bookmarks", tl_id!("ui.canvas_bookmarks"), !self.show_source),
                             ("last_stroke", tl_id!("ui.canvas_last_stroke"), self.ink_stroke_count() > 0 && !self.show_source),
                             ("pin", tl_id!("ui.reference_pin"), !self.show_source),
                             (
@@ -369,12 +368,7 @@ impl NocturneApp {
                     );
                     group(
                         tl_id!("ui.page_links"),
-                        &[
-                            ("move", tl_id!("ui.page_move.title"), true),
-                            ("backlinks", tl_id!("ui.backlinks"), true),
-                            ("equation", tl_id!("ui.insert_equation_reference"), writable),
-                            ("commands", tl_id!("ui.all_commands"), true),
-                        ],
+                        &[("backlinks", tl_id!("ui.backlinks"), true), ("equation", tl_id!("ui.insert_equation_reference"), writable)],
                     );
                     group(
                         tl_id!("ui.pdf_section"),
@@ -385,9 +379,6 @@ impl NocturneApp {
                             ("file", tl_id!("ui.file_insert"), writable),
                         ],
                     );
-                    if ui.checkbox(&mut tabs, tl_id!("ui.recent_tabs")).changed() {
-                        action = Some("tabs".into())
-                    }
                 }
                 Panel::Bookmarks => {
                     ui.horizontal(|ui| {
@@ -460,11 +451,8 @@ impl NocturneApp {
         }
         if let Some(action) = action {
             match action.as_str() {
-                "move" => self.open_move_page_dialog(ctx),
                 "backlinks" => self.open_backlinks(),
                 "equation" => self.open_equation_references(),
-                "commands" => self.set_commands_open(true),
-                "bookmarks" => self.dialog = Some(Dialog::NotebookTools(Panel::Bookmarks)),
                 "choose" => self.dialog = Some(Dialog::NotebookTools(Panel::Split)),
                 "export" => self.dialog = Some(Dialog::NotebookTools(Panel::Pdf)),
                 "pdf" => self.ribbon_act(ribbon::Act::AddPrintout),
@@ -472,8 +460,6 @@ impl NocturneApp {
                 "file" => self.ribbon_act(ribbon::Act::AddFile),
                 "annotate" => self.ink_insert(),
                 "write" => self.export_annotations(),
-                "tabs" => self.workspace_action(ctx, "tabs", None, Some(tabs)),
-                "focus" => self.workspace_action(ctx, "focus", None, Some(!focused)),
                 other => self.workspace_action(ctx, other, None, None),
             }
             ctx.request_repaint();
@@ -509,13 +495,10 @@ impl NocturneApp {
 /// of clipping, and keyboard focus is visible without relying on colour alone.
 fn tool_button(ui: &mut Ui, t: &Tokens, width: f32, action: &str, label: &str, enabled: bool) -> egui::Response {
     let icon = match action {
-        "focus" => Icon::FullPage,
         "scratchpad" => Icon::Pen,
-        "bookmarks" => Icon::ListBullet,
         "last_stroke" => Icon::Replay,
         "pin" => Icon::Clip,
         "choose" | "unsplit" => Icon::TableColumn,
-        "move" => Icon::PageStack,
         "backlinks" => Icon::Link,
         "equation" => Icon::Equation,
         "pdf" => Icon::Page,
@@ -525,8 +508,8 @@ fn tool_button(ui: &mut Ui, t: &Tokens, width: f32, action: &str, label: &str, e
         _ => Icon::Bars,
     };
     let text = if enabled { t.text } else { t.disabled };
-    let galley = ui.painter().layout(label.into(), egui::TextStyle::Button.resolve(ui.style()), text, (width - 51.0).max(1.0));
-    let size = vec2(width, (galley.size().y + 14.0).max(46.0));
+    let galley = ui.painter().layout(label.into(), egui::FontId::proportional(15.5), text, (width - 51.0).max(1.0));
+    let size = vec2(width, (galley.size().y + 14.0).max(44.0));
     let (rect, response) = ui.allocate_exact_size(size, if enabled { Sense::click() } else { Sense::hover() });
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
     let painter = ui.painter_at(rect);
@@ -537,11 +520,14 @@ fn tool_button(ui: &mut Ui, t: &Tokens, width: f32, action: &str, label: &str, e
     } else {
         t.faint
     };
-    let edge = if response.has_focus() { egui::Stroke::new(2.0, t.accent_text) } else { egui::Stroke::new(1.0, t.border_subtle) };
+    let edge = if response.has_focus() { egui::Stroke::new(2.0, t.accent_text) } else { egui::Stroke::NONE };
     painter.rect(rect, 9.0, fill, edge, egui::StrokeKind::Inside);
     let centre = pos2(rect.min.x + 21.0, rect.center().y);
-    icons::paint(&painter, Rect::from_center_size(centre, Vec2::splat(18.0)), icon, if enabled { t.accent_text } else { t.disabled });
+    icons::paint(&painter, Rect::from_center_size(centre, Vec2::splat(22.0)), icon, if enabled { t.accent_text } else { t.disabled });
     painter.galley(pos2(rect.min.x + 39.0, centre.y - galley.size().y / 2.0), galley, text);
+    if response.gained_focus() {
+        response.scroll_to_me(None);
+    }
     if enabled { response.on_hover_cursor(egui::CursorIcon::PointingHand) } else { response }
 }
 
@@ -945,7 +931,17 @@ mod tests {
             h.step();
         }
         assert!(matches!(h.state().dialog, Some(Dialog::NotebookTools(Panel::Tools))));
-        h.get_by_label("Full screen writing").click();
+        h.get_by_label("Scratchpad");
+        h.get_by_label("Backlinks");
+        h.get_by_label("Insert Equation Reference");
+        for label in ["Canvas bookmarks", "Move page", "Recent page tabs", "Full screen writing", "All commands"] {
+            assert!(h.query_by_label(label).is_none(), "{label} belongs in the page menu");
+        }
+        h.key_press(Key::Escape);
+        h.run_steps(5);
+        h.get_by_label("More...").click();
+        h.run_steps(5);
+        h.get_by_label("Focus").click();
         for _ in 0..6 {
             h.step();
         }

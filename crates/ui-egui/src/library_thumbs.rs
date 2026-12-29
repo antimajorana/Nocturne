@@ -20,10 +20,10 @@ use std::{
 
 #[path = "library_thumbs/widgets.rs"]
 mod widgets;
-pub(crate) use widgets::{PageCardEvent, SidebarIcon, draw_page_card, page_dots_id, paint_star, sidebar_pill};
+pub(crate) use widgets::{PageCardEvent, SidebarIcon, dots_button, draw_page_card, page_dots_id, paint_star, sidebar_pill};
 
-pub const CARD_MIN_WIDTH: f32 = 132.0;
-pub const CARD_GAP: f32 = 18.0;
+pub const CARD_MIN_WIDTH: f32 = 138.0;
+pub const CARD_GAP: f32 = 20.0;
 const MAX_THUMB_LINES: usize = 8;
 const MAX_THUMB_STROKES: usize = 200;
 const MAX_PTS_PER_STROKE: usize = 32;
@@ -148,9 +148,9 @@ pub fn card_grid_metrics(avail_w: f32) -> (usize, Vec2, f32) {
     let w = avail_w.max(1.0);
     let cols = ((w + CARD_GAP) / (CARD_MIN_WIDTH + CARD_GAP)).floor().clamp(1.0, 5.0) as usize;
     let cell_width = (w - CARD_GAP * (cols.saturating_sub(1) as f32)) / cols as f32;
-    let card_w = cell_width.min(178.0);
-    let preview_h = (card_w * 1.06).clamp(72.0, 188.0);
-    (cols, vec2(card_w, preview_h + 54.0), preview_h)
+    let card_w = cell_width.min(194.0);
+    let preview_h = (card_w * 0.96).clamp(72.0, 186.0);
+    (cols, vec2(card_w, preview_h + 56.0), preview_h)
 }
 
 /// Builds a [`CachedThumb`] from a page folder on disk via `nocturne_store::page`.
@@ -173,9 +173,12 @@ pub fn build_thumb(page_dir: &Path, fallback_title: &str) -> CachedThumb {
 #[must_use]
 pub fn extract_body_lines(blocks: &[Block]) -> Vec<ThumbLine> {
     let mut lines = Vec::new();
-    for block in blocks {
+    for (index, block) in blocks.iter().enumerate() {
         if lines.len() >= MAX_THUMB_LINES {
             break;
+        }
+        if crate::pageedit::is_page_stamp(blocks, index) {
+            continue;
         }
         extract_block_lines(block, &mut lines);
     }
@@ -371,7 +374,7 @@ mod tests {
         let tmp = TempDir::new("library-thumbs-build");
         let page_dir = tmp.path().join("wave-packet-derivation");
         std::fs::create_dir_all(&page_dir).expect("create page dir");
-        let md = "---\ntitle: Wave Packet Derivation\npage-color: blue\npaper: grid-medium\n---\n\n# Group Velocity\n\nDispersion relation notes\n\n![Ink](ink.svg)\n";
+        let md = "---\ntitle: Wave Packet Derivation\npage-color: blue\npaper: grid-medium\n---\n\n# Group Velocity\n\nSaturday, 17 October 2026, 18:29\n\nDispersion relation notes\n\n![Ink](ink.svg)\n";
         std::fs::write(page_dir.join("index.md"), md).expect("write index.md");
         let mut drawing = Drawing::new(620.0, 420.0);
         for (tool, col, w, y) in [(Tool::Pen, Rgb(0x1a, 0x5f, 0xd0), 3.0, 80.0), (Tool::Highlighter, Rgb(0xf2, 0xc9, 0x4c), 14.0, 200.0)] {
