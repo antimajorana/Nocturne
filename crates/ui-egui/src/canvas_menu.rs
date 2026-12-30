@@ -188,6 +188,10 @@ fn page(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, pane
             ui.close();
         }
     }
+    if row(ui, Icon::Notebook, crate::tl_id!("ui.recovery.title"), t) {
+        out.acts.push(Act::Recovery);
+        ui.close();
+    }
     if row(ui, Icon::RecycleBin, crate::tl_id!("ui.deleted_pages"), t) {
         out.acts.push(Act::RecycleBin);
         ui.close();

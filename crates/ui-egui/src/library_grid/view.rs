@@ -565,6 +565,7 @@ fn more_menu(ui: &mut Ui, sync_busy: bool, sync_configured: bool, can_reopen: bo
             ui.close();
         }
         action(ui, crate::tl_id!("ui.deleted_pages"), Act::RecycleBin);
+        action(ui, crate::tl_id!("ui.recovery.title"), Act::Recovery);
         action(ui, crate::tl_id!("ui.use_classic_tree"), Act::LibraryView(LibraryView::ClassicTree));
         ui.separator();
         if sync_configured {

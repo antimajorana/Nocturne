@@ -15,6 +15,8 @@ Short guides for getting work done. Each one is a page; none is longer than a sc
 | [Write right to left](write-right-to-left.md) | Arabic and Hebrew: the three direction controls and where the setting is kept |
 | [Draw with a pen](draw-with-a-pen.md) | Ink: the pens, the eraser, pressure, and what the drawing file holds |
 | [Add pictures and files](add-pictures-and-files.md) | Dropping a file on a page, copying it in or linking to it |
+| [Back up and recover notes](recovery.md) | Preview old handwriting, restore a notebook and review sync conflicts |
+| [Research and citations](research-tools.md) | Find a theorem or equation, follow connections and create a bibliography |
 | [Sync with Google Drive](google-drive.md) | Link an iPad and a computer, or bring in PDFs and pictures from Drive |
 | [Sync a notebook](sync-a-notebook.md) | Putting notebooks in a synced folder, and the rules that keep sync happy |
 | [Choose the page format](choose-the-page-format.md) | HTML or CommonMark, and where the choice is made |

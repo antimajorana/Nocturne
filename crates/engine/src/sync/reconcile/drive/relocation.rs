@@ -17,7 +17,7 @@ pub(super) struct Alignment {
     pub outgoing: Vec<(String, String)>,
 }
 
-fn page_path(rel: &str) -> Option<&str> {
+pub(super) fn page_path(rel: &str) -> Option<&str> {
     let (parent, name) = rel.rsplit_once('/')?;
     if !matches!(name, "index.html" | "index.md") || parent.split('/').any(|p| p.eq_ignore_ascii_case("assets")) {
         return None;

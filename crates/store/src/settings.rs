@@ -61,6 +61,10 @@ pub struct Settings {
     path: PathBuf,
 }
 
+// UI edits and sync completions can update different keys concurrently.
+// Hold this lock across the read/modify/replace sequence, including reset.
+static SETTINGS_WRITER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 impl Settings {
     /// Settings stored in `path` (used by tests and by `NOCTURNE_SETTINGS`).
     pub fn at(path: impl Into<PathBuf>) -> Settings {
@@ -108,12 +112,7 @@ impl Settings {
     }
 
     pub fn set_default_format(&self, format: PageFormat) -> Result<()> {
-        if let Some(dir) = self.path.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| StoreError::io("create", dir, e))?;
-        }
-        let mut map = std::fs::read_to_string(&self.path).map(|t| kv::parse(&t)).unwrap_or_default();
-        map.insert("default_format".into(), format.id().into());
-        std::fs::write(&self.path, kv::render(&map)).map_err(|e| StoreError::io("write", &self.path, e))
+        self.set("default_format", format.id())
     }
 
     /// Any saved setting by key (for example `theme_mode`). Unknown keys are kept by every write.
@@ -128,18 +127,28 @@ impl Settings {
 
     /// Save related preferences in a single rewrite of the settings file.
     pub fn set_many(&self, values: &[(&str, &str)]) -> Result<()> {
+        let _guard = SETTINGS_WRITER.lock().map_err(|_| StoreError::invalid("the settings writer stopped"))?;
         if let Some(dir) = self.path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| StoreError::io("create", dir, e))?;
         }
-        let mut map = std::fs::read_to_string(&self.path).map(|t| kv::parse(&t)).unwrap_or_default();
+        let mut map = match std::fs::read_to_string(&self.path) {
+            Ok(text) => kv::parse(&text),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Default::default(),
+            Err(e) => return Err(StoreError::io("read", &self.path, e)),
+        };
+        if values.iter().all(|(k, v)| map.get(*k).is_some_and(|s| s == *v)) {
+            return Ok(());
+        }
+
         for &(key, value) in values {
             map.insert(key.to_string(), value.to_string());
         }
-        std::fs::write(&self.path, kv::render(&map)).map_err(|e| StoreError::io("write", &self.path, e))
+        crate::page::write_atomic_file(&self.path, &kv::render(&map))
     }
 
     /// Removes all saved application preferences. Missing settings are already at defaults.
     pub fn reset(&self) -> Result<()> {
+        let _guard = SETTINGS_WRITER.lock().map_err(|_| StoreError::invalid("the settings writer stopped"))?;
         match std::fs::remove_file(&self.path) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -224,6 +233,24 @@ mod tests {
         let text = std::fs::read_to_string(&p).expect("read");
         assert!(text.contains("other = \"keep\""));
         assert!(text.contains("default_format = \"cmgfm\""));
+    }
+
+    #[test]
+    fn concurrent_settings_updates_keep_every_key_and_refuse_unreadable_data() {
+        let t = TempDir::new("settings-concurrent");
+        let s = Settings::at(t.path().join("settings.toml"));
+        std::thread::scope(|scope| {
+            for n in 0..10 {
+                let s = &s;
+                scope.spawn(move || s.set(&format!("field_{n}"), "saved").expect("write"));
+            }
+        });
+        for n in 0..10 {
+            assert_eq!(s.get(&format!("field_{n}")).as_deref(), Some("saved"));
+        }
+        std::fs::write(s.path(), [0xff, 0xfe]).expect("unreadable encoding");
+        assert!(s.set("sync", "true").is_err());
+        assert_eq!(std::fs::read(s.path()).expect("unchanged"), [0xff, 0xfe]);
     }
 
     #[test]

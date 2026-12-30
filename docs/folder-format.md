@@ -326,12 +326,19 @@ and are not verified for every sync tool.
 - A page is written to a temporary file next to it and renamed over the original, so a
   crash cannot leave half a page.
 - Pages over 50 MB are refused.
-- Page versions are kept in the page's hidden `.nocturne/versions` folder. At most 50
-  snapshots and 128 MB are retained; snapshots contain the page's main file, not its assets.
+- Page versions live under `.nocturne/versions/<id>/` in the page folder. Version 2
+  saves the index, editable ink and a `version.toml` manifest. The limits are 50
+  versions and 128 MiB per page. Older text-only versions leave existing ink intact.
+  Attachments remain in the live assets folder. A temporary `.nocturne/restore.toml`
+  points to the rollback version until a restore finishes.
+- The notebook's `.nocturne/backups` directory holds verified ZIP archives of its
+  visible files, including attachments. Each ZIP has a `.nocturne-backup.json`
+  manifest with file lengths and SHA-256 digests. These local archives exclude
+  hidden state, including history, deleted pages and earlier backups.
 - Recycled pages, sections and groups are moved into the notebook's hidden
   `.nocturne/recycle-bin` folder. Restore returns an item to its original path and refuses
-  to overwrite a new item there. Emptying an entry permanently deletes it. Deleting an
-  entire notebook is not supported yet.
+  to overwrite a new item there. Emptying an entry permanently deletes it. Deleting a
+  whole notebook also deletes its local history, backups and recycle bin.
 - A page kept as a template (Insert > Page Templates) is a copy of the page's folder, without
   its subpages and its hidden `.nocturne` folder, in `.nocturne/templates/<name>/` in the
   notebooks folder. A page made from it is a copy of that folder with new ids, put last in
@@ -342,9 +349,8 @@ and are not verified for every sync tool.
 
 - A strict HTML subset, and how a free-form canvas would be stored.
 - A portable sync and conflict model for the local page versions and recycle bin.
-- Links between pages by id, and how renames update them. Today a page links to another
-  page or folder by relative path, as it links to its pictures (`../other-page/`), and the
-  app follows such a link; a rename breaks it.
+- Automatic rewriting of relative file links after a rename. Use Copy Link to Page
+  when a page link should follow a move by ID.
 - Tags.
 - Encryption of a section.
 - How `.one` files map onto it. A plan is in `docs/research/onenote-file-format/ms-one-notes.md`.

@@ -15,6 +15,8 @@ mod folio_navigation;
 #[path = "library_batch.rs"]
 mod library_batch;
 
+#[path = "recovery.rs"]
+mod recovery;
 #[path = "workspace.rs"]
 mod workspace;
 
@@ -947,8 +949,10 @@ enum Dialog {
         path: PathBuf,
     },
     ResetPreferences,
+    Recovery(Box<recovery::Panel>),
     PageVersions {
         page: PathBuf,
+        preview: Option<Box<recovery::VersionView>>,
         versions: Vec<nocturne_store::page::Version>,
     },
     RecycleBin {
@@ -1145,6 +1149,7 @@ pub struct NocturneApp {
     editor: Option<Editor>,
     dialog: Option<Dialog>,
     import_job: Option<ImportJob>,
+    recovery: recovery::State,
     sync_job: Option<crate::sync_ui::SyncJob>,
     cached_sync_config: Option<nocturne_engine::SyncConfig>,
     auto_sync_started_on_launch: bool,
@@ -1461,6 +1466,7 @@ impl NocturneApp {
                 None
             },
             import_job: None,
+            recovery: recovery::State::default(),
             sync_job: None,
             cached_sync_config: None,
             auto_sync_started_on_launch: false,
@@ -1888,6 +1894,12 @@ impl NocturneApp {
 
     /// Back to the page before this one.
     fn go_back(&mut self) {
+        if self.is_dirty() {
+            self.save_now();
+            if self.is_dirty() {
+                return;
+            }
+        }
         match self.nav.back(|p| p.exists()) {
             Some(dir) => {
                 self.expand_to(&dir);
@@ -1899,6 +1911,12 @@ impl NocturneApp {
 
     /// Forward to the page after this one.
     fn go_forward(&mut self) {
+        if self.is_dirty() {
+            self.save_now();
+            if self.is_dirty() {
+                return;
+            }
+        }
         match self.nav.forward(|p| p.exists()) {
             Some(dir) => {
                 self.expand_to(&dir);
@@ -3352,7 +3370,7 @@ impl NocturneApp {
         }
         let p = params(&[("path", &path_str(page))]);
         if let Some(Output::Versions(versions)) = self.run("page.versions", &p) {
-            self.dialog = Some(Dialog::PageVersions { page: page.to_path_buf(), versions });
+            self.dialog = Some(Dialog::PageVersions { page: page.to_path_buf(), versions, preview: None });
         }
     }
 
@@ -3434,6 +3452,12 @@ impl NocturneApp {
     // ---------- page open, save ----------
 
     fn open_page(&mut self, dir: &Path) {
+        if self.is_dirty() {
+            self.save_now();
+            if self.is_dirty() {
+                return;
+            }
+        }
         if let Some(notebook) = notebook_for(dir) {
             self.remember_recent_notebook(&notebook);
         }
@@ -3447,8 +3471,11 @@ impl NocturneApp {
     fn open_page_inner(&mut self, dir: &Path) {
         self.history_touches = canvas_gestures::Tracker::default();
         let switching_page = self.editor.as_ref().is_none_or(|e| e.dir != dir);
-        self.page_opened = true;
         self.save_now();
+        if self.is_dirty() {
+            return;
+        }
+        self.page_opened = true;
         self.code = crate::codeview::State::default();
         if let Some(Output::Page(page)) = self.run("page.load", &params(&[("path", &path_str(dir))])) {
             if switching_page {
@@ -3679,7 +3706,9 @@ impl NocturneApp {
                 self.library_grid.invalidate_page(&dir);
                 self.sync_dirty_since_last = true;
                 self.last_local_edit_at = Some(Instant::now());
-                self.say(self.saved_caption(None));
+                if !self.is_dirty() {
+                    self.say(self.saved_caption(None));
+                }
             }
             Ok(_) => {}
             Err(e) => self.fail(&e),
@@ -3695,11 +3724,17 @@ impl NocturneApp {
         }
         let body = ed.body_to_save();
         ed.dirty_since = None;
-        if body == ed.saved_body || ed.saving.as_ref() == Some(&body) {
+        // An undo can return to the last saved text while a different body is
+        // still in flight. Compare against what the last queued write will leave.
+        if &body == ed.saving.as_ref().unwrap_or(&ed.saved_body) {
             return;
         }
-        self.saver.submit(&ed.dir, &body);
-        ed.saving = Some(body);
+        if self.saver.submit(&ed.dir, &body) {
+            ed.saving = Some(body);
+        } else {
+            ed.dirty_since = Some(Instant::now());
+            self.save_now();
+        }
     }
 
     /// Takes in the autosaves that have finished, waiting for all of them if `wait`. A save that
@@ -3715,9 +3750,6 @@ impl NocturneApp {
                 Ok(ts) => {
                     if let Some(ed) = here {
                         ed.last_saved = Some(ts);
-                        if ed.saving.as_ref() == Some(&saved.body) {
-                            ed.saving = None;
-                        }
                         ed.saved_body = saved.body;
                     }
                     self.library_grid.invalidate_page(&saved.dir);
@@ -3728,13 +3760,21 @@ impl NocturneApp {
                 }
                 Err(e) => {
                     if let Some(ed) = here {
-                        ed.saving = None;
                         ed.dirty_since.get_or_insert_with(Instant::now);
                     }
                     self.status = crate::i18n::format_message_id("ui.could_not_complete_the_action_error", &[("error", &e)]);
                     self.status_is_error = true;
                 }
             }
+        }
+        // A body can repeat in a sequence such as edit, undo, redo. Its first
+        // acknowledgement does not mean the last write has finished. Once the queue
+        // drains, retry if it ended without acknowledging the final body.
+        if !self.saver.busy()
+            && let Some(ed) = self.editor.as_mut()
+            && ed.saving.take().is_some_and(|body| body != ed.saved_body)
+        {
+            ed.dirty_since.get_or_insert_with(Instant::now);
         }
     }
 
@@ -4097,6 +4137,9 @@ impl NocturneApp {
             Act::NewNotebook => self.open_new_notebook_dialog(),
             Act::CloseNotebook(path) => {
                 self.save_now();
+                if self.is_dirty() {
+                    return;
+                }
                 let was_showing = self.editor.as_ref().is_some_and(|ed| ed.dir.starts_with(&path));
                 if matches!(self.run("notebook.close", &params(&[("path", &path_str(&path))])), Some(Output::Text(ref result)) if result == "closed")
                 {
@@ -4740,15 +4783,20 @@ impl NocturneApp {
     }
 
     pub fn start_background_sync(&mut self, ctx: &Context) {
+        if self.recovery.publishing() {
+            if self.sync_by_hand {
+                self.complain(crate::tl_id!("ui.recovery.working"));
+                self.sync_by_hand = false;
+            }
+            return;
+        }
         if self.sync_job.is_some() {
             return;
         }
         // Flush any dirty open page and ink before scanning local files so in-memory edits are included!
         self.save_now();
-        if let Some(pad) = self.pad.as_mut()
-            && pad.dirty
-        {
-            let _ = pad.save();
+        if self.is_dirty() {
+            return;
         }
         let cfg = nocturne_engine::SyncConfig::load(&self.session.settings);
         let root = self.session.root().to_path_buf();
@@ -4819,10 +4867,13 @@ impl NocturneApp {
             Ok(staged) => {
                 // Flush any edits made while the sync worker was in flight BEFORE applying staged downloads!
                 self.save_now();
-                if let Some(pad) = self.pad.as_mut()
-                    && pad.dirty
-                {
-                    let _ = pad.save();
+                if self.is_dirty() {
+                    self.sync_dirty_since_last = true;
+                    self.last_local_edit_at = Some(Instant::now());
+                    if let Some(Dialog::CloudSync(ref mut form)) = self.dialog {
+                        form.last_message = Some((self.status.clone(), true));
+                    }
+                    return;
                 }
                 if let Some(discovered) = staged.discovered_drive_id {
                     let mut cfg = nocturne_engine::SyncConfig::load(&self.session.settings);
@@ -5238,6 +5289,9 @@ impl NocturneApp {
 
     fn open_notebook_from_path(&mut self, path: &Path) {
         self.save_now();
+        if self.is_dirty() {
+            return;
+        }
         let path_text = path_str(path);
         if let Some(Output::Path(opened)) = self.run("notebook.open", &params(&[("path", &path_text)])) {
             self.remember_recent_notebook(&opened);
@@ -5866,13 +5920,10 @@ impl NocturneApp {
         match act {
             ribbon::Act::File => self.backstage = Some("Info"),
             ribbon::Act::Options => self.backstage = Some("Options"),
+            ribbon::Act::Recovery => self.open_recovery(false),
             ribbon::Act::PageVersions => {
-                self.save_now();
                 if let Some(page) = self.editor.as_ref().map(|e| e.dir.clone()) {
-                    let p = params(&[("path", &path_str(&page))]);
-                    if let Some(Output::Versions(versions)) = self.run("page.versions", &p) {
-                        self.dialog = Some(Dialog::PageVersions { page, versions });
-                    }
+                    self.show_page_versions(&page);
                 }
             }
             ribbon::Act::RecycleBin => {
@@ -6582,6 +6633,10 @@ impl NocturneApp {
             }
             Ok(()) => {}
             Err(error) => self.complain(&crate::i18n::format_message_id("ui.cannot_write_the_drawing_error", &[("error", &error.to_string())])),
+        }
+        if !self.pad.as_ref().is_some_and(crate::inkpad::Pad::has_unsaved_changes) {
+            self.sync_dirty_since_last = true;
+            self.last_local_edit_at = Some(Instant::now());
         }
         if references_may_change {
             self.tell_kept_ink();
@@ -7469,10 +7524,8 @@ impl NocturneApp {
         self.leave_writing_focus();
         self.set_commands_open(false);
         self.save_now();
-        if let Some(pad) = self.pad.as_mut()
-            && pad.dirty
-        {
-            let _ = pad.save();
+        if self.is_dirty() {
+            return;
         }
         if let Some(dir) = self.editor.as_ref().map(|e| e.dir.clone()) {
             self.remember_closed(&dir, true);
@@ -7558,6 +7611,7 @@ impl NocturneApp {
             Some(Dialog::MathOcrSetup(form)) if is("math-ocr-key") => (form.key.as_str(), None),
             Some(Dialog::NotebookTools(workspace::Panel::Study)) if is("pdf-reader-search") => (self.workspace.reader_search(), None),
             Some(Dialog::NotebookTools(workspace::Panel::Bookmarks)) if is("canvas-bookmark-name") => (self.workspace.name.as_str(), None),
+            Some(Dialog::NotebookTools(panel)) => (self.workspace.research_text(*panel, focused)?, None),
             Some(Dialog::CloudSync(_)) if egui::TextEdit::load_state(ctx, focused).is_some() => ("", None),
             Some(_) => return None,
             None => {
@@ -11317,10 +11371,10 @@ impl NocturneApp {
     }
 
     fn page_save_state(&self, ed: &Editor) -> String {
-        if ed.dirty_since.is_some() || ed.saving.is_some() {
+        if ed.dirty_since.is_some() || ed.saving.is_some() || self.pad.as_ref().is_some_and(crate::inkpad::Pad::has_unsaved_changes) {
             crate::tl_id!("ui.editing").into()
         } else {
-            self.saved_caption(ed.last_saved.as_deref())
+            self.saved_caption(ed.last_saved.as_deref().map(|ts| nocturne_model::time::long_from_iso(ts).unwrap_or_else(|| ts.to_owned())).as_deref())
         }
     }
 
@@ -12418,6 +12472,9 @@ impl NocturneApp {
                     keep = false;
                 }
                 if go {
+                    self.save_now();
+                }
+                if go && !self.is_dirty() {
                     let path = path.clone();
                     let was_open = self.editor.as_ref().and_then(|editor| notebook_for(&editor.dir)).is_some_and(|notebook| notebook == path);
                     log::info!("DeleteNotebook dialog: deleting {:?}", path);
@@ -12486,6 +12543,9 @@ impl NocturneApp {
                     keep = false;
                 }
                 if go {
+                    self.save_now();
+                }
+                if go && !self.is_dirty() {
                     let was_open = self.editor.as_ref().is_some_and(|e| e.dir == *path || e.dir.starts_with(&*path));
                     let was_selected = self.selected.as_ref().is_some_and(|s| *s == *path || s.starts_with(&*path));
                     if is_notebook {
@@ -12542,56 +12602,8 @@ impl NocturneApp {
                     keep = false;
                 }
             }
-            Dialog::PageVersions { page, versions } => {
-                let mut restore: Option<String> = None;
-                let res = crate::modal::Modal::new("page-versions-modal", crate::tl_id!("ui.page_versions_2"))
-                    .backdrop_id("page-versions-modal-backdrop")
-                    .width(480.0)
-                    .show_with_footer(
-                        ctx,
-                        &tokens,
-                        |ui| {
-                            ui.label(crate::tl_id!("ui.saved_copies_of_this_page"));
-                            ui.add_space(6.0);
-                            if versions.is_empty() {
-                                ui.label(
-                                    egui::RichText::new(crate::tl_id!("ui.no_saved_versions_yet_nocturne_keeps_a_copy_when_th_aa2e25acad"))
-                                        .color(tokens.muted),
-                                );
-                            } else {
-                                for version in versions.iter() {
-                                    ui.horizontal_wrapped(|ui| {
-                                        ui.label(&version.created);
-                                        let size = (version.bytes.div_ceil(1024)).to_string();
-                                        let size = crate::i18n::format_message_id("ui.size_kb", &[("size", &size)]);
-                                        ui.label(egui::RichText::new(size).small().color(tokens.muted));
-                                        if crate::modal::primary_button(ui, crate::tl_id!("ui.restore"), &tokens).clicked() {
-                                            restore = Some(version.id.clone());
-                                        }
-                                    });
-                                    ui.add_space(4.0);
-                                }
-                            }
-                        },
-                        |ui| {
-                            ui.horizontal(|ui| {
-                                if crate::modal::secondary_button(ui, crate::tl_id!("ui.close"), &tokens).clicked() {
-                                    keep = false;
-                                }
-                            });
-                        },
-                    );
-                if res.closed {
-                    keep = false;
-                }
-                if let Some(id) = restore {
-                    if self.run("page.version.restore", &params(&[("path", &path_str(page)), ("id", &id)])).is_some() {
-                        self.open_page(page);
-                        self.say(crate::tl_id!("ui.restored_the_saved_page_version"));
-                    }
-                    keep = false;
-                }
-            }
+            Dialog::PageVersions { page, versions, preview } => keep = self.version_panel(ctx, page, versions, preview),
+            Dialog::Recovery(panel) => keep = self.recovery_panel(ctx, panel),
             Dialog::RecycleBin { notebooks, error } => {
                 use crate::modal::{ButtonKind, touch_button};
                 let mut restore = None;
@@ -12748,6 +12760,10 @@ impl NocturneApp {
                 let supported = self.session.sync_http().is_supported() && self.session.sync_secrets().is_supported();
                 let busy = self.sync_job.is_some();
                 let out = crate::sync_ui::show_sync_dialog(ctx, form, supported, busy, &tokens);
+                if out.review {
+                    self.open_recovery(true);
+                    keep = false;
+                }
                 if out.cancel_running
                     && let Some(job) = self.sync_job.as_ref()
                 {
@@ -13224,10 +13240,13 @@ impl NocturneApp {
                 let id = text("command").ok_or("missing command")?;
                 let params = nocturne_engine::params_from_json(p.get("params"));
                 self.save_now();
-                if let Some(pad) = self.pad.as_mut()
-                    && pad.dirty
+                if self.is_dirty() {
+                    return Err(self.status.clone());
+                }
+                if (self.recovery.publishing() || self.sync_job.is_some())
+                    && matches!(id, "backup.restore" | "sync.conflict.recover" | "page.version.restore" | "sync.now")
                 {
-                    let _ = pad.save();
+                    return Err(crate::tl_id!("ui.recovery.working").to_owned());
                 }
                 let open_before = self.editor.as_ref().map(|ed| {
                     let page_file = nocturne_store::tree::page_file(&ed.dir).and_then(|(_, f)| std::fs::read(&f).ok().map(|b| (f, b)));
@@ -13238,7 +13257,15 @@ impl NocturneApp {
                     (ed.dir.clone(), page_file, (node_toml, node_bytes), (ink_svg, ink_bytes))
                 });
                 let out = self.session.run(id, &params).map_err(|e| e.to_string())?;
-                if id == "view.workspace" {
+                if id == "ui.recovery" {
+                    self.open_recovery(false);
+                } else if matches!(id, "ui.research" | "ui.citations") {
+                    self.open_research_tools(id == "ui.citations");
+                } else if matches!(id, "backup.restore" | "sync.conflict.recover") {
+                    self.library_grid.invalidate_all();
+                    self.sync_dirty_since_last = true;
+                    self.last_local_edit_at = Some(Instant::now());
+                } else if id == "view.workspace" {
                     self.apply_workspace_action(ctx, &out);
                 } else if id == "view.canvas"
                     && let Some(dir) = self.editor.as_ref().map(|ed| ed.dir.clone())
@@ -13682,6 +13709,20 @@ impl NocturneApp {
         strips.into_iter().filter(|r| r.is_positive()).map(|r| (r, colour)).collect()
     }
 
+    /// Closing from any screen must wait for pending writes. If a write
+    /// failed, keep the editor alive for a retry.
+    fn save_for_close(&mut self, ctx: &Context) -> bool {
+        if !ctx.input(|i| i.viewport().close_requested()) {
+            return false;
+        }
+        self.save_now();
+        if self.is_dirty() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            return false;
+        }
+        true
+    }
+
     pub fn show(&mut self, ui: &mut Ui) {
         // egui's root `Ui` covers the whole window, the parts under a phone's status and
         // navigation bars included. Everything is laid out inside the safe area instead
@@ -13754,6 +13795,7 @@ impl NocturneApp {
         self.poll_import(ctx);
         self.poll_ink_save(ctx);
         self.poll_sync(ctx);
+        self.poll_recovery(ctx);
         self.poll_ocr_model_download();
         if let Some(mode) = self.pending_math_ocr_start.take() {
             self.start_math_ocr(ctx, mode);
@@ -13787,9 +13829,7 @@ impl NocturneApp {
             self.dialogs(ctx);
             self.import_progress(ctx);
             self.frame_edges(ctx);
-            if ctx.input(|i| i.viewport().close_requested()) {
-                self.save_now();
-            }
+            self.save_for_close(ctx);
             self.take_saves(false);
             if self.saver.busy() {
                 ctx.request_repaint_after(std::time::Duration::from_millis(50));
@@ -13941,11 +13981,7 @@ impl NocturneApp {
         self.dialogs(ctx);
         self.import_progress(ctx);
         self.frame_edges(ctx);
-        // Closing the window writes the page first, and waits for an autosave still being
-        // written: what was typed in the moment before closing is not lost.
-        if ctx.input(|i| i.viewport().close_requested()) {
-            self.save_now();
-        }
+        self.save_for_close(ctx);
         self.take_saves(false);
         if self.saver.busy() {
             ctx.request_repaint_after(std::time::Duration::from_millis(50));
@@ -16440,6 +16476,81 @@ mod m2_regression_tests {
                 "Android finger must still draw ink when finger_drawing is enabled"
             );
         }
+    }
+
+    #[test]
+    fn safety_and_research_commands_open_the_expected_tools() {
+        let (_t, mut app, _sample) = setup_app("control-research", "Open a tool\n");
+        let ctx = Context::default();
+        for command in ["ui.recovery", "ui.research", "ui.citations"] {
+            app.control_method(&ctx, "engine.execute", &serde_json::json!({"command":command})).expect("registered tool");
+            assert!(matches!(
+                (command, app.dialog.take()),
+                ("ui.recovery", Some(Dialog::Recovery(_)))
+                    | ("ui.research", Some(Dialog::NotebookTools(workspace::Panel::Research)))
+                    | ("ui.citations", Some(Dialog::NotebookTools(workspace::Panel::Citations)))
+            ));
+        }
+    }
+
+    #[test]
+    fn undo_while_autosave_is_writing_persists_the_last_edit() {
+        let (_t, mut app, sample) = setup_app("undo-in-flight", "Original\n");
+        let body = app.editor.as_ref().expect("editor").saved_body.clone();
+        app.set_body("Interim\n");
+        app.save_in_background();
+        app.set_body(&body);
+        app.save_in_background();
+        // Another redo/undo pair can repeat both pending bodies.
+        app.set_body("Interim\n");
+        app.save_in_background();
+        app.take_saves(false);
+        app.set_body(&body);
+        app.save_in_background();
+        app.save_now();
+        assert!(!app.is_dirty());
+        assert_eq!(nocturne_store::page::load_page(&sample.md_page).expect("reload").body, body);
+    }
+
+    #[test]
+    fn failed_save_cancels_window_close_from_the_editor_and_file_screen() {
+        let (_t, mut app, sample) = setup_app("failed-close", "Original\n");
+        let ctx = egui::Context::default();
+        let versions = sample.md_page.join(".nocturne/versions");
+        std::fs::rename(&versions, versions.with_file_name("hold")).expect("hold previous versions");
+        std::fs::write(&versions, "blocked").expect("simulate unavailable history");
+        app.set_body("Unsaved work\n");
+        for screen in [None, Some("info")] {
+            app.backstage = screen;
+            let mut input = egui::RawInput::default();
+            input.viewports.entry(egui::ViewportId::ROOT).or_default().events.push(egui::ViewportEvent::Close);
+            let mut frame = ctx.run_ui(input, |ui| app.show(ui));
+            frame.textures_delta.clear();
+            assert!(frame.viewport_output[&egui::ViewportId::ROOT].commands.iter().any(|cmd| matches!(cmd, egui::ViewportCommand::CancelClose)));
+            assert!(app.is_dirty());
+            assert_eq!(app.body(), Some("Unsaved work\n"));
+        }
+    }
+
+    #[test]
+    fn failed_save_keeps_edits_open_until_retry_succeeds() {
+        let (t, mut app, sample) = setup_app("failed-navigation", "Original\n");
+        let versions = sample.md_page.join(".nocturne/versions");
+        let hold = t.path().join("hold");
+        std::fs::rename(&versions, &hold).expect("hold previous versions");
+        std::fs::write(&versions, "blocked").expect("simulate unavailable history");
+        app.set_body("Unsaved work\n");
+        app.save_in_background();
+        app.open_page(&sample.html_page);
+        assert!(app.is_dirty() && app.status_is_error);
+        app.close_to_library();
+        assert_eq!(app.body(), Some("Unsaved work\n"));
+        assert_eq!(app.editor.as_ref().expect("editor").dir, sample.md_page);
+        std::fs::remove_file(&versions).expect("unblock history");
+        std::fs::rename(&hold, &versions).expect("put history back");
+        app.open_page(&sample.html_page);
+        assert_eq!(app.editor.as_ref().expect("editor").dir, sample.html_page);
+        assert_eq!(nocturne_store::page::load_page(&sample.md_page).expect("reload").body, "Unsaved work\n");
     }
 
     #[test]

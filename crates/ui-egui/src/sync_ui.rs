@@ -89,6 +89,7 @@ impl CloudSyncForm {
 
 #[derive(Default)]
 pub struct CloudSyncDialogOut {
+    pub review: bool,
     pub save_only: bool,
     pub save_and_sync_now: bool,
     pub disconnect_drive: bool,
@@ -139,6 +140,7 @@ pub fn show_sync_dialog(ctx: &Context, form: &mut CloudSyncForm, supported: bool
                     ui.add_enabled_ui(!sync_busy, |ui| {
                         out.disconnect_drive = form.drive.draw(ui, tokens, &mut form.last_message);
                     });
+                    out.review |= modal::secondary_button(ui, crate::tl_id!("ui.recovery.review"), tokens).clicked();
                     if let Some((ref msg, is_err)) = form.last_message {
                         ui.add_space(8.0);
                         ui.label(RichText::new(msg).color(if is_err { tokens.warn } else { tokens.muted }));
@@ -232,6 +234,7 @@ pub fn show_sync_dialog(ctx: &Context, form: &mut CloudSyncForm, supported: bool
                     ui.checkbox(&mut form.auto_sync, crate::tl_id!("ui.kdrive_auto_sync_label"));
                 });
 
+                out.review |= modal::secondary_button(ui, crate::tl_id!("ui.recovery.review"), tokens).clicked();
                 if let Some((ref msg, is_err)) = form.last_message {
                     ui.add_space(8.0);
                     ui.label(RichText::new(msg).color(if is_err { tokens.warn } else { tokens.muted }));

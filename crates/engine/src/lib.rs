@@ -13,10 +13,12 @@
 pub mod annotated_pdf;
 pub mod canvas;
 mod commands;
+pub mod conflicts;
 mod error;
 mod json;
 pub mod ocr;
 pub mod reading;
+pub mod recovery;
 pub mod sample;
 mod session;
 pub mod sync;

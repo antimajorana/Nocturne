@@ -164,6 +164,32 @@ fn a_copy_keeps_both_pages_and_sync_still_restores_an_ordinary_missing_page() {
 }
 
 #[test]
+fn a_recycled_page_stays_deleted_locally_until_its_remote_subtree_changes() {
+    for format in PageFormat::ALL {
+        let test = TempDir::new("drive-recycled-page");
+        let (sender, receiver, doc) = prepare_devices(&test, format);
+        let original_id = node_id(&sender.root().join(SOURCE_PAGE));
+        nocturne_store::recycle::delete(&receiver.root().join("source"), &receiver.root().join(SOURCE_PAGE)).expect("recycle page");
+        for _ in 0..2 {
+            sync(&receiver, &doc);
+            assert_no_source(&receiver);
+        }
+        let fresh = open_device(&test, "fresh");
+        sync(&fresh, &doc);
+        assert_eq!(node_id(&fresh.root().join(SOURCE_PAGE)), original_id);
+        fs::write(sender.root().join(SOURCE_PAGE).join(ATTACHMENT), b"new remote attachment").expect("edit remote attachment");
+        sync(&sender, &doc);
+        sync(&receiver, &doc);
+        let restored = receiver.root().join(SOURCE_PAGE);
+        assert_eq!(node_id(&restored), original_id);
+        assert!(page::load_page(&restored).is_ok());
+        assert!(page::load_page(&restored.join(SUBPAGE)).is_ok());
+        assert_eq!(fs::read(restored.join(ATTACHMENT)).expect("attachment"), b"new remote attachment");
+        assert!(sync(&receiver, &doc).conflicts.is_empty());
+    }
+}
+
+#[test]
 fn a_receivers_concurrent_page_edit_conflicts_at_the_new_path() {
     for format in PageFormat::ALL {
         let test = TempDir::new("drive-move-receiver-conflict");
@@ -213,4 +239,27 @@ fn a_new_destination_created_after_staging_prevents_the_rename() {
     assert_eq!(fs::read_to_string(target.join("draft.txt")).expect("unrelated draft"), "Keep this");
     assert!(receiver.root().join(SOURCE_PAGE).join(ATTACHMENT).is_file());
     assert!(tree::read_node(&target).is_none());
+}
+
+#[test]
+fn unfinished_page_restore_blocks_staging_and_apply_until_recovered() {
+    for format in PageFormat::ALL {
+        let test = TempDir::new("drive-pending-restore");
+        let (sender, receiver, doc) = prepare_devices(&test, format);
+        let local = receiver.root().join(SOURCE_PAGE);
+        save_edit(&local, format, "Local work before interrupted restore");
+        let checkpoint = page::versions(&local).expect("checkpoint")[0].id.clone();
+        save_edit(&sender.root().join(SOURCE_PAGE), format, "Remote work");
+        sync(&sender, &doc);
+        let staged = stage(&receiver, &doc);
+        let before = fs::read(local.join(format.file_name())).expect("local file");
+        fs::write(local.join(".nocturne/restore.toml"), format!("backup = \"{checkpoint}\"\n")).expect("pending journal");
+        assert!(matches!(apply_staged_sync(staged, &receiver.settings), Err(crate::sync::SyncError::SafetyRefused(_))));
+        assert!(matches!(stage_drive_sync(receiver.root(), &receiver.settings, &doc, None, None), Err(crate::sync::SyncError::SafetyRefused(_))));
+        assert_eq!(fs::read(local.join(format.file_name())).expect("preserved file"), before);
+        page::load_page(&local).expect("finish interrupted restore");
+        let report = sync(&receiver, &doc);
+        assert!(report.conflicts.is_empty());
+        assert!(page::load_page(&local).expect("remote page").body.contains("Remote work"));
+    }
 }
