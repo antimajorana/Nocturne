@@ -208,11 +208,20 @@ pub fn recover(root: &Path, conflict: &Conflict, title: &str) -> io::Result<Path
 
 fn notebook_root(root: &Path) -> io::Result<PathBuf> {
     let absolute = if root.is_absolute() { root.to_path_buf() } else { std::env::current_dir()?.join(root) };
+    if !absolute.is_absolute() {
+        return Err(bad("The notebook path has no filesystem root"));
+    }
     let mut checked = PathBuf::new();
     for component in absolute.components() {
         match component {
             Component::CurDir => continue,
             Component::ParentDir => return Err(bad("Notebook paths cannot contain parent traversal")),
+            // Windows canonical paths start with a verbatim drive or UNC
+            // prefix. It only names a directory once RootDir is appended.
+            Component::Prefix(_) => {
+                checked.push(component.as_os_str());
+                continue;
+            }
             _ => checked.push(component.as_os_str()),
         }
         if !fs::symlink_metadata(&checked)?.is_dir() {
@@ -604,7 +613,10 @@ mod tests {
     fn setup(label: &str, format: PageFormat) -> (TempDir, PathBuf, PathBuf) {
         let temp = TempDir::new(label);
         let settings = Settings::at(temp.path().join("settings.toml"));
-        let notebook = ops::create_notebook(temp.path(), "Notebook", Some(format), &settings).expect("notebook");
+        // Match Session::new: macOS temporary paths can begin at the /var
+        // symlink, and Windows sessions use a verbatim drive path.
+        let root = fs::canonicalize(temp.path()).expect("resolve the test workspace");
+        let notebook = ops::create_notebook(&root, "Notebook", Some(format), &settings).expect("notebook");
         let section = ops::create_node(&notebook, "Section", NodeKind::Section, None, &settings).expect("section");
         let page = ops::create_node(&section, "Page", NodeKind::Page, Some(format), &settings).expect("page");
         (temp, notebook, page)
@@ -640,6 +652,19 @@ mod tests {
             }
         }
         files
+    }
+
+    #[test]
+    fn conflict_review_accepts_the_canonical_notebook_path_used_by_sessions() {
+        let (_temp, notebook, page) = setup("canonical-conflict", PageFormat::Cmgfm);
+        let incoming = incoming_page(&page, PageFormat::Cmgfm, "incoming words");
+        let canonical = fs::canonicalize(&notebook).expect("canonical notebook");
+        let rows = list(&canonical).expect("list via canonical path");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].path, fs::canonicalize(&incoming).expect("canonical file"));
+        assert!(preview(&canonical, &rows[0]).expect("preview").1.contains("incoming words"));
+        let recovered = recover(&canonical, &rows[0], "Recovered").expect("recover on the canonical volume");
+        assert_eq!(page::load_page(&recovered).expect("reopen").body.trim(), "incoming words");
     }
 
     #[test]
@@ -838,7 +863,7 @@ mod tests {
         symlink(&outside, page.join("assets/linked.bin")).expect("attachment symlink");
         assert!(recover(&notebook, &conflict, "Refused").is_err());
         assert_eq!(fs::read(outside).expect("outside unchanged"), b"outside data");
-        let alias = temp.path().join("notebook-alias");
+        let alias = notebook.with_file_name("notebook-alias");
         symlink(&notebook, &alias).expect("notebook symlink");
         assert!(list(&alias).is_err());
     }
