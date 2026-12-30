@@ -20,7 +20,9 @@ use std::{
 
 #[path = "library_thumbs/widgets.rs"]
 mod widgets;
-pub(crate) use widgets::{PageCardEvent, SidebarIcon, dots_button, draw_page_card, page_dots_id, paint_star, sidebar_pill};
+pub(crate) use widgets::{
+    PageCardEvent, SidebarIcon, dots_button, draw_page_card, page_dots_id, paint_star, paint_thumb_lines, paint_thumb_strokes, sidebar_pill,
+};
 
 pub const CARD_MIN_WIDTH: f32 = 138.0;
 pub const CARD_GAP: f32 = 20.0;
@@ -38,6 +40,7 @@ pub enum ImportKind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LibraryAction {
     Rename { path: PathBuf, title: String },
+    SetColor { path: PathBuf, color: Option<NodeColor> },
     Delete { path: PathBuf, title: String, count: usize },
     NewPage { section: PathBuf },
     NewSection { parent: PathBuf, parent_kind: NodeKind },
@@ -66,6 +69,8 @@ pub struct CachedThumb {
     pub aspect: f32,
     pub lines: Vec<ThumbLine>,
     pub strokes: Vec<ThumbStroke>,
+    /// A small cached raster of the first printout page, when present.
+    pub printout: Option<std::sync::Arc<egui::ColorImage>>,
 }
 
 type FileStamp = (u64, Option<SystemTime>);
@@ -158,15 +163,35 @@ pub fn card_grid_metrics(avail_w: f32) -> (usize, Vec2, f32) {
 pub fn build_thumb(page_dir: &Path, fallback_title: &str) -> CachedThumb {
     let (paper, raw_colour) = nocturne_store::page::appearance(page_dir).ok().unwrap_or((None, None));
     let page_colour = raw_colour.as_deref().and_then(NodeColor::parse);
-    let (mut title, mut lines) = (fallback_title.to_string(), Vec::new());
+    let (mut title, mut lines, mut printout) = (fallback_title.to_string(), Vec::new(), None);
     if let Ok(page) = nocturne_store::page::load_page(page_dir) {
         if !page.title.trim().is_empty() {
             title = page.title;
         }
-        lines = extract_body_lines(&boxes::read(page.format, &page.body).0);
+        let blocks = boxes::read(page.format, &page.body).0;
+        lines = extract_body_lines(&blocks);
+        printout = blocks.iter().find_map(|block| {
+            let Block::Image { src, .. } = block else { return None };
+            if !src.contains(".printout-") {
+                return None;
+            }
+            let (_, _, bytes) = crate::imagemenu::validate_and_read_image(page_dir, src).ok()?;
+            if bytes.len() > 20 * 1024 * 1024 {
+                return None;
+            }
+            let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?;
+            let mut limits = image::Limits::default();
+            limits.max_image_width = Some(8192);
+            limits.max_image_height = Some(8192);
+            limits.max_alloc = Some(128 * 1024 * 1024);
+            reader.limits(limits);
+            let decoded = reader.decode().ok()?;
+            let image = decoded.thumbnail(decoded.width().min(240), decoded.height().min(240)).to_rgba8();
+            Some(std::sync::Arc::new(egui::ColorImage::from_rgba_unmultiplied([image.width() as usize, image.height() as usize], image.as_raw())))
+        });
     }
     let (aspect, strokes) = nocturne_store::page::load_ink_drawing(page_dir).map_or((620.0 / 420.0, Vec::new()), |d| normalize_drawing(&d));
-    CachedThumb { title, paper, page_colour, aspect, lines, strokes }
+    CachedThumb { title, paper, page_colour, aspect, lines, strokes, printout }
 }
 
 /// Extracts up to `MAX_THUMB_LINES` compact text lines from parsed page blocks, omitting `ink.svg` placeholders.
@@ -367,6 +392,22 @@ mod tests {
             assert!(row_width <= width + 0.01, "{columns} cards exceed {width} points");
             assert!(size.y >= preview_height + 44.0, "title and management control stay below the preview");
         }
+    }
+
+    #[test]
+    fn printout_thumbnail_uses_the_real_page_image() {
+        let tmp = TempDir::new("library-printout-thumb");
+        let page = tmp.path().join("page");
+        std::fs::create_dir_all(page.join("assets")).expect("create assets");
+        std::fs::write(page.join("index.md"), "---\ntitle: Printed\n---\n\n![Printout page 1](assets/test.pdf.printout-001.png)\n")
+            .expect("write page");
+        image::RgbaImage::from_pixel(100, 160, image::Rgba([25, 75, 120, 255]))
+            .save(page.join("assets/test.pdf.printout-001.png"))
+            .expect("write image");
+        let thumb = build_thumb(&page, "Printed");
+        let image = thumb.printout.expect("printout image");
+        assert_eq!(image.size, [100, 160]);
+        assert_eq!(image.pixels[0], egui::Color32::from_rgb(25, 75, 120));
     }
 
     #[test]

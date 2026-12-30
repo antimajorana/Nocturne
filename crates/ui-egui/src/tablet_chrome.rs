@@ -91,6 +91,7 @@ pub struct StudioTopBarIn<'a> {
     pub map_collapsed: bool,
     pub recent_tabs: bool,
     pub recent_paths: &'a [std::path::PathBuf],
+    pub recently_closed: Option<&'a std::path::Path>,
     pub tree: &'a [nocturne_store::tree::Node],
     pub active_page: Option<&'a std::path::Path>,
     pub view: View<'a>,

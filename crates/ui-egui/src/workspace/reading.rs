@@ -1,0 +1,426 @@
+//! Navigation, annotations and selectable text for the current page's printouts.
+use super::*;
+use crate::modal::{ButtonKind, touch_button};
+use ::std::collections::HashMap;
+use nocturne_engine::{annotated_pdf::Sheet, reading::ReadingPage};
+
+#[derive(Default, PartialEq, Eq, Clone, Copy)]
+enum Tab {
+    #[default]
+    Pages,
+    Outline,
+    Marks,
+}
+
+#[derive(Default)]
+pub(super) struct Reader {
+    rows: Vec<Row>,
+    tab: Tab,
+    query: String,
+    current: Option<usize>,
+    selection: Option<[usize; 2]>,
+    copied: bool,
+}
+
+impl Reader {
+    pub(super) fn search(&self) -> &str {
+        &self.query
+    }
+}
+
+struct Row {
+    sheet: Sheet,
+    page: Option<ReadingPage>,
+    ink: usize,
+    notes: Vec<String>,
+}
+
+enum Action {
+    Open(usize),
+    Insert(usize),
+    Copy(String),
+    Mark(Option<[usize; 2]>),
+}
+
+struct Note {
+    block: usize,
+    frame: Rect,
+    text: String,
+    size: f32,
+}
+
+fn bounds(sheet: &Sheet, margin: u32) -> Rect {
+    Rect::from_min_size(pos2(sheet.x, sheet.y), vec2(sheet.width, sheet.height)).expand2(vec2(sheet.width * margin as f32 / 100.0, 0.0))
+}
+
+impl NocturneApp {
+    fn sheet_notes(&self) -> Vec<Note> {
+        let Some(ed) = self.editor.as_ref() else { return vec![] };
+        self.workspace
+            .text_frames
+            .iter()
+            .filter_map(|(index, frame)| {
+                let block = ed.blocks.get(*index)?;
+                if !frame.is_positive() || !frame.is_finite() || pageedit::is_page_stamp(&ed.blocks, *index) {
+                    return None;
+                }
+                // The linked source file sits immediately above its first printout.
+                // Its layout bounds may touch the sheet, but it is not an annotation.
+                if let Block::Paragraph(spans) = block
+                    && let Some(Block::Image { src, .. }) = ed.blocks.get(*index + 1)
+                    && let Some((original, _)) = src.rsplit_once(".printout-")
+                    && spans.iter().any(|span| span.link.as_deref() == Some(original))
+                {
+                    return None;
+                }
+                let size = match block {
+                    Block::Heading { level, .. } => match level {
+                        1 => 28.0,
+                        2 => 22.0,
+                        3 => 18.0,
+                        _ => 16.0,
+                    },
+                    Block::Paragraph(_) | Block::Item { .. } | Block::Quote(_) | Block::Code { .. } => 14.5,
+                    _ => return None,
+                };
+                let text = pageedit::caret_text(block).replace('\u{fffc}', "");
+                if text.trim().is_empty() {
+                    return None;
+                }
+                Some(Note { block: *index, frame: *frame, text, size })
+            })
+            .collect()
+    }
+
+    pub(super) fn typed_pdf_notes(&self, ctx: &Context) -> Option<Value> {
+        let mut notes = Vec::new();
+        for note in self.sheet_notes() {
+            let Note { block, frame, text, size } = note;
+            if !self.workspace.sheets.iter().any(|sheet| bounds(sheet, self.workspace.margin).intersect(frame).is_positive()) {
+                continue;
+            }
+            let mut item = json!({"text": text,"x":frame.left(),"y":frame.top(),"size":size,"width":frame.width()});
+            {
+                let ed = self.editor.as_ref()?;
+                let mut job = match ed.blocks.get(block)? {
+                    Block::Paragraph(spans) | Block::Item { spans, .. } | Block::Quote(spans) | Block::Heading { spans, .. } => {
+                        let mut job = preview::job_at_width(ctx, spans, size, egui::Color32::BLACK, &self.tokens, ed.page_dir, frame.width());
+                        job.justify = ed.justified.strength_of(block).is_some();
+                        job
+                    }
+                    _ => egui::text::LayoutJob::simple(text.clone(), egui::FontId::monospace(size), egui::Color32::BLACK, frame.width()),
+                };
+                for section in &mut job.sections {
+                    section.format.background = egui::Color32::TRANSPARENT;
+                }
+                let (png, w, h) = typography::raster(ctx, job)?;
+                item["png"] = json!(png);
+                item["width"] = json!(w);
+                item["height"] = json!(h);
+            }
+            notes.push(item);
+        }
+        Some(Value::Array(notes))
+    }
+
+    pub(super) fn read_beside_new_notes(&mut self, ctx: &Context) {
+        self.save_now();
+        if self.is_dirty() {
+            return;
+        }
+        let Some(original) = self.editor.as_ref().map(|ed| ed.dir.clone()) else { return };
+        if let Some(parent) = original.parent()
+            && let Some(new) = self.create_note_in(parent, true)
+            && self.editor.as_ref().is_some_and(|e| e.dir == new)
+        {
+            self.workspace_action(ctx, "split", Some(&original), None);
+            self.remember_split();
+        }
+    }
+
+    pub(super) fn open_reader(&mut self) {
+        self.save_now();
+        if self.is_dirty() {
+            return;
+        }
+        let Some(ed) = self.editor.as_ref() else { return };
+        let sheets = self.workspace.ordered_sheets();
+        if sheets.is_empty() || sheets.len() != ed.blocks.iter().filter(|b| is_printout(b)).count() {
+            self.complain(tl_id!("ui.pdf_not_ready"));
+            return;
+        }
+        let args = params(&[("path", &path_str(&ed.dir))]);
+        let Some(Output::Json(raw)) = self.run("page.pdf_text", &args) else { return };
+        let Ok(pages) = serde_json::from_value::<Vec<ReadingPage>>(raw) else { return };
+        let mut sources: HashMap<_, _> = pages.into_iter().map(|p| (p.src.clone(), p)).collect();
+        let ink = self.pad.as_ref().map(Pad::stroke_bounds).unwrap_or_default();
+        let notes = self.sheet_notes();
+        let rows = sheets
+            .into_iter()
+            .map(|sheet| {
+                let area = bounds(&sheet, self.workspace.margin);
+                let ink = ink.iter().filter(|b| area.intersects(Rect::from_min_max(pos2(b[0], b[1]), pos2(b[2], b[3])))).count();
+                let notes = notes.iter().filter(|n| area.intersect(n.frame).is_positive()).map(|n| n.text.clone()).collect();
+                let page = sources.remove(&sheet.src);
+                Row { sheet, page, ink, notes }
+            })
+            .collect();
+        self.workspace.reader = Reader { rows, ..Default::default() };
+        self.dialog = Some(Dialog::NotebookTools(Panel::Study));
+    }
+
+    pub(super) fn study_printout(&mut self, ctx: &Context) -> bool {
+        let t = self.tokens;
+        let writable = self.page_is_writable() && !self.show_source;
+        let reader = &mut self.workspace.reader;
+        let mut action = None;
+        let res = Modal::new(("pdf-study", reader.current), tl_id!("ui.pdf_study")).width(580.).max_height_fraction(0.94).show(ctx, &t, |ui| {
+            ui.spacing_mut().interact_size.y = 44.;
+            ui.spacing_mut().item_spacing = vec2(8., 6.);
+            if let Some(index) = reader.current
+                && let Some(page) = reader.rows.get(index).and_then(|r| r.page.as_ref())
+            {
+                ui.horizontal_wrapped(|ui| {
+                    if touch_button(ui, tl_id!("ui.back"), ButtonKind::Secondary, true, &t).clicked() {
+                        reader.current = None;
+                    }
+                    if touch_button(ui, &format!("{} {}", tl_id!("ui.page"), index + 1), ButtonKind::Secondary, true, &t).clicked() {
+                        action = Some(Action::Open(index));
+                    }
+                    if !page.highlights.is_empty() && touch_button(ui, tl_id!("ui.pdf_unmark"), ButtonKind::Secondary, true, &t).clicked() {
+                        action = Some(Action::Mark(None));
+                    }
+                });
+                ui.label(egui::RichText::new(tl_id!("ui.pdf_highlight_help")).color(t.muted));
+                let text_id = Id::new(("pdf-text", &page.key));
+                ui.horizontal_wrapped(|ui| {
+                    if touch_button(ui, tl_id!("ui.pdf_select_all"), ButtonKind::Secondary, true, &t).clicked() {
+                        let end = page.text.chars().count();
+                        let mut state = egui::TextEdit::load_state(ui.ctx(), text_id).unwrap_or_default();
+                        state.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(end))));
+                        state.store(ui.ctx(), text_id);
+                        ui.memory_mut(|m| m.request_focus(text_id));
+                        reader.selection = Some([0, end]);
+                        reader.copied = false;
+                    }
+                    if touch_button(ui, tl_id!("ui.copy"), ButtonKind::Secondary, reader.selection.is_some(), &t).clicked()
+                        && let Some(range) = reader.selection
+                    {
+                        action = Some(Action::Copy(passage(&page.text, range)));
+                    }
+                    if touch_button(ui, tl_id!("ui.highlight"), ButtonKind::Secondary, reader.selection.is_some(), &t).clicked() {
+                        action = Some(Action::Mark(reader.selection));
+                    }
+                    if reader.copied {
+                        ui.label(tl_id!("ui.pdf_copied"));
+                    }
+                });
+                let mut text = page.text.as_str();
+                let mut layout = |ui: &Ui, buf: &dyn egui::TextBuffer, width: f32| {
+                    let job = highlighted_text(buf.as_str(), &page.highlights, t.text, width);
+                    ui.fonts_mut(|fonts| fonts.layout_job(job))
+                };
+                let out = egui::TextEdit::multiline(&mut text).id(text_id).desired_width(ui.available_width()).layouter(&mut layout).show(ui);
+                if let Some(cursor) = out.cursor_range.filter(|_| out.response.has_focus() || out.response.dragged()) {
+                    let range = cursor.as_sorted_char_range();
+                    let selection = (!range.is_empty()).then_some([range.start.0, range.end.0]);
+                    if selection != reader.selection {
+                        reader.selection = selection;
+                        reader.copied = false;
+                    }
+                }
+                return;
+            }
+            ui.horizontal_wrapped(|ui| {
+                for (tab, label) in
+                    [(Tab::Pages, tl_id!("ui.pdf_sheets")), (Tab::Outline, tl_id!("ui.pdf_outline")), (Tab::Marks, tl_id!("ui.pdf_marks"))]
+                {
+                    ui.selectable_value(&mut reader.tab, tab, egui::RichText::new(label).size(15.0));
+                }
+            });
+            ui.add(
+                egui::TextEdit::singleline(&mut reader.query)
+                    .id(Id::unique("pdf-reader-search"))
+                    .hint_text(tl_id!("ui.search"))
+                    .desired_width(ui.available_width())
+                    .char_limit(180),
+            );
+            let needle = reader.query.trim().to_lowercase();
+            let mut count = 0;
+            for (index, row) in reader.rows.iter().enumerate() {
+                let Some(detail) = row.description(reader.tab, &needle) else { continue };
+                count += 1;
+                ui.push_id(index, |ui| {
+                    egui::Frame::NONE.fill(t.faint).corner_radius(14).inner_margin(10).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        let label = if row.sheet.src.starts_with("assets/leaf-") { tl_id!("ui.pdf_leaf") } else { tl_id!("ui.page") };
+                        let title = format!("{} {}", label, index + 1);
+                        let title = if detail.is_empty() { title } else { format!("{title}   ·   {detail}") };
+                        if ui
+                            .add_sized(
+                                vec2(ui.available_width(), 44.0),
+                                egui::Button::new(egui::RichText::new(title).size(15.0).color(t.text).strong())
+                                    .fill(t.panel)
+                                    .stroke(egui::Stroke::NONE)
+                                    .corner_radius(10)
+                                    .wrap(),
+                            )
+                            .clicked()
+                        {
+                            action = Some(Action::Open(index));
+                        }
+                        ui.horizontal_wrapped(|ui| {
+                            if row.page.as_ref().is_some_and(|p| !p.text.is_empty())
+                                && touch_button(ui, tl_id!("ui.pdf_text_read"), ButtonKind::Secondary, true, &t).clicked()
+                            {
+                                reader.current = Some(index);
+                                reader.selection = None;
+                                reader.copied = false;
+                            }
+                            if writable && touch_button(ui, tl_id!("ui.pdf_write_after"), ButtonKind::Secondary, true, &t).clicked() {
+                                action = Some(Action::Insert(index));
+                            }
+                        });
+                    });
+                });
+            }
+            if count == 0 {
+                ui.label(match reader.tab {
+                    Tab::Outline if needle.is_empty() => tl_id!("ui.pdf_no_outline"),
+                    Tab::Marks if needle.is_empty() => tl_id!("ui.pdf_no_marks"),
+                    _ => tl_id!("ui.pdf_blank_result"),
+                });
+            }
+        });
+        let mut close = res.closed || res.backdrop_clicked;
+        match action {
+            Some(Action::Open(index)) => {
+                let area = bounds(&reader.rows[index].sheet, self.workspace.margin);
+                let view = self.page_view_rect.map_or(vec2(820., 620.), |r| r.size());
+                self.set_zoom_percent(crate::minimap::compute_fit_zoom_percent(area, view));
+                self.fit_page_width = false;
+                self.pending_fit_bounds = Some(area);
+                close = true;
+            }
+            Some(Action::Insert(index)) => {
+                let sheet = reader.rows[index].sheet.clone();
+                self.insert_writing_sheet(&sheet);
+                close = true;
+            }
+            Some(Action::Copy(text)) => {
+                if self.clipboard.is_available() {
+                    match self.clipboard.set_text(&text) {
+                        Ok(()) => reader.copied = true,
+                        Err(err) => self.complain(&err),
+                    }
+                } else {
+                    ctx.copy_text(text);
+                    reader.copied = true;
+                }
+            }
+            Some(Action::Mark(selection)) => {
+                if let Some(index) = reader.current
+                    && let Some(page) = &reader.rows[index].page
+                    && let Some(ed) = &self.editor
+                {
+                    let mut p = params(&[("path", &path_str(&ed.dir)), ("key", &page.key)]);
+                    if let Some([a, b]) = selection {
+                        p.insert("start".into(), a.to_string());
+                        p.insert("end".into(), b.to_string());
+                    } else {
+                        p.insert("clear".into(), "true".into());
+                    }
+                    if let Some(Output::Json(raw)) = self.run("page.pdf_highlight", &p)
+                        && let Ok(spans) = serde_json::from_value(raw)
+                        && let Some(page) = &mut self.workspace.reader.rows[index].page
+                    {
+                        page.highlights = spans;
+                    }
+                }
+            }
+            None => {}
+        }
+        if close {
+            self.workspace.reader = Reader::default();
+        }
+        !close
+    }
+}
+
+impl Row {
+    fn description(&self, tab: Tab, needle: &str) -> Option<String> {
+        let mut parts = Vec::<String>::new();
+        if tab != Tab::Marks
+            && let Some(page) = &self.page
+        {
+            parts.extend(page.headings.iter().cloned());
+            if tab == Tab::Pages && !needle.is_empty() && page.text.to_lowercase().contains(needle) {
+                let line = page.text.lines().find(|line| line.to_lowercase().contains(needle)).unwrap_or_default();
+                parts.push(line.to_owned());
+            }
+        }
+        if tab != Tab::Outline {
+            if self.ink == 1 {
+                parts.push(tl_id!("ui.pdf_one_stroke").to_owned());
+            } else if self.ink > 1 {
+                parts.push(crate::i18n::format_message_id("ui.pdf_ink_count", &[("count", &self.ink.to_string())]));
+            }
+            parts.extend(self.notes.iter().cloned());
+            if let Some(page) = &self.page {
+                for span in &page.highlights {
+                    parts.push(passage(&page.text, *span));
+                }
+            }
+        }
+        if !needle.is_empty() {
+            parts.retain(|d| d.to_lowercase().contains(needle));
+        }
+        if parts.is_empty() && (tab != Tab::Pages || !needle.is_empty()) {
+            return None;
+        }
+        let text = parts.join("   ·   ");
+        let mut summary: String = text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(110).collect();
+        if summary.chars().count() == 110 {
+            summary.push('…');
+        }
+        Some(summary)
+    }
+}
+
+fn passage(text: &str, [a, b]: [usize; 2]) -> String {
+    text.chars().skip(a).take(b.saturating_sub(a)).collect()
+}
+
+fn highlighted_text(text: &str, spans: &[[usize; 2]], foreground: egui::Color32, width: f32) -> egui::text::LayoutJob {
+    let mut job = egui::text::LayoutJob::default();
+    job.wrap.max_width = width;
+    let mut chars = text.chars();
+    let mut start = 0;
+    for &[a, b] in spans.iter().chain(std::iter::once(&[text.chars().count(); 2])) {
+        let plain: String = chars.by_ref().take(a.saturating_sub(start)).collect();
+        let highlighted: String = chars.by_ref().take(b.saturating_sub(a)).collect();
+        for (s, color, background) in
+            [(plain, foreground, egui::Color32::TRANSPARENT), (highlighted, egui::Color32::BLACK, egui::Color32::from_rgb(255, 224, 118))]
+        {
+            if !s.is_empty() {
+                job.append(&s, 0., egui::TextFormat { font_id: egui::FontId::proportional(17.), color, background, ..Default::default() });
+            }
+        }
+        start = b;
+    }
+    job
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn text_selections_are_character_offsets_and_leave_the_source_intact() {
+        let text = "Résumé · λ = 2π";
+        assert_eq!(passage(text, [9, 15]), "λ = 2π");
+        let job = highlighted_text(text, &[[0, 6], [9, 15]], egui::Color32::WHITE, 300.);
+        assert_eq!(job.text, text);
+        assert_eq!(job.sections.len(), 3);
+        assert_eq!(job.sections[0].format.background, job.sections[2].format.background);
+    }
+}

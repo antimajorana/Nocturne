@@ -1923,7 +1923,7 @@ pub(crate) fn show_reference(
                 pageedit::show_table_read(&mut child, block, index, t, page, columns, zoom);
                 continue;
             }
-            let _ = crate::preview::show_block_zoomed(
+            let displayed = crate::preview::show_block_zoomed(
                 &mut child,
                 block,
                 index,
@@ -1936,6 +1936,7 @@ pub(crate) fn show_reference(
                 child_id.with(("ink-view-block", index)),
                 zoom,
             );
+            crate::preview::record_note_frame(&child, index, displayed.response.rect);
         }
         let used = child.min_rect().height().max(18.0);
         bottom = bottom.max(area.min.y + container.y * zoom + HANDLE * zoom + used + PAD * zoom);

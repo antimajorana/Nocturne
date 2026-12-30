@@ -434,7 +434,15 @@ impl eframe::App for Shell {
                 canvas_overlay,
                 zoom,
                 !frame_stylus_ids.is_empty(),
+                self.app.history_taps_enabled(),
+                [
+                    self.app.edge_swipes_enabled() && self.app.can_navigate_history(false),
+                    self.app.edge_swipes_enabled() && self.app.can_navigate_history(true),
+                ],
             );
+            for forward in bridge.gestures.drain_navigation() {
+                self.app.navigate_history(forward);
+            }
             let pan = bridge.gestures.drain_pan_delta();
             if let Some(delta) = pan {
                 self.app.apply_external_pan(delta);

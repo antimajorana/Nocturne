@@ -152,9 +152,15 @@ fn each_page_has_a_move_menu_and_the_backdrop_blocks_a_page_open() {
         let pos = Pos2::new(body.center().x, body.min.y + 55.0);
         pointer_click(&mut h, pos, PointerButton::Secondary);
         assert_eq!(h.query_all_by_label("Move page").count(), 1, "right-click opens the page menu");
+        assert!(!h.get_by_label("Duplicate").rect().contains(pos), "the menu must not put Duplicate under its trigger at {width}");
         pointer_click(&mut h, pos, PointerButton::Primary);
         assert_eq!(h.query_all_by_label("Move page").count(), 0, "a click away dismisses the menu");
         assert_eq!(h.query_all_by_label("Page actions for Field Survey").count(), 1, "the backdrop shields the page underneath");
+
+        let source = page.parent().expect("source section");
+        let pages =
+            std::fs::read_dir(source).expect("section entries").flatten().filter(|e| nocturne_store::tree::page_file(&e.path()).is_some()).count();
+        assert_eq!(pages, 1, "dismissing the menu must leave one page on disk at {width}");
 
         open_actions(&mut h, "Field Survey");
         h.get_by_label("Move page").click();

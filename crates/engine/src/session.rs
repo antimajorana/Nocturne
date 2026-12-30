@@ -27,6 +27,7 @@ pub struct Session {
     ink_tool: InkToolState,
     finger_drawing: bool,
     ink_options: InkOptions,
+    pub(crate) pdf_text: crate::reading::PdfCache,
     studio_options: StudioOptions,
     dock_chosen: bool,
     pub(crate) drive_selection: Option<crate::sync::VerifiedDrive>,
@@ -108,6 +109,7 @@ impl Session {
             ink_tool: InkToolState::default(),
             finger_drawing,
             ink_options,
+            pdf_text: crate::reading::PdfCache::default(),
             studio_options,
             dock_chosen,
             drive_selection: None,
@@ -430,6 +432,19 @@ impl Session {
     /// How Tablet Studio is laid out: the edge its tool bar sits on, and the tools on it.
     pub fn studio_options(&self) -> StudioOptions {
         self.studio_options
+    }
+
+    /// Update the live preferences only after the settings file has been written.
+    pub(crate) fn save_writing_options(&mut self, options: StudioOptions) -> Result<(), StoreError> {
+        let value = |on| if on { "true" } else { "false" };
+        self.settings.set_many(&[
+            ("left_handed", value(options.left_handed)),
+            ("auto_hide", value(options.auto_hide)),
+            ("tap_gestures", value(options.tap_gestures)),
+            ("swipe_recents", value(options.swipe_recents)),
+        ])?;
+        self.studio_options = options;
+        Ok(())
     }
 
     /// Resolve the automatic edge for this pane without saving an orientation change.

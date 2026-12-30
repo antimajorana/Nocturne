@@ -310,6 +310,37 @@ Parameters:
 
 - format (required): html or cmgfm
 
+## `page.pdf_text`
+
+Read the text and outline of PDF printouts on a page.
+
+Parameters:
+
+- path (required): a notebook page
+
+## `page.pdf_highlight`
+
+Mark a passage in the local PDF text reader.
+
+Parameters:
+
+- path (required): notebook page
+- key (required): text revision from page.pdf_text
+- start (optional): first character
+- end (optional): exclusive last character
+- clear (optional): true to forget all marks on this sheet
+
+## `page.index_ink`
+
+Make a handwriting transcription searchable without replacing its ink.
+
+Parameters:
+
+- path (required): page with ink
+- strokes (optional): JSON array of stroke indices
+- text (optional): confirmed transcription
+- clear (optional): true to forget all of this page's transcriptions
+
 ## `search.query`
 
 Search all pages.
@@ -518,6 +549,14 @@ Parameters:
 
 - tools (optional): the tools in order, comma separated, a minus before one to hide it (write, pens, eraser, lasso, select, shapes, picture, math_ocr, history); without it, reports the list
 
+## `ui.writing_options`
+
+Read or change handedness, auto-hide and canvas gestures.
+
+Parameters:
+
+- left_handed, auto_hide, tap_gestures, swipe_recents (optional): true or false
+
 ## `ui.toolbar_dock`
 
 Move the Tablet Studio tool bar to an edge.
@@ -544,12 +583,13 @@ Parameters:
 
 ## `page.annotated_pdf`
 
-Export all printout images with ink to a new PDF in the notebooks folder.
+Export all printout sheets with ink and typed notes to a new PDF in the notebooks folder.
 
 Parameters:
 
 - path (required): page
 - sheets (required): JSON array of printout frames in page points with src, x, y, width, height
+- notes (optional): JSON array of text, x, y, width, size and optional png and height
 - margin (optional): extra writing space on each side as a percentage of page width, 0 to 100, default 20
 
 ## `view.canvas`

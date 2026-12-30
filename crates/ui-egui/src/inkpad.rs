@@ -244,6 +244,11 @@ struct InkRenderCache {
     content: Option<egui::Rect>,
     view: Option<InkView>,
     shapes: Vec<Option<egui::Shape>>,
+    /// A stationary page repaints for every pen sample. Only newly appended ink
+    /// needs another visibility check until the viewport or drawing changes.
+    visible_clip: Option<egui::Rect>,
+    visible_through: usize,
+    visible: Vec<usize>,
 }
 
 fn ink_rect([x0, y0, x1, y1]: [f32; 4]) -> egui::Rect {
@@ -282,22 +287,38 @@ impl InkRenderCache {
             return;
         }
         let local_clip = crate::minimap::viewport_in_page(clip.expand(2.0), view.origin, view.zoom);
-        for (chunk, bounds) in self.chunks.iter().enumerate() {
+        self.update_visible(local_clip);
+        for &i in &self.visible {
+            let stroke = &strokes[i];
+            let cached = self.shapes[i].get_or_insert_with(|| {
+                if view.zoom < 0.35 { stroke_shape_lod(view.origin, stroke, view.zoom, view.dark) } else { view.stroke_shape(stroke) }
+            });
+            painter.add(cached.clone());
+        }
+    }
+
+    fn update_visible(&mut self, local_clip: egui::Rect) {
+        if self.visible_clip != Some(local_clip) {
+            self.visible_clip = Some(local_clip);
+            self.visible_through = 0;
+            self.visible.clear();
+        }
+        if self.visible_through == self.bounds.len() {
+            return;
+        }
+        for (chunk, bounds) in self.chunks.iter().enumerate().skip(self.visible_through / STROKES_PER_CHUNK) {
             if !bounds.intersects(local_clip) {
                 continue;
             }
-            let start = chunk * STROKES_PER_CHUNK;
-            let end = (start + STROKES_PER_CHUNK).min(strokes.len());
-            for (i, stroke) in strokes.iter().enumerate().take(end).skip(start) {
-                if !ink_rect(self.bounds[i]).intersects(local_clip) {
-                    continue;
+            let start = (chunk * STROKES_PER_CHUNK).max(self.visible_through);
+            let end = ((chunk + 1) * STROKES_PER_CHUNK).min(self.bounds.len());
+            for i in start..end {
+                if ink_rect(self.bounds[i]).intersects(local_clip) {
+                    self.visible.push(i);
                 }
-                let cached = self.shapes[i].get_or_insert_with(|| {
-                    if view.zoom < 0.35 { stroke_shape_lod(view.origin, stroke, view.zoom, view.dark) } else { view.stroke_shape(stroke) }
-                });
-                painter.add(cached.clone());
             }
         }
+        self.visible_through = self.bounds.len();
     }
 }
 
@@ -1455,6 +1476,7 @@ pub fn show_with_input_and_handles(
             }
         }
         Pointer::Draw => {
+            let continuing_stroke = pad.drawing_now.is_some();
             if down && pad.drawing_now.is_none() {
                 pad.predict_history.clear();
                 pad.rest = None;
@@ -1476,7 +1498,7 @@ pub fn show_with_input_and_handles(
                         .filter(|(p, _)| body.contains(*p))
                         .map(|(p, force)| ((p.x - origin.x) / zoom, (p.y - origin.y) / zoom, force.clamp(0.0, 1.0)))
                         .collect(),
-                    None => frame_moves(ui, body, origin, zoom, pressure),
+                    None => frame_moves(ui, body, origin, zoom, pressure, continuing_stroke),
                 };
                 let (now_secs, stable_dt) = ui.input(|i| (i.time, f64::from(i.stable_dt).clamp(1e-4, 0.05)));
                 if !moves.is_empty() {
@@ -1959,14 +1981,25 @@ fn round_cap(
 
 /// The pointer's movements over `body` this frame, in page points, each with the force of the
 /// touch reported just before it, or `pressure` until one is (a mouse reports none).
-fn frame_moves(ui: &Ui, body: egui::Rect, origin: egui::Pos2, zoom: f32, pressure: f32) -> Vec<(f32, f32, f32)> {
+fn frame_moves(ui: &Ui, body: egui::Rect, origin: egui::Pos2, zoom: f32, pressure: f32, continuing_stroke: bool) -> Vec<(f32, f32, f32)> {
     ui.input(|i| {
         let mut force = pressure;
+        let mut contact = continuing_stroke;
         let mut moves = Vec::new();
         for event in &i.events {
             match event {
                 egui::Event::Touch { force: Some(f), .. } if f.is_finite() => force = f.clamp(0.0, 1.0),
-                egui::Event::PointerMoved(p) if body.contains(*p) => moves.push(((p.x - origin.x) / zoom, (p.y - origin.y) / zoom, force)),
+                egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, .. } => {
+                    contact = *pressed;
+                    // A batch can include hover moves before contact or after release.
+                    // The button position itself preserves a deliberate stationary dot.
+                    if contact && body.contains(*pos) {
+                        moves.push(((pos.x - origin.x) / zoom, (pos.y - origin.y) / zoom, force));
+                    }
+                }
+                egui::Event::PointerMoved(p) if contact && body.contains(*p) => {
+                    moves.push(((p.x - origin.x) / zoom, (p.y - origin.y) / zoom, force));
+                }
                 _ => {}
             }
         }
@@ -2029,6 +2062,72 @@ mod tests {
         assert!(std::sync::Arc::ptr_eq(&first, retained));
         assert!(cache.shapes[1].is_none());
         assert!(cache.shapes[2].is_some());
+    }
+
+    #[test]
+    fn visible_stroke_cache_tracks_appends_view_changes_and_truncation() {
+        let mut distant = stroke(30.0);
+        for dab in &mut distant.dabs {
+            dab.y += 4_000.0;
+        }
+        // The last chunk initially misses the view entirely. Appending ink to it
+        // must still check its enlarged bounds without repeating older indices.
+        let mut strokes = vec![distant; STROKES_PER_CHUNK + 1];
+        strokes[2] = stroke(20.0);
+        let clip = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(300.0, 200.0));
+        let mut cache = InkRenderCache::default();
+        cache.update(&strokes);
+        cache.update_visible(clip);
+        assert_eq!(cache.visible, vec![2]);
+        let allocation = cache.visible.as_ptr();
+        cache.update_visible(clip);
+        assert_eq!(cache.visible.as_ptr(), allocation);
+        assert_eq!(cache.visible, vec![2]);
+        strokes.push(stroke(100.0));
+        cache.update(&strokes);
+        cache.update_visible(clip);
+        assert_eq!(cache.visible, vec![2, STROKES_PER_CHUNK + 1]);
+        assert_eq!(cache.visible_through, strokes.len());
+
+        cache.update_visible(clip.translate(vec2(0.0, 4_000.0)));
+        assert_eq!(cache.visible.len(), STROKES_PER_CHUNK);
+        assert!(!cache.visible.contains(&2));
+        assert!(!cache.visible.contains(&(STROKES_PER_CHUNK + 1)));
+        strokes.truncate(3);
+        cache.update(&strokes);
+        cache.update_visible(clip);
+        assert_eq!(cache.visible, vec![2]);
+    }
+
+    #[test]
+    fn pointer_batches_keep_contact_samples_and_dots_without_hover_marks() {
+        let ctx = egui::Context::default();
+        let body = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(800.0, 600.0));
+        let read = |events: Vec<egui::Event>, continuing_stroke| {
+            let input = egui::RawInput { events, screen_rect: Some(body), ..Default::default() };
+            let mut moves = Vec::new();
+            let mut out = ctx.run_ui(input, |ui| {
+                moves = frame_moves(ui, body, egui::Pos2::ZERO, 1.0, 0.4, continuing_stroke);
+            });
+            out.textures_delta.clear();
+            moves
+        };
+        let moves = read(
+            vec![
+                egui::Event::PointerMoved(egui::pos2(10.0, 10.0)),
+                button(50.0, 50.0, true),
+                egui::Event::PointerMoved(egui::pos2(60.0, 50.0)),
+                egui::Event::PointerMoved(egui::pos2(70.0, 50.0)),
+            ],
+            false,
+        );
+        assert_eq!(moves, vec![(50.0, 50.0, 0.4), (60.0, 50.0, 0.4), (70.0, 50.0, 0.4)]);
+        let moves = read(
+            vec![egui::Event::PointerMoved(egui::pos2(80.0, 50.0)), button(80.0, 50.0, false), egui::Event::PointerMoved(egui::pos2(500.0, 500.0))],
+            true,
+        );
+        assert_eq!(moves, vec![(80.0, 50.0, 0.4)]);
+        assert_eq!(read(vec![button(90.0, 90.0, true)], false), vec![(90.0, 90.0, 0.4)]);
     }
 
     #[test]

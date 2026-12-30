@@ -2,7 +2,7 @@
 
 use super::{FAVOURITES_ROW, LibraryAction, LibraryGrid, LibraryOut, LibraryScope};
 use crate::icons::{self, Icon};
-use crate::library_thumbs::{find_node, page_dots_id, paint_star};
+use crate::library_thumbs::{CachedThumb, find_node, page_dots_id, paint_star, paint_thumb_lines, paint_thumb_strokes};
 use crate::theme::{Tokens, mix, readable_on};
 use egui::{
     Align2, Area, Color32, Context, FontId, Frame, Id, Modal, Order, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui, UiKind, pos2, vec2,
@@ -20,6 +20,7 @@ pub(super) struct PageMenu {
     pub path: PathBuf,
     pub anchor: Rect,
     focus_pending: bool,
+    preview: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -40,9 +41,10 @@ impl LibraryGrid {
         };
         let path = menu.path.clone();
         let favourite = session.is_page_favourite(&path, &node.info.id);
+        let thumb = menu.preview.then(|| self.thumbs.get_or_build(&path, &node.info.title).clone());
         let safe = ctx.content_rect().shrink(GUTTER);
         let width = WIDTH.min(safe.width().max(1.0));
-        let menu_height = 5.0 * ROW + 2.0 * f32::from(PAD) + 18.0;
+        let menu_height = 5.0 * ROW + 2.0 * f32::from(PAD) + 18.0 + if thumb.is_some() { 150.0 } else { 0.0 };
         let height = menu_height.min(safe.height().max(1.0));
         let at = menu_origin(safe, menu.anchor, width, height);
         let area = Area::new(Id::unique("library-page-menu"))
@@ -64,7 +66,16 @@ impl LibraryGrid {
                 let content_width = (width - 2.0 * (f32::from(PAD) + 1.0)).max(1.0);
                 let content_height = (height - 2.0 * (f32::from(PAD) + 1.0)).max(1.0);
                 ui.set_width(content_width);
-                egui::ScrollArea::vertical().max_height(content_height).auto_shrink([false, true]).show(ui, |ui| menu_rows(ui, favourite, t)).inner
+                egui::ScrollArea::vertical()
+                    .max_height(content_height)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        if let Some(thumb) = &thumb {
+                            preview_page(ui, thumb, &path, t);
+                        }
+                        menu_rows(ui, favourite, t)
+                    })
+                    .inner
             });
         if menu.focus_pending && ctx.read_response(Id::unique(MOVE_ROW)).is_some_and(|row| row.enabled()) {
             menu.focus_pending = false;
@@ -96,9 +107,30 @@ impl LibraryGrid {
 }
 
 impl PageMenu {
-    pub(super) fn new(path: PathBuf, anchor: Rect) -> Self {
-        Self { path, anchor, focus_pending: true }
+    pub(super) fn new(path: PathBuf, anchor: Rect, preview: bool) -> Self {
+        Self { path, anchor, focus_pending: !preview, preview }
     }
+}
+
+fn preview_page(ui: &mut Ui, thumb: &CachedThumb, path: &Path, t: &Tokens) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 142.0), Sense::hover());
+    let paper = crate::theme::page_wash(t, thumb.page_colour);
+    ui.painter().rect_filled(rect.shrink(5.0), 6.0, paper);
+    let sheet = rect.shrink(11.0);
+    let painter = ui.painter().with_clip_rect(sheet);
+    if let Some(image) = &thumb.printout {
+        let texture = ui.ctx().load_texture_cached(
+            "library-preview-printout",
+            Id::unique(("library-preview-printout", path)),
+            image.clone(),
+            egui::TextureOptions::LINEAR,
+        );
+        painter.image(texture.id(), sheet, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+    } else {
+        paint_thumb_lines(&painter, sheet, thumb, paper, t);
+    }
+    paint_thumb_strokes(&painter, sheet, thumb, crate::theme::luminance(paper) < 0.35);
+    ui.add_space(8.0);
 }
 
 fn menu_origin(safe: Rect, anchor: Rect, width: f32, height: f32) -> Pos2 {

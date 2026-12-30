@@ -188,8 +188,11 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
     editing on one side at a time. Use Swap pages to edit the other side.
   - The scratchpad lasts until it is discarded or the app closes. Save it as a new page to keep it.
     Bookmarks and restored view positions are local to the device.
-  - Annotated PDF export writes the rendered printout and ink in its margins to a separate file.
-    Typed notes and the original PDF text layer are excluded.
+  - Annotated PDF export includes ink and basic typed notes inside sheet bounds and selected margins.
+    It imports original PDF pages as forms when possible and falls back to printout images.
+    Study printout provides local extracted text where available, with selectable text and local reader
+    highlights. Highlights are not included in the exported PDF. Writing sheets follow their selected
+    sheet in study and export order and are placed separately below existing drawings on the canvas.
   - The Quick Note widget requires app and extension provisioning. The ad-hoc IPA can open
     `nocturne://quick-note` from Shortcuts.
 - **Google Drive sync** uses [a ZIP document](how-to/google-drive.md) in a synced desktop folder or the iPad Files app.
@@ -468,8 +471,10 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
   native Rust (`hayro`), and dark mode adapts rasterized printout pages (`*.printout-NNN.png`)
   with hue-preserving lightness inversion in memory so dark-mode ink remains legible against
   printouts without modifying files on disk or inverting regular photos. Annotated PDF export
-  combines printed page images with vector ink and adjustable side margins. Ink stays in page
-  coordinates over printout blocks. PDF text selection, copy, and search remain unavailable. LibreOffice (`soffice`) is still needed on desktop to
+  uses original pages as forms where possible, with printout images as fallback, and combines them
+  with ink and basic typed notes in adjustable side margins. Ink stays in page coordinates. Study
+  printout offers locally extracted, selectable and searchable text where available. Highlights stay
+  in the local reader and are not exported. LibreOffice (`soffice`) is still needed on desktop to
   convert Office documents and is unavailable inside the iPadOS sandbox; without a renderer, the
   printout action reports an error rather than creating an incomplete page.
 - **The clipboard carries text, HTML and pictures, through one boundary.** A copied selection
@@ -705,7 +710,7 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
   can put there.
 - **The Insert tab** carries OneNote's groups. Working: tables, a file attachment, a
   picture, a link, the three time stamps, an equation, a symbol picker, insert space, and
-  Nocturne's own Mermaid diagram. File printout, screen clipping, online video,
+  Nocturne's own Mermaid diagram and file printout. Screen clipping, online video,
   transcription, recording and stickers remain unbuilt. Page Templates opens a pane
   of templates by category (Academic, Blank, Business, Planners and the user's own); a click
   adds a page to the open section from one, and the open page can be saved as a template.

@@ -74,7 +74,10 @@ pub fn render_png(strokes: &[Stroke]) -> Option<Picture> {
             *px = (*px - x0) * scale + MARGIN;
             *py = (*py - y0) * scale + MARGIN;
         }
-        let (top, bottom) = poly.iter().fold((f32::MAX, f32::MIN), |(lo, hi), (_, y)| (lo.min(*y), hi.max(*y)));
+        let (left, top, right, bottom) =
+            poly.iter().fold((f32::MAX, f32::MAX, f32::MIN, f32::MIN), |(x0, y0, x1, y1), (x, y)| (x0.min(*x), y0.min(*y), x1.max(*x), y1.max(*y)));
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let (first_x, last_x) = ((left.floor().max(0.0) as usize).min(w), (right.ceil().max(0.0) as usize).min(w));
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let first = (top.floor().max(0.0)) as usize;
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -82,7 +85,12 @@ pub fn render_png(strokes: &[Stroke]) -> Option<Picture> {
         if first >= last {
             continue;
         }
-        stroke_cover[first * w..last * w].fill(0.0);
+        if first_x >= last_x {
+            continue;
+        }
+        for row in first..last {
+            stroke_cover[row * w + first_x..row * w + last_x].fill(0.0);
+        }
         for row in first..last {
             for sub in 0..SUB {
                 let y = row as f32 + (sub as f32 + 0.5) * weight;
@@ -103,7 +111,7 @@ pub fn render_png(strokes: &[Stroke]) -> Option<Picture> {
                     }
                 }
             }
-            for x in 0..w {
+            for x in first_x..last_x {
                 let cov = stroke_cover[row * w + x].clamp(0.0, 1.0);
                 if cov <= 0.0 {
                     continue;
@@ -155,6 +163,21 @@ fn fill_span(row: &mut [f32], from: f32, to: f32, weight: f32) {
 mod tests {
     use super::*;
     use nocturne_ink::{Dab, Rgb, Tool};
+
+    #[test]
+    fn separated_strokes_keep_their_own_coverage() {
+        let mut left = Stroke::new(Tool::Pen, Rgb(255, 0, 0), 6.0);
+        left.add(Dab::new(0.0, 0.0, 1.0));
+        left.add(Dab::new(10.0, 0.0, 1.0));
+        let mut right = Stroke::new(Tool::Pen, Rgb(0, 0, 255), 6.0);
+        right.add(Dab::new(100.0, 0.0, 1.0));
+        right.add(Dab::new(110.0, 0.0, 1.0));
+        let pic = render_png(&[left, right]).expect("render");
+        let image = image::load_from_memory(&pic.png).expect("png").to_rgba8();
+        assert!(image.pixels().any(|p| p.0[0] > 200 && p.0[2] < 10 && p.0[3] > 200));
+        assert!(image.pixels().any(|p| p.0[2] > 200 && p.0[0] < 10 && p.0[3] > 200));
+        assert_eq!(image.get_pixel(pic.width / 2, pic.height / 2).0[3], 0);
+    }
 
     #[test]
     fn renders_coloured_stroke_onto_transparent_png() {

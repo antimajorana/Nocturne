@@ -147,10 +147,32 @@ pub fn should_receive_pinch_touch(is_direct_finger: bool, major_radius_pts: f32,
     major_radius_pts < threshold
 }
 
+/// Edge swipes are measured in UIKit points, independent of interface scaling.
+#[must_use]
+pub fn edge_history_direction(start_x: f32, width: f32, delta: [f32; 2]) -> Option<bool> {
+    if !start_x.is_finite() || !width.is_finite() || width <= 0.0 || !delta[0].is_finite() || !delta[1].is_finite() {
+        return None;
+    }
+    if delta[0].abs() < 72.0 || delta[0].abs() <= 2.0 * delta[1].abs() {
+        return None;
+    }
+    if (0.0..=28.0).contains(&start_x) && delta[0] > 0.0 {
+        Some(false)
+    } else if start_x >= width - 28.0 && start_x <= width && delta[0] < 0.0 {
+        Some(true)
+    } else {
+        None
+    }
+}
+
 /// Shared state between UIKit pan/pinch/tap recognizers and the per-frame `eframe` shell hook.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GestureBridgeState {
     pub finger_drawing: bool,
+    pub history_taps_enabled: bool,
+    pub edge_history_enabled: [bool; 2],
+    pub edge_candidate: Option<(f32, f32, [f32; 2])>,
+    pub pending_navigation: Vec<bool>,
     pub canvas_rect: Option<GestureRect>,
     pub egui_using_pointer: bool,
     pub canvas_overlay_blocked: bool,
@@ -172,6 +194,10 @@ impl Default for GestureBridgeState {
     fn default() -> Self {
         Self {
             finger_drawing: false,
+            history_taps_enabled: true,
+            edge_history_enabled: [false; 2],
+            edge_candidate: None,
+            pending_navigation: Vec::new(),
             canvas_rect: None,
             egui_using_pointer: false,
             canvas_overlay_blocked: false,
@@ -225,6 +251,7 @@ impl GestureBridgeState {
     pub fn cancel_pan_for_stylus(&mut self) -> bool {
         let was_active = self.pan_active || self.pending_pan_delta != [0.0, 0.0];
         self.pan_active = false;
+        self.edge_candidate = None;
         self.pending_pan_delta = [0.0, 0.0];
         was_active
     }
@@ -269,6 +296,48 @@ impl GestureBridgeState {
         }
         let [dx, dy] = uikit_delta_to_egui([dx_uikit, dy_uikit], self.zoom_factor());
         self.accumulate_pan(dx, dy);
+    }
+
+    /// Hold only a plausible one-finger inward swipe. When it turns into a pan,
+    /// apply all its movement immediately, including the part held at the edge.
+    pub fn track_pan_uikit(&mut self, delta: [f32; 2], one_finger: bool) {
+        let Some((start, width, mut total)) = self.edge_candidate.take() else {
+            self.accumulate_pan_uikit(delta[0], delta[1]);
+            return;
+        };
+        total[0] += delta[0];
+        total[1] += delta[1];
+        let right = start > width / 2.0;
+        let inward = if right { -total[0] } else { total[0] };
+        if one_finger
+            && !self.is_stylus_active()
+            && !self.finger_drawing
+            && self.edge_history_enabled[usize::from(right)]
+            && inward >= -8.0
+            && total[1].abs() <= 12.0_f32.max(inward * 0.5)
+        {
+            self.edge_candidate = Some((start, width, total));
+        } else {
+            self.accumulate_pan_uikit(total[0], total[1]);
+        }
+    }
+
+    /// Consume the final translation only for an unresolved history gesture.
+    pub fn finish_edge_pan(&mut self, delta: [f32; 2]) {
+        let Some((start, width, mut total)) = self.edge_candidate.take() else { return };
+        if self.is_stylus_active() {
+            return;
+        }
+        total[0] += delta[0];
+        total[1] += delta[1];
+        if let Some(forward) = edge_history_direction(start, width, total)
+            && !self.finger_drawing
+            && self.edge_history_enabled[usize::from(forward)]
+        {
+            self.pending_navigation.push(forward);
+        } else {
+            self.accumulate_pan_uikit(total[0], total[1]);
+        }
     }
 
     /// Accumulates a multiplicative incremental pinch scale and latest focal point in egui logical points.
@@ -868,13 +937,31 @@ pub mod ios {
                                     }
                                     let view = recognizer.view();
                                     let delta = recognizer.translationInView(view.as_deref());
-                                    state.accumulate_pan_uikit(delta.x as f32, delta.y as f32);
+                                    let delta = [delta.x as f32, delta.y as f32];
+                                    let one_finger = recognizer.numberOfTouches() == 1;
+                                    if is_began && one_finger && !state.finger_drawing && let Some(view) = view.as_deref() {
+                                        let loc = recognizer.locationInView(Some(view));
+                                        let width = view.bounds().size.width as f32;
+                                        let start = loc.x as f32 - delta[0];
+                                        if (state.edge_history_enabled[0] && (0.0..=28.0).contains(&start))
+                                            || (state.edge_history_enabled[1] && start >= width - 28.0 && start <= width) {
+                                            state.edge_candidate = Some((start, width, [0.0, 0.0]));
+                                        }
+                                    }
+                                    state.track_pan_uikit(delta, one_finger);
                                     recognizer.setTranslation_inView(CGPoint::ZERO, view.as_deref());
                                     false
                                 }
                             }
                             UIGestureRecognizerState::Ended | UIGestureRecognizerState::Cancelled | UIGestureRecognizerState::Failed => {
                                 state.pan_active = false;
+                                if recognizer.state() == UIGestureRecognizerState::Ended {
+                                    let view = recognizer.view();
+                                    let delta = recognizer.translationInView(view.as_deref());
+                                    state.finish_edge_pan([delta.x as f32, delta.y as f32]);
+                                } else {
+                                    state.edge_candidate = None;
+                                }
                                 false
                             }
                             _ => false,
@@ -1002,7 +1089,9 @@ pub mod ios {
                     };
                     let in_canvas = state.point_in_canvas(ex, ey);
                     let blocked = egui_overlay_blocks_native_gesture(&self.ivars().egui_ctx, state.canvas_overlay_blocked, Some(egui::pos2(ex, ey)));
-                    if should_begin_native_multi_finger_tap(required_touches, in_canvas, blocked, state.is_stylus_active()) {
+                    if state.history_taps_enabled
+                        && should_begin_native_multi_finger_tap(required_touches, in_canvas, blocked, state.is_stylus_active())
+                    {
                         state.push_history_action(action);
                         true
                     } else {
@@ -1058,9 +1147,9 @@ pub mod ios {
                 if self.is_pan(gesture_recognizer) {
                     should_begin_native_pan_for_input(touch_count, state.finger_drawing, in_canvas, blocked, state.is_stylus_active())
                 } else if self.is_two_finger_tap(gesture_recognizer) {
-                    should_begin_native_multi_finger_tap(2, in_canvas, blocked, state.is_stylus_active())
+                    state.history_taps_enabled && should_begin_native_multi_finger_tap(2, in_canvas, blocked, state.is_stylus_active())
                 } else if self.is_three_finger_tap(gesture_recognizer) {
-                    should_begin_native_multi_finger_tap(3, in_canvas, blocked, state.is_stylus_active())
+                    state.history_taps_enabled && should_begin_native_multi_finger_tap(3, in_canvas, blocked, state.is_stylus_active())
                 } else {
                     false
                 }
@@ -1210,9 +1299,17 @@ pub mod ios {
             canvas_overlay_blocked: bool,
             zoom_factor: f32,
             stylus_active: bool,
+            history_taps_enabled: bool,
+            edge_history_enabled: [bool; 2],
         ) {
             let cancel_pan = if let Ok(mut state) = self.state.try_borrow_mut() {
                 state.finger_drawing = finger_drawing;
+                state.history_taps_enabled = history_taps_enabled;
+                state.edge_history_enabled = edge_history_enabled;
+                if !history_taps_enabled {
+                    state.pending_history_actions.clear();
+                }
+                state.pending_navigation.retain(|forward| edge_history_enabled[usize::from(*forward)]);
                 state.canvas_rect =
                     canvas_rect.filter(|r| r.is_finite()).map(|r| GestureRect { min_x: r.min.x, min_y: r.min.y, max_x: r.max.x, max_y: r.max.y });
                 state.egui_using_pointer = egui_using_pointer;
@@ -1228,10 +1325,20 @@ pub mod ios {
                 self.pan.setEnabled(false);
                 self.pan.setEnabled(true);
             }
+            if self.two_finger_tap.isEnabled() != history_taps_enabled {
+                self.two_finger_tap.setEnabled(history_taps_enabled);
+            }
+            if self.three_finger_tap.isEnabled() != history_taps_enabled {
+                self.three_finger_tap.setEnabled(history_taps_enabled);
+            }
             let min_touches = if finger_drawing { 2 } else { 1 };
             if self.pan.minimumNumberOfTouches() != min_touches {
                 self.pan.setMinimumNumberOfTouches(min_touches);
             }
+        }
+
+        pub fn drain_navigation(&self) -> Vec<bool> {
+            self.state.try_borrow_mut().map(|mut state| std::mem::take(&mut state.pending_navigation)).unwrap_or_default()
         }
 
         /// Drains any accumulated pan delta in egui logical points.
@@ -1354,6 +1461,47 @@ mod tests {
 
     fn assert_close(actual: f32, expected: f32) {
         assert!((actual - expected).abs() <= 1e-5, "expected {expected}, got {actual}");
+    }
+
+    #[test]
+    fn ordinary_edge_pans_follow_the_finger_before_release() {
+        for (start, delta, one_finger) in [(12., [2., 19.], true), (990., [15., 0.], true), (12., [3., 0.], false)] {
+            let mut state =
+                GestureBridgeState { edge_history_enabled: [true, true], edge_candidate: Some((start, 1000., [0., 0.])), ..Default::default() };
+            state.track_pan_uikit([2., 0.], true);
+            assert_eq!(state.drain_pan_delta(), None);
+            state.track_pan_uikit(delta, one_finger);
+            assert_eq!(state.drain_pan_delta(), Some([2. + delta[0], delta[1]]));
+            state.track_pan_uikit([85., 0.], true);
+            assert_eq!(state.drain_pan_delta(), Some([85., 0.]));
+            state.finish_edge_pan([0., 0.]);
+            assert!(state.pending_navigation.is_empty());
+        }
+    }
+
+    #[test]
+    fn edge_swipes_navigate_once_unless_pencil_intervenes() {
+        let mut state = GestureBridgeState { edge_history_enabled: [true, true], edge_candidate: Some((12., 1000., [0., 0.])), ..Default::default() };
+        state.track_pan_uikit([60., 3.], true);
+        state.finish_edge_pan([15., 0.]);
+        state.finish_edge_pan([15., 0.]);
+        assert_eq!(state.pending_navigation, vec![false]);
+        state.edge_candidate = Some((984., 1000., [0., 0.]));
+        state.track_pan_uikit([-84., 0.], true);
+        state.set_stylus_active(true);
+        state.finish_edge_pan([-8., 0.]);
+        assert_eq!(state.pending_navigation, vec![false]);
+        assert_eq!(state.drain_pan_delta(), None);
+    }
+
+    #[test]
+    fn history_edge_swipe_requires_inward_horizontal_travel() {
+        assert_eq!(super::edge_history_direction(20.0, 1000.0, [72.0, 20.0]), Some(false));
+        assert_eq!(super::edge_history_direction(980.0, 1000.0, [-90.0, 10.0]), Some(true));
+        assert_eq!(super::edge_history_direction(20.0, 1000.0, [-90.0, 0.0]), None);
+        assert_eq!(super::edge_history_direction(20.0, 1000.0, [71.0, 0.0]), None);
+        assert_eq!(super::edge_history_direction(20.0, 1000.0, [90.0, 45.0]), None);
+        assert_eq!(super::edge_history_direction(30.0, 1000.0, [90.0, 0.0]), None);
     }
 
     #[test]

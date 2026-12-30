@@ -2072,6 +2072,7 @@ pub fn show_blocks_with_touch(
         // Where this block starts, so a frame can be drawn around it afterwards: the block
         // the caret is in gets one, the way a container is outlined in OneNote.
         let top = ui.cursor().min.y;
+        let note_start = ui.cursor().min;
         // Except the one blank line of a box just clicked into: there the cursor alone shows
         // where the words will go, until the first is written.
         let outlined = !(range.len() == 1 && crate::preview::is_blank(&block) && caret.as_ref().is_some_and(|c| c.block == i && c.text.is_empty()));
@@ -2604,6 +2605,8 @@ pub fn show_blocks_with_touch(
             }
             frame_block(ui, top, false, t, zoom);
         }
+        let size = egui::vec2(ui.available_width(), (ui.cursor().min.y - top).max(1.0));
+        preview::record_note_frame(ui, i, egui::Rect::from_min_size(note_start, size));
     }
     if let Some(a) = action {
         apply_keeping_widths(a, blocks, caret, &mut changed, cols);

@@ -10,7 +10,7 @@ use nocturne_store::page::Version;
 use nocturne_store::recycle::Recycled;
 use nocturne_store::search::Hit;
 use nocturne_store::tags::Tagged;
-use nocturne_store::{StoreError, assets, check, ops, page, page_templates, recycle, search, tags, tree};
+use nocturne_store::{StoreError, assets, check, ops, page, page_templates, recycle, tags, tree};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -280,7 +280,7 @@ fn search_query(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
     };
     // Every open notebook, the ones opened from another folder too: the window calls this
     // Search all pages (issue #127).
-    Ok(Output::Hits(search::search_in(s.root(), s.opened_elsewhere(), req(p, "q")?, limit)))
+    Ok(Output::Hits(crate::reading::search(s, req(p, "q")?, limit)))
 }
 
 /// The tagged notes in a scope: what Find Tags lists in its Tags Summary (issue #166).
@@ -569,6 +569,29 @@ fn ink_eraser_width(s: &mut Session, p: &Params) -> Result<Output, EngineError> 
         return Err(bad());
     }
     Ok(Output::Json(serde_json::json!({ "eraser_width": width })))
+}
+
+fn ui_writing_options(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    let mut options = s.studio_options();
+    for (key, option) in [
+        ("left_handed", &mut options.left_handed),
+        ("auto_hide", &mut options.auto_hide),
+        ("tap_gestures", &mut options.tap_gestures),
+        ("swipe_recents", &mut options.swipe_recents),
+    ] {
+        if let Some(value) = parse_opt_bool(p, key)? {
+            *option = value;
+        }
+    }
+    if options != s.studio_options() {
+        s.save_writing_options(options)?;
+    }
+    Ok(Output::Json(serde_json::json!({
+        "left_handed": options.left_handed,
+        "auto_hide": options.auto_hide,
+        "tap_gestures": options.tap_gestures,
+        "swipe_recents": options.swipe_recents,
+    })))
 }
 
 fn ui_toolbar_dock(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
@@ -1044,6 +1067,27 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
         run: default_format_set,
     },
     CommandSpec {
+        id: "page.pdf_text",
+        label: "Read the text and outline of PDF printouts on a page",
+        params: "path (required): a notebook page",
+        changes_tree: false,
+        run: crate::reading::read,
+    },
+    CommandSpec {
+        id: "page.pdf_highlight",
+        label: "Mark a passage in the local PDF text reader",
+        params: "path (required): notebook page\nkey (required): text revision from page.pdf_text\nstart (optional): first character\nend (optional): exclusive last character\nclear (optional): true to forget all marks on this sheet",
+        changes_tree: false,
+        run: crate::reading::highlight,
+    },
+    CommandSpec {
+        id: "page.index_ink",
+        label: "Make a handwriting transcription searchable without replacing its ink",
+        params: "path (required): page with ink\nstrokes (optional): JSON array of stroke indices\ntext (optional): confirmed transcription\nclear (optional): true to forget all of this page's transcriptions",
+        changes_tree: false,
+        run: crate::reading::index_ink,
+    },
+    CommandSpec {
         id: "search.query",
         label: "Search all pages",
         params: "q (required): text to find\nlimit (optional): at most this many hits (default 40, at most 500)",
@@ -1213,6 +1257,13 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
         run: ink_configure_tools,
     },
     CommandSpec {
+        id: "ui.writing_options",
+        label: "Read or change handedness, auto-hide and canvas gestures",
+        params: "left_handed, auto_hide, tap_gestures, swipe_recents (optional): true or false",
+        changes_tree: false,
+        run: ui_writing_options,
+    },
+    CommandSpec {
         id: "ui.toolbar_dock",
         label: "Move the Tablet Studio tool bar to an edge",
         params: "edge: floating, bottom, top, left, or right",
@@ -1235,8 +1286,8 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
     },
     CommandSpec {
         id: "page.annotated_pdf",
-        label: "Export all printout images with ink to a new PDF in the notebooks folder",
-        params: "path (required): page\nsheets (required): JSON array of printout frames in page points with src, x, y, width, height\nmargin (optional): extra writing space on each side as a percentage of page width, 0 to 100, default 20",
+        label: "Export all printout sheets with ink and typed notes to a new PDF in the notebooks folder",
+        params: "path (required): page\nsheets (required): JSON array of printout frames in page points with src, x, y, width, height\nnotes (optional): JSON array of text, x, y, width, size and optional png and height\nmargin (optional): extra writing space on each side as a percentage of page width, 0 to 100, default 20",
         changes_tree: false,
         run: crate::annotated_pdf::export,
     },
@@ -1399,6 +1450,21 @@ mod tests {
             assert!(!page.has_title);
             assert!(page::versions(&path).expect("versions").is_empty());
         }
+    }
+
+    #[test]
+    fn writing_preferences_are_independent_persisted_and_validated_together() {
+        let temp = TempDir::new("writing-options");
+        let mut s = session(&temp);
+        s.run("ui.toolbar_dock", &p(&[("edge", "bottom")])).expect("dock");
+        s.run("ui.writing_options", &p(&[("left_handed", "true"), ("auto_hide", "true")])).expect("writing");
+        s.run("ui.writing_options", &p(&[("tap_gestures", "true"), ("swipe_recents", "true")])).expect("gestures");
+        assert!(s.run("ui.writing_options", &p(&[("auto_hide", "false"), ("tap_gestures", "nope")])).is_err());
+        let reload = session(&temp);
+        let options = reload.studio_options();
+        assert_eq!(options, s.studio_options());
+        assert!(options.auto_hide && options.left_handed && options.swipe_recents && options.tap_gestures);
+        assert!(reload.has_docked_tools());
     }
 
     #[test]

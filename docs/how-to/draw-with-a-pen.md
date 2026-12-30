@@ -50,6 +50,10 @@ can be re-weighted later rather than having to be drawn again.
 
 Each stroke is written the moment you lift the pen. Ink does not wait for the page to save.
 
+## Find handwriting with search
+
+Handwriting recognition is optional. Configure and enable a recognition service in **Tool settings**. Lasso the saved strokes and choose **Convert to text** or **Convert to LaTeX**. Review and edit the result, then choose **Index and keep ink** to make the transcription searchable on this device while keeping the strokes. A cloud recognition service receives the selected ink. The downloadable local math model runs on this device when available. In **Notebook tools**, choose **Forget ink transcriptions** to remove the page's saved search transcriptions.
+
 ## Where the ink lives
 
 In `ink.svg`, in the page's own folder, beside `index.md` or `index.html`. A page nobody has

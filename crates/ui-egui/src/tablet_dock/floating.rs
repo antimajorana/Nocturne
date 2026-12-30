@@ -40,17 +40,22 @@ struct CaseLayout {
     scroll_case: bool,
     rack_height: f32,
     height: f32,
+    left_handed: bool,
 }
 
 impl CaseLayout {
     #[allow(clippy::cast_precision_loss)]
-    fn new(view: Rect, right_clearance: f32, bottom_clearance: f32, pens: usize) -> Option<Self> {
+    fn new(view: Rect, right_clearance: f32, bottom_clearance: f32, pens: usize, left_handed: bool) -> Option<Self> {
         let envelope = Rect::from_min_max(view.min + vec2(DOCK_MARGIN, DOCK_MARGIN), view.max - vec2(DOCK_MARGIN, DOCK_MARGIN));
         if envelope.width() < LAUNCHER || envelope.height() < LAUNCHER {
             return None;
         }
         let corner = pos2(
-            (envelope.right() - right_clearance.max(0.0)).max(envelope.left() + CASE_WIDTH).min(envelope.right()),
+            if left_handed {
+                envelope.left()
+            } else {
+                (envelope.right() - right_clearance.max(0.0)).max(envelope.left() + CASE_WIDTH).min(envelope.right())
+            },
             (envelope.bottom() - bottom_clearance.max(0.0)).max(envelope.top() + LAUNCHER),
         );
         let height = corner.y - envelope.top();
@@ -58,7 +63,7 @@ impl CaseLayout {
         let pens_height = pens as f32 * TARGET;
         let scroll_case = height < fixed_height + TARGET.min(pens_height);
         let rack_height = if scroll_case { pens_height } else { pens_height.min(height - fixed_height) };
-        Some(Self { envelope, corner, scroll_case, rack_height, height: (fixed_height + rack_height).min(height) })
+        Some(Self { envelope, corner, scroll_case, rack_height, height: (fixed_height + rack_height).min(height), left_handed })
     }
 
     fn can_expand(self) -> bool {
@@ -66,27 +71,42 @@ impl CaseLayout {
     }
 
     fn launcher(self) -> Rect {
-        Rect::from_min_max(self.corner - vec2(LAUNCHER, LAUNCHER), self.corner)
+        if self.left_handed {
+            Rect::from_min_size(self.corner - vec2(0.0, LAUNCHER), vec2(LAUNCHER, LAUNCHER))
+        } else {
+            Rect::from_min_max(self.corner - vec2(LAUNCHER, LAUNCHER), self.corner)
+        }
     }
 
     fn body(self) -> Rect {
-        Rect::from_min_max(self.corner - vec2(CASE_WIDTH, self.height), self.corner)
+        if self.left_handed {
+            Rect::from_min_size(self.corner - vec2(0.0, self.height), vec2(CASE_WIDTH, self.height))
+        } else {
+            Rect::from_min_max(self.corner - vec2(CASE_WIDTH, self.height), self.corner)
+        }
     }
 
     fn popover(self, height: f32) -> Rect {
-        let available_left = self.body().left() - POPOVER_GAP - self.envelope.left();
-        let right =
-            if available_left >= 3.0 * TARGET + 2.0 * POPOVER_PADDING + 8.0 { self.body().left() - POPOVER_GAP } else { self.envelope.right() };
-        let width = (right - self.envelope.left()).min(304.0);
+        let available = if self.left_handed {
+            self.envelope.right() - self.body().right() - POPOVER_GAP
+        } else {
+            self.body().left() - POPOVER_GAP - self.envelope.left()
+        };
+        let separate = available >= 3.0 * TARGET + 2.0 * POPOVER_PADDING + 8.0;
+        let width = if separate { available.min(304.0) } else { self.envelope.width().min(304.0) };
+        let left = if self.left_handed {
+            if separate { self.body().right() + POPOVER_GAP } else { self.envelope.left() }
+        } else if separate {
+            self.body().left() - POPOVER_GAP - width
+        } else {
+            self.envelope.right() - width
+        };
         let height = height.min(self.envelope.height());
-        Rect::from_min_max(
-            pos2(right - width, self.corner.y - height).max(self.envelope.min),
-            pos2(right, self.corner.y.max(self.envelope.top() + height)),
-        )
+        Rect::from_min_size(pos2(left, (self.corner.y - height).max(self.envelope.top())), vec2(width, height))
     }
 }
 
-/// Draws the launcher, case, and its transient page at the bottom right of the page view.
+/// Draws the launcher, case, and its transient page at the chosen bottom corner of the page view.
 #[allow(clippy::too_many_arguments)]
 pub fn show_floating_pencils(
     ctx: &Context,
@@ -102,7 +122,7 @@ pub fn show_floating_pencils(
     let mut overlays = PencilOverlay::default();
     let roster = studio.roster;
     let pens = if has_tool(roster, DockTool::Pens) { view.rack.len() } else { 0 };
-    let Some(layout) = CaseLayout::new(view_rect, right_clearance, bottom_clearance, pens) else {
+    let Some(layout) = CaseLayout::new(view_rect, right_clearance, bottom_clearance, pens, studio.left_handed) else {
         return (acts, overlays);
     };
     let was_expanded = !view.tablet_tools_minimized && layout.can_expand();
@@ -237,7 +257,7 @@ fn draw_case(ui: &mut Ui, layout: CaseLayout, roster: DockRoster, view: &View<'_
         }
     });
     if has_tool(roster, DockTool::Pens) && layout.rack_height >= TARGET {
-        pen_rack(ui, layout.rack_height, view, t, page, acts);
+        pen_rack(ui, layout.rack_height, layout.left_handed, view, t, page, acts);
     }
     ui.horizontal(|ui| {
         if has_tool(roster, DockTool::Eraser) {
@@ -275,7 +295,7 @@ fn draw_case(ui: &mut Ui, layout: CaseLayout, roster: DockRoster, view: &View<'_
     });
 }
 
-fn pen_rack(ui: &mut Ui, height: f32, view: &View<'_>, t: &Tokens, page: &mut Option<Page>, acts: &mut Vec<Act>) {
+fn pen_rack(ui: &mut Ui, height: f32, left_handed: bool, view: &View<'_>, t: &Tokens, page: &mut Option<Page>, acts: &mut Vec<Act>) {
     ui.spacing_mut().scroll = egui::style::ScrollStyle { bar_width: 4.0, floating_allocated_width: 0.0, ..egui::style::ScrollStyle::floating() };
     egui::ScrollArea::vertical().id_salt("floating-pen-rack").max_height(height).min_scrolled_height(height).show(ui, |ui| {
         for (i, &nib) in view.rack.iter().enumerate() {
@@ -290,16 +310,19 @@ fn pen_rack(ui: &mut Ui, height: f32, view: &View<'_>, t: &Tokens, page: &mut Op
                 response.scroll_to_me(None);
             }
             paint_studio_btn_chrome(ui, rect.shrink2(vec2(1.0, 3.0)), &response, selected, true, t);
-            let length = if selected {
-                77.0
-            } else if response.hovered() {
-                73.0
+            // Animate only the artwork; the full-size hit target and focus ring stay fixed.
+            // egui's configured animation time also allows motion to be disabled.
+            let picked = ui.ctx().animate_bool(response.id.with("case-picked"), selected);
+            let hover = ui.ctx().animate_bool(response.id.with("case-hover"), response.hovered());
+            let length = 67.0 + 10.0 * picked + 6.0 * hover * (1.0 - picked);
+            let nib_rect = if left_handed {
+                Rect::from_min_size(pos2(rect.left() - 2.0, rect.center().y - 10.0), vec2(length, 20.0))
             } else {
-                67.0
+                let end = pos2(rect.right() + 2.0, rect.center().y + 10.0);
+                Rect::from_min_max(end - vec2(length, 20.0), end)
             };
-            let end = pos2(rect.right() + 2.0, rect.center().y + 10.0);
-            let nib_rect = Rect::from_min_max(end - vec2(length, 20.0), end);
-            paint_case_nib(&ui.painter().with_clip_rect(rect), nib_rect, ToolbarDock::Right, nib, t);
+            let direction = if left_handed { ToolbarDock::Left } else { ToolbarDock::Right };
+            paint_case_nib(&ui.painter().with_clip_rect(rect), nib_rect, direction, nib, t);
             if response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(label).clicked() {
                 if selected {
                     toggle_page(page, Page::Nib(i));
@@ -519,10 +542,27 @@ mod tests {
     }
 
     #[test]
+    fn left_handed_case_and_popover_mirror_inside_view() {
+        let right = CaseLayout::new(SCREEN, 0.0, 0.0, rack::fresh().len(), false).unwrap();
+        let left = CaseLayout::new(SCREEN, 0.0, 0.0, rack::fresh().len(), true).unwrap();
+        assert!((left.body().left() - (SCREEN.width() - right.body().right())).abs() < 0.01);
+        assert!((left.launcher().left() - (SCREEN.width() - right.launcher().right())).abs() < 0.01);
+        assert!(left.popover(370.0).left() > left.body().right());
+        assert!(SCREEN.contains_rect(left.popover(370.0)));
+        for size in [vec2(320.0, 568.0), vec2(568.0, 242.0), vec2(460.0, 162.0)] {
+            let view = Rect::from_min_size(pos2(10.0, 15.0), size);
+            let layout = CaseLayout::new(view, 8.0, 6.0, rack::fresh().len(), true).unwrap();
+            assert!(view.contains_rect(layout.launcher()));
+            assert!(view.contains_rect(layout.body()));
+            assert!(view.contains_rect(layout.popover(370.0)));
+        }
+    }
+
+    #[test]
     fn case_and_popover_fit_phone_portrait_and_short_landscape() {
         for size in [vec2(320.0, 568.0), vec2(568.0, 242.0), vec2(460.0, 162.0), vec2(1280.0, 720.0)] {
             let view = Rect::from_min_size(pos2(10.0, 15.0), size);
-            let layout = CaseLayout::new(view, 8.0, 6.0, rack::fresh().len()).unwrap();
+            let layout = CaseLayout::new(view, 8.0, 6.0, rack::fresh().len(), false).unwrap();
             assert!(layout.can_expand());
             assert!(layout.rack_height >= TARGET);
             assert!(view.contains_rect(layout.launcher()));

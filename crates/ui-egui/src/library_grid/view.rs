@@ -93,6 +93,11 @@ impl LibraryGrid {
         } else if std::mem::take(&mut self.drawer_focus_pending) {
             ctx.memory_mut(|m| m.request_focus(Id::unique(DRAWER_OPEN)));
         }
+        if let Some((pages, section)) = ctx.data_mut(|d| d.remove_temp::<(Vec<PathBuf>, PathBuf)>(Id::unique("library-page-drop"))) {
+            out.move_pages_to = Some((pages, section));
+            self.selected_pages.clear();
+            self.selecting_pages = false;
+        }
         self.show_page_menu(&ctx, session, t, &mut out);
         out
     }
@@ -215,12 +220,16 @@ impl LibraryGrid {
         let active = self.scope_node_path() == Some(node.path.as_path());
         let row = (node.path.as_path(), node.info.title.as_str(), Some(page_count(node)));
         let layout = (active, depth, has_children.then_some(expanded));
+        let colour = node.info.color.map(|c| {
+            let (r, g, b) = c.rgb(t.is_dark());
+            egui::Color32::from_rgb(r, g, b)
+        });
         let icon = match node.info.kind {
-            NodeKind::Notebook => SidebarIcon::Notebook,
-            NodeKind::SectionGroup => SidebarIcon::Icon(Icon::Folder),
-            NodeKind::Section | NodeKind::Page => SidebarIcon::Icon(Icon::Page),
+            NodeKind::Notebook => SidebarIcon::Notebook(colour),
+            NodeKind::SectionGroup => SidebarIcon::Coloured(Icon::Folder, colour),
+            NodeKind::Section | NodeKind::Page => SidebarIcon::Coloured(Icon::Page, colour),
         };
-        let (select, disclose) = sidebar_pill(ui, row, icon, layout, Some((node.info.kind, node.count())), t, actions);
+        let (select, disclose) = sidebar_pill(ui, row, icon, layout, Some((node.info.kind, node.count(), node.info.color)), t, actions);
         if disclose {
             if !self.expanded.remove(&node.path) {
                 self.expanded.insert(node.path.clone());
@@ -285,7 +294,7 @@ impl LibraryGrid {
                         let search_width = (ui.available_width() - TARGET - ACTION_GAP).max(1.0);
                         self.search(ui, search_width, t);
                     }
-                    more_menu(ui, sync_busy, sync_configured, t, out);
+                    more_menu(ui, sync_busy, sync_configured, self.can_reopen, t, out);
                 };
                 if compact || ui.available_width() < 410.0 {
                     let inline_search = ui.available_width() >= 2.0 * TARGET + 2.0 * ACTION_GAP + 96.0;
@@ -309,10 +318,51 @@ impl LibraryGrid {
                 }
 
                 let (cards, searching, context) = self.cards(session, lists);
-                if !searching {
-                    ui.add_space(if compact { 10.0 } else { 14.0 });
+                ui.add_space(if compact { 10.0 } else { 14.0 });
+                let show_actions = !searching && !self.selecting_pages;
+                let inline = show_actions && ui.available_width() >= 555.0;
+                if show_actions && !inline {
                     page_actions(ui, &target, t, out);
+                    ui.add_space(8.0);
                 }
+                ui.horizontal_wrapped(|ui| {
+                    if inline {
+                        page_actions(ui, &target, t, out);
+                    }
+
+                    let label =
+                        if self.selecting_pages { crate::tl_id!("ui.library.cancel_selection") } else { crate::tl_id!("ui.library.select_pages") };
+                    if selection_button(ui, t, label).clicked() {
+                        self.selecting_pages = !self.selecting_pages;
+                        self.selected_pages.clear();
+                    }
+                    if self.selecting_pages && !self.selected_pages.is_empty() {
+                        if selection_button(ui, t, crate::tl_id!("ui.library.move_to_section")).clicked() {
+                            out.batch_move = self.selection_paths();
+                            self.selected_pages.clear();
+                            self.selecting_pages = false;
+                        }
+                        if selection_button(ui, t, crate::tl_id!("ui.library.duplicate_selected")).clicked() {
+                            out.batch_duplicate = self.selection_paths();
+                            self.selected_pages.clear();
+                            self.selecting_pages = false;
+                        }
+                        if selection_button(ui, t, crate::tl_id!("ui.library.delete_selected")).clicked() {
+                            out.batch_delete = self.selection_paths();
+                            self.selected_pages.clear();
+                            self.selecting_pages = false;
+                        }
+                        if let Some(section) =
+                            self.scope_node_path().and_then(|path| find_node(session.tree(), path)).filter(|n| n.info.kind == NodeKind::Section)
+                            && self.selected_pages.iter().any(|page| page.parent() != Some(&section.path))
+                            && selection_button(ui, t, crate::tl_id!("ui.library.move_here")).clicked()
+                        {
+                            out.move_pages_to = Some((self.selection_paths(), section.path.clone()));
+                            self.selected_pages.clear();
+                            self.selecting_pages = false;
+                        }
+                    }
+                });
                 ui.add_space(if compact { 16.0 } else { 24.0 });
                 if cards.is_empty() {
                     let text = if searching {
@@ -340,12 +390,29 @@ impl LibraryGrid {
                         ui.spacing_mut().item_spacing.x = CARD_GAP;
                         for (dir, name) in row {
                             let favourite = find_node(session.tree(), dir).is_some_and(|node| session.is_page_favourite(&node.path, &node.info.id));
-                            let selected = self.page_menu.as_ref().is_some_and(|menu| menu.path == *dir);
+                            let selected = self.selected_pages.contains(dir) || self.page_menu.as_ref().is_some_and(|menu| menu.path == *dir);
                             let location = if context { dir.parent().map(|path| breadcrumb(session.tree(), path)) } else { None };
+                            let drag_paths =
+                                if self.selecting_pages && self.selected_pages.contains(dir) { self.selection_paths() } else { vec![dir.clone()] };
                             let thumb = self.thumbs.get_or_build(dir, name);
-                            match draw_page_card(ui, (dir, name, location.as_deref(), favourite), thumb, (metrics.1, metrics.2), (t, selected)) {
+                            match draw_page_card(
+                                ui,
+                                (dir, name, location.as_deref(), favourite),
+                                thumb,
+                                (metrics.1, metrics.2),
+                                (t, selected, self.selecting_pages),
+                                drag_paths,
+                            ) {
                                 Some(PageCardEvent::Open) => out.open_page = Some(dir.clone()),
-                                Some(PageCardEvent::Menu(anchor)) => self.page_menu = Some(PageMenu::new(dir.clone(), anchor)),
+                                Some(PageCardEvent::Menu(anchor)) => self.page_menu = Some(PageMenu::new(dir.clone(), anchor, false)),
+                                Some(PageCardEvent::Preview(anchor)) => self.page_menu = Some(PageMenu::new(dir.clone(), anchor, true)),
+                                Some(PageCardEvent::Rename) => out.actions.push(LibraryAction::Rename { path: dir.clone(), title: name.clone() }),
+                                Some(PageCardEvent::Select) if self.selected_pages.contains(dir) => {
+                                    self.selected_pages.remove(dir);
+                                }
+                                Some(PageCardEvent::Select) => {
+                                    self.selected_pages.insert(dir.clone());
+                                }
                                 None => {}
                             }
                         }
@@ -479,7 +546,7 @@ pub(crate) fn breadcrumb(tree: &[Node], path: &Path) -> String {
     labels.into_iter().rev().collect::<Vec<_>>().join(" / ")
 }
 
-fn more_menu(ui: &mut Ui, sync_busy: bool, sync_configured: bool, t: &Tokens, out: &mut LibraryOut) {
+fn more_menu(ui: &mut Ui, sync_busy: bool, sync_configured: bool, can_reopen: bool, t: &Tokens, out: &mut LibraryOut) {
     let label = crate::tl_id!("ui.more");
     let (_, rect) = ui.allocate_space(vec2(TARGET.min(ui.available_width()), TARGET));
     let response = dots_button(ui, rect, Id::unique("studio-library-more"), label, t.text, t.row_hover);
@@ -493,6 +560,10 @@ fn more_menu(ui: &mut Ui, sync_busy: bool, sync_configured: bool, t: &Tokens, ou
                 ui.close();
             }
         };
+        if can_reopen && ui.button(crate::tl_id!("ui.reopen_page")).clicked() {
+            out.reopen_closed = true;
+            ui.close();
+        }
         action(ui, crate::tl_id!("ui.deleted_pages"), Act::RecycleBin);
         action(ui, crate::tl_id!("ui.use_classic_tree"), Act::LibraryView(LibraryView::ClassicTree));
         ui.separator();
@@ -576,6 +647,11 @@ pub(super) fn trigger_import(ctx: &egui::Context, target: &Option<PathBuf>, kind
     } else if let Some(file) = pick_import_file(kind) {
         out.actions.push(LibraryAction::ImportFile { section: section.clone(), kind, file });
     }
+}
+
+fn selection_button(ui: &mut Ui, t: &Tokens, label: &str) -> Response {
+    let width = action_width(ui, label, None).min(ui.max_rect().width().max(TARGET));
+    control(ui, label, None, width, true, t)
 }
 
 fn action_width(ui: &Ui, label: &str, icon: Option<Icon>) -> f32 {

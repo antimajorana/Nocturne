@@ -266,6 +266,9 @@ pub(crate) fn paint_case_nib(painter: &Painter, rect: Rect, dock: ToolbarDock, n
     polygon(&[(0.25, band_bottom), (body_width, band_bottom), (body_width, band_top), (0.25, band_top)], mix(ink, t.strong, 0.18), Stroke::NONE);
     segment((-body_width, band_top), (body_width, band_top), Stroke::new(0.65, mix(ink, t.strong, 0.35)));
     segment((-0.45, 0.13), (-0.45, 0.40), Stroke::new(0.85, mix(ceramic, t.text, 0.09)));
+    // A slim cap seam and a long highlight give the barrel depth without obscuring its ink band.
+    segment((-body_width * 0.88, 0.10), (body_width * 0.88, 0.10), Stroke::new(0.6, mix(ceramic, t.border, 0.42)));
+    segment((-0.52, 0.13), (-0.52, 0.38), Stroke::new(0.7, mix(ceramic, t.editor, 0.65)));
 
     if marker {
         polygon(&[(-neck, 0.86), (neck, 0.86), (neck * 0.74, 0.99), (-neck * 0.80, 0.94)], ink, edge);
@@ -276,6 +279,9 @@ pub(crate) fn paint_case_nib(painter: &Painter, rect: Rect, dock: ToolbarDock, n
             _ => 0.07,
         };
         polygon(&[(-neck, 0.86), (neck, 0.86), (point, 0.99), (-point, 0.99)], mix(ink, t.strong, 0.36), edge);
+        if nib.tool == Tool::FountainPen {
+            segment((0.0, 0.88), (0.0, 0.96), Stroke::new(0.65, ceramic));
+        }
     }
 }
 

@@ -1,8 +1,8 @@
-//! Themes: light and dark, each with seven accents, 14 in all. The UI reads colours
+//! Themes: light and dark, each with eleven accents. The UI reads colours
 //! from `Tokens` and never uses literal colours.
 //!
 //! Every text and accent colour is checked against its background (WCAG contrast) when
-//! the tokens are built, so no theme can ship unreadable text. The tests check all 14.
+//! the tokens are built, so no theme can ship unreadable text. The tests check every combination.
 
 use egui::Color32;
 
@@ -70,10 +70,26 @@ pub enum Accent {
     Gray,
     /// Purple surfaces as well as a purple accent.
     Purple,
+    Ivory,
+    Glacier,
+    Midnight,
+    Graphite,
 }
 
 impl Accent {
-    pub const ALL: [Accent; 7] = [Accent::Default, Accent::Red, Accent::Green, Accent::Yellow, Accent::Blue, Accent::Gray, Accent::Purple];
+    pub const ALL: [Accent; 11] = [
+        Accent::Default,
+        Accent::Red,
+        Accent::Green,
+        Accent::Yellow,
+        Accent::Blue,
+        Accent::Gray,
+        Accent::Purple,
+        Accent::Ivory,
+        Accent::Glacier,
+        Accent::Midnight,
+        Accent::Graphite,
+    ];
 
     pub fn id(self) -> &'static str {
         match self {
@@ -84,6 +100,10 @@ impl Accent {
             Accent::Blue => "blue",
             Accent::Gray => "gray",
             Accent::Purple => "purple",
+            Accent::Ivory => "ivory",
+            Accent::Glacier => "glacier",
+            Accent::Midnight => "midnight",
+            Accent::Graphite => "graphite",
         }
     }
 
@@ -96,6 +116,10 @@ impl Accent {
             Accent::Blue => "Blue",
             Accent::Gray => "Gray",
             Accent::Purple => "Purple",
+            Accent::Ivory => "Ivory",
+            Accent::Glacier => "Glacier",
+            Accent::Midnight => "Midnight",
+            Accent::Graphite => "Graphite",
         }
     }
 
@@ -113,6 +137,10 @@ impl Accent {
             Accent::Blue => ((0x1a, 0x5f, 0xd0), (0x8f, 0xb8, 0xff)),
             Accent::Gray => ((0x52, 0x58, 0x62), (0xb4, 0xba, 0xc4)),
             Accent::Purple => ((0x7a, 0x45, 0xb8), (0xb0, 0x85, 0xe8)),
+            Accent::Ivory => ((0x80, 0x28, 0x3e), (0xe7, 0xa1, 0xae)),
+            Accent::Glacier => ((0x24, 0x61, 0xa0), (0x8c, 0xc3, 0xee)),
+            Accent::Midnight => ((0x62, 0x4b, 0x99), (0xc1, 0xad, 0xf0)),
+            Accent::Graphite => ((0x51, 0x59, 0x62), (0xc2, 0xc9, 0xd0)),
         };
         let (r, g, b) = if mode.is_dark() { d } else { l };
         Color32::from_rgb(r, g, b)
@@ -121,7 +149,7 @@ impl Accent {
     /// How much of the accent is mixed into the surfaces. Default and Gray stay untinted.
     fn tint(self, mode: Mode) -> f32 {
         match self {
-            Accent::Default | Accent::Gray => 0.0,
+            Accent::Default | Accent::Gray | Accent::Ivory | Accent::Glacier | Accent::Midnight | Accent::Graphite => 0.0,
             _ => {
                 if mode.is_dark() {
                     0.09
@@ -140,6 +168,14 @@ impl Accent {
     ///   warm hues with navy blue.
     fn base_surfaces(self, dark: bool) -> (Color32, Color32, Color32, Color32, Color32) {
         match (self, dark) {
+            (Accent::Ivory, false) => (rgb((246, 240, 231)), rgb((255, 251, 243)), rgb((236, 226, 215)), rgb((38, 29, 29)), rgb((105, 88, 85))),
+            (Accent::Ivory, true) => (rgb((39, 28, 31)), rgb((27, 19, 22)), rgb((53, 38, 42)), rgb((246, 236, 234)), rgb((183, 162, 163))),
+            (Accent::Glacier, false) => (rgb((237, 245, 250)), rgb((248, 252, 255)), rgb((222, 235, 244)), rgb((25, 39, 49)), rgb((82, 102, 117))),
+            (Accent::Glacier, true) => (rgb((23, 36, 45)), rgb((15, 25, 33)), rgb((33, 49, 61)), rgb((231, 242, 249)), rgb((151, 174, 189))),
+            (Accent::Midnight, true) => (rgb((19, 24, 50)), rgb((11, 15, 35)), rgb((31, 37, 67)), rgb((237, 237, 251)), rgb((163, 164, 196))),
+            (Accent::Midnight, false) => (rgb((243, 241, 249)), rgb((253, 251, 255)), rgb((233, 229, 244)), rgb((35, 29, 48)), rgb((99, 91, 115))),
+            (Accent::Graphite, true) => (rgb((36, 37, 39)), rgb((24, 25, 27)), rgb((49, 51, 54)), rgb((239, 241, 243)), rgb((169, 173, 178))),
+            (Accent::Graphite, false) => (rgb((242, 243, 244)), rgb((253, 253, 253)), rgb((230, 232, 234)), rgb((31, 33, 36)), rgb((96, 100, 105))),
             (Accent::Default, true) => (rgb((12, 24, 54)), rgb((7, 17, 40)), rgb((20, 36, 76)), rgb((234, 241, 255)), rgb((150, 170, 212))),
             (Accent::Default, false) => (rgb((246, 247, 249)), Color32::WHITE, rgb((234, 237, 241)), rgb((22, 23, 26)), rgb((94, 99, 108))),
             (Accent::Gray, true) => (rgb((24, 25, 28)), rgb((16, 17, 19)), rgb((34, 36, 40)), rgb((238, 240, 243)), rgb((158, 162, 170))),
@@ -175,7 +211,7 @@ impl Theme {
     pub const RADIUS_MODAL: u8 = RADIUS_MODAL;
     pub const RADIUS_PILL: u8 = RADIUS_PILL;
 
-    /// All 14 themes: light then dark, each with the seven accents.
+    /// All themes: light then dark, each with the available accents.
     pub fn all() -> Vec<Theme> {
         [Mode::Light, Mode::Dark].into_iter().flat_map(|mode| Accent::ALL.into_iter().map(move |accent| Theme { mode, accent })).collect()
     }
@@ -493,7 +529,7 @@ impl Tokens {
         } else {
             let band_base = if dark { mix(panel0, acc, 0.45) } else { acc };
             let band = ensure_contrast(band_base, Color32::WHITE, 7.0, false);
-            (band, Color32::WHITE, mix(band, Color32::WHITE, 0.6), mix(band, Color32::WHITE, 0.18))
+            (band, Color32::WHITE, mix(band, Color32::WHITE, 0.6), ensure_contrast(mix(band, Color32::WHITE, 0.18), Color32::WHITE, 4.6, false))
         };
         let link = ensure_contrast(acc, editor, 4.5, dark);
         let group = ensure_contrast(if dark { rgb((0xfc, 0xc3, 0x47)) } else { rgb((0xc2, 0x7b, 0x08)) }, panel, 3.0, dark);
@@ -680,16 +716,34 @@ mod tests {
     }
 
     #[test]
-    fn there_are_fourteen_distinct_themes() {
+    fn all_theme_ids_are_distinct() {
         let all = Theme::all();
-        assert_eq!(all.len(), 14);
+        assert_eq!(all.len(), 22);
         let ids: std::collections::HashSet<String> = all.iter().map(|t| t.id()).collect();
-        assert_eq!(ids.len(), 14);
+        assert_eq!(ids.len(), 22);
         let toks: Vec<Tokens> = all.iter().map(|t| t.tokens()).collect();
         for (i, a) in toks.iter().enumerate() {
             for b in toks.iter().skip(i + 1) {
                 assert_ne!(a, b, "two themes look the same");
             }
+        }
+    }
+
+    #[test]
+    fn signature_palettes_have_distinct_paper_and_accents() {
+        let ivory = Theme { mode: Mode::Light, accent: Accent::Ivory }.tokens();
+        let glacier = Theme { mode: Mode::Light, accent: Accent::Glacier }.tokens();
+        let midnight = Theme { mode: Mode::Dark, accent: Accent::Midnight }.tokens();
+        let graphite = Theme { mode: Mode::Dark, accent: Accent::Graphite }.tokens();
+        assert!(ivory.editor.r() > ivory.editor.b() && ivory.accent.r() > ivory.accent.b());
+        assert!(glacier.editor.b() > glacier.editor.r() && glacier.accent.b() > glacier.accent.r());
+        assert!(midnight.editor.b() > midnight.editor.r() && midnight.accent.b() > midnight.accent.r());
+        assert!(graphite.editor.r().abs_diff(graphite.editor.b()) <= 3);
+        assert!(graphite.accent.r().abs_diff(graphite.accent.b()) <= 20);
+        for tokens in [ivory, glacier, midnight, graphite] {
+            assert!(contrast(tokens.text, tokens.editor) >= 4.5);
+            assert!(contrast(tokens.text, tokens.surface_elevated) >= 4.5);
+            assert!(contrast(tokens.accent, tokens.panel) >= 3.0);
         }
     }
 

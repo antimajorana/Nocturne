@@ -54,6 +54,7 @@ fn edge_label(dock: ToolbarDock) -> &'static str {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Section {
+    Gestures,
     Roster,
     Pens,
     Recognition,
@@ -237,12 +238,13 @@ pub(crate) fn switch(ui: &mut Ui, label: &str, on: bool, t: &Tokens) -> Response
 fn sections(ui: &mut Ui, input: &ToolSettingsIn<'_>, acts: &mut Vec<Act>, section: &mut Option<Section>, t: &Tokens) {
     let scroll_to_recognition = ui.ctx().data_mut(|d| d.remove_temp::<bool>(section_id().with("show-recognition"))).unwrap_or_default();
     for (panel, icon, label) in [
+        (Section::Gestures, Icon::Hand, crate::tl_id!("ui.writing_gestures")),
         (Section::Roster, Icon::Settings, crate::tl_id!("ui.tools_on_the_bar")),
         (Section::Pens, Icon::Pen, crate::tl_id!("ui.pens_and_colours")),
         (Section::Recognition, Icon::InkToText, crate::tl_id!("ui.ocr_recognition_heading")),
         (Section::Library, Icon::Notebook, crate::tl_id!("ui.library_view_heading")),
     ] {
-        if panel != Section::Roster {
+        if panel != Section::Gestures {
             modal::hairline(ui, t);
         }
         ui.push_id(panel as u8, |ui| {
@@ -263,6 +265,7 @@ fn sections(ui: &mut Ui, input: &ToolSettingsIn<'_>, acts: &mut Vec<Act>, sectio
             if open {
                 modal::hairline(ui, t);
                 match panel {
+                    Section::Gestures => writing_gestures(ui, input, acts, t),
                     Section::Roster => roster(ui, input, acts, t),
                     Section::Pens => pens(ui, input, acts, t),
                     Section::Recognition => recognition(ui, input, acts, t),
@@ -281,6 +284,19 @@ fn chevron(ui: &Ui, at: egui::Pos2, open: bool, t: &Tokens) {
     let stroke = Stroke::new(1.5, t.muted);
     ui.painter().line_segment([tail + across, tip], stroke);
     ui.painter().line_segment([tip, tail - across], stroke);
+}
+
+fn writing_gestures(ui: &mut Ui, input: &ToolSettingsIn<'_>, acts: &mut Vec<Act>, t: &Tokens) {
+    for (label, on, action) in [
+        (crate::tl_id!("ui.left_handed"), input.studio.left_handed, Act::LeftHanded(!input.studio.left_handed)),
+        (crate::tl_id!("ui.auto_hide"), input.studio.auto_hide, Act::AutoHide(!input.studio.auto_hide)),
+        (crate::tl_id!("ui.tap_gestures"), input.studio.tap_gestures, Act::TapGestures(!input.studio.tap_gestures)),
+        (crate::tl_id!("ui.swipe_recents"), input.studio.swipe_recents, Act::SwipeRecents(!input.studio.swipe_recents)),
+    ] {
+        if switch(ui, label, on, t).clicked() {
+            acts.push(action);
+        }
+    }
 }
 
 fn recognition(ui: &mut Ui, input: &ToolSettingsIn<'_>, acts: &mut Vec<Act>, t: &Tokens) {
@@ -526,6 +542,37 @@ mod tests {
         h.run_steps(3);
         assert!(h.state().contains(&Act::ToggleToolSettings));
         assert!(h.query_by_label("Add a colour to Pencil").is_none());
+    }
+
+    #[test]
+    fn writing_preferences_are_keyboard_accessible() {
+        let rack = rack::fresh();
+        let tokens = Theme::DEFAULT.tokens();
+        let mut h = Harness::builder().with_size(vec2(500.0, 700.0)).build_ui_state(
+            move |ui, acts: &mut Vec<Act>| {
+                acts.extend(show(ui.ctx(), ui.ctx().content_rect(), &input(&rack), &tokens));
+            },
+            Vec::new(),
+        );
+        h.run_steps(3);
+        h.get_by_label("Writing and gestures").focus();
+        h.step();
+        h.key_press(Key::Enter);
+        h.run_steps(3);
+        for (label, action) in [
+            ("Left-handed layout", Act::LeftHanded(true)),
+            ("Hide tools while writing", Act::AutoHide(true)),
+            ("Two fingers undo, three redo", Act::TapGestures(!StudioOptions::default().tap_gestures)),
+            ("Swipe from edge for recent pages", Act::SwipeRecents(true)),
+        ] {
+            let control = h.get_by_label(label);
+            assert!(control.rect().height() >= STUDIO_TARGET);
+            control.focus();
+            h.step();
+            h.key_press(Key::Space);
+            h.run_steps(3);
+            assert!(h.state().contains(&action), "{label}");
+        }
     }
 
     #[test]

@@ -1,5 +1,11 @@
 //! Tablet and desktop notebook tools. The main canvas is always the only editor.
 //! The other pane and the movable reference have independent navigation.
+#[path = "workspace/interleaf.rs"]
+mod interleaf;
+#[path = "workspace/reading.rs"]
+mod reading;
+#[path = "workspace/typography.rs"]
+mod typography;
 use super::*;
 use crate::{inkpad::Pad, library_thumbs, modal::Modal, tl_id};
 use egui::{Rect, Vec2, pos2};
@@ -13,6 +19,7 @@ pub(super) enum Panel {
     Bookmarks,
     Split,
     Pdf,
+    Study,
 }
 
 #[derive(Default)]
@@ -25,18 +32,45 @@ pub(super) struct Workspace {
     state: CanvasState,
     last_change: Option<(Viewpoint, Instant)>,
     split: Option<Reference>,
+    split_sides: [f32; 2],
+    last_split: String,
+    closed: Vec<PathBuf>,
     pin: Option<Reference>,
-    sheets: Vec<nocturne_engine::annotated_pdf::Sheet>,
+    pub(super) sheets: Vec<nocturne_engine::annotated_pdf::Sheet>,
     margin: u32,
+    reader: reading::Reader,
+    text_frames: preview::NoteFrames,
+    pub(super) jump_after_load: Option<(PathBuf, String)>,
     pub(super) pin_rect: Option<Rect>,
 }
 
 impl Workspace {
     pub(super) fn load(s: &Session) -> Self {
-        Self { tabs: s.settings.get("show_recent_tabs").and_then(|v| v.parse().ok()), margin: 20, ..Self::default() }
+        let closed = s
+            .settings
+            .get("closed_pages")
+            .and_then(|raw| serde_json::from_str::<Vec<PathBuf>>(&raw).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|path| s.resolve(path.to_str()?).ok())
+            .take(12)
+            .collect();
+        Self {
+            tabs: s.settings.get("show_recent_tabs").and_then(|v| v.parse().ok()),
+            margin: s.settings.get("printout_margin").and_then(|v| v.parse().ok()).unwrap_or(20u32).min(100),
+            closed,
+            split_sides: [0.44, 0.40],
+            last_split: s.settings.get("reading_pane").unwrap_or_default(),
+            ..Self::default()
+        }
     }
 
     pub(super) fn relocate(&mut self, from: &Path, to: &Path) {
+        for page in &mut self.closed {
+            if let Ok(rest) = page.strip_prefix(from) {
+                *page = to.join(rest);
+            }
+        }
         for reference in [&mut self.pin, &mut self.split].into_iter().flatten() {
             if let Ok(rest) = reference.path.strip_prefix(from) {
                 reference.path = to.join(rest);
@@ -47,6 +81,10 @@ impl Workspace {
     pub(super) fn measure_printouts(&mut self, ui: &Ui, ed: &Editor, zoom: f32, view: Rect, guide: Option<egui::Color32>) {
         let ctx = ui.ctx();
         self.sheets.clear();
+        self.text_frames = preview::finish_note_layout(ui);
+        for (_, rect) in &mut self.text_frames {
+            *rect = crate::minimap::viewport_in_page(*rect, ed.origin, zoom);
+        }
         let hits = ctx.data(|d| d.get_temp::<Vec<preview::RenderedImage>>(preview::rendered_images_id())).unwrap_or_default();
         for hit in hits.into_iter().filter(|h| preview::is_printout_src(&h.src)) {
             if hit.rect.is_positive() && hit.rect.is_finite() {
@@ -64,6 +102,18 @@ impl Workspace {
                 });
             }
         }
+    }
+
+    pub(super) fn ordered_sheets(&self) -> Vec<nocturne_engine::annotated_pdf::Sheet> {
+        let mut sheets = self.sheets.clone();
+        if sheets.iter().any(|s| s.src.starts_with("assets/leaf-")) {
+            interleaf::reading_order(&mut sheets);
+        }
+        sheets
+    }
+
+    pub(super) fn reader_search(&self) -> &str {
+        self.reader.search()
     }
 
     pub(super) fn has_pin(&self) -> bool {
@@ -84,6 +134,69 @@ impl Workspace {
 }
 
 impl NocturneApp {
+    pub(super) fn recently_closed(&self) -> Option<&Path> {
+        self.workspace
+            .closed
+            .iter()
+            .find(|p| {
+                self.editor.as_ref().is_none_or(|ed| ed.dir != **p)
+                    && library_thumbs::find_node(self.session.tree(), p).is_some_and(|node| node.info.kind == NodeKind::Page)
+            })
+            .map(PathBuf::as_path)
+    }
+
+    pub(super) fn remember_closed(&mut self, page: &Path, closed: bool) {
+        if !closed && !self.workspace.closed.iter().any(|p| p == page) {
+            return;
+        }
+        self.workspace.closed.retain(|p| p != page);
+        if closed {
+            self.workspace.closed.insert(0, page.to_path_buf());
+            self.workspace.closed.truncate(12);
+        }
+        self.persist_closed();
+    }
+
+    pub(super) fn persist_closed(&self) {
+        let paths: Vec<_> = self.workspace.closed.iter().filter_map(|p| p.strip_prefix(self.session.root()).ok()).collect();
+        if let Ok(data) = serde_json::to_string(&paths) {
+            let _ = self.session.settings.set("closed_pages", &data);
+        }
+    }
+
+    pub(super) fn remember_split(&mut self) {
+        let state = self
+            .workspace
+            .split
+            .as_ref()
+            .and_then(|other| {
+                let path = other.path.strip_prefix(self.session.root()).ok()?.to_str()?;
+                Some(json!([path, other.zoom, other.pan.x, other.pan.y, self.workspace.split_sides]).to_string())
+            })
+            .unwrap_or_default();
+        if state != self.workspace.last_split && self.session.settings.set("reading_pane", &state).is_ok() {
+            self.workspace.last_split = state;
+        }
+    }
+
+    pub(super) fn reopen_split(&mut self) {
+        let Ok((relative, zoom, x, y, ratios)) = serde_json::from_str::<(String, f32, f32, f32, [f32; 2])>(&self.workspace.last_split) else {
+            return;
+        };
+        let Ok(path) = self.session.resolve(&relative) else { return };
+        if self.editor.as_ref().is_none_or(|ed| ed.dir == path)
+            || !library_thumbs::find_node(self.session.tree(), &path).is_some_and(|n| n.info.kind == NodeKind::Page)
+        {
+            return;
+        }
+        if let Ok(mut other) = Reference::load(path) {
+            other.zoom = zoom.clamp(0.0, 4.0);
+            other.pan = vec2(x, y).clamp(Vec2::splat(-1.0e6), Vec2::splat(1.0e6));
+            self.workspace.split_sides = ratios.map(|v| v.clamp(0.1, 0.9));
+            self.workspace.split = Some(other);
+        }
+    }
+
     fn viewpoint(&self) -> Viewpoint {
         Viewpoint {
             zoom: self.zoom_percent,
@@ -132,6 +245,8 @@ impl NocturneApp {
     pub(super) fn restore_canvas(&mut self, path: &Path) {
         self.workspace.state = CanvasState::default();
         self.workspace.sheets.clear();
+        self.workspace.reader = reading::Reader::default();
+        self.workspace.text_frames.clear();
         self.workspace.last_change = None;
         self.workspace.name.clear();
         if let Ok(out) = self.session.run("view.canvas", &params(&[("path", &path_str(path))])) {
@@ -314,6 +429,9 @@ impl NocturneApp {
             "discard_scratchpad" => self.discard_scratchpad(ctx),
             _ => return,
         }
+        if matches!(action, "split" | "unsplit") {
+            self.remember_split();
+        }
         ctx.request_repaint();
     }
 
@@ -323,6 +441,7 @@ impl NocturneApp {
             Panel::Bookmarks => tl_id!("ui.canvas_bookmarks"),
             Panel::Split => tl_id!("ui.split_choose"),
             Panel::Pdf => tl_id!("ui.export_pdf"),
+            Panel::Study => return self.study_printout(ctx),
         };
         let mut action = None;
         let mut chosen = None;
@@ -375,11 +494,19 @@ impl NocturneApp {
                         &[
                             ("pdf", tl_id!("ui.annotate_pdf"), writable),
                             ("export", tl_id!("ui.export_pdf"), has_printout && !self.show_source),
+                            ("study", tl_id!("ui.pdf_study"), has_printout && !self.show_source),
+                            ("beside", tl_id!("ui.pdf_beside"), has_printout && writable),
                             ("photo", tl_id!("ui.picture_insert"), writable),
                             ("file", tl_id!("ui.file_insert"), writable),
                         ],
                     );
+                    if self.editor.as_ref().is_some_and(|ed| nocturne_engine::reading::has_ink_captions(&self.session, &ed.dir))
+                        && ui.button(tl_id!("ui.pdf_ink_forget")).clicked()
+                    {
+                        action = Some("forget".into());
+                    }
                 }
+                Panel::Study => {}
                 Panel::Bookmarks => {
                     ui.horizontal(|ui| {
                         let text = egui::TextEdit::singleline(&mut self.workspace.name)
@@ -441,6 +568,9 @@ impl NocturneApp {
                 }
             }
         });
+        if panel == Panel::Pdf && (res.closed || res.backdrop_clicked || action.is_some()) {
+            let _ = self.session.settings.set("printout_margin", &self.workspace.margin.to_string());
+        }
         if let Some((id, name)) = bookmark {
             self.edit_bookmark(id, &name);
             return id == "remove" && self.dialog.is_none();
@@ -455,11 +585,22 @@ impl NocturneApp {
                 "equation" => self.open_equation_references(),
                 "choose" => self.dialog = Some(Dialog::NotebookTools(Panel::Split)),
                 "export" => self.dialog = Some(Dialog::NotebookTools(Panel::Pdf)),
+                "forget" => {
+                    if let Some(dir) = self.editor.as_ref().map(|ed| path_str(&ed.dir))
+                        && self.run("page.index_ink", &params(&[("path", &dir), ("clear", "true")])).is_some()
+                    {
+                        self.searched.clear();
+                        self.library_grid.invalidate_all();
+                        self.say(tl_id!("ui.pdf_ink_forgotten"));
+                    }
+                }
+                "study" => self.open_reader(),
+                "beside" => self.read_beside_new_notes(ctx),
                 "pdf" => self.ribbon_act(ribbon::Act::AddPrintout),
                 "photo" => self.ribbon_act(ribbon::Act::AddPicture),
                 "file" => self.ribbon_act(ribbon::Act::AddFile),
                 "annotate" => self.ink_insert(),
-                "write" => self.export_annotations(),
+                "write" => self.export_annotations(ctx),
                 other => self.workspace_action(ctx, other, None, None),
             }
             ctx.request_repaint();
@@ -468,7 +609,7 @@ impl NocturneApp {
         !res.closed && !res.backdrop_clicked
     }
 
-    fn export_annotations(&mut self) {
+    fn export_annotations(&mut self, ctx: &Context) {
         self.save_now();
         if self.is_dirty() {
             return;
@@ -478,9 +619,14 @@ impl NocturneApp {
             self.complain(tl_id!("ui.pdf_not_ready"));
             return;
         }
+        let Some(notes) = self.typed_pdf_notes(ctx) else {
+            self.complain(tl_id!("ui.pdf_text_error"));
+            return;
+        };
         let p = params(&[
             ("path", &path_str(&ed.dir)),
-            ("sheets", &json!(self.workspace.sheets).to_string()),
+            ("sheets", &json!(self.workspace.ordered_sheets()).to_string()),
+            ("notes", &notes.to_string()),
             ("margin", &self.workspace.margin.to_string()),
         ]);
         if let Some(Output::Path(path)) = self.run("page.annotated_pdf", &p) {
@@ -501,7 +647,8 @@ fn tool_button(ui: &mut Ui, t: &Tokens, width: f32, action: &str, label: &str, e
         "choose" | "unsplit" => Icon::TableColumn,
         "backlinks" => Icon::Link,
         "equation" => Icon::Equation,
-        "pdf" => Icon::Page,
+        "pdf" | "study" => Icon::Page,
+        "beside" => Icon::TableColumn,
         "export" => Icon::Folder,
         "photo" => Icon::Picture,
         "file" => Icon::Attach,
@@ -738,11 +885,16 @@ impl NocturneApp {
         let Some(reference) = self.workspace.split.as_mut() else { return };
         let room = ui.available_size();
         let panel = if room.x < 560.0 {
-            egui::Panel::bottom("reference-bottom").default_size(room.y * 0.4).size_range(100.0..=(room.y * 0.6).max(100.0))
+            egui::Panel::bottom("reference-bottom").default_size(room.y * self.workspace.split_sides[1]).size_range(100.0..=(room.y * 0.6).max(100.0))
         } else {
-            egui::Panel::right("reference-right").default_size(room.x * 0.44).size_range(220.0..=(room.x - 285.0).max(220.0))
+            egui::Panel::right("reference-right").default_size(room.x * self.workspace.split_sides[0]).size_range(220.0..=(room.x - 285.0).max(220.0))
         };
         let out = panel.resizable(true).show(ui, |ui| ui.add_enabled_ui(self.dialog.is_none(), |ui| reference.show(ui, &self.tokens, false)).inner);
+        let vertical = room.x < 560.;
+        let fraction = if vertical { out.response.rect.height() / room.y } else { out.response.rect.width() / room.x };
+        if fraction.is_finite() {
+            self.workspace.split_sides[usize::from(vertical)] = fraction.clamp(0.1, 0.9);
+        }
         let (jump, close) = out.inner;
         if close {
             self.workspace_action(ui.ctx(), "unsplit", None, None);
@@ -753,6 +905,9 @@ impl NocturneApp {
             if self.editor.as_ref().is_some_and(|ed| ed.dir == path) {
                 self.pending_fit_bounds = anchor;
             }
+        }
+        if !ui.input(|i| i.pointer.any_down() || i.multi_touch().is_some() || i.smooth_scroll_delta != Vec2::ZERO) {
+            self.remember_split();
         }
     }
 
@@ -952,6 +1107,54 @@ mod tests {
     }
 
     #[test]
+    fn closing_and_restarting_keeps_recent_pages_and_the_reading_pane() {
+        let (t, sample, mut h) = window("split-restart");
+        let ctx = h.ctx.clone();
+        let app = h.state_mut();
+        app.workspace_action(&ctx, "split", Some(&sample.md_page), None);
+        let reference = app.workspace.split.as_mut().expect("split");
+        reference.zoom = 1.625;
+        reference.pan = vec2(108., -52.);
+        app.workspace.split_sides = [0.35, 0.42];
+        app.save();
+        let reopen = || {
+            let session = Session::new(&t.path().join("notebooks"), Settings::at(t.path().join("settings.toml"))).expect("restart");
+            let mut other = NocturneApp::new(session);
+            other.restore_last_page();
+            other
+        };
+        let mut other = reopen();
+        assert_eq!(other.editor.as_ref().expect("page").dir, sample.html_page);
+        let pane = other.workspace.split.as_ref().expect("reopened split");
+        assert_eq!(pane.path, sample.md_page);
+        assert_eq!(pane.zoom, 1.625);
+        assert_eq!(pane.pan, vec2(108., -52.));
+        assert_eq!(other.workspace.split_sides, [0.35, 0.42]);
+        other.workspace_action(&ctx, "unsplit", None, None);
+        other.close_to_library();
+        assert_eq!(other.recently_closed(), Some(sample.html_page.as_path()));
+        let mut restored = reopen();
+        assert!(restored.editor.is_none());
+        assert_eq!(restored.recently_closed(), Some(sample.html_page.as_path()));
+        restored.open_page(&sample.html_page);
+        assert!(restored.recently_closed().is_none());
+        assert!(restored.workspace.split.is_none());
+    }
+
+    #[test]
+    fn read_beside_notes_opens_an_editable_page_without_overwriting_the_reference() {
+        let (_t, sample, mut h) = window("beside-notes");
+        let ctx = h.ctx.clone();
+        let app = h.state_mut();
+        let original = nocturne_store::page::load_page(&sample.html_page).expect("before");
+        app.read_beside_new_notes(&ctx);
+        assert!(app.page_is_writable());
+        assert_ne!(app.editor.as_ref().expect("primary").dir, sample.html_page);
+        assert_eq!(app.workspace.split.as_ref().expect("reference").path, sample.html_page);
+        assert_eq!(nocturne_store::page::load_page(&sample.html_page).expect("after").body, original.body);
+    }
+
+    #[test]
     fn reference_and_split_have_their_own_view_and_keep_the_primary_editable() {
         let (_t, sample, mut h) = window("reference-split");
         let ctx = h.ctx.clone();
@@ -997,8 +1200,9 @@ mod tests {
         app.insert_printout_blocks(&snippets::printout_page(format, source, 1));
         h.step();
         assert!(h.state().workspace.sheets.is_empty());
+        let ctx = h.ctx.clone();
         let app = h.state_mut();
-        app.export_annotations();
+        app.export_annotations(&ctx);
         assert_eq!(app.status(), tl_id!("ui.pdf_not_ready"));
         assert!(!t.path().join("notebooks/Annotated-001.pdf").exists());
     }
@@ -1026,11 +1230,12 @@ mod tests {
                 std::thread::yield_now();
             };
             assert!((sheet.width - 240.0).abs() < 1.0 && (sheet.height - 140.0).abs() < 1.0, "first exportable sheet: {sheet:?}");
+            let ctx = h.ctx.clone();
             let app = h.state_mut();
             let pad = app.pad.as_mut().expect("pad");
             pad.drawing.add(ink(sheet.x - 20.0, sheet.y + 40.0));
             pad.dirty = true;
-            app.export_annotations();
+            app.export_annotations(&ctx);
             let pdf = t.path().join("notebooks").join(format!("Annotated-{:03}.pdf", index + 1));
             assert!(pdf.exists(), "{}", app.status());
             let rendered = printout::render(&pdf).expect("render the export with Hayro");

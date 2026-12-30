@@ -303,7 +303,7 @@ fn no_open_page_in_studio_grid_shows_two_pane_library_and_suppresses_old_top_bar
 }
 
 // ---------------------------------------------------------------------------------------------
-// 3. Multi-word card titles preserve spaces, cache ink + text thumbnails, and render 14 themes.
+// 3. Multi-word card titles preserve spaces, cache ink + text thumbnails, and render all themes.
 // ---------------------------------------------------------------------------------------------
 
 #[test]
@@ -345,7 +345,7 @@ fn page_cards_preserve_spaces_in_multi_word_titles_and_render_cached_ink_and_tex
     assert_eq!(spring_strokes, 0);
 
     let themes = Theme::all();
-    assert_eq!(themes.len(), 14);
+    assert_eq!(themes.len(), 22);
     for theme in themes {
         h.state_mut().set_theme(theme);
         steps(&mut h, 2);
@@ -518,4 +518,54 @@ fn bottom_plus_buttons_open_dialogs_and_more_menu_switches_between_studio_grid_a
     assert_eq!(h.state().session().library_view(), LibraryView::StudioGrid);
     assert!(h.state().is_studio_grid(&h.ctx));
     assert!(!old_top_bar_showing(&h));
+}
+
+#[test]
+fn selection_duplicates_two_real_pages_and_remains_touch_accessible() {
+    let (fixture, mut h) = studio_library("p5-batch-selection");
+    let select = named(&h, "Select pages").expect("selection control");
+    assert!(select.width() >= 44.0 && select.height() >= 44.0);
+    click(&mut h, select.center());
+    for title in ["Wave Packet Derivation", "Spring Schedule Overview"] {
+        let card = named(&h, title).expect("page card");
+        click(&mut h, card.center());
+    }
+    let duplicate = named(&h, "Duplicate selected").expect("batch duplicate control");
+    assert!(duplicate.width() >= 44.0 && duplicate.height() >= 44.0);
+    click(&mut h, duplicate.center());
+    assert_eq!(count_pages_in_dir(&fixture.lecture_notes), 4);
+    assert!(named(&h, "Select pages").is_some(), "selection ends after the batch");
+}
+
+#[test]
+fn selection_control_fits_a_narrow_library() {
+    let (_fixture, session) = build_library_session("p5-narrow-selection");
+    let h = harness_from_session(session, vec2(360.0, 700.0));
+    let rect = named(&h, "Select pages").expect("selection control");
+    assert!(rect.width() >= 44.0 && rect.height() >= 44.0);
+    assert!(Rect::from_min_size(Pos2::ZERO, vec2(360.0, 700.0)).contains_rect(rect));
+}
+
+#[test]
+fn multi_page_picker_moves_both_pages_to_another_notebook_once() {
+    let (fixture, mut session) = build_library_session("p5-batch-move");
+    write_editable_ink(&fixture.wave_page, 2);
+    let original = std::fs::read(fixture.wave_page.join("ink.svg")).expect("ink");
+    let nb = path_of(session.run("notebook.create", &params(&[("name", "Workshop"), ("empty", "true")])).expect("destination book"));
+    let dest =
+        path_of(session.run("node.create", &params(&[("parent", &nb.to_string_lossy()), ("kind", "section"), ("title", "Study")])).expect("section"));
+    let mut h = harness_from_session(session, SCREEN);
+    for label in ["Select pages", "Wave Packet Derivation", "Spring Schedule Overview", "Move to section", "Workshop / Study", "Move"] {
+        let control = named(&h, label).unwrap_or_else(|| panic!("missing {label}"));
+        click(&mut h, control.center());
+    }
+    assert!(!fixture.wave_page.exists() && !fixture.spring_page.exists());
+    assert_eq!(count_pages_in_dir(&fixture.lecture_notes), 0);
+    assert_eq!(count_pages_in_dir(&dest), 2);
+    assert_eq!(std::fs::read(dest.join("wave-packet-derivation/ink.svg")).expect("moved ink"), original);
+    drop(h);
+    let _reopened =
+        Session::new(&fixture._tmp.path().join("notebooks"), Settings::at(fixture._tmp.path().join("cfg/settings.toml"))).expect("restart");
+    assert_eq!(count_pages_in_dir(&fixture.lecture_notes), 0);
+    assert_eq!(count_pages_in_dir(&dest), 2);
 }
