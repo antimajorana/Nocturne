@@ -71,6 +71,8 @@ fn render_in_workspace(source: &Path, workspace: &Path) -> Result<Vec<PathBuf>, 
 
 fn render_pdf(pdf_path: &Path, workspace: &Path) -> Result<Vec<PathBuf>, String> {
     let data = fs::read(pdf_path).map_err(|e| format!("cannot read PDF for rendering: {e}"))?;
+    use sha2::Digest as _;
+    let digest: [u8; 32] = sha2::Sha256::digest(&data).into();
     let pdf = Pdf::new(Arc::new(data)).map_err(|e| format!("cannot parse PDF for rendering: {e:?}"))?;
     let pages_dir = workspace.join("pages");
     fs::create_dir_all(&pages_dir).map_err(|e| format!("cannot create printout pages folder: {e}"))?;
@@ -86,7 +88,8 @@ fn render_pdf(pdf_path: &Path, workspace: &Path) -> Result<Vec<PathBuf>, String>
         }
         let pixmap = render_pdf_page(page, &interpreter, &settings);
         let path = pages_dir.join(format!("page-{:03}.png", index + 1));
-        let png = pixmap.into_png().map_err(|e| format!("cannot encode PDF page {} as PNG: {e}", index + 1))?;
+        let mut png = pixmap.into_png().map_err(|e| format!("cannot encode PDF page {} as PNG: {e}", index + 1))?;
+        nocturne_engine::reading::stamp_printout(&mut png, &digest);
         fs::write(&path, png).map_err(|e| format!("cannot write rendered PDF page {}: {e}", index + 1))?;
         pages.push(path);
     }

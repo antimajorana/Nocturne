@@ -195,13 +195,25 @@ fn format_of(s: &Span, size: f32, color: egui::Color32, tokens: &Tokens) -> Text
 }
 
 pub fn job(ui: &Ui, spans: &[Span], size: f32, color: egui::Color32, tokens: &Tokens, page: Option<Dir>) -> LayoutJob {
+    job_at_width(ui.ctx(), spans, size, color, tokens, page, ui.available_width())
+}
+
+pub(crate) fn job_at_width(
+    ctx: &egui::Context,
+    spans: &[Span],
+    size: f32,
+    color: egui::Color32,
+    tokens: &Tokens,
+    page: Option<Dir>,
+    width: f32,
+) -> LayoutJob {
     let mut job = LayoutJob { halign: crate::pagetext::halign(&text_of(spans), page), ..LayoutJob::default() };
-    job.wrap.max_width = ui.available_width();
+    job.wrap.max_width = width;
     for s in spans {
         if s.image.is_some() {
             continue;
         }
-        let format = format_with_family(ui.ctx(), s, size, color, tokens);
+        let format = format_with_family(ctx, s, size, color, tokens);
         let text = if s.math { format!("${}$", s.text) } else { s.text.clone() };
         job.append(&text, 0.0, format);
     }
@@ -1039,6 +1051,26 @@ pub struct RenderedImage {
     pub block: usize,
     pub rect: egui::Rect,
     pub src: String,
+}
+
+/// Collect text origins during the same layout pass as the printout image frames.
+/// The page owns this temporary map only while laying out the main canvas.
+pub(crate) type NoteFrames = Vec<(usize, egui::Rect)>;
+
+pub(crate) fn begin_note_layout(ui: &Ui, enabled: bool) {
+    ui.data_mut(|d| d.insert_temp(egui::Id::new("printout-notes"), enabled.then(NoteFrames::new)));
+}
+
+pub(crate) fn record_note_frame(ui: &Ui, index: usize, rect: egui::Rect) {
+    ui.data_mut(|d| {
+        if let Some(frames) = d.get_temp_mut_or_default::<Option<NoteFrames>>(egui::Id::new("printout-notes")) {
+            frames.push((index, rect));
+        }
+    });
+}
+
+pub(crate) fn finish_note_layout(ui: &Ui) -> NoteFrames {
+    ui.data_mut(|d| d.remove_temp::<Option<NoteFrames>>(egui::Id::new("printout-notes"))).flatten().unwrap_or_default()
 }
 
 pub fn rendered_images_id() -> egui::Id {

@@ -31,6 +31,17 @@ pub fn search(root: &Path, needle: &str, limit: usize) -> Vec<Hit> {
 /// is a notebook folder in its own right. Searched as one: a page is found once however it is
 /// reached, and `limit` is for all of them together (issue #127).
 pub fn search_in(root: &Path, elsewhere: &[PathBuf], needle: &str, limit: usize) -> Vec<Hit> {
+    search_with(root, elsewhere, needle, limit, |_, _| String::new())
+}
+
+/// Search supplemental content only when the page itself didn't match.
+pub fn search_with(
+    root: &Path,
+    elsewhere: &[PathBuf],
+    needle: &str,
+    limit: usize,
+    mut extra: impl FnMut(&Path, &crate::page::Page) -> String,
+) -> Vec<Hit> {
     let needle = needle.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
     if needle.is_empty() || limit == 0 {
         return Vec::new();
@@ -53,7 +64,15 @@ pub fn search_in(root: &Path, elsewhere: &[PathBuf], needle: &str, limit: usize)
         };
         let plain = plain.split_whitespace().collect::<Vec<_>>().join(" ");
         let title = read_node(&dir).map(|i| i.title).unwrap_or_default();
-        let hay: Vec<char> = format!("{title} {plain}").to_lowercase().chars().collect();
+        let mut hay = format!("{title} {plain}").to_lowercase();
+        if !hay.contains(&needle) {
+            let more = extra(&dir, &page);
+            if more.is_empty() {
+                continue;
+            }
+            hay = more.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+        }
+        let hay: Vec<char> = hay.chars().collect();
         let n: Vec<char> = needle.chars().collect();
         if let Some(pos) = (0..hay.len().saturating_sub(n.len().saturating_sub(1))).find(|&i| hay.get(i..i + n.len()) == Some(n.as_slice())) {
             let from = pos.saturating_sub(30);

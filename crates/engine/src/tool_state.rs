@@ -411,11 +411,32 @@ impl UiLayoutMode {
 }
 
 /// How Tablet Studio is laid out, including the tool bar and library presentation.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StudioOptions {
     pub toolbar_dock: ToolbarDock,
     pub roster: DockRoster,
     pub library_view: LibraryView,
+    pub left_handed: bool,
+    pub auto_hide: bool,
+    pub tap_gestures: bool,
+    pub swipe_recents: bool,
+}
+
+// The iOS default for tap gestures differs from bool::default().
+#[allow(clippy::derivable_impls)]
+impl Default for StudioOptions {
+    fn default() -> Self {
+        Self {
+            toolbar_dock: ToolbarDock::default(),
+            roster: DockRoster::default(),
+            library_view: LibraryView::default(),
+            left_handed: false,
+            auto_hide: false,
+            // UIKit already offered undo and redo with two and three fingers.
+            tap_gestures: cfg!(target_os = "ios"),
+            swipe_recents: false,
+        }
+    }
 }
 
 impl StudioOptions {
@@ -427,6 +448,10 @@ impl StudioOptions {
     /// Reads the tool bar and library preferences, using defaults for missing or invalid values.
     pub(crate) fn load(settings: &nocturne_store::Settings) -> Self {
         Self {
+            left_handed: settings.get("left_handed").as_deref() == Some("true"),
+            auto_hide: settings.get("auto_hide").as_deref() == Some("true"),
+            tap_gestures: settings.get("tap_gestures").and_then(|v| v.parse().ok()).unwrap_or(Self::default().tap_gestures),
+            swipe_recents: settings.get("swipe_recents").as_deref() == Some("true"),
             toolbar_dock: settings.get(Self::TOOLBAR_DOCK_KEY).and_then(|v| ToolbarDock::parse(&v)).unwrap_or_default(),
             roster: settings.get(Self::DOCK_TOOLS_KEY).and_then(|v| DockRoster::parse(&v).ok()).unwrap_or_default(),
             library_view: settings.get(Self::LIBRARY_VIEW_KEY).and_then(|v| LibraryView::parse(&v)).unwrap_or_default(),

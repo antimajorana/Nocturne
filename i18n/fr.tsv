@@ -855,3 +855,50 @@
 @id	ui.library.page_actions	Actions pour {title}
 @id	ui.deleted_pages	Pages supprimées
 @id	ui.no_deleted_pages	Aucune page supprimée.
+@id	ui.left_handed	Disposition pour gauchers
+@id	ui.auto_hide	Masquer les outils pendant l’écriture
+@id	ui.tap_gestures	Deux doigts pour annuler, trois pour rétablir
+@id	ui.swipe_recents	Balayer depuis le bord pour changer de page
+@id	ui.writing_gestures	Écriture et gestes
+@id	ui.ivory	Ivoire
+@id	ui.glacier	Glacier
+@id	ui.midnight	Minuit
+@id	ui.graphite	Graphite
+@id	ui.page_order	Ordre des pages
+@id	ui.reopen_page	Rouvrir la page fermée
+@id	ui.library.select_pages	Sélectionner des pages
+@id	ui.library.cancel_selection	Annuler la sélection
+@id	ui.library.delete_selected	Supprimer la sélection
+@id	ui.library.duplicate_selected	Dupliquer la sélection
+@id	ui.library.select_page	Sélectionner la page
+@id	ui.library.move_to_section	Déplacer vers la section
+@id	ui.library.move_here	Déplacer ici
+@id	ui.library.bin_confirmation	Déplacer ces pages et leurs sous-pages vers les pages supprimées ?
+@id	ui.library.selection_changed	La sélection a changé. Sélectionnez de nouveau les pages.
+@id	ui.library.batch_result	Pages traitées dans la sélection : {done} sur {total}
+@id	ui.library.duplicates	Copies créées · {count}
+@id	ui.ink_search	Indexer et garder l’encre
+@id	ui.ink_indexed	Écriture indexée sur cet appareil
+@id	ui.pdf_study	Étudier le document
+@id	ui.pdf_outline	Sommaire
+@id	ui.pdf_sheets	Pages
+@id	ui.pdf_marks	Annotations
+@id	ui.pdf_ink_count	{count} traits
+@id	ui.pdf_text_read	Lire le texte
+@id	ui.pdf_write_after	Insérer une feuille après
+@id	ui.pdf_leaf	Feuille de notes
+@id	ui.pdf_leaf_error	Impossible de créer la feuille. {error}
+@id	ui.pdf_beside	Nouvelle note à côté du document
+@id	ui.pdf_unmark	Effacer le surlignage de cette feuille
+@id	ui.pdf_blank_result	Aucune page correspondante
+@id	ui.pdf_highlight_help	Sélectionnez le texte à copier ou à surligner. Le surlignage reste dans ce lecteur sur cet appareil.
+@id	ui.pdf_copied	Texte PDF copié
+@id	ui.pdf_text_error	Impossible de rendre une note saisie. Raccourcissez-la ou divisez-la en blocs pour l’exporter.
+@id	ui.pdf_ink_forget	Oublier les transcriptions
+@id	ui.pdf_ink_forgotten	Transcriptions de cette page supprimées
+@id	ui.pdf_no_outline	Ce document n’a pas de titres intégrés. Parcourez-le dans Pages.
+@id	ui.pdf_no_marks	Écrivez sur une feuille ou surlignez un passage pour le retrouver ici.
+@id	ui.library.selected_count	Pages sélectionnées · {count}
+@id	ui.pdf_select_all	Sélectionner tout le texte
+@id	ui.pdf_one_stroke	1 trait
+@id	ui.pdf_ink_hint	Chaque feuille est exportée avec les traits et le texte simple situés dans le cadre. Le PDF original reste intact.

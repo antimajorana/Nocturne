@@ -350,9 +350,9 @@ fn active_pen_is_elevated_inward_relative_to_inactive_pens_on_every_edge() {
 // ---------------------------------------------------------------------------------------------
 
 #[test]
-fn upright_nibs_pass_all_fourteen_themes_and_render_banded_upright_pixels() {
+fn upright_nibs_pass_all_themes_and_render_banded_upright_pixels() {
     let themes = Theme::all();
-    assert_eq!(themes.len(), 14);
+    assert_eq!(themes.len(), 22);
     for theme in themes {
         let tokens: Tokens = theme.tokens();
         for rgb in NIB_COLOURS {

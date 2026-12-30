@@ -16,6 +16,7 @@ mod commands;
 mod error;
 mod json;
 pub mod ocr;
+pub mod reading;
 pub mod sample;
 mod session;
 pub mod sync;

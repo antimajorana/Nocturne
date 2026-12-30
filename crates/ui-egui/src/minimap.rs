@@ -6,7 +6,7 @@ use crate::touch_ux::{MAX_ZOOM_PERCENT, MIN_ZOOM_PERCENT};
 use egui::{Context, CursorIcon, Galley, Id, Order, Pos2, Rect, Sense, Stroke, StrokeKind, TextStyle, Ui, Vec2, pos2, vec2};
 use std::sync::Arc;
 
-const MAP_W: f32 = 198.0;
+const MAP_W: f32 = 168.0;
 const TOGGLE_SIZE: f32 = 44.0;
 const CHIP_PADDING: f32 = 12.0;
 const CHIP_GAP: f32 = 7.0;
@@ -130,123 +130,119 @@ pub fn show(
     let panel_w = if collapsed {
         chip_label.as_deref().map_or(TOGGLE_SIZE, chip_width)
     } else {
-        (view_rect.width() * 0.17).clamp(124.0, MAP_W).min(available.width())
+        (view_rect.width() * 0.15).clamp(110.0, MAP_W).min(available.width())
     };
     let panel_h = if collapsed { TOGGLE_SIZE } else { (panel_w * 0.75).max(64.0).min(available.height()) };
     let min_pos = available.right_top() - vec2(panel_w, 0.0);
     let drag_world_id = Id::new("infinite-canvas-minimap-drag-world");
 
-    let area_resp =
-        egui::Area::new(Id::new("infinite-canvas-minimap")).order(Order::Foreground).fixed_pos(min_pos).constrain(false).movable(false).show(
-            ctx,
-            |ui| {
-                ui.set_width(panel_w);
-                if collapsed {
-                    let (chip_rect, _) = ui.allocate_exact_size(vec2(panel_w, panel_h), Sense::hover());
-                    out.toggle_collapsed = toggle_button(ui, chip_rect, collapsed, chip_label, tokens);
-                    ctx.data_mut(|d| d.remove::<Rect>(drag_world_id));
-                } else {
-                    #[allow(clippy::cast_precision_loss)]
-                    let zoom_scale = (zoom_percent as f32 / 100.0).max(0.05);
-                    let content_page = content_bounds_page(container_frames, stroke_bounds);
-                    let view_page = viewport_in_page(view_rect, origin, zoom_scale);
-                    // A small pan should move the viewport outline without recentering the map.
-                    let workspace = Rect::from_center_size(content_page.center(), view_page.size() * 2.5);
-                    let live_world = content_page.union(workspace).union(view_page).expand(24.0);
-                    let world = ctx.data(|d| d.get_temp::<Rect>(drag_world_id)).unwrap_or(live_world);
+    let area_resp = egui::Area::new(Id::new("infinite-canvas-minimap"))
+        .order(Order::Foreground)
+        .fixed_pos(min_pos)
+        .constrain(false)
+        .movable(false)
+        .show(ctx, |ui| {
+            ui.set_width(panel_w);
+            if collapsed {
+                let (chip_rect, _) = ui.allocate_exact_size(vec2(panel_w, panel_h), Sense::hover());
+                out.toggle_collapsed = toggle_button(ui, chip_rect, collapsed, chip_label, tokens);
+                ctx.data_mut(|d| d.remove::<Rect>(drag_world_id));
+            } else {
+                #[allow(clippy::cast_precision_loss)]
+                let zoom_scale = (zoom_percent as f32 / 100.0).max(0.05);
+                let content_page = content_bounds_page(container_frames, stroke_bounds);
+                let view_page = viewport_in_page(view_rect, origin, zoom_scale);
+                // A small pan should move the viewport outline without recentering the map.
+                let workspace = Rect::from_center_size(content_page.center(), view_page.size() * 2.5);
+                let live_world = content_page.union(workspace).union(view_page).expand(24.0);
+                let world = ctx.data(|d| d.get_temp::<Rect>(drag_world_id)).unwrap_or(live_world);
 
-                    let (map_rect, resp) = ui.allocate_exact_size(vec2(panel_w, panel_h), Sense::click_and_drag());
-                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, crate::tl_id!("ui.minimap_canvas_tip")));
-                    let painter = ui.painter_at(map_rect);
-                    painter.rect_filled(map_rect, crate::theme::RADIUS_CONTROL, tokens.editor);
-                    painter.rect_stroke(
-                        map_rect,
-                        crate::theme::RADIUS_CONTROL,
-                        Stroke::new(1.0, crate::theme::mix(tokens.editor, tokens.border_subtle, 0.78)),
-                        StrokeKind::Inside,
-                    );
+                let (map_rect, resp) = ui.allocate_exact_size(vec2(panel_w, panel_h), Sense::click_and_drag());
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, crate::tl_id!("ui.minimap_canvas_tip")));
+                let painter = ui.painter_at(map_rect);
+                painter.rect_filled(map_rect, 12, tokens.editor.gamma_multiply(0.94));
+                painter.rect_stroke(map_rect, 12, Stroke::new(1.0, crate::theme::mix(tokens.editor, tokens.border_subtle, 0.78)), StrokeKind::Inside);
 
-                    let pad_map = map_rect.shrink(4.0);
-                    let sx = pad_map.width() / world.width().max(1.0);
-                    let sy = pad_map.height() / world.height().max(1.0);
-                    let s = sx.min(sy);
-                    let drawn_size = vec2(world.width() * s, world.height() * s);
-                    let map_origin = pad_map.center() - drawn_size * 0.5;
+                let pad_map = map_rect.shrink(4.0);
+                let sx = pad_map.width() / world.width().max(1.0);
+                let sy = pad_map.height() / world.height().max(1.0);
+                let s = sx.min(sy);
+                let drawn_size = vec2(world.width() * s, world.height() * s);
+                let map_origin = pad_map.center() - drawn_size * 0.5;
 
-                    let to_map = |p: Pos2| pos2(map_origin.x + (p.x - world.min.x) * s, map_origin.y + (p.y - world.min.y) * s);
-                    let rect_to_map = |r: Rect| Rect::from_min_max(to_map(r.min), to_map(r.max));
+                let to_map = |p: Pos2| pos2(map_origin.x + (p.x - world.min.x) * s, map_origin.y + (p.y - world.min.y) * s);
+                let rect_to_map = |r: Rect| Rect::from_min_max(to_map(r.min), to_map(r.max));
 
-                    for cr in container_frames {
-                        if cr.is_finite() {
-                            let mr = rect_to_map(*cr).intersect(map_rect);
-                            if mr.width() > 0.5 && mr.height() > 0.5 {
-                                painter.rect_filled(mr, 1.0, tokens.border_subtle);
-                            }
-                        }
-                    }
-                    let ink_fill = tokens.text.gamma_multiply(0.45);
-                    for &[x0, y0, x1, y1] in stroke_bounds {
-                        let sr = Rect::from_min_max(pos2(x0, y0), pos2(x1.max(x0 + 2.0), y1.max(y0 + 2.0)));
-                        if sr.is_finite() {
-                            let mut mr = rect_to_map(sr);
-                            if mr.width() < 1.5 {
-                                mr.max.x = mr.min.x + 1.5;
-                            }
-                            if mr.height() < 1.5 {
-                                mr.max.y = mr.min.y + 1.5;
-                            }
-                            let clipped = mr.intersect(map_rect);
-                            if clipped.is_positive() {
-                                painter.rect_filled(clipped, 0.5, ink_fill);
-                            }
-                        }
-                    }
-
-                    let vr = rect_to_map(view_page).intersect(map_rect);
-                    if vr.is_positive() {
-                        painter.rect_filled(vr, 2.0, tokens.accent.gamma_multiply(0.14));
-                        painter.rect_stroke(vr, 2.0, Stroke::new(1.5, tokens.accent), StrokeKind::Inside);
-                    } else {
-                        let c = to_map(view_page.center()).clamp(map_rect.min, map_rect.max);
-                        icons::paint(&painter, Rect::from_center_size(c, vec2(8.0, 8.0)), Icon::Pointer, tokens.accent);
-                    }
-
-                    let fold_rect = Rect::from_min_size(map_rect.right_top() - vec2(TOGGLE_SIZE, 0.0), Vec2::splat(TOGGLE_SIZE));
-                    out.toggle_collapsed = toggle_button(ui, fold_rect, collapsed, None, tokens);
-                    resp.context_menu(|ui| {
-                        crate::ribbon::mark_popup_open(ui.ctx());
-                        ui.set_min_width(170.0);
-                        ui.spacing_mut().interact_size.y = 44.0;
-                        out.fit_all = ui.button(crate::tl_id!("ui.fit_all_content")).clicked();
-                        out.last_stroke = ui.add_enabled(!stroke_bounds.is_empty(), egui::Button::new(crate::tl_id!("ui.last_stroke"))).clicked();
-                        out.bookmarks = ui.button(crate::tl_id!("ui.canvas_bookmarks")).clicked();
-                        out.toggle_collapsed |= ui.button(crate::tl_id!("ui.collapse_minimap")).clicked();
-                        if out.fit_all || out.last_stroke || out.bookmarks || out.toggle_collapsed {
-                            ui.close();
-                        }
-                    });
-                    if resp.dragged() || resp.is_pointer_button_down_on() {
-                        ctx.data_mut(|d| {
-                            if d.get_temp::<Rect>(drag_world_id).is_none() {
-                                d.insert_temp(drag_world_id, world);
-                            }
-                        });
-                    } else {
-                        ctx.data_mut(|d| d.remove::<Rect>(drag_world_id));
-                    }
-                    if (resp.clicked() || resp.dragged())
-                        && let Some(ptr) = resp.interact_pointer_pos()
-                        && s > 0.0
-                    {
-                        let px = world.min.x + (ptr.x - map_origin.x) / s;
-                        let py = world.min.y + (ptr.y - map_origin.y) / s;
-                        if px.is_finite() && py.is_finite() {
-                            out.pan_to_page_center = Some(pos2(px, py));
+                for cr in container_frames {
+                    if cr.is_finite() {
+                        let mr = rect_to_map(*cr).intersect(map_rect);
+                        if mr.width() > 0.5 && mr.height() > 0.5 {
+                            painter.rect_filled(mr, 1.0, tokens.border_subtle);
                         }
                     }
                 }
-            },
-        );
+                let ink_fill = tokens.text.gamma_multiply(0.45);
+                for &[x0, y0, x1, y1] in stroke_bounds {
+                    let sr = Rect::from_min_max(pos2(x0, y0), pos2(x1.max(x0 + 2.0), y1.max(y0 + 2.0)));
+                    if sr.is_finite() {
+                        let mut mr = rect_to_map(sr);
+                        if mr.width() < 1.5 {
+                            mr.max.x = mr.min.x + 1.5;
+                        }
+                        if mr.height() < 1.5 {
+                            mr.max.y = mr.min.y + 1.5;
+                        }
+                        let clipped = mr.intersect(map_rect);
+                        if clipped.is_positive() {
+                            painter.rect_filled(clipped, 0.5, ink_fill);
+                        }
+                    }
+                }
+
+                let vr = rect_to_map(view_page).intersect(map_rect);
+                if vr.is_positive() {
+                    painter.rect_filled(vr, 2.0, tokens.accent.gamma_multiply(0.14));
+                    painter.rect_stroke(vr, 2.0, Stroke::new(1.5, tokens.accent), StrokeKind::Inside);
+                } else {
+                    let c = to_map(view_page.center()).clamp(map_rect.min, map_rect.max);
+                    icons::paint(&painter, Rect::from_center_size(c, vec2(8.0, 8.0)), Icon::Pointer, tokens.accent);
+                }
+
+                let fold_rect = Rect::from_min_size(map_rect.right_top() - vec2(TOGGLE_SIZE, 0.0), Vec2::splat(TOGGLE_SIZE));
+                out.toggle_collapsed = toggle_button(ui, fold_rect, collapsed, None, tokens);
+                resp.context_menu(|ui| {
+                    crate::ribbon::mark_popup_open(ui.ctx());
+                    ui.set_min_width(170.0);
+                    ui.spacing_mut().interact_size.y = 44.0;
+                    out.fit_all = ui.button(crate::tl_id!("ui.fit_all_content")).clicked();
+                    out.last_stroke = ui.add_enabled(!stroke_bounds.is_empty(), egui::Button::new(crate::tl_id!("ui.last_stroke"))).clicked();
+                    out.bookmarks = ui.button(crate::tl_id!("ui.canvas_bookmarks")).clicked();
+                    out.toggle_collapsed |= ui.button(crate::tl_id!("ui.collapse_minimap")).clicked();
+                    if out.fit_all || out.last_stroke || out.bookmarks || out.toggle_collapsed {
+                        ui.close();
+                    }
+                });
+                if resp.dragged() || resp.is_pointer_button_down_on() {
+                    ctx.data_mut(|d| {
+                        if d.get_temp::<Rect>(drag_world_id).is_none() {
+                            d.insert_temp(drag_world_id, world);
+                        }
+                    });
+                } else {
+                    ctx.data_mut(|d| d.remove::<Rect>(drag_world_id));
+                }
+                if (resp.clicked() || resp.dragged())
+                    && let Some(ptr) = resp.interact_pointer_pos()
+                    && s > 0.0
+                {
+                    let px = world.min.x + (ptr.x - map_origin.x) / s;
+                    let py = world.min.y + (ptr.y - map_origin.y) / s;
+                    if px.is_finite() && py.is_finite() {
+                        out.pan_to_page_center = Some(pos2(px, py));
+                    }
+                }
+            }
+        });
     out.occupied_rect = Some(area_resp.response.rect);
     out
 }

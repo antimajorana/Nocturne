@@ -320,6 +320,12 @@ fn recents(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, t
         out.recent_tabs = Some(!input.recent_tabs);
     }
     ui.separator();
+    if let Some(path) = input.recently_closed
+        && row(ui, Icon::Replay, crate::tl_id!("ui.reopen_page"), t)
+    {
+        out.open_recent = Some(path.to_path_buf());
+        ui.close();
+    }
     for path in input.recent_paths {
         let Some(node) = crate::library_thumbs::find_node(input.tree, path) else { continue };
         let active = Some(path.as_path()) == input.active_page;
@@ -353,7 +359,17 @@ fn recents(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, t
         });
     }
     ui.separator();
-    // Keep the history controls distinct from the section's reading order.
+    // Put the label above each pair so history is distinct from page order.
+    ui.horizontal(|ui| {
+        let half = ui.available_width() * 0.5;
+        let size = vec2(half, 24.0);
+        ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.label(RichText::new(crate::tl_id!("ui.history")).color(t.muted).size(13.0));
+        });
+        ui.allocate_ui_with_layout(size, egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(RichText::new(crate::tl_id!("ui.page_order")).color(t.muted).size(13.0));
+        });
+    });
     let width = ui.available_width();
     ui.horizontal_wrapped(|ui| {
         if studio_navigation_btn(ui, false, true, input.can_back, crate::tl_id!("ui.back"), t).clicked() {

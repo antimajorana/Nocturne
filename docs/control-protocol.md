@@ -75,6 +75,15 @@ its file (or refreshes attachments for `page.attach` / `page.detach`), so a comm
 user sees and the open editor never overwrites disk changes. Paths in replies from the headless
 runner are redacted.
 
+### Reading, handwriting and PDF commands
+
+Use `engine.execute` with the command IDs below. [The command list](commands.md) documents the parameters.
+
+- `ui.writing_options` returns the four device preferences for handedness, hiding tools, history taps and edge swipes. Send only the booleans to change.
+- `page.pdf_text` returns an array of the original PDF sheets linked to a notebook page. Each entry contains `src`, `number`, `headings`, `text`, a revision `key` and `highlights`. Pass the current key and a half-open range of Unicode character indices to `page.pdf_highlight`. The reader stores the ranges on this device.
+- `page.index_ink` associates confirmed words with saved strokes. `search.query` also searches confirmed captions, equations and text in linked PDFs. Searching never starts recognition.
+- `page.annotated_pdf` requires the full set of printout frames in reading order. Frame and note positions are in page points. The optional `png` for a typed note is a hexadecimal grayscale PNG with black text on white, accompanied by the rendered `height`. Supply this for Unicode text. The export path identifies a new file in the notebooks folder.
+
 ### What `pen` reports
 
 `{"seen": false, "pressure": 1.0, "hardest": 0.0, "readings": 0}` until a device reports a

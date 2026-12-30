@@ -41,6 +41,11 @@ pub struct LibraryOut {
     pub open_page: Option<PathBuf>,
     pub move_page: Option<PathBuf>,
     pub duplicate_page: Option<PathBuf>,
+    pub move_pages_to: Option<(Vec<PathBuf>, PathBuf)>,
+    pub batch_move: Vec<PathBuf>,
+    pub batch_duplicate: Vec<PathBuf>,
+    pub batch_delete: Vec<PathBuf>,
+    pub reopen_closed: bool,
     pub new_page: Option<(Option<PathBuf>, NewPageMode)>,
     pub import: Option<(Option<PathBuf>, ImportKind)>,
     pub new_notebook: bool,
@@ -53,6 +58,9 @@ pub struct LibraryOut {
 
 #[derive(Default)]
 pub struct LibraryGrid {
+    pub can_reopen: bool,
+    selecting_pages: bool,
+    selected_pages: HashSet<PathBuf>,
     scope: Option<LibraryScope>,
     expanded: HashSet<PathBuf>,
     seen_containers: HashSet<PathBuf>,
@@ -133,6 +141,11 @@ impl LibraryGrid {
             self.scope = Some(LibraryScope::Node(parent.to_path_buf()));
         }
     }
+    fn selection_paths(&self) -> Vec<PathBuf> {
+        let mut paths: Vec<_> = self.selected_pages.iter().cloned().collect();
+        paths.sort();
+        paths
+    }
     #[must_use]
     pub fn search_query(&self) -> &str {
         &self.search_query
@@ -168,6 +181,7 @@ impl LibraryGrid {
     }
 
     fn sync_tree_state(&mut self, tree: &[Node]) {
+        self.selected_pages.retain(|path| crate::library_thumbs::find_node(tree, path).is_some_and(|node| node.info.kind == NodeKind::Page));
         auto_expand_new_containers(tree, &mut self.seen_containers, &mut self.expanded);
         let next = match &self.scope {
             Some(LibraryScope::Recents) => Some(LibraryScope::Recents),

@@ -7,7 +7,7 @@ use crate::{
 };
 use egui::{Align2, Color32, FontId, Id, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use nocturne_ink::Rgb;
-use nocturne_model::NodeKind;
+use nocturne_model::{NodeColor, NodeKind};
 use std::path::Path;
 
 const ROW_HEIGHT: f32 = 44.0;
@@ -32,7 +32,15 @@ pub(crate) fn dots_button(ui: &mut Ui, rect: Rect, id: Id, label: &str, fg: Colo
     resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(label)
 }
 
-pub(crate) fn node_menu_items(ui: &mut Ui, kind: NodeKind, path: &Path, title: &str, count: usize, actions: &mut Vec<LibraryAction>) {
+pub(crate) fn node_menu_items(
+    ui: &mut Ui,
+    kind: NodeKind,
+    path: &Path,
+    title: &str,
+    count: usize,
+    colour: Option<NodeColor>,
+    actions: &mut Vec<LibraryAction>,
+) {
     crate::ribbon::mark_popup_open(ui.ctx());
     ui.set_min_width(160.0);
     ui.spacing_mut().interact_size.y = ROW_HEIGHT;
@@ -43,6 +51,18 @@ pub(crate) fn node_menu_items(ui: &mut Ui, kind: NodeKind, path: &Path, title: &
         actions.push(LibraryAction::NewSection { parent: path.to_path_buf(), parent_kind: kind });
         ui.close();
     }
+    ui.menu_button(crate::tl_id!("ui.colour"), |ui| {
+        ui.spacing_mut().interact_size.y = ROW_HEIGHT;
+        egui::ScrollArea::vertical().max_height((ui.ctx().content_rect().height() - 48.0).max(ROW_HEIGHT)).show(ui, |ui| {
+            for value in std::iter::once(None).chain(NodeColor::ALL.into_iter().map(Some)) {
+                let label = value.map_or(crate::tl_id!("ui.no_colour"), |c| crate::tl!(c.label()));
+                if ui.selectable_label(value == colour, label).clicked() {
+                    actions.push(LibraryAction::SetColor { path: path.to_path_buf(), color: value });
+                    ui.close();
+                }
+            }
+        });
+    });
     if ui.button(crate::tl_id!("ui.rename_ellipsis")).clicked() {
         actions.push(LibraryAction::Rename { path: path.to_path_buf(), title: title.to_string() });
         ui.close();
@@ -56,6 +76,9 @@ pub(crate) fn node_menu_items(ui: &mut Ui, kind: NodeKind, path: &Path, title: &
 pub(crate) enum PageCardEvent {
     Open,
     Menu(Rect),
+    Preview(Rect),
+    Rename,
+    Select,
 }
 
 pub(crate) fn page_dots_id(path: &Path) -> Id {
@@ -68,7 +91,8 @@ pub(crate) fn draw_page_card(
     meta: (&Path, &str, Option<&str>, bool),
     thumb: &CachedThumb,
     geom: (Vec2, f32),
-    (t, selected): (&Tokens, bool),
+    (t, selected, selecting): (&Tokens, bool, bool),
+    drag_paths: Vec<std::path::PathBuf>,
 ) -> Option<PageCardEvent> {
     let ((page_dir, title, location, favourite), (size, preview_height)) = (meta, geom);
     let (_, rect) = ui.allocate_space(size);
@@ -76,11 +100,12 @@ pub(crate) fn draw_page_card(
     let footer = rect.with_min_y(preview.max.y);
     let menu_width = ROW_HEIGHT.min(rect.width());
     let menu_rect = Rect::from_min_size(pos2(footer.max.x - menu_width, footer.min.y), vec2(menu_width, ROW_HEIGHT));
-    let response = ui.interact(rect, Id::unique(("library-page-card", page_dir)), Sense::click());
+    let response = ui.interact(rect, Id::unique(("library-page-card", page_dir)), Sense::click_and_drag());
+    response.dnd_set_drag_payload(drag_paths);
     if response.gained_focus() {
         response.scroll_to_me(None);
     }
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, response.enabled(), title));
+    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, response.enabled(), selected, title));
     let painter = ui.painter_at(rect);
     let hover = response.hovered() && !ui.rect_contains_pointer(menu_rect);
     let preview_bg = if hover || response.is_pointer_button_down_on() { mix(t.editor, t.sidebar, 0.92) } else { mix(t.editor, t.sidebar, 0.58) };
@@ -100,7 +125,12 @@ pub(crate) fn draw_page_card(
     let sheet_clip = sheet.shrink(6.0_f32.min(sheet.width() * 0.1));
     let paper = painter.with_clip_rect(sheet_clip.intersect(ui.clip_rect()));
     paint_paper_rules(&paper, sheet_clip, thumb.paper.as_deref(), t);
-    if thumb.lines.is_empty() && thumb.strokes.is_empty() {
+    if let Some(image) = &thumb.printout {
+        let texture =
+            ui.ctx().load_texture_cached("library-printout", Id::unique(("library-printout", page_dir)), image.clone(), egui::TextureOptions::LINEAR);
+        paper.image(texture.id(), sheet_clip, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        paint_thumb_strokes(&paper, sheet_clip, thumb, luminance(paper_color) < 0.35);
+    } else if thumb.lines.is_empty() && thumb.strokes.is_empty() {
         let icon = Rect::from_center_size(sheet.center(), vec2(23.0, 23.0));
         icons::paint(&paper, icon, Icon::Page, readable_on(t.muted, paper_color, 3.0, t.is_dark()));
     } else {
@@ -125,9 +155,20 @@ pub(crate) fn draw_page_card(
     if hover && title_area.width() < ui.painter().layout_no_wrap(title.to_owned(), FontId::proportional(15.0), t.text).size().x {
         let _ = response.clone().on_hover_text(title);
     }
-    if menu.clicked() || menu.secondary_clicked() || response.secondary_clicked() {
+    if selecting && response.clicked() {
+        Some(PageCardEvent::Select)
+    } else if response.double_clicked() && response.interact_pointer_pos().is_some_and(|p| title_area.contains(p)) {
+        Some(PageCardEvent::Rename)
+    } else if response.long_touched() {
+        Some(PageCardEvent::Preview(preview))
+    } else if menu.clicked() || menu.secondary_clicked() {
         Some(PageCardEvent::Menu(menu_rect))
-    } else if response.clicked() {
+    } else if response.secondary_clicked() {
+        // Anchor to the actual right-click. On narrow screens the footer menu
+        // can flip upward and put Duplicate directly beneath the pointer.
+        let pointer = response.interact_pointer_pos().or_else(|| ui.ctx().pointer_latest_pos()).unwrap_or(preview.center());
+        Some(PageCardEvent::Menu(Rect::from_center_size(pointer, vec2(2.0, 2.0))))
+    } else if response.clicked() && response.interact_pointer_pos().is_none_or(|p| !title_area.contains(p)) {
         Some(PageCardEvent::Open)
     } else {
         None
@@ -137,7 +178,8 @@ pub(crate) fn draw_page_card(
 #[derive(Clone, Copy)]
 pub(crate) enum SidebarIcon {
     Icon(Icon),
-    Notebook,
+    Notebook(Option<Color32>),
+    Coloured(Icon, Option<Color32>),
     Star,
 }
 
@@ -163,7 +205,7 @@ pub(crate) fn sidebar_pill(
     row: (&Path, &str, Option<usize>),
     visual: SidebarIcon,
     layout: (bool, usize, Option<bool>),
-    menu: Option<(NodeKind, usize)>,
+    menu: Option<(NodeKind, usize, Option<NodeColor>)>,
     t: &Tokens,
     actions: &mut Vec<LibraryAction>,
 ) -> (bool, bool) {
@@ -181,6 +223,11 @@ pub(crate) fn sidebar_pill(
     let enabled = resp.enabled();
     let name = count.map_or_else(|| title.to_owned(), |count| format!("{title} ({count})"));
     resp.widget_info(move || egui::WidgetInfo::selected(egui::WidgetType::Button, enabled, active, &name));
+    if menu.is_some_and(|(kind, _, _)| kind == NodeKind::Section)
+        && let Some(paths) = resp.dnd_release_payload::<Vec<std::path::PathBuf>>()
+    {
+        ui.ctx().data_mut(|d| d.insert_temp(Id::unique("library-page-drop"), (paths.as_ref().clone(), key.to_path_buf())));
+    }
     let hover = resp.hovered() || resp.is_pointer_button_down_on();
     let painter = ui.painter_at(outer);
     if active || hover {
@@ -222,17 +269,26 @@ pub(crate) fn sidebar_pill(
     match visual {
         SidebarIcon::Icon(icon) => icons::paint(&painter, icon_rect, icon, fg),
         SidebarIcon::Star => paint_star(&painter, icon_rect, fg, false),
-        SidebarIcon::Notebook => {
+        SidebarIcon::Coloured(icon, colour) => {
+            let background = if active { t.btn_primary_bg } else { t.sidebar };
+            let ink = if active { fg } else { colour.map_or(fg, |c| readable_on(c, background, 3.0, t.is_dark())) };
+            icons::paint(&painter, icon_rect, icon, ink);
+        }
+        SidebarIcon::Notebook(colour) => {
             let cover = icon_rect.shrink2(vec2(2.2, 1.5));
-            let stroke = Stroke::new(1.4, fg);
+            let background = if active { t.btn_primary_bg } else { t.sidebar };
+            let ink = if active { fg } else { colour.map_or(fg, |c| readable_on(c, background, 3.0, t.is_dark())) };
+            let stroke = Stroke::new(1.4, ink);
+            painter.rect_filled(cover, 2.0, mix(background, ink, 0.15));
             painter.rect_stroke(cover, 2.0, stroke, StrokeKind::Inside);
             painter.vline(cover.min.x + 3.5, cover.min.y + 0.5..=cover.max.y - 0.5, stroke);
+            painter.line_segment([cover.center() + vec2(0.0, -2.0), cover.center() + vec2(3.0, -2.0)], stroke);
         }
     }
     let text_area = main.with_min_x(icon_rect.max.x + 7.0).with_max_x(main.max.x - 3.0);
     label(&painter, text_area, title, (15.0, fg, 1, Align2::LEFT_CENTER));
 
-    if let Some((kind, node_count)) = menu {
+    if let Some((kind, node_count, colour)) = menu {
         let menu_rect = outer.with_min_x(main.max.x);
         let menu_label = format!("{title} — {}", crate::tl_id!("ui.more"));
         let dots = dots_button(
@@ -243,8 +299,8 @@ pub(crate) fn sidebar_pill(
             fg,
             if active { t.btn_primary_hover } else { t.row_hover },
         );
-        egui::Popup::menu(&dots).show(|ui| node_menu_items(ui, kind, key, title, node_count, actions));
-        resp.context_menu(|ui| node_menu_items(ui, kind, key, title, node_count, actions));
+        egui::Popup::menu(&dots).show(|ui| node_menu_items(ui, kind, key, title, node_count, colour, actions));
+        resp.context_menu(|ui| node_menu_items(ui, kind, key, title, node_count, colour, actions));
     }
     (resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(title).clicked(), toggle)
 }
@@ -278,7 +334,7 @@ fn paint_paper_rules(painter: &egui::Painter, clip: Rect, paper: Option<&str>, t
         }
     }
 }
-fn paint_thumb_lines(painter: &egui::Painter, clip: Rect, thumb: &CachedThumb, paper: Color32, t: &Tokens) {
+pub(crate) fn paint_thumb_lines(painter: &egui::Painter, clip: Rect, thumb: &CachedThumb, paper: Color32, t: &Tokens) {
     let strong = readable_on(t.text, paper, 4.5, t.is_dark());
     let muted = readable_on(t.muted, paper, 4.5, t.is_dark());
     let (mut y, body_col) = (clip.min.y + 4.0, if thumb.strokes.is_empty() { strong } else { muted });
@@ -299,7 +355,7 @@ fn paint_thumb_lines(painter: &egui::Painter, clip: Rect, thumb: &CachedThumb, p
         y += height + 1.0;
     }
 }
-fn paint_thumb_strokes(painter: &egui::Painter, clip: Rect, thumb: &CachedThumb, dark_page: bool) {
+pub(crate) fn paint_thumb_strokes(painter: &egui::Painter, clip: Rect, thumb: &CachedThumb, dark_page: bool) {
     if thumb.strokes.is_empty() {
         return;
     }

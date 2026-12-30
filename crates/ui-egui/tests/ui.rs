@@ -2364,13 +2364,13 @@ fn an_equation_in_a_page_is_not_shown_as_tex_source() {
 // ---------- themes ----------
 
 #[test]
-fn the_theme_menu_offers_fourteen_themes() {
+fn the_theme_menu_offers_all_themes() {
     let t = TempDir::new("ui-menu");
     let mut h = harness(NocturneApp::new(session(&t)), DARK);
     h.run();
     h.get_by_label("Theme: Dark Default").click();
     h.run();
-    assert_eq!(h.query_all_by_role(egui::accesskit::Role::RadioButton).count(), 14);
+    assert_eq!(h.query_all_by_role(egui::accesskit::Role::RadioButton).count(), Theme::all().len());
     review(&mut h, "theme_menu");
 }
 
@@ -2448,7 +2448,7 @@ fn the_ribbon_theme_button_opens_the_chooser() {
     h.run();
     h.get_by_label("Theme").click();
     h.run();
-    assert!(h.query_all_by_role(egui::accesskit::Role::RadioButton).count() >= 14, "the 14 swatches are on the screen");
+    assert!(h.query_all_by_role(egui::accesskit::Role::RadioButton).count() >= Theme::all().len(), "all swatches are on the screen");
     h.get_by_label("Theme Dark Green").click();
     h.run();
     assert_eq!(h.state().theme(), Theme { mode: Mode::Dark, accent: Accent::Green });
@@ -6365,10 +6365,10 @@ fn following_the_system_keeps_the_accent() {
     assert_eq!(h.state().theme().accent, Accent::Green);
 }
 
-/// Renders the window in each of the 14 themes and checks the pixels: the page is not blank,
+/// Renders the window in each of the themes and checks the pixels: the page is not blank,
 /// the main area has the theme's panel colour, and the accent colour appears.
 #[test]
-fn all_fourteen_themes_render_with_their_own_colours() {
+fn all_themes_render_with_their_own_colours() {
     for theme in Theme::all() {
         let (_t, mut app, s) = sample_app("ui-all");
         app.open_path(&s.md_page.to_string_lossy());

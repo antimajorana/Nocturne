@@ -129,6 +129,7 @@ pub struct Conversion {
 pub enum Outcome {
     Keep,
     Cancel,
+    Index,
     Insert,
 }
 
@@ -360,6 +361,9 @@ fn show_preview(ctx: &Context, mode: OcrMode, text: &mut String, opened: &mut bo
             ui.horizontal_wrapped(|ui| {
                 if modal::secondary_button(ui, crate::tl_id!("ui.cancel"), t).clicked() {
                     out = Outcome::Cancel;
+                }
+                if usable && modal::secondary_button(ui, crate::tl_id!("ui.ink_search"), t).clicked() {
+                    out = Outcome::Index;
                 }
                 if modal::primary_button_enabled(ui, insert_label, usable, t).clicked() {
                     out = Outcome::Insert;

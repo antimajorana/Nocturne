@@ -2,8 +2,7 @@
 
 ## Themes
 
-Open **… > View > Theme**. The **light and dark** modes each offer seven accents, including red,
-green, yellow, blue, gray, and purple.
+Open **… > View > Theme**. The **light and dark** modes each offer eleven accents for 22 combinations. Choose Default, Red, Green, Yellow, Blue, Gray, Purple, Ivory, Glacier, Midnight or Graphite.
 
 A swatch picks that mode: clicking a dark swatch gives you a dark window even if Nocturne was
 following the system. The switch at the bottom, **Follow the system light or dark setting**, is

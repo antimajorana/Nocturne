@@ -56,8 +56,22 @@ fn centre_len(dabs: &[Dab]) -> usize {
     samples + 1
 }
 
-/// Streams the smoothed centreline of `stroke` in a single pass without allocating an
-/// intermediate vector, hoisting the Catmull-Rom polynomial coefficients once per segment.
+fn render_dab(dabs: &[Dab], i: usize) -> Dab {
+    let mut dab = dabs[i];
+    // Reject a single pressure spike only when its neighbours agree. This leaves
+    // sustained changes, endpoints, dots and the original device samples intact.
+    if i > 0 && i + 1 < dabs.len() {
+        let before = dabs[i - 1].pressure;
+        let after = dabs[i + 1].pressure;
+        let middle = (before + after) * 0.5;
+        if (before - after).abs() < 0.12 && (dab.pressure - middle).abs() > 0.25 {
+            dab.pressure = middle;
+        }
+    }
+    dab
+}
+
+/// Streams the smoothed centreline without allocating an intermediate vector.
 pub(crate) fn for_each_centre(stroke: &Stroke, mut emit: impl FnMut(Dab)) {
     let dabs = &stroke.dabs;
     if dabs.len() < 3 {
@@ -66,10 +80,10 @@ pub(crate) fn for_each_centre(stroke: &Stroke, mut emit: impl FnMut(Dab)) {
         }
         return;
     }
-    for (i, pair) in dabs.windows(2).enumerate() {
-        let (p1, p2) = (pair[0], pair[1]);
-        let p0 = i.checked_sub(1).and_then(|j| dabs.get(j)).copied().unwrap_or(p1);
-        let p3 = dabs.get(i + 2).copied().unwrap_or(p2);
+    for i in 0..dabs.len() - 1 {
+        let (p1, p2) = (render_dab(dabs, i), render_dab(dabs, i + 1));
+        let p0 = i.checked_sub(1).map_or(p1, |j| render_dab(dabs, j));
+        let p3 = if i + 2 < dabs.len() { render_dab(dabs, i + 2) } else { p2 };
         // One point every STEP along this piece, from however long it is end to end.
         let steps = segment_steps(p1, p2);
         let cx = Cubic::catmull_rom(p0.x, p1.x, p2.x, p3.x);
@@ -430,6 +444,17 @@ mod tests {
     }
 
     #[test]
+    fn isolated_pressure_spikes_are_smoothed_without_changing_samples() {
+        let s = drawn(Tool::Pen, &[(0.0, 0.0, 0.5), (10.0, 0.0, 1.0), (20.0, 0.0, 0.5)]);
+        let original = s.dabs.clone();
+        let line = centre(&s);
+        assert!(line.iter().all(|d| (d.pressure - 0.5).abs() < 0.001));
+        assert_eq!(s.dabs, original);
+        let ramp = drawn(Tool::Pen, &[(0.0, 0.0, 0.1), (10.0, 0.0, 0.5), (20.0, 0.0, 1.0)]);
+        assert!(centre(&ramp).iter().any(|d| d.pressure > 0.9));
+    }
+
+    #[test]
     fn a_dot_is_a_dot_and_two_readings_are_a_line() {
         let dot = drawn(Tool::Pen, &[(5.0, 5.0, 1.0)]);
         assert_eq!(centre(&dot).len(), 1);
@@ -698,10 +723,10 @@ mod tests {
                 let dabs = &stroke.dabs;
                 let mut expected = Vec::new();
                 for i in 0..dabs.len() - 1 {
-                    let p0 = dabs[i.saturating_sub(1)];
-                    let p1 = dabs[i];
-                    let p2 = dabs[i + 1];
-                    let p3 = dabs[(i + 2).min(dabs.len() - 1)];
+                    let p0 = render_dab(dabs, i.saturating_sub(1));
+                    let p1 = render_dab(dabs, i);
+                    let p2 = render_dab(dabs, i + 1);
+                    let p3 = render_dab(dabs, (i + 2).min(dabs.len() - 1));
                     let steps = segment_steps(p1, p2);
                     for s in 0..steps {
                         let t = s as f32 / steps as f32;

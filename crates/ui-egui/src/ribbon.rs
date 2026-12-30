@@ -121,6 +121,10 @@ pub enum Act {
     DockRoster(nocturne_engine::DockRoster),
     /// Open or close the Tool Settings screen.
     ToggleToolSettings,
+    LeftHanded(bool),
+    AutoHide(bool),
+    TapGestures(bool),
+    SwipeRecents(bool),
     /// Turn hold to straighten on or off.
     ToggleHoldToStraighten,
     /// Choose the pixel eraser (true) or the object eraser (false).

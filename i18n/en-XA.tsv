@@ -1205,7 +1205,7 @@
 @id	ui.annotate_pdf	$$$Insert PDF printout@@@
 @id	ui.export_pdf	$$$Export annotated PDF@@@
 @id	ui.pdf_margin	$$$Extra margin on each side@@@
-@id	ui.pdf_ink_hint	$$$Exports printed pages and ink inside their margins. The original PDF stays unchanged.@@@
+@id	ui.pdf_ink_hint	$$$Exports each sheet with ink and basic typed notes inside the outline. The original PDF stays unchanged.@@@
 @id	ui.pdf_saved	$$$Annotated PDF saved to {path}@@@
 @id	ui.pdf_not_ready	$$$Wait for all printout pages to load before exporting.@@@
 @id	ui.pdf_section	$$$PDF and files@@@
@@ -1265,3 +1265,49 @@
 @id	ui.library.page_actions	$$$Page actions for {title}@@@
 @id	ui.deleted_pages	$$$Deleted pages@@@
 @id	ui.no_deleted_pages	$$$No deleted pages.@@@
+@id	ui.left_handed	$$$Left-handed layout@@@
+@id	ui.auto_hide	$$$Hide tools while writing@@@
+@id	ui.tap_gestures	$$$Two fingers undo, three redo@@@
+@id	ui.swipe_recents	$$$Swipe from edge for recent pages@@@
+@id	ui.writing_gestures	$$$Writing and gestures@@@
+@id	ui.ivory	$$$Ivory@@@
+@id	ui.glacier	$$$Glacier@@@
+@id	ui.midnight	$$$Midnight@@@
+@id	ui.graphite	$$$Graphite@@@
+@id	ui.page_order	$$$Page order@@@
+@id	ui.reopen_page	$$$Reopen closed page@@@
+@id	ui.library.select_pages	$$$Select pages@@@
+@id	ui.library.cancel_selection	$$$Cancel selection@@@
+@id	ui.library.delete_selected	$$$Delete selected@@@
+@id	ui.library.duplicate_selected	$$$Duplicate selected@@@
+@id	ui.library.select_page	$$$Select page@@@
+@id	ui.library.move_to_section	$$$Move to section@@@
+@id	ui.library.move_here	$$$Move here@@@
+@id	ui.library.bin_confirmation	$$$Move these pages and their subpages to Deleted pages?@@@
+@id	ui.library.selection_changed	$$$The selection changed. Select the pages again.@@@
+@id	ui.library.batch_result	$$$Pages processed out of the selection: {done} of {total}@@@
+@id	ui.library.duplicates	$$$Copies created · {count}@@@
+@id	ui.ink_search	$$$Index and keep ink@@@
+@id	ui.ink_indexed	$$$Ink is now searchable on this device@@@
+@id	ui.pdf_study	$$$Study printout@@@
+@id	ui.pdf_outline	$$$Contents@@@
+@id	ui.pdf_sheets	$$$Pages@@@
+@id	ui.pdf_marks	$$$Annotations@@@
+@id	ui.pdf_ink_count	$$${count} ink strokes@@@
+@id	ui.pdf_text_read	$$$Read text@@@
+@id	ui.pdf_write_after	$$$Insert writing sheet after@@@
+@id	ui.pdf_leaf	$$$Writing sheet@@@
+@id	ui.pdf_leaf_error	$$$Could not create the writing sheet. {error}@@@
+@id	ui.pdf_beside	$$$New notes beside printout@@@
+@id	ui.pdf_unmark	$$$Clear highlights on this sheet@@@
+@id	ui.pdf_blank_result	$$$No matching pages@@@
+@id	ui.pdf_highlight_help	$$$Select text to copy or highlight it. Highlights stay in this reader on this device.@@@
+@id	ui.pdf_copied	$$$Copied PDF text@@@
+@id	ui.pdf_text_error	$$$A typed note could not be rendered. Shorten it or split it into smaller blocks to export.@@@
+@id	ui.pdf_ink_forget	$$$Forget ink transcriptions@@@
+@id	ui.pdf_ink_forgotten	$$$Removed search transcriptions for this page@@@
+@id	ui.pdf_no_outline	$$$This document has no embedded headings. Use Pages to browse it.@@@
+@id	ui.pdf_no_marks	$$$Write on a sheet or highlight a passage to find it here.@@@
+@id	ui.library.selected_count	$$$Selected pages · {count}@@@
+@id	ui.pdf_select_all	$$$Select all text@@@
+@id	ui.pdf_one_stroke	$$$1 ink stroke@@@
