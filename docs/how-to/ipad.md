@@ -26,6 +26,8 @@ Tap **Select pages** and tap the thumbnails you want. Choose **Move to section**
 
 ## Restore a deleted page
 
+Open **… > Backups and recovery** to back up the active notebook. **Export ZIP** saves a copy in **Files > On My iPad > Nocturne > Backups**. Move that ZIP to another device or a cloud folder for a separate backup. See [Back up and recover notes](recovery.md) for restoring a notebook, previewing a page version and reviewing conflicts.
+
 Open **Deleted pages** in the library sidebar or tap **… > Deleted pages** on the canvas. Find the item under its notebook and tap **Restore**. If the original section or parent page was also deleted, restore that first. The restored page returns to its original location. **Delete permanently** removes a saved item from the recycle bin after confirmation.
 
 ## Write and find your place
@@ -62,6 +64,8 @@ The export includes ink and basic typed notes inside each sheet and its chosen m
 **Insert picture** lets you choose Files or Photos. Use **Attach file** for a document you want to keep on the page as a file.
 
 ## Link your work
+
+Open **Notebook tools > Research** to search statements, headings, equations and related pages. Under **Notebook tools > Citations**, paste a BibTeX entry or add a source by hand. See [Research and citations](research-tools.md) for the full workflow.
 
 Display equations are numbered in page order. Place the caret where you want a link, choose **Insert Equation Reference** and tap an equation. Follow the link to jump to the equation. When equations move up or down the page, the default link caption follows the new number in the reading view. **Backlinks** lists pages in open notebooks that link to this page, including equation references.
 

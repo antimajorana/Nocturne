@@ -171,7 +171,7 @@ impl NocturneApp {
         !response.closed
     }
 
-    fn insert_equation_reference(&mut self, path: &str, key: &str, source: &Path, insert: InsertAt) {
+    pub(super) fn insert_equation_reference(&mut self, path: &str, key: &str, source: &Path, insert: InsertAt) {
         let current = self.editor.as_ref().is_some_and(|ed| {
             ed.dir == source
                 && ed.writable

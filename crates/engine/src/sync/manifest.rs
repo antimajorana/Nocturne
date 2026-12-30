@@ -90,6 +90,33 @@ fn file_mtime_secs(path: &Path) -> u64 {
         .unwrap_or_else(unix_now_secs)
 }
 
+/// Check every included directory without reading or changing the recovery journal.
+/// Both providers and the apply phase use this before any sync writes.
+pub(crate) fn guard_pending_restores(root: &Path, cancel: Option<&AtomicBool>) -> Result<(), SyncError> {
+    if !root.exists() {
+        return Ok(());
+    }
+    let mut stack = vec![(String::new(), root.to_path_buf())];
+    while let Some((prefix, dir)) = stack.pop() {
+        if cancel.is_some_and(|f| f.load(Ordering::Relaxed)) {
+            return Err(SyncError::Cancelled);
+        }
+        crate::recovery::guard_page_restore(&dir).map_err(|e| SyncError::SafetyRefused(e.to_string()))?;
+        for entry in std::fs::read_dir(&dir).map_err(|e| SyncError::Io(format!("read {}: {e}", dir.display())))? {
+            let entry = entry.map_err(|e| SyncError::Io(format!("read {}: {e}", dir.display())))?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let rel = if prefix.is_empty() { name } else { format!("{prefix}/{name}") };
+            if is_excluded_rel_path(&rel) {
+                continue;
+            }
+            if entry.file_type().map_err(|e| SyncError::Io(format!("inspect {}: {e}", entry.path().display())))?.is_dir() {
+                stack.push((rel, entry.path()));
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn scan_local_tree(root: &Path, cancel: Option<&AtomicBool>) -> Result<BTreeMap<String, LocalEntry>, SyncError> {
     let mut out = BTreeMap::new();
     if !root.exists() {
@@ -100,6 +127,7 @@ pub(crate) fn scan_local_tree(root: &Path, cancel: Option<&AtomicBool>) -> Resul
         if cancel.is_some_and(|f| f.load(Ordering::Relaxed)) {
             return Err(SyncError::Cancelled);
         }
+        crate::recovery::guard_page_restore(&dir).map_err(|e| SyncError::SafetyRefused(e.to_string()))?;
         let rd = std::fs::read_dir(&dir).map_err(|e| SyncError::Io(format!("read_dir {}: {e}", dir.display())))?;
         for entry in rd {
             let entry = entry.map_err(|e| SyncError::Io(format!("dir entry in {}: {e}", dir.display())))?;

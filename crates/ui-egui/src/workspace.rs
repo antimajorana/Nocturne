@@ -1,9 +1,13 @@
 //! Tablet and desktop notebook tools. The main canvas is always the only editor.
 //! The other pane and the movable reference have independent navigation.
+#[path = "workspace/citations.rs"]
+mod citations;
 #[path = "workspace/interleaf.rs"]
 mod interleaf;
 #[path = "workspace/reading.rs"]
 mod reading;
+#[path = "workspace/research.rs"]
+mod research;
 #[path = "workspace/typography.rs"]
 mod typography;
 use super::*;
@@ -20,6 +24,8 @@ pub(super) enum Panel {
     Split,
     Pdf,
     Study,
+    Research,
+    Citations,
 }
 
 #[derive(Default)]
@@ -39,6 +45,8 @@ pub(super) struct Workspace {
     pub(super) sheets: Vec<nocturne_engine::annotated_pdf::Sheet>,
     margin: u32,
     reader: reading::Reader,
+    research: research::Research,
+    citations: citations::Citations,
     text_frames: preview::NoteFrames,
     pub(super) jump_after_load: Option<(PathBuf, String)>,
     pub(super) pin_rect: Option<Rect>,
@@ -110,6 +118,14 @@ impl Workspace {
             interleaf::reading_order(&mut sheets);
         }
         sheets
+    }
+
+    pub(super) fn research_text(&self, panel: Panel, id: egui::Id) -> Option<&str> {
+        match panel {
+            Panel::Research if id == egui::Id::new("research-query") => Some(self.research.query.as_str()),
+            Panel::Citations => self.citations.focused_text(id),
+            _ => None,
+        }
     }
 
     pub(super) fn reader_search(&self) -> &str {
@@ -435,6 +451,15 @@ impl NocturneApp {
         ctx.request_repaint();
     }
 
+    pub(super) fn open_research_tools(&mut self, citations: bool) {
+        if citations {
+            self.open_citations();
+        } else {
+            self.prepare_research();
+            self.dialog = Some(Dialog::NotebookTools(Panel::Research));
+        }
+    }
+
     pub(super) fn notebook_tools(&mut self, ctx: &Context, panel: Panel) -> bool {
         let title = match panel {
             Panel::Tools => tl_id!("ui.notebook_tools"),
@@ -442,6 +467,8 @@ impl NocturneApp {
             Panel::Split => tl_id!("ui.split_choose"),
             Panel::Pdf => tl_id!("ui.export_pdf"),
             Panel::Study => return self.study_printout(ctx),
+            Panel::Research => return self.research_panel(ctx),
+            Panel::Citations => return self.citations_panel(ctx),
         };
         let mut action = None;
         let mut chosen = None;
@@ -487,7 +514,12 @@ impl NocturneApp {
                     );
                     group(
                         tl_id!("ui.page_links"),
-                        &[("backlinks", tl_id!("ui.backlinks"), true), ("equation", tl_id!("ui.insert_equation_reference"), writable)],
+                        &[
+                            ("backlinks", tl_id!("ui.backlinks"), true),
+                            ("equation", tl_id!("ui.insert_equation_reference"), writable),
+                            ("research", tl_id!("ui.research_open"), !self.show_source),
+                            ("citations", tl_id!("ui.citation_open"), !self.show_source),
+                        ],
                     );
                     group(
                         tl_id!("ui.pdf_section"),
@@ -506,7 +538,7 @@ impl NocturneApp {
                         action = Some("forget".into());
                     }
                 }
-                Panel::Study => {}
+                Panel::Study | Panel::Research | Panel::Citations => {}
                 Panel::Bookmarks => {
                     ui.horizontal(|ui| {
                         let text = egui::TextEdit::singleline(&mut self.workspace.name)
@@ -581,6 +613,7 @@ impl NocturneApp {
         }
         if let Some(action) = action {
             match action.as_str() {
+                "research" | "citations" => self.open_research_tools(action == "citations"),
                 "backlinks" => self.open_backlinks(),
                 "equation" => self.open_equation_references(),
                 "choose" => self.dialog = Some(Dialog::NotebookTools(Panel::Split)),
@@ -645,7 +678,8 @@ fn tool_button(ui: &mut Ui, t: &Tokens, width: f32, action: &str, label: &str, e
         "last_stroke" => Icon::Replay,
         "pin" => Icon::Clip,
         "choose" | "unsplit" => Icon::TableColumn,
-        "backlinks" => Icon::Link,
+        "research" => Icon::Search,
+        "backlinks" | "citations" => Icon::Link,
         "equation" => Icon::Equation,
         "pdf" | "study" => Icon::Page,
         "beside" => Icon::TableColumn,

@@ -213,6 +213,15 @@ Parameters:
 
 - path (required): the page
 
+## `page.version.preview`
+
+Preview saved page text and handwriting without restoring them.
+
+Parameters:
+
+- path (required): a page in an open notebook
+- id (required): the saved version id from page.versions
+
 ## `page.version.restore`
 
 Restore a saved page version.
@@ -417,6 +426,41 @@ Parameters:
 
 - path (required): the notebook
 
+## `backup.create`
+
+Create a verified local snapshot of one open notebook.
+
+Parameters:
+
+- path (required): the root folder of an open notebook
+- automatic (optional): true for a retained daily snapshot, false for a manual snapshot (default)
+
+## `backup.list`
+
+List verified local snapshots and report damaged archives.
+
+Parameters:
+
+- path (required): the root folder of an open notebook
+
+## `backup.restore`
+
+Restore a snapshot into a new sibling notebook and open it (changes the tree).
+
+Parameters:
+
+- path (required): the root folder of an open notebook
+- id (required): a snapshot id from backup.list; the source notebook is preserved
+
+## `backup.delete`
+
+Permanently remove exactly one local notebook snapshot.
+
+Parameters:
+
+- path (required): the root folder of an open notebook
+- id (required): a snapshot id from backup.list
+
 ## `tree.read`
 
 List the notebooks, sections and pages.
@@ -549,6 +593,24 @@ Parameters:
 
 - tools (optional): the tools in order, comma separated, a minus before one to hide it (write, pens, eraser, lasso, select, shapes, picture, math_ocr, history); without it, reports the list
 
+## `ui.recovery`
+
+Open the recovery tools in the active window.
+
+No parameters.
+
+## `ui.research`
+
+Open the research navigator in the active window.
+
+No parameters.
+
+## `ui.citations`
+
+Open the references and citations library in the active window.
+
+No parameters.
+
 ## `ui.writing_options`
 
 Read or change handedness, auto-hide and canvas gestures.
@@ -612,6 +674,33 @@ Parameters:
 - action (required): tabs, focus, split, unsplit, pin, unpin, last_stroke, scratchpad, save_scratchpad or discard_scratchpad
 - enabled (for tabs and focus): true or false
 - path (for split, pin and last_stroke): page
+
+## `sync.conflicts`
+
+List incoming sync conflict copies in one open notebook.
+
+Parameters:
+
+- path (required): the root folder of an open notebook
+
+## `sync.conflict.preview`
+
+Preview current and incoming conflict content without changing files.
+
+Parameters:
+
+- path (required): the root folder of an open notebook
+- digest (required): the exact conflict identifier from sync.conflicts
+
+## `sync.conflict.recover`
+
+Recover an incoming conflict as a new independent page (changes the tree).
+
+Parameters:
+
+- path (required): the root folder of an open notebook
+- digest (required): the exact conflict identifier from sync.conflicts
+- title (required): a title of 1 to 200 characters for the new page; originals and conflict copies are preserved
 
 ## `sync.status`
 

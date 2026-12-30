@@ -1311,3 +1311,119 @@
 @id	ui.library.selected_count	$$$Selected pages · {count}@@@
 @id	ui.pdf_select_all	$$$Select all text@@@
 @id	ui.pdf_one_stroke	$$$1 ink stroke@@@
+@id	ui.research.equation	$$$Equation@@@
+@id	ui.research.heading	$$$Heading@@@
+@id	ui.research.definition	$$$Definition@@@
+@id	ui.research.theorem	$$$Theorem@@@
+@id	ui.research.lemma	$$$Lemma@@@
+@id	ui.research.proof	$$$Proof@@@
+@id	ui.research.example	$$$Example@@@
+@id	ui.research.result	$$$Result@@@
+@id	ui.research.title	$$$Research@@@
+@id	ui.research.search	$$$Search page titles, statements, equations, or links@@@
+@id	ui.research.current_page	$$$This page@@@
+@id	ui.research.current_notebook	$$$This notebook@@@
+@id	ui.research.all_notebooks	$$$All open notebooks@@@
+@id	ui.research.all	$$$All@@@
+@id	ui.research.equations	$$$Equations@@@
+@id	ui.research.statements	$$$Statements@@@
+@id	ui.research.outline	$$$Outline@@@
+@id	ui.research.related	$$$Related pages@@@
+@id	ui.research.refresh	$$$Refresh@@@
+@id	ui.research.unreadable	$$$Some pages could not be read. Refresh to try again.@@@
+@id	ui.research.insert	$$$Insert a research block@@@
+@id	ui.research.insert_hint	$$$Add a heading and a paragraph after the current line. Both page formats preserve this structure.@@@
+@id	ui.research.writable_required	$$$Open an editable page to insert content.@@@
+@id	ui.research.statement_hint	$$$Statements use a heading or a bold opening label such as Theorem, Definition, or Proof.@@@
+@id	ui.research.link_source	$$$Go to source@@@
+@id	ui.research.open_related	$$$Open linked page@@@
+@id	ui.research.copy_link	$$$Copy link@@@
+@id	ui.research.jump	$$$Go to this block@@@
+@id	ui.research.reference	$$$Insert reference@@@
+@id	ui.research.copy_latex	$$$Copy LaTeX@@@
+@id	ui.research.backlinks	$$$Links to this page@@@
+@id	ui.research.empty	$$$No matching research items. Try another scope or search.@@@
+@id	ui.research.copied	$$$Copied@@@
+@id	ui.research.statement_placeholder	$$$Write here.@@@
+@id	ui.research.heading_level	$$$Heading {level}@@@
+@id	ui.citation.bibliography_title	$$$References@@@
+@id	ui.citation.saved	$$$Reference library saved@@@
+@id	ui.citation.imported	$$$BibTeX imported. Matching keys were updated@@@
+@id	ui.citation.copied	$$$BibTeX copied@@@
+@id	ui.citation.syntax_error	$$$Could not read BibTeX near character {position}. Check braces, quotes, and commas.@@@
+@id	ui.citation.limit_error	$$$The library supports up to 1,000 references and 2 MB of data.@@@
+@id	ui.citation.invalid_error	$$$Use a unique citation key and a title. Check for unmatched braces or trailing backslashes.@@@
+@id	ui.citation.storage_error	$$$The local reference library could not be read or saved.@@@
+@id	ui.citation.title	$$$References and citations@@@
+@id	ui.citation.local_hint	$$$Your reference library stays on this device. Citations are plain [key] links in your notes.@@@
+@id	ui.citation.search	$$$Search title, author, year, DOI, URL, or citation key@@@
+@id	ui.citation.export	$$$Copy library as BibTeX@@@
+@id	ui.citation.insert_bibliography	$$$Insert cited bibliography@@@
+@id	ui.citation.bibliography_hint	$$$Add [key] citations to an editable page first. Only matching references are included.@@@
+@id	ui.citation.import_title	$$$Paste BibTeX@@@
+@id	ui.citation.import_hint	$$$Paste BibTeX entries. Import adds new keys and updates matching keys. Grouping and additional fields are preserved.@@@
+@id	ui.citation.import	$$$Import BibTeX@@@
+@id	ui.citation.edit_title	$$$Add or edit a reference@@@
+@id	ui.citation.key	$$$Citation key@@@
+@id	ui.citation.field_title	$$$Title@@@
+@id	ui.citation.author	$$$Author@@@
+@id	ui.citation.year	$$$Year@@@
+@id	ui.citation.doi	$$$DOI@@@
+@id	ui.citation.url	$$$URL@@@
+@id	ui.citation.save	$$$Save reference@@@
+@id	ui.citation.cited	$$$Cited on this page@@@
+@id	ui.citation.cite	$$$Cite in page@@@
+@id	ui.citation.writable_required	$$$Open an editable page to insert a citation.@@@
+@id	ui.citation.copy_entry	$$$Copy BibTeX@@@
+@id	ui.citation.edit	$$$Edit@@@
+@id	ui.citation.remove	$$$Remove from library@@@
+@id	ui.citation.empty	$$$No matching references. Add a reference or paste BibTeX.@@@
+@id	ui.citation.entry_type	$$$BibTeX entry type@@@
+@id	ui.citation.key_hint	$$$Citation keys stay fixed so existing [key] citations keep matching.@@@
+@id	ui.citation.new	$$$New reference@@@
+@id	ui.research_open	$$$Research@@@
+@id	ui.citation_open	$$$Citations@@@
+@id	ui.recovery.title	$$$Backups and recovery@@@
+@id	ui.recovery.review	$$$Review sync conflicts@@@
+@id	ui.recovery.preview	$$$Preview@@@
+@id	ui.recovery.includes_ink	$$$Restore text and ink together. The current version will be saved first. Attachments stay as they are.@@@
+@id	ui.recovery.legacy	$$$This older version restores text only. Your current handwriting and attachments will stay in place.@@@
+@id	ui.recovery.no_preview	$$$Preview unavailable@@@
+@id	ui.recovery.no_ink	$$$No handwriting in this version.@@@
+@id	ui.recovery.bad_book	$$$Select a notebook to continue.@@@
+@id	ui.recovery.working	$$$Working on this notebook…@@@
+@id	ui.recovery.pending	$$$Local changes since the last sync@@@
+@id	ui.recovery.backups	$$$Backups@@@
+@id	ui.recovery.conflicts	$$$Conflicts@@@
+@id	ui.recovery.check	$$$Notebook check@@@
+@id	ui.recovery.pref_error	$$$Could not save this preference.@@@
+@id	ui.recovery.interrupted	$$$The operation stopped. Try again.@@@
+@id	ui.recovery.created	$$$Backup saved and verified.@@@
+@id	ui.recovery.deleted	$$$Backup deleted.@@@
+@id	ui.recovery.exported	$$$Exported to {file}@@@
+@id	ui.recovery.kept	$$$Created a separate copy at {name}@@@
+@id	ui.recovery.backup_hint	$$$Backups include pages, ink and attachments. They stay inside this notebook and are deleted with it. Restore creates a separate copy.@@@
+@id	ui.recovery.create	$$$Back up now@@@
+@id	ui.recovery.daily	$$$Back up daily while open. Keep the last seven.@@@
+@id	ui.recovery.manual	$$$Manual@@@
+@id	ui.recovery.automatic	$$$Automatic@@@
+@id	ui.recovery.confirm_delete	$$$Permanently delete this backup?@@@
+@id	ui.recovery.restore_copy	$$$Restore as a copy@@@
+@id	ui.recovery.export	$$$Export ZIP@@@
+@id	ui.recovery.conflict_hint	$$$Compare the two files. Marking a conflict as reviewed keeps both files on disk.@@@
+@id	ui.recovery.show_reviewed	$$$Show reviewed@@@
+@id	ui.recovery.current	$$$Current file@@@
+@id	ui.recovery.incoming	$$$Conflict copy@@@
+@id	ui.recovery.keep	$$$Save copy as a new page@@@
+@id	ui.recovery.recovered_name	$$${name} (recovered)@@@
+@id	ui.recovery.compare	$$$Compare@@@
+@id	ui.recovery.unmark	$$$Mark as unreviewed@@@
+@id	ui.recovery.mark	$$$Mark reviewed@@@
+@id	ui.recovery.clear	$$$No conflicts to review.@@@
+@id	ui.recovery.check_hint	$$$Look for missing or duplicate IDs, ambiguous page files and naming problems. This check leaves your files unchanged.@@@
+@id	ui.recovery.run_check	$$$Check notebook@@@
+@id	ui.recovery.report	$$$Items checked · {count}    Issues · {issues}@@@
+@id	ui.citation.remove_confirm	$$$Remove [{key}] from this device’s reference library? Existing notes and their links stay as written.@@@
+@id	ui.citation.remove_cancel	$$$Keep reference@@@
+@id	ui.citation.remove_confirm_action	$$$Remove reference@@@
+@id	ui.research.indexing	$$$Reading pages…@@@

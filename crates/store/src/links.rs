@@ -103,7 +103,11 @@ pub fn resolve_in(roots: &[PathBuf], page_dir: &Path, href: &str) -> Link {
         {
             return by_path;
         }
-        return roots.iter().find_map(|root| node_with_id(root, &id, 0)).map(Link::Node).unwrap_or(by_path);
+        // Never send a citation for a deleted page to a new occupant of its old path.
+        return roots.iter().find_map(|root| node_with_id(root, &id, 0)).map(Link::Node).unwrap_or_else(|| match by_path {
+            Link::Node(p) | Link::File(p) => Link::Missing(p),
+            other => other,
+        });
     }
     if href.get(..5).is_some_and(|s| s.eq_ignore_ascii_case("file:")) {
         // A `file:` address is a path in disguise and could name anything on the disk.
@@ -471,7 +475,10 @@ mod tests {
         assert_eq!(other, b, "the new page took the old folder name");
         assert_eq!(node(resolve_in(&roots, &a, &uri)), moved_at, "the link still finds the page it was copied for");
 
-        // An id that is nowhere is no way out of the notebooks: the path decides as before.
+        crate::ops::remove_tree(&moved).expect("remove original page");
+        assert_eq!(resolve_in(&roots, &a, &uri), Link::Missing(b.clone()));
+        assert_eq!(resolve_in(&roots, &a, &bare), Link::Node(b));
+        // An id that is nowhere is no way out of the notebooks.
         assert_eq!(resolve_in(&roots, &a, "nocturne:/../secret?id=nothing"), Link::Outside);
     }
 

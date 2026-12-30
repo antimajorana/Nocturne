@@ -6,7 +6,7 @@ use nocturne_formats::{boxes, frontmatter, html};
 use nocturne_model::{Container, Dir, PageFormat, container, id::new_id, justify, kv, tablecols, time::iso_now};
 use std::fs;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// Pages larger than this are refused (a guard against hostile or accidental input).
 pub const MAX_PAGE_BYTES: usize = 50 * 1024 * 1024;
@@ -30,20 +30,14 @@ pub struct Page {
     pub dir: Option<Dir>,
 }
 
-/// A saved copy of a page file, newest first. The page's own format and assets remain
-/// ordinary files; versions are kept in its hidden `.nocturne/versions` folder.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Version {
-    pub id: String,
-    pub created: String,
-    pub bytes: u64,
-}
-
-const MAX_VERSIONS: usize = 50;
-const MAX_VERSION_BYTES: u64 = 128 * 1024 * 1024;
-const VERSION_INTERVAL_NS: u128 = 5 * 60 * 1_000_000_000;
+mod versions;
+#[cfg(test)]
+use versions::version_dir;
+pub use versions::{Version, VersionPreview, remove_ink_file, restore_version, version_preview, versions};
 
 pub fn load_page(dir: &Path) -> Result<Page> {
+    let _guard = versions::lock()?;
+    versions::recover_restore(dir)?;
     let (format, file) = page_file(dir).ok_or_else(|| StoreError::NotFound(format!("{} is not a page", dir.display())))?;
     let meta = fs::metadata(&file).map_err(|e| StoreError::io("read", &file, e))?;
     if meta.len() > MAX_PAGE_BYTES as u64 {
@@ -54,64 +48,6 @@ pub fn load_page(dir: &Path) -> Result<Page> {
     let has_title = raw_title(format, &text).is_some();
     let title = read_node(dir).map(|i| i.title).unwrap_or_default();
     Ok(Page { format, title, has_title, body, dir: read_direction(&text, format) })
-}
-
-/// Saved versions of the page's main file, newest first.
-pub fn versions(dir: &Path) -> Result<Vec<Version>> {
-    let (_, file) = page_file(dir).ok_or_else(|| StoreError::NotFound(format!("{} is not a page", dir.display())))?;
-    let versions = version_dir(dir);
-    let entries = match fs::read_dir(&versions) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(StoreError::io("read", &versions, e)),
-    };
-    let mut found = Vec::new();
-    for entry in entries {
-        let entry = entry.map_err(|e| StoreError::io("read", &versions, e))?;
-        let dir = entry.path();
-        if !dir.is_dir() {
-            continue;
-        }
-        let info = dir.join("version.toml");
-        let text = match fs::read_to_string(&info) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(e) => return Err(StoreError::io("read", &info, e)),
-        };
-        let values = kv::parse(&text);
-        let id = values.get("id").cloned().unwrap_or_default();
-        if !valid_version_id(&id) || dir.file_name().and_then(|n| n.to_str()) != Some(id.as_str()) {
-            continue;
-        }
-        let snapshot = dir.join(file.file_name().unwrap_or_default());
-        let bytes = match fs::metadata(&snapshot) {
-            Ok(meta) => meta.len(),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(e) => return Err(StoreError::io("read", &snapshot, e)),
-        };
-        found.push(Version { id, created: values.get("created").cloned().unwrap_or_default(), bytes });
-    }
-    found.sort_by(|a, b| b.id.cmp(&a.id));
-    Ok(found)
-}
-
-/// Restores an earlier version, preserving the page's identity and saving the current file.
-pub fn restore_version(dir: &Path, id: &str) -> Result<()> {
-    if !valid_version_id(id) {
-        return Err(StoreError::invalid("that page version id is not valid"));
-    }
-    let (format, file) = page_file(dir).ok_or_else(|| StoreError::NotFound(format!("{} is not a page", dir.display())))?;
-    let snapshot = version_dir(dir).join(id).join(file.file_name().unwrap_or_default());
-    if !snapshot.is_file() {
-        return Err(StoreError::NotFound(format!("page version {id}")));
-    }
-    let mut contents = fs::read_to_string(&snapshot).map_err(|e| StoreError::io("read", &snapshot, e))?;
-    if let Some(current) = read_node(dir).filter(|node| !node.id.is_empty()) {
-        contents = with_id(format, &contents, &current.id);
-    }
-    check_page_size(&contents)?;
-    snapshot_current(dir, &file, true)?;
-    write_atomic_file(&file, &contents)
 }
 
 pub(crate) fn with_id(format: PageFormat, text: &str, id: &str) -> String {
@@ -130,78 +66,6 @@ pub(crate) fn with_id(format: PageFormat, text: &str, id: &str) -> String {
             format!("{}{body}", frontmatter::set_value(&front, "id", &id))
         }
     }
-}
-
-fn version_dir(dir: &Path) -> PathBuf {
-    dir.join(".nocturne").join("versions")
-}
-
-fn valid_version_id(id: &str) -> bool {
-    id.len() == 20 && id.bytes().all(|b| b.is_ascii_hexdigit())
-}
-
-fn snapshot_current(dir: &Path, file: &Path, force: bool) -> Result<()> {
-    if !file.is_file() {
-        return Ok(());
-    }
-    let versions = version_dir(dir);
-    let mut existing: Vec<PathBuf> = match fs::read_dir(&versions) {
-        Ok(entries) => entries.filter_map(|entry| entry.ok().map(|e| e.path())).filter(|path| path.is_dir()).collect(),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        Err(e) => return Err(StoreError::io("read", &versions, e)),
-    };
-    existing.sort_by_key(|path| path.file_name().map(|name| name.to_os_string()));
-    let current = fs::read(file).map_err(|e| StoreError::io("read", file, e))?;
-    if let Some(last) = existing.last() {
-        let previous = last.join(file.file_name().unwrap_or_default());
-        if let Ok(bytes) = fs::read(&previous)
-            && bytes == current
-        {
-            return Ok(());
-        }
-        let last_id = last.file_name().and_then(|name| name.to_str()).unwrap_or_default();
-        let current_id = new_id();
-        let recent = last_id.get(..16).and_then(|value| u128::from_str_radix(value, 16).ok());
-        let now = current_id.get(..16).and_then(|value| u128::from_str_radix(value, 16).ok());
-        if !force && recent.zip(now).is_some_and(|(before, after)| after.saturating_sub(before) < VERSION_INTERVAL_NS) {
-            return Ok(());
-        }
-    }
-    fs::create_dir_all(&versions).map_err(|e| StoreError::io("create", &versions, e))?;
-    let id = new_id();
-    let entry = versions.join(&id);
-    fs::create_dir(&entry).map_err(|e| StoreError::io("create", &entry, e))?;
-    let snapshot = entry.join(file.file_name().unwrap_or_default());
-    let backup = fs::metadata(file)
-        .map_err(|e| StoreError::io("read permissions", file, e))
-        .and_then(|meta| write_new_file(&snapshot, &current, Some(meta.permissions())));
-    if let Err(e) = backup {
-        let _ = fs::remove_dir_all(&entry);
-        return Err(e);
-    }
-    let info = format!("id = {}\ncreated = {}\n", kv::quote(&id), kv::quote(&iso_now()));
-    if let Err(e) = fs::write(entry.join("version.toml"), info) {
-        let _ = fs::remove_dir_all(&entry);
-        return Err(StoreError::io("write", &entry.join("version.toml"), e));
-    }
-    existing.push(entry);
-    let mut total = 0u64;
-    let mut sizes = Vec::with_capacity(existing.len());
-    for version in &existing {
-        let snapshot = version.join(file.file_name().unwrap_or_default());
-        let size = fs::metadata(&snapshot).map(|meta| meta.len()).unwrap_or(0);
-        total = total.saturating_add(size);
-        sizes.push(size);
-    }
-    let mut remove_count = existing.len().saturating_sub(MAX_VERSIONS);
-    let mut next = 0;
-    while next < existing.len() && (remove_count > 0 || total > MAX_VERSION_BYTES) {
-        total = total.saturating_sub(sizes[next]);
-        let _ = fs::remove_dir_all(&existing[next]);
-        remove_count = remove_count.saturating_sub(1);
-        next += 1;
-    }
-    Ok(())
 }
 
 /// The editable part of a page's file: the inside of the HTML body, or the Markdown after the
@@ -355,7 +219,7 @@ pub fn ink_files(dir: &Path) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if !name.to_ascii_lowercase().ends_with(".svg") || !entry.path().is_file() {
+        if !name.to_ascii_lowercase().ends_with(".svg") || versions::is_conflict_copy_name(&name) || !entry.path().is_file() {
             continue;
         }
         let Ok(head) = read_head(&entry.path(), 4096) else { continue };
@@ -596,6 +460,8 @@ pub fn set_justified(dir: &Path, marked: &justify::Justified) -> Result<()> {
 /// Saves the editable part of a page, keeping its metadata and updating `updated`.
 /// Returns the new `updated` timestamp.
 pub fn save_body(dir: &Path, body: &str) -> Result<String> {
+    let _guard = versions::lock()?;
+    versions::recover_restore(dir)?;
     if body.len() > MAX_PAGE_BYTES {
         return Err(StoreError::invalid("this page is too large to save"));
     }
@@ -612,7 +478,7 @@ pub fn save_body(dir: &Path, body: &str) -> Result<String> {
     };
     // A body with its boxes in the text says everything the older line said, so the line goes.
     let out = if boxes::read(format, body).1.is_some() { without_old_boxes(format, &out) } else { out };
-    write_atomic(&file, &out)?;
+    write_atomic_locked(&file, &out)?;
     Ok(now)
 }
 
@@ -623,11 +489,22 @@ pub fn save_body(dir: &Path, body: &str) -> Result<String> {
 /// not be opened again, and the page on disk is kept as it was. The limit is on the whole
 /// file, head and all, because that is what [`load_page`] measures (issue #113).
 pub fn write_atomic(path: &Path, text: &str) -> Result<()> {
+    let _guard = versions::lock()?;
+    write_atomic_locked(path, text)
+}
+
+fn write_atomic_locked(path: &Path, text: &str) -> Result<()> {
     if let Some(parent) = path.parent()
-        && crate::tree::page_file(parent).is_some_and(|(_, page)| page == path)
+        && let Some((_, page)) = crate::tree::page_file(parent)
     {
-        check_page_size(text)?;
-        snapshot_current(parent, path, false)?;
+        versions::recover_restore(parent)?;
+        if page == path {
+            versions::check_page_write(parent, text)?;
+            versions::snapshot_current(parent, false)?;
+        } else if versions::is_ink_write(path, text)? {
+            versions::check_ink_write(parent, path, text)?;
+            versions::snapshot_current(parent, false)?;
+        }
     }
     write_atomic_file(path, text)
 }
@@ -639,7 +516,7 @@ fn check_page_size(text: &str) -> Result<()> {
     Ok(())
 }
 
-fn write_atomic_file(path: &Path, text: &str) -> Result<()> {
+pub(crate) fn write_atomic_file(path: &Path, text: &str) -> Result<()> {
     let permissions = match fs::symlink_metadata(path) {
         Ok(meta) if meta.is_file() => Some(meta.permissions()),
         Ok(_) => None,
@@ -651,7 +528,27 @@ fn write_atomic_file(path: &Path, text: &str) -> Result<()> {
     fs::rename(&tmp, path).map_err(|e| {
         let _ = fs::remove_file(&tmp);
         StoreError::io("replace", path, e)
-    })
+    })?;
+    if let Some(parent) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+        sync_directory(parent)?;
+    }
+    Ok(())
+}
+
+/// Flush directory entries where the host filesystem supports it. Filesystems
+/// without directory flushing retain the file-sync and atomic-rename guarantees.
+fn sync_directory(path: &Path) -> Result<()> {
+    #[cfg(unix)]
+    {
+        match fs::File::open(path).and_then(|directory| directory.sync_all()) {
+            Ok(()) => {}
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::Unsupported | std::io::ErrorKind::InvalidInput) => {}
+            Err(e) => return Err(StoreError::io("flush folder", path, e)),
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+    Ok(())
 }
 
 fn write_new_file(path: &Path, bytes: &[u8], permissions: Option<fs::Permissions>) -> Result<()> {
@@ -660,7 +557,11 @@ fn write_new_file(path: &Path, bytes: &[u8], permissions: Option<fs::Permissions
         if let Some(permissions) = permissions {
             file.set_permissions(permissions).map_err(|e| StoreError::io("set permissions", path, e))?;
         }
-        file.write_all(bytes).map_err(|e| StoreError::io("write", path, e))
+        file.write_all(bytes).map_err(|e| StoreError::io("write", path, e))?;
+        // Browser notebooks write directly to the host's virtual filesystem.
+        #[cfg(not(target_arch = "wasm32"))]
+        file.sync_all().map_err(|e| StoreError::io("flush", path, e))?;
+        Ok(())
     })();
     drop(file);
     if written.is_err() {

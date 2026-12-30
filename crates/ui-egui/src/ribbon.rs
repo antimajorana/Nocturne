@@ -57,6 +57,8 @@ pub enum Act {
     Options,
     /// Show the saved versions of the open page.
     PageVersions,
+    /// Check saves, resolve conflicts and manage local backups.
+    Recovery,
     /// Open the active notebook's recycle bin.
     RecycleBin,
     /// Open the built-in symbol picker.

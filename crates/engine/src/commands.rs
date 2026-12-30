@@ -3,6 +3,7 @@
 use crate::error::EngineError;
 use crate::session::Session;
 use crate::tool_state::EraserToggleMode;
+use crate::{conflicts, recovery};
 use nocturne_model::{Dir, NodeColor, NodeKind, PageFormat};
 use nocturne_store::check::Report;
 use nocturne_store::page::Page;
@@ -317,6 +318,135 @@ fn tags_find(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
 fn notebook_check(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
     let path = s.resolve(req(p, "path")?)?;
     Ok(Output::Report(check::check_tree(&path)))
+}
+
+fn recovery_params(p: &Params, allowed: &[&str]) -> Result<(), EngineError> {
+    if let Some(key) = p.keys().find(|key| !allowed.contains(&key.as_str())) {
+        return Err(EngineError::BadParam(format!("unsupported recovery parameter '{key}'")));
+    }
+    Ok(())
+}
+
+/// A recovery command may operate only on an actual notebook currently open in this
+/// session. `resolve` alone also permits closed notebooks and arbitrary inner folders.
+fn recovery_notebook(s: &Session, p: &Params) -> Result<PathBuf, EngineError> {
+    let path = s.resolve(req(p, "path")?)?;
+    if !s.tree().iter().any(|node| node.info.kind == NodeKind::Notebook && node.path == path)
+        || !tree::read_node(&path).is_some_and(|node| node.kind == NodeKind::Notebook)
+    {
+        return Err(EngineError::BadParam("path must name an open notebook's root folder".into()));
+    }
+    Ok(path)
+}
+
+fn backup_json(backup: &recovery::Backup) -> serde_json::Value {
+    serde_json::json!({"id": backup.id, "created": backup.created, "bytes": backup.bytes, "automatic": backup.automatic, "problem": backup.problem})
+}
+
+fn backup_create(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    recovery_params(p, &["path", "automatic"])?;
+    let path = recovery_notebook(s, p)?;
+    let automatic = parse_opt_bool(p, "automatic")?.unwrap_or(false);
+    let backup = recovery::create_backup(&path, automatic).map_err(|error| StoreError::io("create notebook backup", &path, error))?;
+    Ok(Output::Json(backup_json(&backup)))
+}
+
+fn backup_list(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    recovery_params(p, &["path"])?;
+    let path = recovery_notebook(s, p)?;
+    let backups = recovery::backups(&path).map_err(|error| StoreError::io("list notebook backups", &path, error))?;
+    Ok(Output::Json(serde_json::Value::Array(backups.iter().map(backup_json).collect())))
+}
+
+fn backup_restore(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    recovery_params(p, &["path", "id"])?;
+    let path = recovery_notebook(s, p)?;
+    let restored = recovery::restore_backup(&path, req(p, "id")?).map_err(|error| StoreError::io("restore notebook backup", &path, error))?;
+    // An external notebook's restored sibling must join the open notebooks too.
+    Ok(Output::Path(s.open_notebook(&restored)?))
+}
+
+fn backup_delete(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    recovery_params(p, &["path", "id"])?;
+    let path = recovery_notebook(s, p)?;
+    recovery::delete_backup(&path, req(p, "id")?).map_err(|error| StoreError::io("delete notebook backup", &path, error))?;
+    Ok(Output::None)
+}
+
+fn conflict_json(conflict: &conflicts::Conflict) -> serde_json::Value {
+    serde_json::json!({"path": tree::display_path(&conflict.path), "original": tree::display_path(&conflict.original), "bytes": conflict.bytes, "digest": conflict.digest, "can_recover": conflict.can_recover})
+}
+
+fn sync_conflicts(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    recovery_params(p, &["path"])?;
+    let path = recovery_notebook(s, p)?;
+    let found = conflicts::list(&path).map_err(|error| StoreError::io("list sync conflicts", &path, error))?;
+    Ok(Output::Json(serde_json::Value::Array(found.iter().map(conflict_json).collect())))
+}
+
+fn selected_conflict(path: &Path, p: &Params) -> Result<conflicts::Conflict, EngineError> {
+    let digest = req(p, "digest")?;
+    if digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(EngineError::BadParam("digest must be an identifier from sync.conflicts".into()));
+    }
+    conflicts::list(path)
+        .map_err(|error| StoreError::io("list sync conflicts", path, error))?
+        .into_iter()
+        .find(|conflict| conflict.digest == digest)
+        .ok_or_else(|| EngineError::BadParam("the conflict changed or is no longer present; run sync.conflicts again".into()))
+}
+
+fn sync_conflict_preview(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    recovery_params(p, &["path", "digest"])?;
+    let path = recovery_notebook(s, p)?;
+    let conflict = selected_conflict(&path, p)?;
+    let (current, incoming) = conflicts::preview(&path, &conflict).map_err(|error| StoreError::io("preview sync conflict", &path, error))?;
+    let mut result = conflict_json(&conflict);
+    result["current"] = serde_json::json!(current);
+    result["incoming"] = serde_json::json!(incoming);
+    Ok(Output::Json(result))
+}
+
+fn sync_conflict_recover(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    recovery_params(p, &["path", "digest", "title"])?;
+    let path = recovery_notebook(s, p)?;
+    let conflict = selected_conflict(&path, p)?;
+    let recovered = conflicts::recover(&path, &conflict, req(p, "title")?).map_err(|error| StoreError::io("recover sync conflict", &path, error))?;
+    Ok(Output::Path(recovered))
+}
+
+fn page_version_preview(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    recovery_params(p, &["path", "id"])?;
+    let path = s.resolve(req(p, "path")?)?;
+    if !s.tree().iter().any(|node| node.info.kind == NodeKind::Notebook && path.starts_with(&node.path))
+        || !tree::read_node(&path).is_some_and(|node| node.kind == NodeKind::Page)
+    {
+        return Err(EngineError::BadParam("path must name a page in an open notebook".into()));
+    }
+    let preview = page::version_preview(&path, req(p, "id")?)?;
+    Ok(Output::Json(serde_json::json!({
+        "id": req(p, "id")?,
+        "page": {"format": preview.page.format.id(), "title": preview.page.title, "has_title": preview.page.has_title, "body": preview.page.body, "dir": preview.page.dir.map(Dir::id)},
+        "ink": preview.ink.iter().map(|(name, svg)| serde_json::json!({"name": name, "svg": svg})).collect::<Vec<_>>(),
+        "includes_ink": preview.includes_ink,
+    })))
+}
+
+fn open_window_panel(p: &Params, panel: &str) -> Result<Output, EngineError> {
+    recovery_params(p, &[])?;
+    Ok(Output::Json(serde_json::json!({"action": "open", "panel": panel})))
+}
+
+fn ui_recovery(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    open_window_panel(p, "recovery")
+}
+
+fn ui_research(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    open_window_panel(p, "research")
+}
+
+fn ui_citations(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    open_window_panel(p, "citations")
 }
 
 /// Which way a whole page reads. Without `dir`, it reports; with it, it sets.
@@ -983,6 +1113,13 @@ name (required): the template's name",
         run: page_versions,
     },
     CommandSpec {
+        id: "page.version.preview",
+        label: "Preview saved page text and handwriting without restoring them",
+        params: "path (required): a page in an open notebook\nid (required): the saved version id from page.versions",
+        changes_tree: false,
+        run: page_version_preview,
+    },
+    CommandSpec {
         id: "page.version.restore",
         label: "Restore a saved page version",
         params: "path (required): the page\nid (required): the saved version id from page.versions",
@@ -1151,6 +1288,34 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
         run: notebook_check,
     },
     CommandSpec {
+        id: "backup.create",
+        label: "Create a verified local snapshot of one open notebook",
+        params: "path (required): the root folder of an open notebook\nautomatic (optional): true for a retained daily snapshot, false for a manual snapshot (default)",
+        changes_tree: false,
+        run: backup_create,
+    },
+    CommandSpec {
+        id: "backup.list",
+        label: "List verified local snapshots and report damaged archives",
+        params: "path (required): the root folder of an open notebook",
+        changes_tree: false,
+        run: backup_list,
+    },
+    CommandSpec {
+        id: "backup.restore",
+        label: "Restore a snapshot into a new sibling notebook and open it",
+        params: "path (required): the root folder of an open notebook\nid (required): a snapshot id from backup.list; the source notebook is preserved",
+        changes_tree: true,
+        run: backup_restore,
+    },
+    CommandSpec {
+        id: "backup.delete",
+        label: "Permanently remove exactly one local notebook snapshot",
+        params: "path (required): the root folder of an open notebook\nid (required): a snapshot id from backup.list",
+        changes_tree: false,
+        run: backup_delete,
+    },
+    CommandSpec {
         id: "tree.read",
         label: "List the notebooks, sections and pages",
         params: "path (optional): start at this node instead of listing every notebook",
@@ -1257,6 +1422,27 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
         run: ink_configure_tools,
     },
     CommandSpec {
+        id: "ui.recovery",
+        label: "Open the recovery tools in the active window",
+        params: "",
+        changes_tree: false,
+        run: ui_recovery,
+    },
+    CommandSpec {
+        id: "ui.research",
+        label: "Open the research navigator in the active window",
+        params: "",
+        changes_tree: false,
+        run: ui_research,
+    },
+    CommandSpec {
+        id: "ui.citations",
+        label: "Open the references and citations library in the active window",
+        params: "",
+        changes_tree: false,
+        run: ui_citations,
+    },
+    CommandSpec {
         id: "ui.writing_options",
         label: "Read or change handedness, auto-hide and canvas gestures",
         params: "left_handed, auto_hide, tap_gestures, swipe_recents (optional): true or false",
@@ -1304,6 +1490,27 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
         params: "action (required): tabs, focus, split, unsplit, pin, unpin, last_stroke, scratchpad, save_scratchpad or discard_scratchpad\nenabled (for tabs and focus): true or false\npath (for split, pin and last_stroke): page",
         changes_tree: false,
         run: crate::canvas::workspace,
+    },
+    CommandSpec {
+        id: "sync.conflicts",
+        label: "List incoming sync conflict copies in one open notebook",
+        params: "path (required): the root folder of an open notebook",
+        changes_tree: false,
+        run: sync_conflicts,
+    },
+    CommandSpec {
+        id: "sync.conflict.preview",
+        label: "Preview current and incoming conflict content without changing files",
+        params: "path (required): the root folder of an open notebook\ndigest (required): the exact conflict identifier from sync.conflicts",
+        changes_tree: false,
+        run: sync_conflict_preview,
+    },
+    CommandSpec {
+        id: "sync.conflict.recover",
+        label: "Recover an incoming conflict as a new independent page",
+        params: "path (required): the root folder of an open notebook\ndigest (required): the exact conflict identifier from sync.conflicts\ntitle (required): a title of 1 to 200 characters for the new page; originals and conflict copies are preserved",
+        changes_tree: true,
+        run: sync_conflict_recover,
     },
     CommandSpec {
         id: "sync.status",
@@ -1377,6 +1584,258 @@ mod tests {
 
     fn p(pairs: &[(&str, &str)]) -> Params {
         pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    }
+
+    mod recovery_commands {
+        use super::*;
+        use nocturne_formats::{frontmatter, html};
+        use serde_json::{Value, json};
+        use std::fs;
+
+        fn fixture(label: &str, format: PageFormat) -> (TempDir, Session, PathBuf, PathBuf) {
+            let temp = TempDir::new(label);
+            let mut session = session(&temp);
+            let Output::Path(notebook) =
+                session.run("notebook.create", &p(&[("name", "Notes"), ("format", format.id()), ("empty", "true")])).expect("notebook")
+            else {
+                panic!("notebook path");
+            };
+            let Output::Path(page) = session
+                .run("node.create", &p(&[("parent", &notebook.to_string_lossy()), ("kind", "page"), ("title", "Research"), ("format", format.id())]))
+                .expect("page")
+            else {
+                panic!("page path");
+            };
+            (temp, session, notebook, page)
+        }
+
+        fn json_run(session: &mut Session, id: &str, values: &[(&str, &str)]) -> Value {
+            let Output::Json(value) = session.run(id, &p(values)).expect(id) else { panic!("expected JSON from {id}") };
+            value
+        }
+
+        fn file_tree(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+            let mut files = BTreeMap::new();
+            let mut pending = vec![root.to_path_buf()];
+            while let Some(dir) = pending.pop() {
+                for entry in fs::read_dir(dir).expect("directory") {
+                    let entry = entry.expect("entry");
+                    let kind = entry.file_type().expect("file kind");
+                    if kind.is_dir() {
+                        pending.push(entry.path());
+                    } else if kind.is_file() {
+                        files.insert(
+                            entry.path().strip_prefix(root).expect("relative path").to_path_buf(),
+                            fs::read(entry.path()).expect("file bytes"),
+                        );
+                    }
+                }
+            }
+            files
+        }
+
+        fn incoming(page: &Path, format: PageFormat, body: &str) -> PathBuf {
+            let source = fs::read_to_string(page.join(format.file_name())).expect("page file");
+            let text = match format {
+                PageFormat::Html => html::replace_inner(&source, body),
+                PageFormat::Cmgfm => format!("{}\n{body}", frontmatter::split_front(&source).0),
+            };
+            let extension = if format == PageFormat::Html { "html" } else { "md" };
+            let path = page.join(format!("index.conflict-1734567890-1.{extension}"));
+            fs::write(&path, text).expect("incoming file");
+            path
+        }
+
+        #[test]
+        fn backups_create_list_restore_and_delete_through_the_registry() {
+            for format in PageFormat::ALL {
+                let (_temp, mut session, notebook, page_path) = fixture("command-backup-workflow", format);
+                page::save_body(&page_path, "checkpoint words").expect("saved note");
+                let snapshot = json_run(&mut session, "backup.create", &[("path", &notebook.to_string_lossy())]);
+                let id = snapshot["id"].as_str().expect("snapshot ID");
+                assert_eq!(snapshot["automatic"], false);
+                assert!(snapshot["bytes"].as_u64().expect("snapshot bytes") > 0);
+                assert!(snapshot["problem"].is_null());
+                let listed = json_run(&mut session, "backup.list", &[("path", &notebook.to_string_lossy())]);
+                assert_eq!(listed.as_array().expect("backup rows").len(), 1);
+                assert_eq!(listed[0]["id"], id);
+                page::save_body(&page_path, "current words after backup").expect("current note");
+                let current = file_tree(&page_path);
+                let Output::Path(restored) =
+                    session.run("backup.restore", &p(&[("path", &notebook.to_string_lossy()), ("id", id)])).expect("restore")
+                else {
+                    panic!("restored notebook path");
+                };
+                assert_eq!(restored.parent(), notebook.parent());
+                assert_ne!(restored, notebook);
+                assert!(session.tree().iter().any(|node| node.path == restored));
+                assert_ne!(tree::read_node(&restored).expect("restored identity").id, tree::read_node(&notebook).expect("source identity").id);
+                let restored_page = restored.join(page_path.strip_prefix(&notebook).expect("relative page"));
+                assert_eq!(page::load_page(&restored_page).expect("restored note").body, "checkpoint words");
+                assert_eq!(file_tree(&page_path), current, "restoring leaves source text, ink and history unchanged");
+                session.run("backup.delete", &p(&[("path", &notebook.to_string_lossy()), ("id", id)])).expect("delete snapshot");
+                assert!(
+                    json_run(&mut session, "backup.list", &[("path", &notebook.to_string_lossy())]).as_array().expect("empty backup rows").is_empty()
+                );
+                let automatic = json_run(&mut session, "backup.create", &[("path", &notebook.to_string_lossy()), ("automatic", "true")]);
+                assert_eq!(automatic["automatic"], true);
+            }
+        }
+
+        #[test]
+        fn recovery_requires_an_open_notebook_root_and_never_accepts_export_targets() {
+            let (temp, mut session, notebook, page_path) = fixture("command-recovery-boundaries", PageFormat::Cmgfm);
+            let ordinary = session.root().join("ordinary-folder");
+            fs::create_dir(&ordinary).expect("ordinary directory");
+            let outside = ops::create_notebook(temp.path(), "Outside", None, &session.settings).expect("outside notebook");
+            let before = file_tree(temp.path());
+            for command in [
+                "backup.create",
+                "backup.list",
+                "backup.restore",
+                "backup.delete",
+                "sync.conflicts",
+                "sync.conflict.preview",
+                "sync.conflict.recover",
+            ] {
+                for invalid in [session.root().to_path_buf(), ordinary.clone(), page_path.clone(), outside.clone()] {
+                    let params = p(&[
+                        ("path", &invalid.to_string_lossy()),
+                        ("id", "00000000000000000000"),
+                        ("digest", &"0".repeat(64)),
+                        ("title", "Recovered"),
+                    ]);
+                    let params = params
+                        .into_iter()
+                        .filter(|(key, _)| {
+                            registry().iter().find(|spec| spec.id == command).is_some_and(|spec| spec.params.contains(&format!("{key} (")))
+                        })
+                        .collect();
+                    assert!(session.run(command, &params).is_err(), "{command} must refuse {invalid:?}");
+                }
+            }
+            assert_eq!(file_tree(temp.path()), before);
+            let export = temp.path().join("arbitrary-export.zip");
+            assert!(session.run("backup.create", &p(&[("path", &notebook.to_string_lossy()), ("to", &export.to_string_lossy())])).is_err());
+            assert!(
+                session
+                    .run(
+                        "backup.restore",
+                        &p(&[("path", &notebook.to_string_lossy()), ("id", "00000000000000000000"), ("destination", &export.to_string_lossy())])
+                    )
+                    .is_err()
+            );
+            assert!(session.run("backup.create", &p(&[("path", &notebook.to_string_lossy()), ("automatic", "sometimes")])).is_err());
+            assert!(!export.exists());
+            assert_eq!(file_tree(temp.path()), before);
+            assert!(session.close_notebook(&notebook));
+            assert!(session.run("backup.list", &p(&[("path", &notebook.to_string_lossy())])).is_err());
+            assert!(session.run("page.version.preview", &p(&[("path", &page_path.to_string_lossy()), ("id", "00000000000000000000")])).is_err());
+
+            session.open_notebook(&outside).expect("explicitly open outside notebook");
+            let backup = json_run(&mut session, "backup.create", &[("path", &outside.to_string_lossy())]);
+            let Output::Path(restored) = session
+                .run("backup.restore", &p(&[("path", &outside.to_string_lossy()), ("id", backup["id"].as_str().expect("backup ID"))]))
+                .expect("restore external notebook")
+            else {
+                panic!("restored external notebook");
+            };
+            assert!(session.opened_elsewhere().contains(&restored));
+            assert!(session.tree().iter().any(|node| node.path == restored));
+            json_run(&mut session, "backup.list", &[("path", &restored.to_string_lossy())]);
+        }
+
+        #[test]
+        fn conflict_commands_select_by_digest_preview_without_writes_and_recover_a_new_page() {
+            for format in PageFormat::ALL {
+                let (_temp, mut session, notebook, page_path) = fixture("command-conflict-workflow", format);
+                page::save_body(&page_path, "current local words").expect("original page");
+                let incoming_path = incoming(&page_path, format, "incoming remote words");
+                let original = file_tree(&page_path);
+                let rows = json_run(&mut session, "sync.conflicts", &[("path", &notebook.to_string_lossy())]);
+                assert_eq!(rows.as_array().expect("conflict rows").len(), 1);
+                assert_eq!(rows[0]["path"], tree::display_path(&incoming_path));
+                assert_eq!(rows[0]["can_recover"], true);
+                let digest = rows[0]["digest"].as_str().expect("digest");
+                let preview = json_run(&mut session, "sync.conflict.preview", &[("path", &notebook.to_string_lossy()), ("digest", digest)]);
+                assert!(preview["current"].as_str().expect("current preview").contains("current local words"));
+                assert!(preview["incoming"].as_str().expect("incoming preview").contains("incoming remote words"));
+                assert_eq!(file_tree(&page_path), original);
+                let Output::Path(recovered) = session
+                    .run("sync.conflict.recover", &p(&[("path", &notebook.to_string_lossy()), ("digest", digest), ("title", "Recovered note")]))
+                    .expect("recover")
+                else {
+                    panic!("recovered page");
+                };
+                assert_ne!(recovered, page_path);
+                assert_eq!(recovered.parent(), page_path.parent());
+                assert_eq!(page::load_page(&recovered).expect("recovered text").body, "incoming remote words");
+                assert_ne!(tree::read_node(&recovered).expect("recovered identity").id, tree::read_node(&page_path).expect("source identity").id);
+                assert_eq!(file_tree(&page_path), original);
+                assert!(session.tree().iter().any(|node| node.children.iter().any(|child| child.path == recovered)));
+                incoming(&page_path, format, "a different incoming revision");
+                let before_stale_action = file_tree(&notebook);
+                assert!(session.run("sync.conflict.preview", &p(&[("path", &notebook.to_string_lossy()), ("digest", digest)])).is_err());
+                assert!(
+                    session
+                        .run("sync.conflict.recover", &p(&[("path", &notebook.to_string_lossy()), ("digest", digest), ("title", "Stale")]))
+                        .is_err()
+                );
+                assert!(
+                    session
+                        .run("sync.conflict.recover", &p(&[("path", &notebook.to_string_lossy()), ("digest", &"0".repeat(64)), ("title", "Forged")]))
+                        .is_err()
+                );
+                assert!(
+                    session
+                        .run(
+                            "sync.conflict.preview",
+                            &p(&[("path", &notebook.to_string_lossy()), ("digest", digest), ("conflict", &incoming_path.to_string_lossy())])
+                        )
+                        .is_err()
+                );
+                assert_eq!(file_tree(&notebook), before_stale_action);
+            }
+        }
+
+        #[test]
+        fn page_version_preview_returns_text_and_ink_without_changing_the_page() {
+            for format in PageFormat::ALL {
+                let (_temp, mut session, notebook, page_path) = fixture("command-page-history-preview", format);
+                let initial = page::load_page(&page_path).expect("initial page");
+                let ink =
+                    "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:nc=\"https://nocturne.org/ns/ink\"><title>Original handwriting</title></svg>";
+                fs::write(page_path.join("ink.svg"), ink).expect("original ink");
+                page::save_body(&page_path, "new current text").expect("save");
+                let Output::Versions(versions) = session.run("page.versions", &p(&[("path", &page_path.to_string_lossy())])).expect("versions")
+                else {
+                    panic!("versions")
+                };
+                let id = &versions.first().expect("checkpoint").id;
+                let before = file_tree(&notebook);
+                let preview = json_run(&mut session, "page.version.preview", &[("path", &page_path.to_string_lossy()), ("id", id)]);
+                assert_eq!(preview["page"]["body"], initial.body);
+                assert_eq!(preview["page"]["format"], format.id());
+                assert_eq!(preview["includes_ink"], true);
+                assert_eq!(preview["ink"], json!([{"name": "ink.svg", "svg": ink}]));
+                assert_eq!(file_tree(&notebook), before);
+                assert!(session.run("page.version.preview", &p(&[("path", &page_path.to_string_lossy()), ("id", "../../index.md")])).is_err());
+                assert_eq!(file_tree(&notebook), before);
+            }
+        }
+
+        #[test]
+        fn panel_commands_are_registered_instructions_without_file_writes() {
+            let temp = TempDir::new("command-window-tools");
+            let mut session = session(&temp);
+            let before = file_tree(temp.path());
+            for (id, panel) in [("ui.recovery", "recovery"), ("ui.research", "research"), ("ui.citations", "citations")] {
+                assert_eq!(json_run(&mut session, id, &[]), json!({"action": "open", "panel": panel}));
+                assert!(!registry().iter().find(|spec| spec.id == id).expect("registered panel command").changes_tree);
+                assert!(session.run(id, &p(&[("path", "arbitrary-file")])).is_err());
+            }
+            assert_eq!(file_tree(temp.path()), before);
+        }
     }
 
     #[test]

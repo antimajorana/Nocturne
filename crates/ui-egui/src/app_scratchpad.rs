@@ -175,13 +175,12 @@ impl NocturneApp {
         } else if discard {
             self.discard_scratchpad(&ctx);
         }
-        if ctx.input(|input| input.viewport().close_requested()) {
-            self.save_now();
-            if let Some(scratchpad) = self.scratchpad.as_mut().filter(|scratchpad| scratchpad.pad.strokes() > 0 || scratchpad.pad.gesture_active()) {
-                scratchpad.close_after_discard = true;
-                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                self.discard_scratchpad(&ctx);
-            }
+        if self.save_for_close(&ctx)
+            && let Some(scratchpad) = self.scratchpad.as_mut().filter(|scratchpad| scratchpad.pad.strokes() > 0 || scratchpad.pad.gesture_active())
+        {
+            scratchpad.close_after_discard = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.discard_scratchpad(&ctx);
         }
         self.confirm_scratchpad_discard(&ctx);
     }

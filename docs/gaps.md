@@ -198,7 +198,8 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
 - **Google Drive sync** uses [a ZIP document](how-to/google-drive.md) in a synced desktop folder or the iPad Files app.
   Android and web builds lack this file picker. An upload on another device is invisible until the provider delivers it.
   The document is unencrypted and covers the notebooks folder. Synced pages with a unique ID can move between
-  notebooks. Copies keep separate IDs. Missing files outside such moves are still restored. A first sync or existing
+  notebooks. Copies keep separate IDs. A previously synced, unchanged page in the local
+  recycle bin stays there. A remote edit can restore it. Deletions remain local. A first sync or existing
   duplicate IDs do not establish which path was original. Keep separate backups and let
   Drive finish uploading before switching devices. Live Google Drive and iPad Files access still need device checks.
 - **Infomaniak kDrive sync (`api.infomaniak.com` on desktop and iPadOS) has only been verified against a loopback server in CI.**
@@ -289,11 +290,15 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
   than changing the wrong text. Ctrl+B, Ctrl+I and Ctrl+U invoke the existing Bold, Italic
   and Underline actions from focused page text (Command on macOS). Their selection limits
   are the same as the ribbon actions.
-- **Links follow by relative path only.** A click on a link opens the page or folder it
-  names, a file in the program the system has for it, or a web address in the browser; the
-  target is a path as written, so a renamed page breaks the links to it. Links by id are not
-  defined (`folder-format.md` section 10). Not clickable yet: a link inside a table cell, and
-  one in a line that mixes left-to-right and right-to-left text.
+- **Page identity.** Links from Copy Link to Page use the ID to follow moves across open
+  notebooks. If the ID is gone, reusing the folder name does not redirect that link to
+  the new page. Older path-only links and ordinary relative file links still depend on
+  their paths. Unresolved IDs and closed notebooks can leave links unavailable.
+- **Research and citations.** Research indexes structured headings, labels, display
+  equations and links in open notebooks. Handwritten statements need a corresponding
+  text block. References are kept locally in `references.toml` alongside settings.
+  Cite markers and bibliographies travel with the page. Updating the library leaves
+  existing page content unchanged. BibTeX import supports a subset of the format.
 - **One weight per bundled script.** Arabic, Hebrew, Devanagari, Chinese, Japanese and
   Korean draw from bundled Noto faces (the CJK one is 16 MB, most of the app's size), but in
   one weight each and with Simplified Chinese forms for characters the CJK scripts share; a
@@ -310,15 +315,12 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
 - **Rule lines are a window setting, not a page setting.** View, Rule Lines draws none, lines
   or squares behind every page, and the choice is remembered; the page itself carries no
   setting, so it does not travel with the notebook.
-- **The ribbon is a first pass.** Home, Insert, Draw, History and View with Office-style
-  groups, a Styles gallery, a Tags gallery and a File screen. Page Versions now keeps and
-  restores snapshots of a page's main file; assets beside the page are not versioned. The
-  notebook recycle bin can restore or permanently remove pages, sections and groups; deleting
-  an entire notebook is not supported. The Unread and Authors controls remain disabled. Missing tabs:
-  Review and Help. Other controls that are not built say so rather than doing nothing.
-  Ctrl+F1, or the chevron at the end of the tab names, folds the ribbon to its tab names and
-  gives the page its room; a tab clicked while it is folded shows its commands over the page
-  until one is used, the page is clicked or Escape is pressed. The choice is kept.
+- **Recovery.** Page history covers text and editable ink. Attachments are included
+  in notebook backups. Backups and Deleted pages live inside the notebook and disappear
+  with it. Keep an exported copy separately. The desktop and iPad builds can export a
+  ZIP. Android lacks a destination picker. Session-only web storage has no notebook
+  backups. The notebook check covers folder structure and naming, not document contents.
+  Conflict review keeps both files and records review status locally.
 - **Find Tags is a first pass.** Home > Find Tags opens a Tags Summary beside the page. It lists the
   tagged lines of this page, this section, this notebook or every open notebook, grouped by tag, can
   keep only the To Do items not yet ticked, and takes the caret to a line when it is clicked. It lists

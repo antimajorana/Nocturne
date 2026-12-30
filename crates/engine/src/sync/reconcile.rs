@@ -4,8 +4,8 @@ pub(super) mod drive;
 
 use crate::sync::kdrive::{KDriveClient, RemoteEntry};
 use crate::sync::manifest::{
-    LocalEntry, ManifestEntry, is_excluded_rel_path, load_manifest, make_target_key, manifest_path_for, save_manifest, scan_local_tree,
-    scan_recycled_prefixes, sha256_bytes, sha256_file, unix_now_secs,
+    LocalEntry, ManifestEntry, guard_pending_restores, is_excluded_rel_path, load_manifest, make_target_key, manifest_path_for, save_manifest,
+    scan_local_tree, scan_recycled_prefixes, sha256_bytes, sha256_file, unix_now_secs,
 };
 use crate::sync::transport::{SecretStore, SyncHttpClient};
 use crate::sync::{KDRIVE_TOKEN_KEY, SyncConfig, SyncError, SyncReport};
@@ -142,6 +142,7 @@ pub fn stage_sync(
     secrets: &dyn SecretStore,
     cancel: Option<&AtomicBool>,
 ) -> Result<StagedSync, SyncError> {
+    guard_pending_restores(local_root, cancel)?;
     match super::SyncProvider::load(settings) {
         super::SyncProvider::GoogleDrive { document, library, archive_id, .. } => {
             if library != super::drive_library_key(local_root) {
@@ -177,6 +178,7 @@ pub fn stage_sync(
     let manifest_path = manifest_path_for(settings);
     let target_key = make_target_key(local_root, &config.endpoint, drive_id, &normalized_remote);
     let baseline = load_manifest(&manifest_path, &target_key);
+    guard_pending_restores(local_root, cancel)?;
 
     stage_sync_into_dir(
         &client,
@@ -559,6 +561,7 @@ fn stage_remote_download(
 /// Phase 2: applies staged downloads and local trash moves atomically, re-checking SHA-256 on each
 /// target so concurrent local edits made during the sync are never overwritten.
 pub fn apply_staged_sync(mut staged: StagedSync, settings: &Settings) -> Result<SyncReport, SyncError> {
+    guard_pending_restores(&staged.local_root, None)?;
     let now = unix_now_secs();
     for rel in &staged.page_guards {
         if !local_path_for(&staged.local_root, rel)?.is_file() {
@@ -819,6 +822,22 @@ fn write_staged_to_dest(staged_file: &Path, dest: &Path) -> Result<(), SyncError
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pending_restore_blocks_kdrive_before_network() {
+        let temp = nocturne_store::testing::TempDir::new("kdrive-pending-restore");
+        let root = temp.path().join("notebooks");
+        let page = root.join("book/section/page");
+        std::fs::create_dir_all(page.join(".nocturne")).expect("page history");
+        std::fs::write(page.join(".nocturne/restore.toml"), "backup = \"00000000000000000001\"\n").expect("journal");
+        let settings = Settings::at(temp.path().join("settings.toml"));
+        let http = crate::sync::UnsupportedSyncClient::new("network not available");
+        let secrets = crate::sync::UnsupportedSecretStore::new("secrets not available");
+        let result = stage_sync(&root, &settings, &SyncConfig::default(), &http, &secrets, None);
+        assert!(matches!(result, Err(SyncError::SafetyRefused(ref message)) if message.contains("Open the page")));
+        std::fs::remove_file(page.join(".nocturne/restore.toml")).expect("clear journal");
+        assert!(matches!(stage_sync(&root, &settings, &SyncConfig::default(), &http, &secrets, None), Err(SyncError::Unsupported(_))));
+    }
 
     #[cfg(unix)]
     #[test]

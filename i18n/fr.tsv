@@ -902,3 +902,119 @@
 @id	ui.pdf_select_all	Sélectionner tout le texte
 @id	ui.pdf_one_stroke	1 trait
 @id	ui.pdf_ink_hint	Chaque feuille est exportée avec les traits et le texte simple situés dans le cadre. Le PDF original reste intact.
+@id	ui.research.equation	Équation
+@id	ui.research.heading	Titre
+@id	ui.research.definition	Définition
+@id	ui.research.theorem	Théorème
+@id	ui.research.lemma	Lemme
+@id	ui.research.proof	Preuve
+@id	ui.research.example	Exemple
+@id	ui.research.result	Résultat
+@id	ui.research.title	Recherche
+@id	ui.research.search	Rechercher un titre, un énoncé, une équation ou un lien
+@id	ui.research.current_page	Cette page
+@id	ui.research.current_notebook	Ce carnet
+@id	ui.research.all_notebooks	Tous les carnets ouverts
+@id	ui.research.all	Tout
+@id	ui.research.equations	Équations
+@id	ui.research.statements	Énoncés
+@id	ui.research.outline	Plan
+@id	ui.research.related	Pages liées
+@id	ui.research.refresh	Actualiser
+@id	ui.research.unreadable	Impossible de lire certaines pages. Actualisez pour réessayer.
+@id	ui.research.insert	Insérer un bloc de recherche
+@id	ui.research.insert_hint	Ajouter un titre et un paragraphe après la ligne actuelle. Les deux formats de page conservent cette structure.
+@id	ui.research.writable_required	Ouvrez une page modifiable pour insérer du contenu.
+@id	ui.research.statement_hint	Utilisez un titre ou un libellé en gras au début du paragraphe, par exemple Théorème, Définition ou Preuve.
+@id	ui.research.link_source	Aller à la source
+@id	ui.research.open_related	Ouvrir la page liée
+@id	ui.research.copy_link	Copier le lien
+@id	ui.research.jump	Aller à ce bloc
+@id	ui.research.reference	Insérer la référence
+@id	ui.research.copy_latex	Copier le LaTeX
+@id	ui.research.backlinks	Liens vers cette page
+@id	ui.research.empty	Aucun résultat. Essayez une autre portée ou une autre recherche.
+@id	ui.research.copied	Copié
+@id	ui.research.statement_placeholder	Écrivez ici.
+@id	ui.research.heading_level	Titre {level}
+@id	ui.citation.bibliography_title	Références
+@id	ui.citation.saved	Bibliothèque enregistrée
+@id	ui.citation.imported	BibTeX importé. Les références ayant la même clé ont été mises à jour.
+@id	ui.citation.copied	BibTeX copié
+@id	ui.citation.syntax_error	Erreur de lecture BibTeX vers le caractère {position}. Vérifiez les accolades, les guillemets et les virgules.
+@id	ui.citation.limit_error	La bibliothèque accepte jusqu’à 1 000 références et 2 Mo de données.
+@id	ui.citation.invalid_error	Indiquez une clé unique et un titre. Vérifiez les accolades et les barres obliques inverses en fin de champ.
+@id	ui.citation.storage_error	Impossible de lire ou d’enregistrer la bibliothèque locale.
+@id	ui.citation.title	Références et citations
+@id	ui.citation.local_hint	Votre bibliothèque reste sur cet appareil. Vos notes contiennent des citations sous forme de liens [clé].
+@id	ui.citation.search	Rechercher par titre, auteur, année, DOI, URL ou clé
+@id	ui.citation.export	Copier la bibliothèque en BibTeX
+@id	ui.citation.insert_bibliography	Insérer la bibliographie des citations
+@id	ui.citation.bibliography_hint	Ajoutez d’abord des citations [clé] à une page modifiable. Seules les références citées seront incluses.
+@id	ui.citation.import_title	Coller du BibTeX
+@id	ui.citation.import_hint	Collez les notices BibTeX. L’import ajoute les nouvelles clés et met à jour celles qui existent. Les groupes et les autres champs sont conservés.
+@id	ui.citation.import	Importer le BibTeX
+@id	ui.citation.edit_title	Ajouter ou modifier une référence
+@id	ui.citation.key	Clé de citation
+@id	ui.citation.field_title	Titre
+@id	ui.citation.author	Auteur
+@id	ui.citation.year	Année
+@id	ui.citation.doi	DOI
+@id	ui.citation.url	URL
+@id	ui.citation.save	Enregistrer la référence
+@id	ui.citation.cited	Cité sur cette page
+@id	ui.citation.cite	Citer dans la page
+@id	ui.citation.writable_required	Ouvrez une page modifiable pour insérer une citation.
+@id	ui.citation.copy_entry	Copier le BibTeX
+@id	ui.citation.edit	Modifier
+@id	ui.citation.remove	Retirer de la bibliothèque
+@id	ui.citation.empty	Aucune référence correspondante. Ajoutez une référence ou collez du BibTeX.
+@id	ui.citation.entry_type	Type de notice BibTeX
+@id	ui.citation.key_hint	Les clés sont fixes pour préserver les citations [clé] déjà insérées.
+@id	ui.citation.new	Nouvelle référence
+@id	ui.research_open	Recherche
+@id	ui.citation_open	Références
+@id	ui.recovery.title	Sauvegardes et récupération
+@id	ui.recovery.review	Examiner les conflits
+@id	ui.recovery.preview	Aperçu
+@id	ui.recovery.includes_ink	Restaurer le texte et l’encre ensemble. La version actuelle sera sauvegardée au préalable. Les pièces jointes resteront inchangées.
+@id	ui.recovery.legacy	Cette ancienne version restaure uniquement le texte. L’encre et les pièces jointes actuelles resteront en place.
+@id	ui.recovery.no_preview	Aperçu indisponible
+@id	ui.recovery.no_ink	Cette version ne contient aucune écriture manuscrite.
+@id	ui.recovery.bad_book	Sélectionnez un carnet pour continuer.
+@id	ui.recovery.working	Traitement du carnet en cours…
+@id	ui.recovery.pending	Modifications locales depuis la dernière synchronisation
+@id	ui.recovery.backups	Sauvegardes
+@id	ui.recovery.conflicts	Conflits
+@id	ui.recovery.check	Vérification
+@id	ui.recovery.pref_error	Impossible d’enregistrer ce réglage.
+@id	ui.recovery.interrupted	L’opération a été interrompue. Réessayez.
+@id	ui.recovery.created	Sauvegarde enregistrée et vérifiée.
+@id	ui.recovery.deleted	Sauvegarde supprimée.
+@id	ui.recovery.exported	Exporté vers {file}
+@id	ui.recovery.kept	Copie distincte créée dans {name}
+@id	ui.recovery.backup_hint	Les sauvegardes incluent les pages, l’encre et les pièces jointes. Elles sont conservées dans le carnet et supprimées avec lui. La restauration crée une copie distincte.
+@id	ui.recovery.create	Sauvegarder
+@id	ui.recovery.daily	Sauvegarder chaque jour à l’ouverture. Conserver les sept dernières.
+@id	ui.recovery.manual	Manuelle
+@id	ui.recovery.automatic	Automatique
+@id	ui.recovery.confirm_delete	Supprimer définitivement cette sauvegarde ?
+@id	ui.recovery.restore_copy	Restaurer une copie
+@id	ui.recovery.export	Exporter en ZIP
+@id	ui.recovery.conflict_hint	Comparez les deux fichiers. Marquer un conflit comme examiné conserve les deux fichiers sur le disque.
+@id	ui.recovery.show_reviewed	Afficher les conflits examinés
+@id	ui.recovery.current	Fichier actuel
+@id	ui.recovery.incoming	Copie en conflit
+@id	ui.recovery.keep	Créer une page avec la copie
+@id	ui.recovery.recovered_name	{name} (récupération)
+@id	ui.recovery.compare	Comparer
+@id	ui.recovery.unmark	Remettre à examiner
+@id	ui.recovery.mark	Marquer comme examiné
+@id	ui.recovery.clear	Aucun conflit à examiner.
+@id	ui.recovery.check_hint	Recherchez les identifiants absents ou en double, les pages ambiguës et les problèmes de nommage. Vos fichiers resteront inchangés.
+@id	ui.recovery.run_check	Vérifier le carnet
+@id	ui.recovery.report	Éléments vérifiés · {count}    Problèmes · {issues}
+@id	ui.citation.remove_confirm	Retirer [{key}] de la bibliothèque de cet appareil ? Vos notes et leurs liens resteront inchangés.
+@id	ui.citation.remove_cancel	Conserver la référence
+@id	ui.citation.remove_confirm_action	Retirer la référence
+@id	ui.research.indexing	Lecture des pages…

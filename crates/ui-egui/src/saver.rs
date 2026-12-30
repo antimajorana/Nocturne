@@ -71,12 +71,14 @@ impl Saver {
     }
 
     /// Asks for `body` to be written as the page in `dir`, and returns at once.
-    pub fn submit(&mut self, dir: &Path, body: &str) {
+    pub fn submit(&mut self, dir: &Path, body: &str) -> bool {
         if let Some(jobs) = &self.jobs
             && jobs.send((dir.to_path_buf(), body.to_string())).is_ok()
         {
             self.in_flight += 1;
+            return true;
         }
+        false
     }
 
     /// Whether a save asked for has not finished yet.
@@ -86,8 +88,20 @@ impl Saver {
 
     /// The saves that have finished since this was last asked, without waiting.
     pub fn finished(&mut self) -> Vec<Saved> {
-        let out: Vec<Saved> = self.done.try_iter().collect();
-        self.in_flight = self.in_flight.saturating_sub(out.iter().map(|s| s.jobs).sum());
+        let mut out = Vec::new();
+        while self.in_flight > 0 {
+            match self.done.try_recv() {
+                Ok(saved) => {
+                    self.in_flight = self.in_flight.saturating_sub(saved.jobs);
+                    out.push(saved);
+                }
+                Err(mpsc::TryRecvError::Empty) => break,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.in_flight = 0;
+                    self.jobs = None;
+                }
+            }
+        }
         out
     }
 

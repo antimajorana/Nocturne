@@ -947,7 +947,8 @@ pub(crate) fn show_block_zoomed(
         );
     }
     let response = ui.interact(rect, id, egui::Sense::click());
-    if matches!(block, Block::MathBlock(_)) {
+    // Research targets can also point at headings and prose.
+    {
         let now = ui.input(|input| input.time);
         let highlight_id = equation_jump_id().with("highlight");
         let (jump, highlight) = ui.data_mut(|data| {

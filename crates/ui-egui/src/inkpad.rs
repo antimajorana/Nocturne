@@ -447,11 +447,7 @@ impl Pad {
 
     fn write_drawing(file: &Path, drawing: &Drawing) -> std::io::Result<()> {
         if drawing.is_empty() {
-            match std::fs::remove_file(file) {
-                Ok(()) => {}
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => return Err(e),
-            }
+            nocturne_store::page::remove_ink_file(file).map_err(std::io::Error::other)?;
         } else {
             nocturne_store::page::write_atomic(file, &svg::write(drawing, svg::Flavour::Editable)).map_err(std::io::Error::other)?;
         }
@@ -514,6 +510,8 @@ impl Pad {
                 Ok(mut out) => {
                     let mut original = std::fs::File::open(&self.file)?;
                     std::io::copy(&mut original, &mut out)?;
+                    #[cfg(not(target_arch = "wasm32"))]
+                    out.sync_all()?;
                     return Ok(kept);
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,

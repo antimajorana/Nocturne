@@ -6,7 +6,10 @@ mod move_tests;
 mod relocation;
 
 use super::{StagedDownload, StagedSync, SyncError, SyncReport, SyncStage, local_path_for};
-use crate::sync::manifest::{ManifestEntry, is_excluded_rel_path, load_manifest, make_target_key, scan_local_tree, sha256_file, unix_now_secs};
+use crate::sync::manifest::{
+    LocalEntry, ManifestEntry, guard_pending_restores, is_excluded_rel_path, load_manifest, make_target_key, scan_local_tree, scan_recycled_prefixes,
+    sha256_file, unix_now_secs,
+};
 use nocturne_model::id::new_id;
 use nocturne_store::Settings;
 use sha2::{Digest, Sha256};
@@ -320,6 +323,52 @@ fn record(entry: &Entry, now: u64) -> ManifestEntry {
     }
 }
 
+// Preserve a locally recycled page without deleting anything from the shared archive.
+// This applies only to a whole, previously synchronized subtree that is still
+// byte-for-byte identical remotely. Any remote addition or edit restores the
+// entire subtree, including its unchanged metadata and attachments.
+fn locally_removed_pages(
+    local: &BTreeMap<String, LocalEntry>,
+    remote: &BTreeMap<String, Entry>,
+    baseline: &BTreeMap<String, ManifestEntry>,
+    recycled: &BTreeSet<String>,
+) -> Vec<String> {
+    let mut candidates: Vec<_> = baseline.keys().filter_map(|rel| relocation::page_path(rel)).map(|dir| format!("{dir}/")).collect();
+    candidates.sort_unstable();
+    let mut roots: Vec<String> = Vec::new();
+    for prefix in candidates {
+        if !prefix.match_indices('/').any(|(end, _)| recycled.contains(&prefix[..end])) {
+            continue;
+        }
+        if roots.last().is_some_and(|parent| prefix.starts_with(parent)) {
+            continue;
+        }
+        if !local.range(prefix.clone()..).next().is_some_and(|(key, _)| key.starts_with(&prefix)) {
+            roots.push(prefix);
+        }
+    }
+    let mut removed = Vec::new();
+    for prefix in roots {
+        let prior = baseline.range(prefix.clone()..).take_while(|(key, _)| key.starts_with(&prefix));
+        let current = remote.range(prefix.clone()..).take_while(|(key, _)| key.starts_with(&prefix));
+        let mut unchanged = true;
+        let mut prior = prior.peekable();
+        let mut current = current.peekable();
+        while let (Some((a, old)), Some((b, new))) = (prior.peek(), current.peek()) {
+            if a != b || old.remote_fingerprint != new.hash {
+                unchanged = false;
+                break;
+            }
+            prior.next();
+            current.next();
+        }
+        if unchanged && prior.next().is_none() && current.next().is_none() {
+            removed.push(prefix);
+        }
+    }
+    removed
+}
+
 /// Compare each page and asset to this device's last shared version. Stage
 /// downloads separately and recheck open edits before they touch a notebook.
 pub(super) fn stage_drive_sync(
@@ -330,6 +379,7 @@ pub(super) fn stage_drive_sync(
     cancel: Option<&AtomicBool>,
 ) -> Result<StagedSync, SyncError> {
     check_cancel(cancel)?;
+    guard_pending_restores(local_root, cancel)?;
     let stage = SyncStage::acquire(local_root)?;
     let original = stage.dir.join("original.zip");
     document.read_into(&original)?;
@@ -361,8 +411,13 @@ pub(super) fn stage_drive_sync(
         all = local.keys().chain(remote.keys()).chain(baseline.keys()).cloned().collect();
         validate_paths(local_root, &all)?;
     }
+    let removed_pages = locally_removed_pages(&local, &remote, &baseline, &scan_recycled_prefixes(local_root));
     for rel in all {
         check_cancel(cancel)?;
+        let preceding = removed_pages.partition_point(|prefix| prefix.as_str() <= rel.as_str());
+        if preceding > 0 && rel.starts_with(&removed_pages[preceding - 1]) {
+            continue;
+        }
         let here = local.get(&rel);
         let there = remote.get(&rel);
         let base = baseline.get(&rel);
@@ -409,6 +464,7 @@ pub(super) fn stage_drive_sync(
         write_archive(&updated, &id, &history, &remote, cancel)?;
         revision = sha256_file(&updated)?.0;
         check_cancel(cancel)?;
+        guard_pending_restores(local_root, cancel)?;
         document.replace(&original, &updated)?;
     }
     baseline.insert(
