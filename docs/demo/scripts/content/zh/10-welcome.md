@@ -19,7 +19,7 @@ Nocturne 保存笔记的方式和你保存文件一样：笔记本是一个文�
 - [图片和文件](../pictures-and-files/)：把文件拖到页面上。
 - [两种页面格式](../page-formats/)：HTML 或 Markdown，由你选择。
 - [同步与备份](../sync-and-backup/)：把文件夹放在同步工具查看的地方。
-- [按你的喜好设置](../make-it-yours/)：14 种主题和九种颜色。
+- [按你的喜好设置](../make-it-yours/) - 13 个调色板和九种笔记本颜色。
 - [从右到左](../right-to-left/)：阿拉伯语、希伯来语、波斯语和乌尔都语。
 - [形状](../shapes/)：绘图工具支持的全部十种形状。
 - [手写与绘图](../handwriting-and-drawing/)：可编辑的墨迹笔画。

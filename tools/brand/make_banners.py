@@ -46,8 +46,8 @@ def main() -> None:
     for path in [brand / "nocturne-social-light.png", brand / "nocturne-social-dark.png", *sorted(demo.glob("banner-??.png"))]:
         repaint(path, icon)
         done.append(path.name)
-    # The start page's banner is the light social card.
-    shutil.copyfile(brand / "nocturne-social-light.png", demo / "banner-start.png")
+    # Keep the start page free of version-specific counts printed on social cards.
+    shutil.copyfile(demo / "banner-en.png", demo / "banner-start.png")
     print(f"repainted {len(done)} pictures and copied banner-start.png: {', '.join(done)}")
 
 

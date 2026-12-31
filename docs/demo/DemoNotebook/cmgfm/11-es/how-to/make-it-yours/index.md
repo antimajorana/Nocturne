@@ -10,12 +10,9 @@ tags: []
 
 ## Temas
 
-El sol o la luna de arriba a la derecha abren el selector de temas: claro y oscuro, cada uno
-con siete acentos, 14 en total. Una muestra elige ese modo. El interruptor bajo las muestras
-hace que Nocturne vuelva a seguir el ajuste claro u oscuro de tu sistema.
+Abre **… > Vista > Tema**. Elige una muestra entre 13 paletas, cada una con versión clara y oscura, para 26 combinaciones. Activa el seguimiento del ajuste claro u oscuro del sistema para cambiar de modo automáticamente.
 
-Cada color de cada tema se comprueba contra su fondo con una prueba, así que ningún tema puede
-mostrarte un texto que no puedas leer.
+Abre **… > Color y plantilla de página** para elegir un color de papel independiente, incluido un color RGB personalizado, y una de las nueve disposiciones. Aplica el color o elige el papel predeterminado para seguir el tema.
 
 ## Colores para cuadernos y secciones
 
@@ -24,14 +21,7 @@ colores, visibles en el icono y en el borde de la fila. Cada grupo de este cuade
 
 ## La vista de la propia página
 
-| Botón junto a la página | Qué hace |
-|---|---|
-| `< >` | Abre los archivos de la página en la vista de código |
-| Lupa | Buscar en todas las páginas |
-| Flechas | Página completa: los cuadernos se apartan hasta que vuelvas a pulsar |
-
-**Vista** añade líneas de pauta detrás de la página, zoom y ocultar el título de la página. Las
-líneas y el zoom se recuerdan.
+Abre **… > Vista** para el código fuente y el zoom. Busca desde el encabezado flotante. Elige **… > Concentración** para ocultar los controles y elige **Salir de concentración** o pulsa **Escape** para salir. En **Todos los comandos > Vista** encontrarás las líneas y la opción de ocultar el título.
 
 ## Abrir donde lo dejaste
 
@@ -39,9 +29,7 @@ Nocturne vuelve a abrir la página en la que cerraste, con las secciones de enci
 
 ## Ajustes en disco
 
-Todo esto son unas pocas líneas en un pequeño archivo de ajustes fuera de tus cuadernos, así
-que un cuaderno nunca lleva los ajustes de ventana de una persona a la carpeta sincronizada de
-otra.
+El color del papel, las líneas y la disposición viajan con el archivo de la página. El tema de la aplicación y los ajustes de ventana permanecen en tu dispositivo.
 
 Siguiente: [Mirar dentro de una página](../look-inside-a-page/).
 

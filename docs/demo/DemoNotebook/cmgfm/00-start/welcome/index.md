@@ -9,15 +9,11 @@ tags: []
 
 ![Nocturne, notes as plain files in plain folders](assets/banner-start.png)
 
-**Notes as plain files, in plain folders.**
+**Try writing on this page.** Add a sentence, sketch with a pen or open **… > Page colour and template** to pick the paper. These are sample pages. Keep your own notes in a separate notebook so they stay safe when you refresh the guide.
 
-This notebook is Nocturne showing itself. Every page in it is an ordinary page: open it, change it, delete it.
+## Choose your language
 
-**Demo build:** Nocturne 0.0.13. This notebook is the release demonstration and regression reference for both HTML and CMGFM page formats.
-
-## How it is organised
-
-The notebook has one section group per language. Each group holds a section called "How to" with the same short pages: writing, tags, pictures and files, the two page formats, sync, themes, and right to left. Click a language to open its first page.
+Open a guide to try handwriting, links, pictures, sync and themes. The same examples are available in both HTML and Markdown.
 
 - [English](../../10-en/)
 - [Español](../../11-es/), Spanish
@@ -37,7 +33,7 @@ The pages for a language are written in that language. The ones for Arabic, Pers
 
 ## Where this notebook lives
 
-Like every notebook, it is a folder on your disk. Look at the bottom right of the window for the notebooks folder, or right-click a row in the tree and choose **Open folder**. The structure you see there is the structure you see here: a folder per group, a folder per section, a folder per page with its file and its pictures inside.
+This guide comes with Nocturne 0.0.13. This notebook is a folder on your device. Each page has its own folder for the text, pictures and handwriting. On a desktop, right-click the notebook in the tree and choose **Open folder** to see the files.
 
 ## Who wrote it
 
