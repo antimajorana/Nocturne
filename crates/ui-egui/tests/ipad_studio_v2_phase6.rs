@@ -346,13 +346,13 @@ fn active_pen_is_elevated_inward_relative_to_inactive_pens_on_every_edge() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// 3. 14-theme WCAG contrast and offscreen Lavapipe GPU upright colour-banded pixel verification.
+// 3. All-theme WCAG contrast and offscreen Lavapipe GPU upright colour-banded pixel verification.
 // ---------------------------------------------------------------------------------------------
 
 #[test]
 fn upright_nibs_pass_all_themes_and_render_banded_upright_pixels() {
     let themes = Theme::all();
-    assert_eq!(themes.len(), 22);
+    assert_eq!(themes.len(), 26);
     for theme in themes {
         let tokens: Tokens = theme.tokens();
         for rgb in NIB_COLOURS {

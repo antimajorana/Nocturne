@@ -30,7 +30,22 @@ class AltStoreSourceTests(unittest.TestCase):
     def test_semver_bundle_version_matches_ios_build_sh(self) -> None:
         self.assertEqual(compute_bundle_version_from_semver("0.0.12"), "12")
         self.assertEqual(compute_bundle_version_from_semver("0.1.0"), "1000")
-        self.assertEqual(compute_bundle_version_from_semver("1.2.3-rc1"), "1002003")
+        self.assertEqual(compute_bundle_version_from_semver("1.0.0"), "1001.0.0")
+        self.assertEqual(compute_bundle_version_from_semver("1.2.3-rc1"), "1001.20.3")
+
+    def test_build_numbers_increase_across_release_boundaries_and_fit_apple_fields(self) -> None:
+        last = (0, 0, 0)
+        for version in ("0.0.28", "0.1.0", "1.0.0", "1.0.99", "1.0.100", "1.0.999", "1.1.0",
+                        "1.9.999", "1.10.0", "1.255.999", "2.0.0", "255.255.999"):
+            build = compute_bundle_version_from_semver(version)
+            self.assertRegex(build, r"^[1-9][0-9]{0,3}(?:[.][0-9]{1,2}){0,2}$")
+            parts = [int(value) for value in build.split(".")]
+            current = tuple(parts + [0] * (3 - len(parts)))
+            self.assertGreater(current, last, version)
+            last = current
+        for invalid in ("0.0.0", "1.0.1000", "1.256.0", "256.0.0", "1.0"):
+            with self.assertRaises(ValueError):
+                compute_bundle_version_from_semver(invalid)
 
     def test_emits_v2_fields_and_preserves_prior_versions(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

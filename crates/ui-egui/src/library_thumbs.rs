@@ -66,7 +66,7 @@ pub struct ThumbStroke {
 pub struct CachedThumb {
     pub title: String,
     pub paper: Option<String>,
-    pub page_colour: Option<NodeColor>,
+    pub page_colour: Option<nocturne_model::PaperColor>,
     pub aspect: f32,
     pub lines: Vec<ThumbLine>,
     pub strokes: Vec<ThumbStroke>,
@@ -172,7 +172,7 @@ pub fn card_grid_metrics(avail_w: f32) -> (usize, Vec2, f32) {
 #[must_use]
 pub fn build_thumb(page_dir: &Path, fallback_title: &str) -> CachedThumb {
     let (paper, raw_colour) = nocturne_store::page::appearance(page_dir).ok().unwrap_or((None, None));
-    let page_colour = raw_colour.as_deref().and_then(NodeColor::parse);
+    let page_colour = raw_colour.as_deref().and_then(nocturne_model::PaperColor::parse);
     let (mut title, mut lines, mut printout) = (fallback_title.to_string(), Vec::new(), None);
     if let Ok(page) = nocturne_store::page::load_page(page_dir) {
         if !page.title.trim().is_empty() {
@@ -443,7 +443,7 @@ mod tests {
         assert_ne!(thumb.image_revision, next.image_revision, "rebuilt previews get a new texture identity");
         assert_eq!(
             (thumb.title.as_str(), thumb.page_colour, thumb.paper.as_deref(), thumb.strokes.len()),
-            ("Wave Packet Derivation", Some(NodeColor::Blue), Some("grid-medium"), 2)
+            ("Wave Packet Derivation", Some(nocturne_model::PaperColor::Named(NodeColor::Blue)), Some("grid-medium"), 2)
         );
         assert_eq!(
             thumb.lines,

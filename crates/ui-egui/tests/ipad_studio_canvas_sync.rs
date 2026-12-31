@@ -263,6 +263,25 @@ fn canvas_recents_switch_pages_and_offer_tabs_without_opening_the_library() {
 }
 
 #[test]
+fn editing_one_paper_field_preserves_an_unknown_value_in_the_other() {
+    use nocturne_store::page::{appearance, set_appearance};
+    let temp = TempDir::new("paper-preserves-unknown-fields");
+    let settings = Settings::at(temp.path().join("cfg/settings.toml"));
+    let mut session = Session::new(&temp.path().join("notebooks"), settings).expect("session");
+    let sample = nocturne_engine::sample::create_sample(&mut session, None).expect("sample");
+    let mut app = NocturneApp::new(session);
+    for page in [sample.md_page, sample.html_page] {
+        set_appearance(&page, Some("future-grid"), Some("indigo-v2")).expect("initial paper");
+        app.open_path(&page.to_string_lossy());
+        app.ribbon_act_for_test(ribbon::Act::PageColour(Some(nocturne_model::PaperColor::Rgb(11, 21, 31))));
+        assert_eq!(appearance(&page).expect("new colour"), (Some("future-grid".into()), Some("#0B151F".into())));
+        set_appearance(&page, Some("future-grid"), Some("indigo-v2")).expect("external edit");
+        app.ribbon_act_for_test(ribbon::Act::RuleLines(ribbon::RuleLines::Dots));
+        assert_eq!(appearance(&page).expect("new pattern"), (Some("dots".into()), Some("indigo-v2".into())));
+    }
+}
+
+#[test]
 fn canvas_menu_changes_paper_per_page_and_keeps_navigation_available() {
     let (_tmp, _, app, page) = make_ipad_app("canvas-paper");
     let mut h = harness(app);
@@ -296,6 +315,30 @@ fn canvas_menu_changes_paper_per_page_and_keeps_navigation_available() {
     h.state_mut().apply_external_pinch_zoom(1.5, None);
     assert!(h.state().zoom_percent() > before);
     assert!(h.state().ink_bounds().is_none(), "touches inside the menus must not leave ink");
+}
+
+#[test]
+fn exact_paper_colour_survives_a_theme_change_and_a_failed_write() {
+    use nocturne_model::PaperColor;
+    use nocturne_ui_egui::theme::{Accent, Mode, Theme};
+    let (temp, _, app, page) = make_ipad_app("paper-colour-scope");
+    let mut h = harness(app);
+    let rgb = PaperColor::Rgb(7, 15, 213);
+    h.state_mut().ribbon_act_for_test(ribbon::Act::PageColour(Some(rgb)));
+    h.state_mut().set_theme(Theme { mode: Mode::Dark, accent: Accent::Midnight });
+    h.run();
+    assert_eq!(h.state().inspect(&h.ctx)["pageColour"], "#070FD5");
+    assert_eq!(nocturne_store::page::appearance(&page).expect("persisted").1.as_deref(), Some("#070FD5"));
+
+    // Simulate an unavailable sync folder. A failed write must not become
+    // the colour presented to the user or overwrite an unrelated setting.
+    let away = temp.path().join("offline");
+    std::fs::rename(&page, &away).expect("disconnect sample");
+    h.state_mut().ribbon_act_for_test(ribbon::Act::PageColour(None));
+    assert_eq!(h.state().inspect(&h.ctx)["pageColour"], "#070FD5");
+    std::fs::rename(&away, &page).expect("reconnect sample");
+    h.state_mut().ribbon_act_for_test(ribbon::Act::PageColour(None));
+    assert_eq!(nocturne_store::page::appearance(&page).expect("theme default").1, None);
 }
 
 #[test]
@@ -993,4 +1036,74 @@ fn page_menu_keeps_everyday_actions_in_view_and_separates_layout_controls() {
         assert!(h.query_by_label("Recent pages").is_none());
         assert!(h.state().ink_bounds().is_none());
     }
+}
+
+#[test]
+fn explicit_paper_gives_rendered_titles_and_paragraphs_contrast_in_both_modes() {
+    use egui::{Color32, Shape};
+    use nocturne_model::PaperColor;
+    use nocturne_ui_egui::theme::{Accent, Mode, Theme, contrast};
+    let (temp, ctx, app, page) = make_ipad_app("paper-rendered-contrast");
+    drop(app);
+    let title = "Kepler orbits";
+    let body = "The orbital period";
+    nocturne_store::ops::set_title(&page, title).expect("title");
+    nocturne_store::page::save_body(&page, body).expect("paragraph");
+    let settings = Settings::at(temp.path().join("cfg/settings.toml"));
+    let session = Session::new(&temp.path().join("notebooks"), settings).expect("reopen");
+    let mut app = NocturneApp::new(session);
+    app.open_path(&page.to_string_lossy());
+    for (mode, accent, (r, g, b)) in [(Mode::Dark, Accent::Obsidian, (255, 249, 230)), (Mode::Light, Accent::Notion, (12, 14, 24))] {
+        app.set_theme(Theme { mode, accent });
+        app.ribbon_act_for_test(ribbon::Act::PageColour(Some(PaperColor::Rgb(r, g, b))));
+        for _ in 0..4 {
+            step_frame(&ctx, &mut app, Default::default());
+        }
+        let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1180., 820.))), ..Default::default() };
+        let out = ctx.run_ui(input, |ui| app.show(ui));
+        for phrase in [title, body] {
+            let mut found = false;
+            for shape in &out.shapes {
+                let Shape::Text(text) = &shape.shape else { continue };
+                if !text.galley.text().contains(phrase) {
+                    continue;
+                }
+                for section in &text.galley.job.sections {
+                    let fg = text.override_text_color.unwrap_or(section.format.color);
+                    let fg = if fg == Color32::PLACEHOLDER { text.fallback_color } else { fg };
+                    assert!(contrast(Color32::from_rgb(r, g, b), fg) >= 4.5, "{phrase}: {fg:?} on {mode:?}");
+                    found = true;
+                }
+            }
+            assert!(found, "missing {phrase} on {mode:?}");
+        }
+    }
+}
+
+#[test]
+fn custom_paper_changes_only_on_apply_and_preserves_its_page_on_return() {
+    let (_temp, _, app, page) = make_ipad_app("paper-rgb-popover");
+    let mut h = harness(app);
+    click_label(&mut h, "More...");
+    click_label(&mut h, "Page colour and template");
+    click_label(&mut h, "Black");
+    assert_eq!(nocturne_store::page::appearance(&page).expect("black").1.as_deref(), Some("#000000"));
+    click_label(&mut h, "Custom colour");
+    let id = egui::Id::unique("paper-colour-picker").with("hex-input");
+    h.ctx.memory_mut(|m| m.request_focus(id));
+    h.run_steps(3);
+    for pressed in [true, false] {
+        h.input_mut().events.push(egui::Event::Key {
+            key: egui::Key::A,
+            physical_key: Some(egui::Key::A),
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::COMMAND,
+        });
+    }
+    h.input_mut().events.push(egui::Event::Text("#E6F2FF".into()));
+    h.run_steps(3);
+    assert_eq!(nocturne_store::page::appearance(&page).expect("draft").1.as_deref(), Some("#000000"));
+    click_label(&mut h, "Apply colour");
+    assert_eq!(nocturne_store::page::appearance(&page).expect("applied").1.as_deref(), Some("#E6F2FF"));
 }

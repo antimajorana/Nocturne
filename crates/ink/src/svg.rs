@@ -334,23 +334,23 @@ fn dabs_text(dabs: &[Dab]) -> String {
 }
 
 /// Reads them back.
-fn dabs_from(text: &str) -> Vec<Dab> {
-    text.split_whitespace()
-        .filter_map(|piece| {
-            let mut parts = piece.split(',');
-            let x: f32 = parts.next()?.parse().ok()?;
-            let y: f32 = parts.next()?.parse().ok()?;
-            let p: f32 = parts.next().and_then(|v| v.parse().ok()).unwrap_or(1.0);
-            Some(Dab::new(x, y, p))
-        })
-        .take(crate::MAX_DABS)
-        .collect()
+fn dabs_from(text: &str) -> (Vec<Dab>, bool) {
+    let mut readings = text.split_whitespace().filter_map(|piece| {
+        let mut parts = piece.split(',');
+        let x: f32 = parts.next()?.parse().ok()?;
+        let y: f32 = parts.next()?.parse().ok()?;
+        let p: f32 = parts.next().and_then(|v| v.parse().ok()).unwrap_or(1.0);
+        Some(Dab::new(x, y, p))
+    });
+    let dabs = readings.by_ref().take(crate::MAX_DABS).collect();
+    (dabs, readings.next().is_some())
 }
 
 /// Reads a drawing written by [`write`]. Strokes saved without their readings
 /// ([`Flavour::Plain`]) cannot be given back as strokes, so they are skipped and the count
 /// of them is returned beside the drawing: a caller can then say that the file holds ink it
-/// will not be able to edit.
+/// will not be able to edit. Paths omitted or truncated at the limits are also counted, so
+/// callers can preserve the original before saving.
 pub fn read(text: &str) -> Result<(Drawing, usize), InkError> {
     if text.len() > MAX_BYTES && !is_ink(text) {
         return Err(InkError::TooBig(text.len()));
@@ -366,12 +366,17 @@ pub fn read(text: &str) -> Result<(Drawing, usize), InkError> {
     let mut flat = 0usize;
     for tag in tags(text, "<path") {
         if drawing.strokes.len() >= MAX_STROKES {
-            break;
+            flat += 1;
+            continue;
         }
         let Some(dabs) = attr(tag, "nc:dabs") else {
             flat += 1;
             continue;
         };
+        let (dabs, truncated) = dabs_from(&dabs);
+        if truncated {
+            flat += 1;
+        }
         let mut stroke = Stroke {
             tool: attr(tag, "nc:tool").and_then(|v| Tool::parse(&v)).unwrap_or_default(),
             colour: attr(tag, "fill").and_then(|v| Rgb::parse(&v)).unwrap_or(Rgb::BLACK),
@@ -379,7 +384,7 @@ pub fn read(text: &str) -> Result<(Drawing, usize), InkError> {
             gain: attr(tag, "nc:gain").and_then(|v| v.trim().parse().ok()).unwrap_or(1.0),
             opacity: attr(tag, "nc:opacity").and_then(|v| v.trim().parse().ok()).unwrap_or(1.0),
             curve: attr(tag, "nc:curve").and_then(|v| PressureCurve::parse(&v)).unwrap_or_default(),
-            dabs: dabs_from(&dabs).into(),
+            dabs: dabs.into(),
         }
         .sane();
         if stroke.is_empty() {
@@ -701,6 +706,26 @@ mod tests {
         assert_eq!(flat, 0);
         assert!(back.is_empty());
         assert_eq!((back.width, back.height), (100.0, 80.0), "the sheet is the size it was");
+    }
+
+    #[test]
+    fn over_limit_paths_and_readings_are_reported_as_incomplete() {
+        let path = "<path nc:dabs=\"1,2,1\"/>";
+        let xml = format!("<svg>{}</svg>", path.repeat(MAX_STROKES + 2));
+        let (drawing, incomplete) = read(&xml).expect("read over-limit paths");
+        assert_eq!(drawing.strokes.len(), MAX_STROKES);
+        assert_eq!(incomplete, 2);
+
+        let readings = "1,2,1 ".repeat(crate::MAX_DABS + 1);
+        let xml = format!("<svg><path nc:dabs=\"{readings}\"/></svg>");
+        let (drawing, incomplete) = read(&xml).expect("read over-limit readings");
+        assert_eq!(drawing.strokes[0].dabs.len(), crate::MAX_DABS);
+        assert_eq!(incomplete, 1);
+
+        let readings = "1,2,1 ".repeat(crate::MAX_DABS);
+        let xml = format!("<svg><path nc:dabs=\"{readings}\"/></svg>");
+        let (_, incomplete) = read(&xml).expect("read at limit");
+        assert_eq!(incomplete, 0);
     }
 
     #[test]

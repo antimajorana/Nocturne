@@ -675,9 +675,7 @@ mod tests {
         h.run_steps(4);
         h.query_by_label("More...").expect("page menu").click();
         h.run_steps(4);
-        h.query_by_label("View").expect("view").click();
-        h.run_steps(4);
-        h.query_by_label("Canvas preferences").expect("preferences").click();
+        h.query_by_label("Settings").expect("preferences").click();
         h.run_steps(4);
         assert!(matches!(h.state().dialog, Some(Dialog::CanvasSettings(_))));
         h.query_by_label("Warm").expect("paper").click();

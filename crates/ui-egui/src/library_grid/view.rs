@@ -517,7 +517,7 @@ impl LibraryGrid {
         let field = bounds.shrink2(vec2(0.0, 3.0));
         let surface = mix(t.editor, t.sidebar, 0.54);
         let painter = ui.painter_at(bounds);
-        painter.rect_filled(field, 10.0, surface);
+        painter.rect_filled(field, t.radius(10), surface);
         if has_icon {
             let icon = Rect::from_center_size(pos2(bounds.min.x + 19.0, bounds.center().y), vec2(17.0, 17.0));
             icons::paint(&painter, icon, Icon::Search, readable_on(t.muted, surface, 3.0, t.is_dark()));
@@ -549,7 +549,7 @@ impl LibraryGrid {
             response.scroll_to_me(None);
         }
         if response.has_focus() {
-            painter.rect_stroke(field, 10.0, Stroke::new(2.0, t.accent_text), StrokeKind::Inside);
+            painter.rect_stroke(field, t.radius(10), Stroke::new(2.0, t.accent_text), StrokeKind::Inside);
         }
         if has_query {
             let clear_rect = bounds.with_min_x(bounds.max.x - clear_width);
@@ -562,12 +562,12 @@ impl LibraryGrid {
             let stroke = Stroke::new(1.5, ink);
             let highlight = Rect::from_center_size(clear_rect.center(), vec2(26.0, 26.0));
             if clear.hovered() || clear.is_pointer_button_down_on() {
-                painter.rect_filled(highlight, 7.0, t.row_hover);
+                painter.rect_filled(highlight, t.radius(7), t.row_hover);
             }
             painter.line_segment([mark.left_top(), mark.right_bottom()], stroke);
             painter.line_segment([mark.right_top(), mark.left_bottom()], stroke);
             if clear.has_focus() {
-                painter.rect_stroke(highlight, 7.0, Stroke::new(2.0, t.accent_text), StrokeKind::Inside);
+                painter.rect_stroke(highlight, t.radius(7), Stroke::new(2.0, t.accent_text), StrokeKind::Inside);
             }
             if clear.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(name).clicked() {
                 self.clear_search();
@@ -725,10 +725,10 @@ fn control_at(ui: &mut Ui, label: &str, icon: Option<Icon>, width: f32, filled: 
     let background = rect.shrink2(vec2(0.0, 3.0));
     if active || filled {
         let fill = if active { t.row_hover } else { mix(t.editor, t.sidebar, 0.62) };
-        painter.rect_filled(background, 9.0, fill);
+        painter.rect_filled(background, t.radius(9), fill);
     }
     if response.has_focus() {
-        painter.rect_stroke(background, 9.0, Stroke::new(2.0, t.accent_text), StrokeKind::Inside);
+        painter.rect_stroke(background, t.radius(9), Stroke::new(2.0, t.accent_text), StrokeKind::Inside);
     }
     let text = t.text;
     if let Some(icon) = icon

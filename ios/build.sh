@@ -78,12 +78,9 @@ command -v python3 >/dev/null || { echo "missing python3" >&2; exit 1; }
 VERSION="$(tr -d '\r' < Cargo.toml | sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\([^"]*\)"$/\1/p' | head -n 1)"
 [[ -n "$VERSION" ]] || { echo "could not read the workspace version from Cargo.toml" >&2; exit 1; }
 
-# Monotonic integer bundle version: MAJOR, MINOR and PATCH in three digits each
-# (0.0.10 is 10, 0.1.0 is 1000, 1.2.3 is 1002003). Pre-release tags are ignored.
+# Use the same build number for the app, the widget and the sideload feed.
 SHORT_VERSION="${VERSION%%[-+]*}"
-IFS=. read -r MAJOR MINOR PATCH <<<"$SHORT_VERSION"
-BUNDLE_VERSION=$((10#$MAJOR * 1000000 + 10#$MINOR * 1000 + 10#$PATCH))
-(( BUNDLE_VERSION > 0 )) || { echo "version $VERSION gives no iOS bundle version" >&2; exit 1; }
+BUNDLE_VERSION="$(python3 "$ROOT/packaging/ios_bundle_version.py" "$VERSION")"
 
 if [[ "$SIMULATOR" == 1 ]]; then
     TARGET="aarch64-apple-ios-sim"

@@ -28,7 +28,7 @@ Every page in this section shows one part of Nocturne, on the page itself:
 - [Charts, Vega and D3](../charts-vega-d3/): rendered chart types and chart source.
 - [Two page formats](../page-formats/): HTML or Markdown, your choice.
 - [Sync and backup](../sync-and-backup/): put the folder where your sync tool looks.
-- [Make it yours](../make-it-yours/): 14 themes and nine colours.
+- [Make it yours](../make-it-yours/) - 13 palettes and nine notebook colours.
 - [Right to left](../right-to-left/): Arabic, Hebrew, Persian and Urdu.
 
 ## Try it now

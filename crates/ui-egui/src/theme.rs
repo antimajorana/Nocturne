@@ -1,4 +1,4 @@
-//! Themes: light and dark, each with eleven accents. The UI reads colours
+//! Themes: light and dark, each with thirteen accents. The UI reads colours
 //! from `Tokens` and never uses literal colours.
 //!
 //! Every text and accent colour is checked against its background (WCAG contrast) when
@@ -74,10 +74,12 @@ pub enum Accent {
     Glacier,
     Midnight,
     Graphite,
+    Notion,
+    Obsidian,
 }
 
 impl Accent {
-    pub const ALL: [Accent; 11] = [
+    pub const ALL: [Accent; 13] = [
         Accent::Default,
         Accent::Red,
         Accent::Green,
@@ -89,6 +91,8 @@ impl Accent {
         Accent::Glacier,
         Accent::Midnight,
         Accent::Graphite,
+        Accent::Notion,
+        Accent::Obsidian,
     ];
 
     pub fn id(self) -> &'static str {
@@ -104,6 +108,8 @@ impl Accent {
             Accent::Glacier => "glacier",
             Accent::Midnight => "midnight",
             Accent::Graphite => "graphite",
+            Accent::Notion => "notion",
+            Accent::Obsidian => "obsidian",
         }
     }
 
@@ -120,6 +126,8 @@ impl Accent {
             Accent::Glacier => "Glacier",
             Accent::Midnight => "Midnight",
             Accent::Graphite => "Graphite",
+            Accent::Notion => "Notion",
+            Accent::Obsidian => "Obsidian",
         }
     }
 
@@ -141,6 +149,8 @@ impl Accent {
             Accent::Glacier => ((0x24, 0x61, 0xa0), (0x8c, 0xc3, 0xee)),
             Accent::Midnight => ((0x62, 0x4b, 0x99), (0xc1, 0xad, 0xf0)),
             Accent::Graphite => ((0x51, 0x59, 0x62), (0xc2, 0xc9, 0xd0)),
+            Accent::Notion => ((0x28, 0x68, 0x99), (0x76, 0xb7, 0xe8)),
+            Accent::Obsidian => ((0x6a, 0x42, 0xc0), (0xb6, 0x9a, 0xff)),
         };
         let (r, g, b) = if mode.is_dark() { d } else { l };
         Color32::from_rgb(r, g, b)
@@ -149,7 +159,14 @@ impl Accent {
     /// How much of the accent is mixed into the surfaces. Default and Gray stay untinted.
     fn tint(self, mode: Mode) -> f32 {
         match self {
-            Accent::Default | Accent::Gray | Accent::Ivory | Accent::Glacier | Accent::Midnight | Accent::Graphite => 0.0,
+            Accent::Default
+            | Accent::Gray
+            | Accent::Ivory
+            | Accent::Glacier
+            | Accent::Midnight
+            | Accent::Graphite
+            | Accent::Notion
+            | Accent::Obsidian => 0.0,
             _ => {
                 if mode.is_dark() {
                     0.09
@@ -168,6 +185,10 @@ impl Accent {
     ///   warm hues with navy blue.
     fn base_surfaces(self, dark: bool) -> (Color32, Color32, Color32, Color32, Color32) {
         match (self, dark) {
+            (Accent::Notion, false) => (rgb((247, 247, 245)), Color32::WHITE, rgb((238, 238, 235)), rgb((46, 45, 42)), rgb((99, 98, 93))),
+            (Accent::Notion, true) => (rgb((34, 34, 33)), rgb((26, 26, 25)), rgb((47, 47, 45)), rgb((241, 240, 237)), rgb((176, 175, 169))),
+            (Accent::Obsidian, false) => (rgb((242, 240, 249)), rgb((254, 253, 255)), rgb((230, 227, 241)), rgb((38, 34, 48)), rgb((97, 91, 115))),
+            (Accent::Obsidian, true) => (rgb((37, 35, 46)), rgb((27, 26, 33)), rgb((51, 48, 62)), rgb((239, 237, 248)), rgb((181, 175, 197))),
             (Accent::Ivory, false) => (rgb((246, 240, 231)), rgb((255, 251, 243)), rgb((236, 226, 215)), rgb((38, 29, 29)), rgb((105, 88, 85))),
             (Accent::Ivory, true) => (rgb((39, 28, 31)), rgb((27, 19, 22)), rgb((53, 38, 42)), rgb((246, 236, 234)), rgb((183, 162, 163))),
             (Accent::Glacier, false) => (rgb((237, 245, 250)), rgb((248, 252, 255)), rgb((222, 235, 244)), rgb((25, 39, 49)), rgb((82, 102, 117))),
@@ -250,16 +271,23 @@ impl Theme {
     /// The egui visuals for this theme, fully populated across all five widget states,
     /// selection wash, text cursor, window surfaces, strokes, corner radii, and shadows.
     pub fn visuals(self) -> egui::Visuals {
-        let t = self.tokens();
-        let mut v = if self.mode.is_dark() { egui::Visuals::dark() } else { egui::Visuals::light() };
-        v.dark_mode = self.mode.is_dark();
+        self.tokens().visuals()
+    }
+}
+
+impl Tokens {
+    /// Build all widget states from the same palette, including custom paper.
+    pub(crate) fn visuals(&self) -> egui::Visuals {
+        let t = self;
+        let mut v = if t.is_dark() { egui::Visuals::dark() } else { egui::Visuals::light() };
+        v.dark_mode = t.is_dark();
         v.weak_text_color = Some(t.muted);
         v.panel_fill = t.panel;
         v.window_fill = t.surface_elevated;
         v.window_stroke = egui::Stroke::new(1.0, t.border);
-        v.window_corner_radius = egui::CornerRadius::same(RADIUS_MODAL);
+        v.window_corner_radius = egui::CornerRadius::same(t.radius(RADIUS_MODAL));
         v.window_shadow = t.shadow_floating();
-        v.menu_corner_radius = egui::CornerRadius::same(RADIUS_POPUP);
+        v.menu_corner_radius = egui::CornerRadius::same(t.radius(RADIUS_POPUP));
         v.popup_shadow = t.shadow_popup();
         v.extreme_bg_color = t.editor;
         v.text_edit_bg_color = Some(t.editor);
@@ -270,7 +298,7 @@ impl Theme {
         v.selection.stroke = egui::Stroke::new(1.0, t.accent);
         v.text_cursor.stroke = egui::Stroke::new(2.0, t.accent);
 
-        let r = egui::CornerRadius::same(RADIUS_CONTROL);
+        let r = egui::CornerRadius::same(t.radius(RADIUS_CONTROL));
 
         v.widgets.noninteractive.bg_fill = t.panel;
         v.widgets.noninteractive.weak_bg_fill = t.panel;
@@ -429,12 +457,62 @@ pub fn readable_on(fg: Color32, bg: Color32, min: f32, dark: bool) -> Color32 {
     ensure_contrast(fg, bg, min, dark)
 }
 
-/// The paper picker previews the very same wash as the canvas.
-pub fn page_wash(t: &Tokens, colour: Option<nocturne_model::NodeColor>) -> Color32 {
-    colour.map_or(t.editor, |colour| {
-        let (r, g, b) = colour.rgb(t.is_dark());
-        mix(t.editor, Color32::from_rgb(r, g, b), 0.16)
-    })
+/// The default follows the interface. All explicit choices are fixed across themes.
+/// Legacy named colours retain their light-paper tint on every device.
+pub fn page_wash(t: &Tokens, colour: Option<nocturne_model::PaperColor>) -> Color32 {
+    use nocturne_model::PaperColor;
+    match colour {
+        None => t.editor,
+        Some(PaperColor::Rgb(r, g, b)) => Color32::from_rgb(r, g, b),
+        Some(PaperColor::Named(c)) => mix(Color32::WHITE, rgb(c.rgb(false)), 0.16),
+    }
+}
+
+/// Adjust only the page. A dark writing surface can sit beneath light toolbars,
+/// and vice versa. Pick the higher contrast endpoint even for saturated colours.
+pub(crate) fn paper_tokens(t: &Tokens, colour: Option<nocturne_model::PaperColor>) -> Tokens {
+    let Some(c) = colour else { return *t };
+    let paper = page_wash(t, Some(c));
+    let dark = contrast(paper, Color32::WHITE) > contrast(paper, Color32::BLACK);
+    let mode = if dark { Mode::Dark } else { Mode::Light };
+    let mut page = if mode == t.theme.mode { *t } else { Theme { mode, ..t.theme }.tokens() };
+    page.editor = paper;
+    let ink = if dark { Color32::WHITE } else { Color32::BLACK };
+    for text in [&mut page.text, &mut page.strong, &mut page.muted, &mut page.link, &mut page.accent_text, &mut page.warn, &mut page.ok] {
+        *text = ensure_contrast(*text, paper, 4.5, dark);
+    }
+    page.selection = tint_keeping_contrast(paper, page.accent, 0.3, page.text, 4.5);
+    page.rule_line = faint_line(paper, ink, 1.25);
+    page.rule_line_strong = faint_line(paper, ink, 1.8);
+    page.table_line = faint_line(paper, ink, 2.0);
+    page.container_border = faint_line(paper, ink, 1.7);
+    page
+}
+
+#[cfg(test)]
+#[test]
+fn explicit_paper_stays_fixed_and_legible_across_themes() {
+    use nocturne_model::{NodeColor, PaperColor};
+    let original = Theme::DEFAULT.tokens();
+    for theme in Theme::all() {
+        let t = theme.tokens();
+        assert_eq!(paper_tokens(&t, None).editor, t.editor);
+        for c in NodeColor::ALL.into_iter().map(PaperColor::Named).chain([
+            PaperColor::Rgb(0, 0, 0),
+            PaperColor::Rgb(255, 255, 255),
+            PaperColor::Rgb(255, 0, 0),
+            PaperColor::Rgb(0, 48, 98),
+            PaperColor::Rgb(117, 117, 117),
+            PaperColor::Rgb(118, 118, 118),
+        ]) {
+            let page = paper_tokens(&t, Some(c));
+            assert_eq!(page.editor, page_wash(&original, Some(c)));
+            for text in [page.text, page.muted, page.strong, page.link, page.accent_text] {
+                assert!(contrast(page.editor, text) >= 4.5, "{theme:?} {c:?} {text:?}");
+            }
+            assert!(contrast(page.editor, page.rule_line) >= 1.2);
+        }
+    }
 }
 
 /// A line on `bg` that is just visible: mixed towards `towards` until the contrast reaches
@@ -503,6 +581,25 @@ impl Tokens {
     pub const RADIUS_POPUP: u8 = RADIUS_POPUP;
     pub const RADIUS_MODAL: u8 = RADIUS_MODAL;
     pub const RADIUS_PILL: u8 = RADIUS_PILL;
+
+    /// Change the silhouette of the interface without changing the tap targets
+    /// or the text metrics used to align handwriting on the page.
+    pub(crate) fn radius(&self, regular: u8) -> u8 {
+        match self.theme.accent {
+            Accent::Notion => match regular {
+                0..=4 => 3,
+                5..=10 => 5,
+                _ => 8,
+            },
+            Accent::Obsidian => match regular {
+                0..=4 => 7,
+                5..=10 => 10,
+                11..=16 => 14,
+                _ => 16,
+            },
+            _ => regular,
+        }
+    }
 
     pub fn for_theme(theme: Theme) -> Tokens {
         let dark = theme.mode.is_dark();
@@ -625,6 +722,9 @@ impl Tokens {
 
     /// Drop shadow for floating modals and elevated dialogs.
     pub fn shadow_floating(&self) -> egui::Shadow {
+        if self.theme.accent == Accent::Notion {
+            return egui::Shadow { offset: [0, 4], blur: 14, spread: 0, color: Color32::from_black_alpha(if self.is_dark() { 96 } else { 32 }) };
+        }
         if self.is_dark() {
             egui::Shadow { offset: [0, 10], blur: 28, spread: 0, color: Color32::from_black_alpha(140) }
         } else {
@@ -634,6 +734,9 @@ impl Tokens {
 
     /// Drop shadow for transient menus, dropdowns, and popovers.
     pub fn shadow_popup(&self) -> egui::Shadow {
+        if self.theme.accent == Accent::Notion {
+            return egui::Shadow { offset: [0, 2], blur: 8, spread: 0, color: Color32::from_black_alpha(if self.is_dark() { 80 } else { 24 }) };
+        }
         if self.is_dark() {
             egui::Shadow { offset: [0, 6], blur: 16, spread: 0, color: Color32::from_black_alpha(115) }
         } else {
@@ -672,7 +775,7 @@ pub fn picker_popup_style(tokens: Tokens) -> egui::style::StyleModifier {
         style.visuals.override_text_color = Some(tokens.text);
         style.visuals.window_stroke = egui::Stroke::new(1.0, tokens.border);
         style.visuals.popup_shadow = tokens.shadow_popup();
-        style.visuals.menu_corner_radius = egui::CornerRadius::same(RADIUS_POPUP);
+        style.visuals.menu_corner_radius = egui::CornerRadius::same(tokens.radius(RADIUS_POPUP));
         style.visuals.selection.bg_fill = tokens.row_selected;
         style.visuals.selection.stroke = egui::Stroke::new(1.0, tokens.accent);
         style.visuals.widgets.hovered.bg_fill = tokens.row_hover;
@@ -703,7 +806,7 @@ mod tests {
             assert_eq!(style.visuals.window_stroke.color, tokens.border, "{}: popup border", theme.label());
             assert_eq!(style.visuals.popup_shadow, tokens.shadow_popup(), "{}: popup shadow", theme.label());
             assert_eq!(style.visuals.selection.bg_fill, tokens.row_selected, "{}: selected locale", theme.label());
-            assert_eq!(style.visuals.menu_corner_radius, egui::CornerRadius::same(RADIUS_POPUP), "{}: rounded popup", theme.label());
+            assert_eq!(style.visuals.menu_corner_radius, egui::CornerRadius::same(tokens.radius(RADIUS_POPUP)), "{}: rounded popup", theme.label());
             assert_eq!(style.spacing.menu_margin, egui::Margin::same(8), "{}: popup padding", theme.label());
 
             // Launching a popup from band-adapted tokens must still render on the elevated surface,
@@ -716,11 +819,26 @@ mod tests {
     }
 
     #[test]
+    fn workspace_presets_change_the_interface_and_restore_both_modes() {
+        for mode in [Mode::Light, Mode::Dark] {
+            let clean = Theme { mode, accent: Accent::Notion };
+            let notes = Theme { mode, accent: Accent::Obsidian };
+            for theme in [clean, notes] {
+                assert_eq!(Theme::parse(&theme.id()), Some(theme));
+            }
+            assert_ne!(clean.visuals().widgets.inactive.corner_radius, notes.visuals().widgets.inactive.corner_radius);
+            assert_ne!(clean.tokens().shadow_popup(), notes.tokens().shadow_popup());
+            assert_ne!(clean.tokens().sidebar, notes.tokens().sidebar);
+            assert_ne!(clean.tokens().radius(24), notes.tokens().radius(24));
+        }
+    }
+
+    #[test]
     fn all_theme_ids_are_distinct() {
         let all = Theme::all();
-        assert_eq!(all.len(), 22);
+        assert_eq!(all.len(), 26);
         let ids: std::collections::HashSet<String> = all.iter().map(|t| t.id()).collect();
-        assert_eq!(ids.len(), 22);
+        assert_eq!(ids.len(), all.len());
         let toks: Vec<Tokens> = all.iter().map(|t| t.tokens()).collect();
         for (i, a) in toks.iter().enumerate() {
             for b in toks.iter().skip(i + 1) {
@@ -957,9 +1075,9 @@ mod tests {
             assert_eq!(v.panel_fill, t.panel, "{name}: panel_fill");
             assert_eq!(v.window_fill, t.surface_elevated, "{name}: window_fill");
             assert_eq!(v.window_stroke.color, t.border, "{name}: window_stroke");
-            assert_eq!(v.window_corner_radius, egui::CornerRadius::same(RADIUS_MODAL), "{name}: window_corner_radius");
+            assert_eq!(v.window_corner_radius, egui::CornerRadius::same(t.radius(RADIUS_MODAL)), "{name}: window_corner_radius");
             assert_eq!(v.window_shadow, t.shadow_floating(), "{name}: window_shadow");
-            assert_eq!(v.menu_corner_radius, egui::CornerRadius::same(RADIUS_POPUP), "{name}: menu_corner_radius");
+            assert_eq!(v.menu_corner_radius, egui::CornerRadius::same(t.radius(RADIUS_POPUP)), "{name}: menu_corner_radius");
             assert_eq!(v.popup_shadow, t.shadow_popup(), "{name}: popup_shadow");
             assert_eq!(v.selection.bg_fill, t.row_selected, "{name}: selection wash");
             assert_eq!(v.selection.stroke.color, t.accent, "{name}: selection stroke");
@@ -979,7 +1097,7 @@ mod tests {
                     "{name}: widget state {state} fg/bg contrast {:.2}",
                     contrast(w.fg_stroke.color, w.bg_fill)
                 );
-                assert_eq!(w.corner_radius, egui::CornerRadius::same(RADIUS_CONTROL), "{name}: {state} corner_radius");
+                assert_eq!(w.corner_radius, egui::CornerRadius::same(t.radius(RADIUS_CONTROL)), "{name}: {state} corner_radius");
             }
             assert_eq!(v.widgets.noninteractive.bg_stroke.color, t.border_subtle, "{name}: noninteractive stroke");
             assert_eq!(v.widgets.inactive.bg_stroke.color, t.border, "{name}: inactive stroke");

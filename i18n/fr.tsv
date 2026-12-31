@@ -1193,3 +1193,17 @@
 @id	ui.folio.search_settings	Rechercher dans les paramètres
 @id	ui.folio.split_view	Vue scindée / fenêtre étroite
 @id	ui.folio.workspace_layout	Disposition de l’espace de travail
+@id	ui.canvas_letter_portrait	Lettre US portrait
+@id	ui.canvas_letter_landscape	Lettre US paysage
+@id	ui.canvas_a3_portrait	A3 portrait
+@id	ui.canvas_a3_landscape	A3 paysage
+@id	ui.canvas_square	Carré
+@id	ui.canvas_widescreen	Écran large (16∶9)
+@id	ui.notion	Notion
+@id	ui.obsidian	Obsidian
+@id	ui.paper_white	Blanc
+@id	ui.paper_black	Noir
+@id	ui.paper_custom_colour	Couleur personnalisée
+@id	ui.paper_apply_colour	Appliquer la couleur
+@id	ui.paper_hex_colour	Couleur hexadécimale
+@id	ui.paper_invalid_hex	Saisissez une couleur hexadécimale valide.

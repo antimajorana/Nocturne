@@ -26,7 +26,7 @@ Cada página de esta sección muestra una parte de Nocturne en la propia página
 - [Imágenes y archivos](../pictures-and-files/): suelta un archivo sobre la página.
 - [Dos formatos de página](../page-formats/): HTML o Markdown, tú eliges.
 - [Sincronizar y copias de seguridad](../sync-and-backup/): pon la carpeta donde mira tu herramienta.
-- [Hazlo tuyo](../make-it-yours/): 14 temas y nueve colores.
+- [Hazlo tuyo](../make-it-yours/) - 13 paletas y nueve colores de cuaderno.
 - [De derecha a izquierda](../right-to-left/): árabe, hebreo, persa y urdu.
 - [Formas](../shapes/): las diez formas de dibujo.
 - [Escritura a mano y dibujo](../handwriting-and-drawing/): trazos de tinta editables.

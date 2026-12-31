@@ -432,7 +432,11 @@ fn about_page(
         ui.add_space(8.0);
         ui.vertical(|ui| {
             ui.label(egui::RichText::new(crate::tl_id!("ui.nocturne")).size(20.0).color(t.accent_text));
-            let version = crate::i18n::format_message_id("ui.version_version_alpha", &[("version", VERSION)]);
+            let version = if VERSION.starts_with("0.") {
+                crate::i18n::format_message_id("ui.version_version_alpha", &[("version", VERSION)])
+            } else {
+                format!("v{VERSION}")
+            };
             ui.label(egui::RichText::new(version).size(12.0).color(t.muted));
             ui.label(
                 egui::RichText::new(crate::tl_id!("ui.note_taking_and_organization_in_pure_rust_your_notes_49e8095e25")).size(12.5).color(t.text),

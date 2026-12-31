@@ -70,11 +70,12 @@ When something there should be scriptable, it becomes an engine command.
 
 ## Themes
 
-14 themes: light and dark, each with seven accents (default, red, green, yellow, blue, gray,
-purple). `ui-egui/src/theme.rs` builds a `Tokens` set per theme, and every colour the UI uses
-comes from it. The switcher is on the title band and also offers to follow the system's light or
-dark setting. The choice is saved in the settings file. Every text and accent colour is moved
-until it meets its contrast target when the tokens are built, and a test checks all 14 themes.
+Nocturne offers 13 palettes, each with a light and dark mode. The chooser can also follow
+the system setting. The interface preference is saved on the device. An individual page can
+store a colour, rule pattern, line colour and layout in its HTML head or Markdown front matter.
+The editor resolves these settings separately from the controls, so choosing a dark interface
+does not change paper that the writer explicitly coloured. Tests check all 26 themes and the
+rendered text on contrasting paper.
 See [`themes.md`](themes.md).
 
 ## Control channel

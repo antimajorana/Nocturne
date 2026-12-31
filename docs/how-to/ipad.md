@@ -16,7 +16,7 @@ Folio is the shared layout on iPad, Android and PC. It opens automatically, even
 
 ## Personalize the canvas
 
-Open **… > View > Canvas preferences**. Search for a setting or scroll to **Workspace layout**. Select **Portrait**, **Landscape** or **Split View / narrow window**, then choose the corners for the page controls and map and the edge for the pen dock. The preview shows the new positions before you apply them. Each layout can have its own positions. **Reset layout** restores the defaults.
+Open **… > Settings**. Search for a setting or scroll to **Workspace layout**. Select **Portrait**, **Landscape** or **Split View / narrow window**, then choose the corners for the page controls and map and the edge for the pen dock. The preview shows the new positions before you apply them. Each layout can have its own positions. **Reset layout** restores the defaults.
 
 Under **Header quick actions**, choose which shortcuts appear alongside the page controls. Turn on **Quiet the header while reading or writing** to let the extra controls recede during a stroke or while scrolling. Use **Reduce transparency** for solid controls or **Reduce motion** for instant transitions. **Save battery** limits optional previews, animations and image cache size.
 
@@ -42,14 +42,16 @@ Open **Deleted pages** in the library sidebar or tap **… > Deleted pages** on 
 ## Write and find your place
 
 - Hold the floating pen to open Pencil shortcuts. On supported iPads, a Pencil tap or squeeze assigned to a palette opens the same wheel. An eraser shortcut still switches to the eraser.
-- Double-tap blank paper with one finger to magnify it. Repeat to return. Zoom lock takes precedence. You can turn the gesture off in **Canvas preferences**.
+- Double-tap blank paper with one finger to magnify it. Repeat to return. Zoom lock takes precedence. You can turn the gesture off in **Settings**.
 - With shape correction enabled, finish a line, circle, rectangle or arrow and hold the pen still. Tap **Undo** once to recover your freehand stroke. **Hide tools while writing** waits briefly between strokes.
 
 - Tap the round pen to open the pencil case. It starts at the bottom right. Choose a pen, highlighter, eraser or lasso, then tap the chevron to fold the case back into the pen.
 - Drag the round pen to the left, right, top or bottom edge. With the case open, drag its handle. Release when the edge you want lights up. The case stays open or folded as you move it. Nocturne remembers both choices on this device.
 - To change sides without dragging, tap the handle to open **Tool settings**. Choose an edge or **Floating** to return to a bottom corner. Open **Pens and colours** to adjust the nib, colour, **Opacity** and **Pressure sensitivity** of a pen. A highlighter keeps a constant width. **Stroke stabilization** filters small wobbles as you write. **Smooth handwriting** softens small deviations when you lift the pencil. Both are off by default. Under **Writing and gestures**, choose **Left-handed layout** to move the floating case to the left, or **Hide tools while writing** to hide it during a stroke.
 - Choose **Pixel eraser** to remove just the part you cross, or **Object eraser** to remove whole strokes. Undo restores the previous ink.
-- Tap **… > Page colour and template**. Choose a paper colour and **Blank**, **Grid**, **Ruled** or **Dotted**. Changes apply to the open page. Use **… > View > Lock zoom level** to prevent accidental zoom gestures while writing. You can still pan.
+- Tap **… > Page colour and template**. Choose **Blank**, **Grid**, **Ruled** or **Dotted**. For a fixed background, pick a swatch or open **Custom colour**. Adjust the red, green and blue channels or enter a six-digit hex value such as `#FAF4E5`. Tap **Apply colour**. This changes only the open page. Its paper stays the same when you switch themes. **Default paper** restores the theme background.
+- Choose **Canvas layout** in the same panel for infinite paper, portrait or landscape pages, US Letter, A3, square or widescreen. The outlines guide your writing. Changing sizes keeps text and ink in their original positions, including any marks that extend outside the sheet.
+- Use **… > View > Lock zoom level** to prevent accidental zoom gestures while writing. You can still pan.
 - A finger pans the canvas and a pinch zooms it. Turn on **Draw with finger** in Tool settings to draw with a finger. Under **Writing and gestures**, enable **Two fingers undo, three redo** for quick taps on the paper. Enable **Swipe from edge for recent pages** to swipe inward from the left or right edge for back or forward in history. Edge swipes are unavailable while finger drawing or the scratchpad is active.
 - Choose **… > Focus** to hide controls while writing. Pause briefly, then tap **Exit focus** or press **Escape**.
 - The mini map appears in the upper right on wide drawing canvases. Tap or drag in it to move around. Tap the inward arrows to shrink it to a **Map** button. Tap that button to expand it again. Double-tap the expanded map to return to the last stroke. With no ink, it fits the content instead. You can also focus the map and press **Enter**. Hold or right-click the map for navigation options. On smaller screens, choose **… > View > Show canvas minimap** to turn it on.
@@ -71,7 +73,7 @@ Choose **… > Study mode > Cover a step**, then drag a rectangle over a line. R
 
 ## Mark up and study a PDF
 
-A preview of the first sheet appears while the remaining sheets load. Cancel before the import finishes to leave the destination unchanged. Under **Canvas preferences**, choose **Warm** or **Night** for reading. **Original** restores the source colours. These adjustments stay off exported pages.
+A preview of the first sheet appears while the remaining sheets load. Cancel before the import finishes to leave the destination unchanged. Under **Settings**, choose **Warm** or **Night** for reading. **Original** restores the source colours. These adjustments stay off exported pages.
 
 1. Choose **Insert PDF printout** and pick a PDF in Files. To start on a new page, share the PDF from Files to Nocturne.
 2. Select a pen or highlighter and write on the printout. Open **Export annotated PDF** to adjust the extra width on each side and choose **Write inside margins**. The outline shows what fits. You can also place basic typed notes within the outline.
@@ -79,7 +81,7 @@ A preview of the first sheet appears while the remaining sheets load. Cancel bef
 4. In Study printout, choose **Insert writing sheet after** for a blank sheet. It follows the selected sheet in study and export order. On the canvas it is a separate sheet placed below existing drawings. In **Notebook tools**, **New notes beside printout** creates a note and opens the printout beside it.
 5. Return to **Export annotated PDF** and export. Look for a new file such as `Annotated-001.pdf` in **Files > On My iPad > Nocturne > Nocturne**.
 
-In **Study printout**, select text and choose **Quote selection**, or use **Clip a figure** and drag over a region. Insert the excerpt on the page or in a new note. Tap **PDF source** to preview where it came from. The copied excerpt remains in the note if the original changes. Enable **Preview links before opening** in **Canvas preferences** to peek at linked pages and equations as well.
+In **Study printout**, select text and choose **Quote selection**, or use **Clip a figure** and drag over a region. Insert the excerpt on the page or in a new note. Tap **PDF source** to preview where it came from. The copied excerpt remains in the note if the original changes. Enable **Preview links before opening** in **Settings** to peek at linked pages and equations as well.
 
 The export includes ink and basic typed notes inside each sheet and its chosen margins. Nocturne imports original PDF pages as forms when possible and uses the printout image when it cannot. Reader highlights stay on this device and are not exported. The original PDF and editable notebook ink stay intact.
 

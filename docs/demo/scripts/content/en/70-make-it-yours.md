@@ -6,12 +6,9 @@ title: Make it yours
 
 ## Themes
 
-The sun or moon at the top right opens the theme chooser: light and dark, each in seven accents,
-14 in all. A swatch picks that mode. The switch under the swatches makes Nocturne follow your
-system's light or dark setting again.
+Open **… > View > Theme**. Choose a swatch from 13 palettes, each with light and dark versions, for 26 combinations. Turn on **Follow the system light or dark setting** to switch modes automatically.
 
-Every colour in every theme is checked against its background by a test, so no theme can show
-you text you cannot read.
+Open **… > Page colour and template** to choose an independent paper colour, including a custom RGB colour, and one of nine canvas layouts. Use **Apply colour** to save the colour or **Default paper** to follow the theme.
 
 ## Colours for notebooks and sections
 
@@ -20,14 +17,7 @@ icon and on the edge of the row. The groups in this notebook each have one.
 
 ## The page's own view
 
-| Button beside the page | What it does |
-|---|---|
-| `< >` | Opens the page's files in the code view |
-| Magnifier | Search all pages |
-| Arrows | Full page: the notebooks step aside until you press it again |
-
-**View** adds rule lines behind the page, zoom, and hiding the page title. Rule lines and zoom
-are remembered.
+Open **… > View** for page source and zoom. Search from the floating header. Choose **… > Focus** to hide controls and choose **Exit focus** or press **Escape** to exit. Use **All commands > View** for rule lines and hiding the title.
 
 ## Opening where you left off
 
@@ -35,7 +25,6 @@ Nocturne reopens the page you closed on, with the sections above it expanded.
 
 ## Settings on disk
 
-All of this is a few lines in a small settings file outside your notebooks, so a notebook never
-carries one person's window settings into another person's sync folder.
+A page's paper colour, ruling and canvas layout travel with its file. The app theme and window settings stay on your device.
 
 Next: [Look inside a page](../look-inside-a-page/).

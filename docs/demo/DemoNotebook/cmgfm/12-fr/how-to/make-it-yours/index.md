@@ -10,12 +10,9 @@ tags: []
 
 ## Thèmes
 
-Le soleil ou la lune en haut à droite ouvre le sélecteur de thèmes : clair et sombre, chacun en
-sept accents, 14 en tout. Une pastille choisit ce mode. L'interrupteur sous les pastilles remet
-Nocturne à suivre le réglage clair ou sombre de votre système.
+Ouvrez **… > Affichage > Thème**. Choisissez une pastille parmi 13 palettes, chacune en clair et en sombre, soit 26 combinaisons. Activez le suivi du réglage clair ou sombre du système pour changer de mode automatiquement.
 
-Chaque couleur de chaque thème est vérifiée contre son fond par un test, donc aucun thème ne
-peut vous montrer un texte illisible.
+Ouvrez **… > Couleur et modèle de page** pour choisir une couleur de papier indépendante, y compris une couleur RVB personnalisée, et une des neuf dispositions. Appliquez la couleur ou choisissez le papier par défaut pour suivre le thème.
 
 ## Des couleurs pour les carnets et les sections
 
@@ -24,14 +21,7 @@ visibles sur l'icône et sur le bord de la ligne. Chaque groupe de ce carnet en 
 
 ## La vue de la page elle-même
 
-| Bouton à côté de la page | Ce qu'il fait |
-|---|---|
-| `< >` | Ouvre les fichiers de la page dans la vue code |
-| Loupe | Chercher dans toutes les pages |
-| Flèches | Pleine page : les carnets s'écartent jusqu'à ce que vous appuyiez de nouveau |
-
-**Affichage** ajoute des lignes de réglure derrière la page, le zoom et le masquage du titre de
-la page. Les lignes et le zoom sont mémorisés.
+Ouvrez **… > Affichage** pour le code source et le zoom. Lancez une recherche depuis l'en-tête flottant. Choisissez **… > Concentration** pour masquer les commandes et choisissez **Quitter la concentration** ou appuyez sur **Échap** pour quitter. Dans **Toutes les commandes > Affichage**, choisissez les lignes et le masquage du titre.
 
 ## Rouvrir là où vous étiez
 
@@ -39,9 +29,7 @@ Nocturne rouvre la page sur laquelle vous avez fermé, avec les sections au-dess
 
 ## Les réglages sur le disque
 
-Tout cela tient en quelques lignes d'un petit fichier de réglages hors de vos carnets, de sorte
-qu'un carnet n'emporte jamais les réglages de fenêtre d'une personne dans le dossier synchronisé
-d'une autre.
+La couleur du papier, les lignes et la disposition voyagent avec le fichier de la page. Le thème de l'application et les réglages de fenêtre restent sur votre appareil.
 
 Suite : [Regarder à l'intérieur d'une page](../look-inside-a-page/).
 

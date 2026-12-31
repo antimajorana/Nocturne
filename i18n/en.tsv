@@ -1601,3 +1601,17 @@
 @id	ui.folio.search_settings	Search settings
 @id	ui.folio.split_view	Split View / narrow window
 @id	ui.folio.workspace_layout	Workspace layout
+@id	ui.canvas_letter_portrait	US Letter portrait
+@id	ui.canvas_letter_landscape	US Letter landscape
+@id	ui.canvas_a3_portrait	A3 portrait
+@id	ui.canvas_a3_landscape	A3 landscape
+@id	ui.canvas_square	Square
+@id	ui.canvas_widescreen	Widescreen (16∶9)
+@id	ui.notion	Notion
+@id	ui.obsidian	Obsidian
+@id	ui.paper_white	White
+@id	ui.paper_black	Black
+@id	ui.paper_custom_colour	Custom colour
+@id	ui.paper_apply_colour	Apply colour
+@id	ui.paper_hex_colour	Hex colour
+@id	ui.paper_invalid_hex	Enter a valid hex colour.

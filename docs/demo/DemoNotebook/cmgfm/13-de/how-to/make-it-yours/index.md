@@ -10,12 +10,9 @@ tags: []
 
 ## Designs
 
-Die Sonne oder der Mond oben rechts öffnet die Designauswahl: hell und dunkel, jeweils in
-sieben Akzentfarben, 14 insgesamt. Ein Farbfeld wählt diesen Modus. Der Schalter unter den
-Feldern lässt Nocturne wieder der Hell-Dunkel-Einstellung Ihres Systems folgen.
+Öffnen Sie **… > Ansicht > Design**. Wählen Sie ein Farbfeld aus 13 Paletten mit je einer hellen und dunklen Version für 26 Kombinationen. Aktivieren Sie die Systemeinstellung für hell oder dunkel, um den Modus automatisch zu wechseln.
 
-Jede Farbe in jedem Design wird durch einen Test gegen ihren Hintergrund geprüft, also kann kein
-Design Ihnen Text zeigen, den Sie nicht lesen können.
+Öffnen Sie **… > Seitenfarbe und Vorlage** und wählen Sie eine unabhängige Papierfarbe, auch als eigener RGB-Wert, und eines von neun Layouts. Wenden Sie die Farbe an oder wählen Sie das Standardpapier für die Designfarbe.
 
 ## Farben für Notizbücher und Abschnitte
 
@@ -24,14 +21,7 @@ Farben, sichtbar auf dem Symbol und am Rand der Zeile. Jede Gruppe in diesem Not
 
 ## Die Ansicht der Seite selbst
 
-| Schaltfläche neben der Seite | Was sie tut |
-|---|---|
-| `< >` | Öffnet die Dateien der Seite in der Codeansicht |
-| Lupe | Alle Seiten durchsuchen |
-| Pfeile | Ganze Seite: Die Notizbücher treten zur Seite, bis Sie erneut drücken |
-
-**Ansicht** ergänzt Linien hinter der Seite, Zoom und das Ausblenden des Seitentitels. Linien
-und Zoom werden gemerkt.
+Öffnen Sie **… > Ansicht** für Seitenquelltext und Zoom. Suchen Sie über die schwebende Kopfzeile. Wählen Sie **… > Fokus**, um die Bedienelemente auszublenden, und wählen Sie **Fokus beenden** oder drücken Sie **Esc** zum Beenden. Unter **Alle Befehle > Ansicht** finden Sie Linien und die Option, den Titel auszublenden.
 
 ## Dort öffnen, wo Sie aufgehört haben
 
@@ -40,9 +30,7 @@ ausgeklappt.
 
 ## Einstellungen auf der Festplatte
 
-All das sind ein paar Zeilen in einer kleinen Einstellungsdatei außerhalb Ihrer Notizbücher,
-also trägt ein Notizbuch nie die Fenstereinstellungen einer Person in den Synchronisierungsordner
-einer anderen.
+Papierfarbe, Linien und Layout reisen mit der Seitendatei. Das App-Design und die Fenstereinstellungen bleiben auf Ihrem Gerät.
 
 Weiter: [In eine Seite hineinschauen](../look-inside-a-page/).
 

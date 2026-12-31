@@ -556,8 +556,12 @@ fn page_containers(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
 fn page_canvas_layout(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
     let dir = s.resolve(req(p, "path")?)?;
     let layout = if let Some(value) = p.get("layout") {
-        let layout =
-            page::CanvasLayout::parse(value).ok_or_else(|| EngineError::BadParam("layout must be infinite, portrait, or landscape".into()))?;
+        let layout = page::CanvasLayout::parse(value).ok_or_else(|| {
+            EngineError::BadParam(
+                "layout must be infinite, portrait, landscape, letter-portrait, letter-landscape, a3-portrait, a3-landscape, square, or widescreen"
+                    .into(),
+            )
+        })?;
         page::set_canvas_layout(&dir, layout)?;
         layout
     } else {
@@ -605,36 +609,28 @@ fn page_paper(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
         Some(r) => format!("{text} {r}"),
         None => text,
     };
-    if let Some(want) = rules {
-        let want = want.trim();
-        let want = (!want.is_empty() && want != "none").then_some(want);
-        if let Some(c) = want
-            && nocturne_model::NodeColor::parse(c).is_none()
-        {
-            return Err(EngineError::BadParam(format!("'{c}' is not one of the page colours")));
-        }
-        page::set_rule_colour(&path, want)?;
-    }
-    if paper.is_none() && colour.is_none() {
-        let (have_paper, have_colour) = page::appearance(&path)?;
-        let text = format!("{} {}", have_paper.unwrap_or_else(|| "none".into()), have_colour.unwrap_or_else(|| "none".into()));
-        return Ok(Output::Text(with_rules(text, page::rule_colour(&path)?)));
-    }
-    let (was_paper, was_colour) = page::appearance(&path)?;
-    let keep = |want: Option<&String>, was: Option<String>| match want.map(|w| w.trim()) {
-        Some("") | Some("none") => None,
-        Some(w) => Some(w.to_string()),
-        None => was,
-    };
-    let (paper, colour) = (keep(paper, was_paper), keep(colour, was_colour));
-    if let Some(c) = colour.as_deref()
-        && nocturne_model::NodeColor::parse(c).is_none()
+    // Validate the entire colour request before writing either part.
+    if let Some(want) = colour.map(|s| s.trim())
+        && !matches!(want, "" | "none")
+        && nocturne_model::PaperColor::parse(want).is_none()
     {
-        return Err(EngineError::BadParam(format!("'{c}' is not one of the page colours")));
+        return Err(EngineError::BadParam(format!("'{want}' is not one of the page colours")));
     }
-    page::set_appearance(&path, paper.as_deref(), colour.as_deref())?;
+    if let Some(want) = rules.map(|s| s.trim())
+        && !matches!(want, "" | "none")
+        && nocturne_model::NodeColor::parse(want).is_none()
+    {
+        return Err(EngineError::BadParam(format!("'{want}' is not one of the page colours")));
+    }
+    fn change(value: Option<&String>) -> Option<Option<&str>> {
+        value.map(|value| {
+            let value = value.trim();
+            (!matches!(value, "" | "none")).then_some(value)
+        })
+    }
+    let (paper, colour, rules) = page::update_appearance(&path, change(paper), change(colour), change(rules))?;
     let text = format!("{} {}", paper.unwrap_or_else(|| "none".into()), colour.unwrap_or_else(|| "none".into()));
-    Ok(Output::Text(with_rules(text, page::rule_colour(&path)?)))
+    Ok(Output::Text(with_rules(text, rules)))
 }
 
 fn page_columns(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
@@ -1219,7 +1215,7 @@ boxes (optional): x,y,width,blocks per container, separated by semicolons. The c
     CommandSpec {
         id: "page.canvas_layout",
         label: "Choose the canvas layout for a page",
-        params: "path (required): the page\nlayout (optional): infinite, portrait, or landscape. Omit to read the current layout",
+        params: "path (required): the page\nlayout (optional): infinite, portrait, landscape, letter-portrait, letter-landscape, a3-portrait, a3-landscape, square, or widescreen. Omit to read the current layout",
         changes_tree: false,
         run: page_canvas_layout,
     },
@@ -1228,8 +1224,8 @@ boxes (optional): x,y,width,blocks per container, separated by semicolons. The c
         label: "The paper a page is drawn on, the colour behind it and the colour of its lines",
         params: "path (required): the page
 paper (optional): none (inherit), blank, dots, narrow, college, standard, wide, grid-small, grid-medium, grid-large, grid-huge, craft-lines, craft-grid
-color (optional): purple, blue, teal, green, yellow, orange, red, magenta, gray, or none
-rules (optional): the colour of the rule and grid lines, one of the same colours, or none for the theme's own grey. Without paper or color, the page's own are reported, followed by the lines' colour when it has one",
+color (optional): purple, blue, teal, green, yellow, orange, red, magenta, gray, #RRGGBB for an exact paper colour, or none for the theme
+rules (optional): the colour of the rule and grid lines, one of the named colours, or none for the theme's own grey. Without paper or color, the page's own are reported, followed by the lines' colour when it has one",
         changes_tree: false,
         run: page_paper,
     },
@@ -2137,6 +2133,24 @@ mod tests {
     }
 
     #[test]
+    fn page_background_accepts_exact_rgb_and_preserves_rules_across_reopens() {
+        let temp = TempDir::new("paper-rgb");
+        let mut s = session(&temp);
+        s.run("notebook.create", &p(&[("name", "Work")])).expect("create");
+        let page = "work/new-section-1/untitled-page";
+        let get = p(&[("path", page)]);
+        let set = p(&[("path", page), ("paper", "dots"), ("color", "#02F0AB"), ("rules", "gray")]);
+        s.run("page.paper", &set).expect("paper");
+        let mut s = session(&temp);
+        for bad in ["#bad", "#7777777", "#FFG000"] {
+            assert!(s.run("page.paper", &p(&[("path", page), ("color", bad), ("rules", "blue")])).is_err());
+        }
+        assert!(s.run("page.paper", &p(&[("path", page), ("color", "#AABBCC"), ("rules", "invalid")])).is_err());
+        assert_eq!(text_of(s.run("page.paper", &get).expect("loaded")), "dots #02F0AB gray");
+        assert_eq!(text_of(s.run("page.paper", &p(&[("path", page), ("color", "none")])).expect("reset")), "dots none gray");
+    }
+
+    #[test]
     fn canvas_layout_and_tablet_tool_commands_validate_and_persist() {
         let temp = TempDir::new("canvas-layout-command");
         let mut s = session(&temp);
@@ -2154,6 +2168,11 @@ mod tests {
         let page = "work/new-section-1/untitled-page";
         let get = || p(&[("path", page)]);
         assert_eq!(text_of(s.run("page.canvas_layout", &get()).expect("default layout")), "infinite");
+        for layout in page::CanvasLayout::ALL {
+            let set = p(&[("path", page), ("layout", layout.id())]);
+            assert_eq!(text_of(s.run("page.canvas_layout", &set).expect("set layout")), layout.id());
+            assert_eq!(text_of(s.run("page.canvas_layout", &get()).expect("saved layout")), layout.id());
+        }
         let set = p(&[("path", page), ("layout", "landscape")]);
         assert_eq!(text_of(s.run("page.canvas_layout", &set).expect("set orientation")), "landscape");
         assert!(s.run("page.canvas_layout", &p(&[("path", page), ("layout", "other")])).is_err());

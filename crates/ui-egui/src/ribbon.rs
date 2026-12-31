@@ -53,7 +53,7 @@ pub(crate) fn any_popup_open_this_pass(ctx: &egui::Context) -> bool {
 pub enum Act {
     /// The File tab: open the File screen.
     File,
-    /// Open the Backstage Options / Settings screen directly.
+    /// Open the shared, searchable settings sheet.
     Options,
     /// Show the saved versions of the open page.
     PageVersions,
@@ -61,7 +61,6 @@ pub enum Act {
     Recovery,
     BetaHelp,
     BetaUpdates,
-    CanvasSettings,
     Study,
     /// Open the active notebook's recycle bin.
     RecycleBin,
@@ -201,7 +200,7 @@ pub enum Act {
     /// (issue #169).
     TableShade(Option<nocturne_model::NodeColor>),
     /// The colour behind the open page. `None` is the theme's own paper.
-    PageColour(Option<nocturne_model::NodeColor>),
+    PageColour(Option<nocturne_model::PaperColor>),
     /// Colour the open page's rule and grid lines, or `None` for the theme's own (issue #288).
     RuleColour(Option<nocturne_model::NodeColor>),
     /// Take back the last change to the page, or put it back.
@@ -595,7 +594,7 @@ pub struct View<'a> {
     /// True when GridCraft is installed, which is when a table can be handed to it.
     pub gridcraft: bool,
     /// The colour behind the open page, when it carries one of its own.
-    pub page_colour: Option<nocturne_model::NodeColor>,
+    pub page_colour: Option<nocturne_model::PaperColor>,
     /// The colour of the open page's rule and grid lines, `None` for the theme's (issue #288).
     pub rule_colour: Option<nocturne_model::NodeColor>,
     /// Whether the page has anything to take back, and anything to put back.
@@ -1960,14 +1959,7 @@ fn paper_swatch(ui: &mut Ui, r: RuleLines, here: bool, t: &Tokens) -> egui::Resp
 fn colour_swatch(ui: &mut Ui, colour: Option<nocturne_model::NodeColor>, here: bool, t: &Tokens) -> egui::Response {
     let side = 22.0;
     let (rect, resp) = ui.allocate_exact_size(vec2(side, side), Sense::click());
-    let dark = t.editor.r() < 128;
-    let fill = match colour {
-        Some(c) => {
-            let (r, g, b) = c.rgb(dark);
-            crate::theme::mix(t.editor, egui::Color32::from_rgb(r, g, b), 0.16)
-        }
-        None => t.editor,
-    };
+    let fill = crate::theme::page_wash(t, colour.map(nocturne_model::PaperColor::Named));
     let painter = ui.painter();
     painter.rect_filled(rect, 3.0, fill);
     let (edge, width) = if here { (t.accent, 2.0) } else { (t.border, 1.0) };
@@ -2030,8 +2022,8 @@ fn page_colour_palette(ui: &mut Ui, view: &View<'_>, t: &Tokens, acts: &mut Vec<
             picked = true;
         }
         for c in nocturne_model::NodeColor::ALL {
-            if colour_swatch(ui, Some(c), view.page_colour == Some(c), t).clicked() {
-                acts.push(Act::PageColour(Some(c)));
+            if colour_swatch(ui, Some(c), view.page_colour == Some(nocturne_model::PaperColor::Named(c)), t).clicked() {
+                acts.push(Act::PageColour(Some(nocturne_model::PaperColor::Named(c))));
                 picked = true;
             }
         }
@@ -3388,16 +3380,55 @@ fn table_tab(ui: &mut Ui, view: &View<'_>, t: &Tokens, acts: &mut Vec<Act>) {
     });
 }
 
+pub(crate) fn canvas_layout_label(layout: nocturne_store::page::CanvasLayout) -> &'static str {
+    use nocturne_store::page::CanvasLayout;
+    match layout {
+        CanvasLayout::Infinite => crate::tl_id!("ui.canvas_infinite"),
+        CanvasLayout::Portrait => crate::tl_id!("ui.canvas_portrait"),
+        CanvasLayout::Landscape => crate::tl_id!("ui.canvas_landscape"),
+        CanvasLayout::LetterPortrait => crate::tl_id!("ui.canvas_letter_portrait"),
+        CanvasLayout::LetterLandscape => crate::tl_id!("ui.canvas_letter_landscape"),
+        CanvasLayout::A3Portrait => crate::tl_id!("ui.canvas_a3_portrait"),
+        CanvasLayout::A3Landscape => crate::tl_id!("ui.canvas_a3_landscape"),
+        CanvasLayout::Square => crate::tl_id!("ui.canvas_square"),
+        CanvasLayout::Widescreen => crate::tl_id!("ui.canvas_widescreen"),
+    }
+}
+
 pub(crate) fn canvas_layout_choices(ui: &mut Ui, current: nocturne_store::page::CanvasLayout, acts: &mut Vec<Act>) {
     use nocturne_store::page::CanvasLayout;
     mark_popup_open(ui.ctx());
     for layout in CanvasLayout::ALL {
-        let label = match layout {
-            CanvasLayout::Infinite => crate::tl_id!("ui.canvas_infinite"),
-            CanvasLayout::Portrait => crate::tl_id!("ui.canvas_portrait"),
-            CanvasLayout::Landscape => crate::tl_id!("ui.canvas_landscape"),
-        };
-        if ui.selectable_label(layout == current, label).clicked() {
+        let label = canvas_layout_label(layout);
+        let selected = layout == current;
+        let width = ui.available_width().min(410.0);
+        let (rect, response) = ui.allocate_exact_size(vec2(width, 44.), Sense::click());
+        response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::RadioButton, ui.is_enabled(), selected, label));
+        let visuals = ui.style().interact_selectable(&response, selected);
+        if response.hovered() || response.has_focus() || selected {
+            ui.painter().rect_filled(rect.shrink(1.), visuals.corner_radius, visuals.weak_bg_fill);
+        }
+        let icon = egui::pos2(rect.left() + 22., rect.center().y);
+        let fg = visuals.fg_stroke.color;
+        if let Some(size) = crate::canvas_paper::sheet_size(layout) {
+            let frame = egui::Rect::from_center_size(icon, size * (21. / size.max_elem()));
+            ui.painter().rect_stroke(frame, 2., (1.3, fg), egui::StrokeKind::Inside);
+        } else {
+            crate::icons::paint(ui.painter(), egui::Rect::from_center_size(icon, vec2(20., 20.)), crate::icons::Icon::FullPage, fg);
+        }
+        let mut job = egui::text::LayoutJob::simple_singleline(label.to_owned(), egui::FontId::proportional(15.), fg);
+        job.wrap = egui::text::TextWrapping::truncate_at_width((width - 76.).max(40.));
+        let galley = ui.painter().layout_job(job);
+        ui.painter().galley(egui::pos2(rect.left() + 44., rect.center().y - galley.size().y / 2.), galley, fg);
+        if selected {
+            let at = rect.right_center() - vec2(22., 0.);
+            ui.painter().line_segment([at - vec2(6., 0.), at + vec2(-2., 4.)], (2., fg));
+            ui.painter().line_segment([at + vec2(-2., 4.), at + vec2(6., -5.)], (2., fg));
+        }
+        if response.gained_focus() {
+            response.scroll_to_me(None);
+        }
+        if response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             if layout != current {
                 acts.push(Act::CanvasLayout(layout));
             }

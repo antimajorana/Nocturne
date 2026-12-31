@@ -37,7 +37,7 @@ side by side. Status words:
 | Output | Export | Later | Export scope is undecided. |
 | Output | Import | In progress | Required, import only (owner's decision, 2026-10-17). `nocturne-cli import onenote` reads `.one` sections and optional `.onetoc2` color metadata, then writes notebook folders in either page format. `.onepkg` packages are unpacked and imported as notebooks. Still missing: TOC section order, ink, tags, and an import command in the window. |
 | Output | Add-ins, AI | Later | |
-| Look | Themes | Done | 14 themes, contrast checked. `themes.md`. |
+| Look | Themes | Done | 26 themes, contrast checked. `themes.md`. |
 | Look | Ruled and grid page backgrounds | Done | Choose a background in **More… > All commands > View > Rule Lines**. |
 | Look | Tablet Studio | Done | The floating header and drawing toolbar share the page across desktop and mobile. **More… > All commands** opens the command panel. The library offers a grid and a tree. |
 | Files | See what a page is made of | Done | The code view lists every file of a page and shows what is in each. The other app keeps a section in one binary file that a text editor cannot read. `how-to/look-inside-a-page.md`. |

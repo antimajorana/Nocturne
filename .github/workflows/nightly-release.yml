@@ -277,6 +277,7 @@ jobs:
 
       - name: Publish the release
         env:
+          VERSION: ${{ needs.prepare.outputs.version }}
           ANDROID_SIGNING: ${{ needs.packaging.outputs.android-signing }}
           WINDOWS_SIGNING: ${{ needs.packaging.outputs.windows-signing }}
           MACOS_SIGNING: ${{ needs.packaging.outputs.macos-signing }}
@@ -287,7 +288,12 @@ jobs:
           else
             android="The Android APK (\`android-arm64.apk\`, 64-bit ARM, Android 8 or later) is signed with a key made for this build only, so it cannot update an APK from another night in place: Android asks to uninstall first, and uninstalling removes notebooks kept in Nocturne's own storage unless you choose to keep the app's data. Copy notebooks off the phone (Android/data/io.github.antimajorana.nocturne/files/Nocturne) before switching builds."
           fi
-          notes="**Public beta.** Start with a sample notebook and keep a separate backup of important notes. The folder format may change. [Installation, known limits and feedback](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/docs/how-to/beta.md).
+          if [[ "${VERSION%%.*}" = 0 ]]; then
+            maturity="**Public beta.** Start with a sample notebook; the folder format may change."
+          else
+            maturity="**Nocturne release.** Start with a sample notebook."
+          fi
+          notes="$maturity Keep a separate backup of important notes. [Installation, known limits and feedback](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/docs/how-to/beta.md).
 
           Built automatically from \`main\`.
 

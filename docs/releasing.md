@@ -23,7 +23,7 @@ One run:
    command line zip), Android arm64 (APK; see Android signing below) and iPadOS / iOS arm64 (IPA).
 6. Publishes GitHub Release `v<version>` as a regular release marked latest, with every file above,
    one `SHA256SUMS.txt` and `altstore-source.json`, the SideStore / AltStore source feed. The notes
-   are a public beta notice plus GitHub's list of merged pull requests.
+   identify 0.x builds as public beta and include GitHub's list of merged pull requests.
 
 No website is deployed: the owner decided on 2026-11-18 that Nocturne has none. The browser build
 is still compiled on pull requests (`build-website.yml`) as a check that it builds.
@@ -73,9 +73,10 @@ is still compiled on pull requests (`build-website.yml`) as a check that it buil
 - `cargo xtask version` prints it. `cargo xtask version set 0.1.0` changes it and refreshes
   `Cargo.lock`.
 - Both release workflows publish regular GitHub releases marked latest. They do not pause for draft review.
-- The maturity label is **public beta** in the README and release notes. Keep numeric
-  version tags for the updater and installers. A beta release still requires the full
-  test, packaging and verification gates. See [the beta guide](how-to/beta.md).
+- Release notes and Windows executable descriptions identify 0.x builds as **public beta**;
+  1.0 and later use the release name without that label. Keep numeric version tags for the
+  updater and installers. Every release requires the full test, packaging and verification
+  gates. See [the installation guide](how-to/beta.md).
 - An MSI version is numeric, so `0.1.0-rc.1` and `0.1.0-rc.2` both become `0.1.0` there. The
   installer allows same-version upgrades so release candidates replace each other.
 
@@ -109,7 +110,7 @@ engine sample stays separate. Record and verify the source revision and version 
 
 Android installs only signed APKs, and an installed app can be updated only by an APK signed with
 the same key. The Packaging workflow signs with the release key when these repository secrets
-and the pinned certificate fingerprint exist. With no configuration the beta uses a per-build key.
+and the pinned certificate fingerprint exist. Without a configured key, each build uses a different signing key.
 
 | Secret | Holds |
 |---|---|
@@ -196,7 +197,7 @@ Keep private keys in the maintainer's custody. Avoid command lines or logs conta
 
 - **Windows** uses `WINDOWS_CERTIFICATE` (base64 PFX) and `WINDOWS_CERTIFICATE_PASSWORD`.
   The signing script timestamps and verifies both executables and the MSI. The workflow also
-  checks the installer's Authenticode signature. Without a certificate this is an unsigned beta.
+  checks the installer's Authenticode signature. Without a certificate the build is unsigned.
 - **macOS** uses `APPLE_CERTIFICATE_BASE64` (base64 Developer ID Application P12),
   `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY` (full Developer ID Application name),
   `APPLE_ID`, `APPLE_TEAM_ID` and `APPLE_APP_PASSWORD`. Each architecture uses a temporary
@@ -204,6 +205,9 @@ Keep private keys in the maintainer's custody. Avoid command lines or logs conta
   With no credentials, the build uses an ad-hoc signature. Partial configuration fails closed.
 - **iOS** uses the [iOS distribution guide](../ios/README.md). App Store Connect credentials
   and App Store provisioning profiles are distinct from Developer ID credentials.
+  The app, widget and sideload feed use `packaging/ios_bundle_version.py` for their build
+  numbers. The 0.1.0 beta was build 1000. Version 1.0.0 starts at 1001.0.0 so later
+  builds increase within Apple's four, two and two digit limits.
 - **Android** uses the stable key and certificate pin described above. A new permanent key
   cannot upgrade a beta signed by an earlier throwaway key. Back up before uninstalling.
 

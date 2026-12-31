@@ -263,7 +263,7 @@ pub fn appearance(dir: &Path) -> Result<(Option<String>, Option<String>)> {
     let text = fs::read_to_string(&file).map_err(|e| StoreError::io("read", &file, e))?;
     let read = |meta: &str, key: &str| {
         match format {
-            PageFormat::Html => html::meta(&text, meta),
+            PageFormat::Html => paper_html_head(&text).and_then(|(start, end)| html::meta(&text[start..end], meta)),
             PageFormat::Cmgfm => frontmatter::value(&frontmatter::split_front(&text).0, key),
         }
         .map(|v| v.trim().to_string())
@@ -272,30 +272,87 @@ pub fn appearance(dir: &Path) -> Result<(Option<String>, Option<String>)> {
     Ok((read(PAPER_META, PAPER_KEY), read(COLOUR_META, COLOUR_KEY)))
 }
 
-/// Writes them into the page's own file. `None` takes the line out again.
+/// Writes both values; `None` clears the corresponding metadata.
 pub fn set_appearance(dir: &Path, paper: Option<&str>, colour: Option<&str>) -> Result<()> {
-    let (format, file) = page_file(dir).ok_or_else(|| StoreError::NotFound(format!("{} is not a page", dir.display())))?;
-    let text = fs::read_to_string(&file).map_err(|e| StoreError::io("read", &file, e))?;
-    let out = match format {
+    update_appearance(dir, Some(paper), Some(colour), None).map(|_| ())
+}
+
+/// The contents and closing tag of an HTML head, never a body `<header>`.
+fn paper_html_head(text: &str) -> Option<(usize, usize)> {
+    let (at, _) = text.match_indices("<head").find(|(i, _)| text.as_bytes().get(i + 5).is_some_and(|b| *b == b'>' || b.is_ascii_whitespace()))?;
+    if text.find("<body").is_some_and(|body| body < at) {
+        return None;
+    }
+    let start = at + text[at..].find('>')? + 1;
+    let end = start + text[start..].find("</head>")?;
+    if text[start..end].contains("<body") {
+        return None;
+    }
+    Some((start, end + "</head>".len()))
+}
+
+/// Update a metadata field without touching the page body or a leading BOM.
+fn change_paper_metadata(text: &str, format: PageFormat, meta: &str, key: &str, value: Option<&str>) -> Result<String> {
+    match format {
         PageFormat::Html => {
-            let text = html::set_meta(&text, PAPER_META, paper.unwrap_or_default());
-            html::set_meta(&text, COLOUR_META, colour.unwrap_or_default())
+            let (start, end) = paper_html_head(text).ok_or_else(|| StoreError::invalid("the page has no writable HTML head"))?;
+            let head = &text[start..end];
+            let head = match value {
+                Some(value) => html::set_meta(head, meta, value),
+                None => html::remove_meta(head, meta),
+            };
+            Ok(format!("{}{head}{}", &text[..start], &text[end..]))
         }
         PageFormat::Cmgfm => {
-            let (front, rest) = frontmatter::split_front(&text);
-            let front = match paper {
-                Some(p) => frontmatter::set_value(&front, PAPER_KEY, p),
-                None => frontmatter::remove_value(&front, PAPER_KEY),
+            let bom = if text.starts_with('\u{feff}') { "\u{feff}" } else { "" };
+            let (front, body) = frontmatter::split_front(text);
+            if front.is_empty() {
+                return Err(StoreError::invalid("the page has no writable Markdown front matter"));
+            }
+            let front = match value {
+                Some(value) if value.starts_with('#') => frontmatter::set_value(&front, key, &nocturne_model::kv::quote(value)),
+                Some(value) => frontmatter::set_value(&front, key, value),
+                None => frontmatter::remove_value(&front, key),
             };
-            let front = match colour {
-                Some(c) => frontmatter::set_value(&front, COLOUR_KEY, c),
-                None => frontmatter::remove_value(&front, COLOUR_KEY),
-            };
-            format!("{front}{rest}")
+            Ok(format!("{bom}{front}{body}"))
         }
-    };
-    write_atomic(&file, &out)
+    }
 }
+
+/// Atomically update selected appearance fields. An outer `None` preserves a field;
+/// `Some(None)` clears it. The lock covers reading as well as writing the page.
+pub fn update_appearance(
+    dir: &Path,
+    paper: Option<Option<&str>>,
+    colour: Option<Option<&str>>,
+    rules: Option<Option<&str>>,
+) -> Result<PageAppearance> {
+    let _guard = versions::lock()?;
+    let (format, file) = page_file(dir).ok_or_else(|| StoreError::NotFound(format!("{} is not a page", dir.display())))?;
+    versions::recover_restore(dir)?;
+    let text = fs::read_to_string(&file).map_err(|e| StoreError::io("read", &file, e))?;
+    let mut out = text.clone();
+    for (meta, key, change) in [(PAPER_META, PAPER_KEY, paper), (COLOUR_META, COLOUR_KEY, colour), (RULES_META, RULES_KEY, rules)] {
+        let Some(value) = change else { continue };
+        out = change_paper_metadata(&out, format, meta, key, value)?;
+    }
+    let read = |meta: &str, key: &str| {
+        match format {
+            PageFormat::Html => paper_html_head(&out).and_then(|(start, end)| html::meta(&out[start..end], meta)),
+            PageFormat::Cmgfm => frontmatter::value(&frontmatter::split_front(&out).0, key),
+        }
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+    };
+    let result = (read(PAPER_META, PAPER_KEY), read(COLOUR_META, COLOUR_KEY), read(RULES_META, RULES_KEY));
+    if out != text {
+        write_atomic_locked(&file, &out)?;
+    }
+    Ok(result)
+}
+
+/// Stored paper pattern, sheet colour and rule colour.
+pub type PageAppearance = (Option<String>, Option<String>, Option<String>);
 
 const RULES_KEY: &str = "rule-color";
 const RULES_META: &str = "nocturne:rule-color";
@@ -310,16 +367,38 @@ pub enum CanvasLayout {
     Infinite,
     Portrait,
     Landscape,
+    LetterPortrait,
+    LetterLandscape,
+    A3Portrait,
+    A3Landscape,
+    Square,
+    Widescreen,
 }
 
 impl CanvasLayout {
-    pub const ALL: [Self; 3] = [Self::Infinite, Self::Portrait, Self::Landscape];
+    pub const ALL: [Self; 9] = [
+        Self::Infinite,
+        Self::Portrait,
+        Self::Landscape,
+        Self::LetterPortrait,
+        Self::LetterLandscape,
+        Self::A3Portrait,
+        Self::A3Landscape,
+        Self::Square,
+        Self::Widescreen,
+    ];
 
     pub const fn id(self) -> &'static str {
         match self {
             Self::Infinite => "infinite",
             Self::Portrait => "portrait",
             Self::Landscape => "landscape",
+            Self::LetterPortrait => "letter-portrait",
+            Self::LetterLandscape => "letter-landscape",
+            Self::A3Portrait => "a3-portrait",
+            Self::A3Landscape => "a3-landscape",
+            Self::Square => "square",
+            Self::Widescreen => "widescreen",
         }
     }
 
@@ -332,29 +411,20 @@ pub fn canvas_layout(dir: &Path) -> Result<CanvasLayout> {
     let (format, _) = page_file(dir).ok_or_else(|| StoreError::NotFound(format!("{} is not a page", dir.display())))?;
     let head = head_text(dir)?;
     let value = match format {
-        PageFormat::Html => html::meta(&head, CANVAS_META),
+        PageFormat::Html => paper_html_head(&head).and_then(|(start, end)| html::meta(&head[start..end], CANVAS_META)),
         PageFormat::Cmgfm => frontmatter::value(&head, CANVAS_KEY),
     };
     Ok(value.and_then(|value| CanvasLayout::parse(&value)).unwrap_or_default())
 }
 
 pub fn set_canvas_layout(dir: &Path, layout: CanvasLayout) -> Result<()> {
+    let _guard = versions::lock()?;
+    versions::recover_restore(dir)?;
     let (format, file) = page_file(dir).ok_or_else(|| StoreError::NotFound(format!("{} is not a page", dir.display())))?;
     let text = fs::read_to_string(&file).map_err(|e| StoreError::io("read", &file, e))?;
     let value = (layout != CanvasLayout::Infinite).then_some(layout.id());
-    let out = match format {
-        PageFormat::Html => match value {
-            Some(value) => html::set_meta(&text, CANVAS_META, value),
-            None => html::remove_meta(&text, CANVAS_META),
-        },
-        PageFormat::Cmgfm => {
-            let (front, body) = frontmatter::split_front(&text);
-            let front =
-                value.map_or_else(|| frontmatter::remove_value(&front, CANVAS_KEY), |value| frontmatter::set_value(&front, CANVAS_KEY, value));
-            format!("{front}{body}")
-        }
-    };
-    if out == text { Ok(()) } else { write_atomic(&file, &out) }
+    let out = change_paper_metadata(&text, format, CANVAS_META, CANVAS_KEY, value)?;
+    if out == text { Ok(()) } else { write_atomic_locked(&file, &out) }
 }
 
 /// The colour a page's rule and grid lines are drawn in (issue #288), as it is written, or
@@ -363,7 +433,7 @@ pub fn rule_colour(dir: &Path) -> Result<Option<String>> {
     let (format, file) = page_file(dir).ok_or_else(|| StoreError::NotFound(format!("{} is not a page", dir.display())))?;
     let text = fs::read_to_string(&file).map_err(|e| StoreError::io("read", &file, e))?;
     Ok(match format {
-        PageFormat::Html => html::meta(&text, RULES_META),
+        PageFormat::Html => paper_html_head(&text).and_then(|(start, end)| html::meta(&text[start..end], RULES_META)),
         PageFormat::Cmgfm => frontmatter::value(&frontmatter::split_front(&text).0, RULES_KEY),
     }
     .map(|v| v.trim().to_string())
@@ -372,20 +442,7 @@ pub fn rule_colour(dir: &Path) -> Result<Option<String>> {
 
 /// Writes it into the page's own file, beside the paper. `None` takes the line out again.
 pub fn set_rule_colour(dir: &Path, colour: Option<&str>) -> Result<()> {
-    let (format, file) = page_file(dir).ok_or_else(|| StoreError::NotFound(format!("{} is not a page", dir.display())))?;
-    let text = fs::read_to_string(&file).map_err(|e| StoreError::io("read", &file, e))?;
-    let out = match format {
-        PageFormat::Html => html::set_meta(&text, RULES_META, colour.unwrap_or_default()),
-        PageFormat::Cmgfm => {
-            let (front, rest) = frontmatter::split_front(&text);
-            let front = match colour {
-                Some(c) => frontmatter::set_value(&front, RULES_KEY, c),
-                None => frontmatter::remove_value(&front, RULES_KEY),
-            };
-            format!("{front}{rest}")
-        }
-    };
-    write_atomic(&file, &out)
+    update_appearance(dir, None, None, Some(colour)).map(|_| ())
 }
 
 const COLUMNS_KEY: &str = "columns";
@@ -686,11 +743,67 @@ mod tests {
     }
 
     #[test]
+    fn appearance_updates_fields_together_and_preserves_other_page_data() {
+        for format in PageFormat::ALL {
+            let (_temp, dir) = setup("appearance-update", format);
+            save_body(&dir, "Existing note contents").expect("save body");
+            set_canvas_layout(&dir, CanvasLayout::Square).expect("set layout");
+            let result = update_appearance(&dir, Some(Some("dots")), Some(Some("#02F0AB")), Some(Some("gray"))).expect("update");
+            assert_eq!(result, (Some("dots".into()), Some("#02F0AB".into()), Some("gray".into())));
+            assert_eq!(appearance(&dir).expect("appearance"), (Some("dots".into()), Some("#02F0AB".into())));
+            assert_eq!(rule_colour(&dir).expect("rules").as_deref(), Some("gray"));
+            if format == PageFormat::Cmgfm {
+                assert!(head_text(&dir).expect("head").contains("page-color: \"#02F0AB\""));
+            }
+            update_appearance(&dir, None, Some(None), None).expect("clear colour");
+            assert_eq!(appearance(&dir).expect("appearance"), (Some("dots".into()), None));
+            assert_eq!(rule_colour(&dir).expect("rules").as_deref(), Some("gray"));
+            assert_eq!(canvas_layout(&dir).expect("layout"), CanvasLayout::Square);
+            assert_eq!(load_page(&dir).expect("body").body, "Existing note contents");
+        }
+    }
+
+    #[test]
+    fn paper_metadata_requires_a_head_and_never_changes_body_text() {
+        for (format, source) in [
+            (PageFormat::Cmgfm, "\u{feff}# Plain page\n"),
+            (PageFormat::Cmgfm, "\u{feff}---\ntitle: unclosed\n"),
+            (PageFormat::Html, "<html><body><header>no head</header></body></html>"),
+        ] {
+            let (_temp, dir) = setup("missing-paper-head", format);
+            let (_, file) = page_file(&dir).expect("page file");
+            fs::write(&file, source).expect("fixture");
+            assert!(update_appearance(&dir, Some(Some("dots")), None, None).is_err());
+            assert!(set_canvas_layout(&dir, CanvasLayout::Portrait).is_err());
+            assert_eq!(fs::read_to_string(&file).expect("unchanged"), source);
+        }
+        let (_temp, dir) = setup("paper-bom", PageFormat::Cmgfm);
+        let (_, file) = page_file(&dir).expect("page file");
+        fs::write(&file, "\u{feff}---\ntitle: Example\n---\nbody\n").expect("fixture");
+        update_appearance(&dir, Some(Some("dots")), None, None).expect("appearance");
+        set_canvas_layout(&dir, CanvasLayout::Square).expect("layout");
+        assert!(fs::read_to_string(&file).expect("read").starts_with("\u{feff}---\n"));
+
+        let (_temp, dir) = setup("paper-body-marker", PageFormat::Html);
+        let (_, file) = page_file(&dir).expect("page file");
+        let body = "<body><meta name=\"nocturne:paper\" content=\"keep\"><meta name=\"nocturne:canvas-layout\" content=\"keep\"></body>";
+        fs::write(&file, format!("<html><head></head>{body}</html>")).expect("fixture");
+        update_appearance(&dir, Some(Some("dots")), None, None).expect("appearance");
+        set_canvas_layout(&dir, CanvasLayout::Square).expect("layout");
+        assert!(fs::read_to_string(&file).expect("read").contains(body));
+        update_appearance(&dir, Some(None), None, None).expect("clear paper");
+        set_canvas_layout(&dir, CanvasLayout::Infinite).expect("clear layout");
+        assert_eq!(appearance(&dir).expect("appearance").0, None);
+        assert_eq!(canvas_layout(&dir).expect("layout"), CanvasLayout::Infinite);
+        assert!(fs::read_to_string(&file).expect("read").contains(body));
+    }
+
+    #[test]
     fn canvas_layout_survives_body_edits_in_both_page_formats() {
         for format in PageFormat::ALL {
             let (_temp, dir) = setup("canvas-layout", format);
             assert_eq!(canvas_layout(&dir).expect("legacy default"), CanvasLayout::Infinite);
-            for layout in [CanvasLayout::Portrait, CanvasLayout::Landscape, CanvasLayout::Infinite] {
+            for layout in CanvasLayout::ALL.into_iter().chain([CanvasLayout::Infinite]) {
                 set_canvas_layout(&dir, layout).expect("set layout");
                 save_body(&dir, "Existing note contents").expect("write body");
                 assert_eq!(load_page(&dir).expect("load").body, "Existing note contents");
