@@ -251,6 +251,11 @@ struct InkRenderCache {
     content: Option<egui::Rect>,
     view: Option<InkView>,
     shapes: Vec<Option<egui::Shape>>,
+    /// Reuse a prefix of visible screen-space shapes while the pen moves and
+    /// the viewport stays still. Translating an Arc-backed mesh copies it.
+    placement: Option<(InkView, egui::Rect)>,
+    placed: Vec<egui::Shape>,
+    placed_bytes: usize,
     /// A stationary page repaints for every pen sample. Only newly appended ink
     /// needs another visibility check until the viewport or drawing changes.
     visible_clip: Option<egui::Rect>,
@@ -308,29 +313,54 @@ impl InkRenderCache {
             return;
         }
         let local_clip = crate::minimap::viewport_in_page(clip.expand(2.0), view.origin, view.zoom);
+        let stationary = self.placement == Some((view, local_clip));
+        if !stationary {
+            self.placement = Some((view, local_clip));
+            self.placed.clear();
+            self.placed_bytes = 0;
+        }
         self.update_visible(local_clip);
-        for &i in &self.visible {
+        let mut held = self.shapes.iter().map(shape_bytes).sum::<usize>();
+        const GEOMETRY_BUDGET: usize = 64 * 1024 * 1024;
+        // The visible list only grows at its end for an unchanged viewport.
+        // Drawing edits other than appending invalidate the entire render cache.
+        for shape in &self.placed {
+            painter.add(shape.clone());
+        }
+        for (slot, &i) in self.visible.iter().enumerate().skip(self.placed.len()) {
             let stroke = &strokes[i];
-            let cached = self.shapes[i].get_or_insert_with(|| {
-                if view.zoom < 0.35 { stroke_shape_lod(egui::Pos2::ZERO, stroke, view.zoom, view.dark) } else { geometry_view.stroke_shape(stroke) }
-            });
-            let mut placed = cached.clone();
-            placed.translate(view.origin.to_vec2());
+            let shape = &mut self.shapes[i];
+            if shape.is_none() {
+                *shape = Some(if view.zoom < 0.35 {
+                    stroke_shape_lod(egui::Pos2::ZERO, stroke, view.zoom, view.dark)
+                } else {
+                    geometry_view.stroke_shape(stroke)
+                });
+                held += shape_bytes(shape);
+            }
+            let Some(mut placed) = shape.clone() else { continue };
+            if view.origin != egui::Pos2::ZERO {
+                placed.translate(view.origin.to_vec2());
+                if stationary && slot == self.placed.len() {
+                    let bytes = shape_bytes(shape);
+                    if held + self.placed_bytes + bytes <= GEOMETRY_BUDGET {
+                        self.placed.push(placed.clone());
+                        self.placed_bytes += bytes;
+                    }
+                }
+            }
             painter.add(placed);
         }
-        self.trim_shapes();
+        self.trim_to(GEOMETRY_BUDGET, held);
     }
 
-    fn trim_shapes(&mut self) {
-        // Never evict on-screen ink: dense handwriting must not be rebuilt on every frame.
-        // Off-screen geometry shares a bounded working set; a very large visible viewport
-        // may temporarily exceed the budget until those strokes leave view.
-        const GEOMETRY_BUDGET: usize = 64 * 1024 * 1024;
-        self.trim_to(GEOMETRY_BUDGET);
-    }
-
-    fn trim_to(&mut self, budget: usize) {
-        let mut held: usize = self.shapes.iter().map(shape_bytes).sum();
+    fn trim_to(&mut self, budget: usize, mut held: usize) {
+        // Screen-space copies share the geometry budget and go first. Never
+        // discard the original geometry of a stroke that is still in view.
+        if held + self.placed_bytes > budget {
+            self.placed.clear();
+            self.placed_bytes = 0;
+        }
         let mut visible = self.visible.iter().copied().peekable();
         for (i, shape) in self.shapes.iter_mut().enumerate() {
             if held <= budget {
@@ -2154,12 +2184,42 @@ mod tests {
     }
 
     #[test]
+    fn stationary_ink_shares_screen_meshes_only_until_the_view_changes() {
+        let ctx = egui::Context::default();
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(400., 400.));
+        let mut cache = InkRenderCache::default();
+        let mut strokes = vec![stroke(10.)];
+        let paint = |cache: &mut InkRenderCache, strokes: &[Stroke], x| {
+            let view = InkView { origin: egui::pos2(x, 15.), zoom: 1.0, pixels_per_point: 1.0, dark: false };
+            let input = egui::RawInput { screen_rect: Some(rect), ..Default::default() };
+            let mut output = ctx.run_ui(input, |ui| cache.paint(&ui.painter_at(rect), strokes, view));
+            output.textures_delta.clear();
+        };
+        paint(&mut cache, &strokes, 12.);
+        paint(&mut cache, &strokes, 12.);
+        let egui::Shape::Mesh(first) = cache.placed[0].clone() else { panic!("screen mesh") };
+        strokes.push(stroke(25.));
+        paint(&mut cache, &strokes, 12.);
+        assert_eq!(cache.placed.len(), 2);
+        let egui::Shape::Mesh(reused) = &cache.placed[0] else { panic!("reused mesh") };
+        assert!(std::sync::Arc::ptr_eq(&first, reused));
+        paint(&mut cache, &strokes, 42.);
+        assert!(cache.placed.is_empty());
+        paint(&mut cache, &strokes, 42.);
+        let egui::Shape::Mesh(translated) = &cache.placed[0] else { panic!("translated mesh") };
+        assert!(((translated.vertices[0].pos.x - first.vertices[0].pos.x) - 30.).abs() < 0.001);
+        let held = cache.shapes.iter().map(shape_bytes).sum();
+        cache.trim_to(held, held);
+        assert!(cache.placed.is_empty() && cache.shapes.iter().all(Option::is_some));
+    }
+
+    #[test]
     fn geometry_budget_evicts_offscreen_without_discarding_visible_strokes() {
         let mut cache = InkRenderCache::default();
         let shape = egui::Shape::circle_filled(egui::Pos2::ZERO, 3.0, egui::Color32::WHITE);
         cache.shapes = vec![Some(shape.clone()), Some(shape.clone()), Some(shape)];
         cache.visible = vec![1, 2];
-        cache.trim_to(0);
+        cache.trim_to(0, cache.shapes.iter().map(shape_bytes).sum());
         assert!(cache.shapes[0].is_none());
         assert!(cache.shapes[1].is_some() && cache.shapes[2].is_some());
     }

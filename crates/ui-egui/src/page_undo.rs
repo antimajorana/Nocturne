@@ -409,7 +409,10 @@ mod tests {
         assert!(app.move_or_copy(&original, &target, false, false));
         let moved = target.join("journal");
         assert!(!original.exists());
-        assert!(app.editor.as_ref().is_some_and(|ed| ed.dir == moved.join("sketches")));
+        // The store returns canonical paths. The system temp folder may be
+        // reached through an alias on macOS or lack the Windows path prefix.
+        let moved_child = moved.join("sketches").canonicalize().expect("moved subpage");
+        assert_eq!(app.editor.as_ref().map(|ed| &ed.dir), Some(&moved_child));
         let mut harness = egui_kittest::Harness::builder()
             .with_size(vec2(1024.0, 768.0))
             .with_accessibility_check(false)
@@ -432,7 +435,8 @@ mod tests {
         assert_eq!(tree::read_node(&original).expect("restored page").id, id);
         assert_eq!(std::fs::read(original.join(asset)).expect("preserved attachment"), b"reference");
         assert_eq!(page::load_ink_drawing(&original).expect("editable ink").strokes, drawing.strokes);
-        assert!(harness.state().editor.as_ref().is_some_and(|ed| ed.dir == subpage));
+        let restored_child = subpage.canonicalize().expect("restored subpage");
+        assert_eq!(harness.state().editor.as_ref().map(|ed| &ed.dir), Some(&restored_child));
     }
 
     #[test]
