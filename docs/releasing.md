@@ -32,9 +32,13 @@ is still compiled on pull requests (`build-website.yml`) as a check that it buil
 
 - On GitHub: Actions, Nightly release, Run workflow, branch `main`, Run workflow.
 - From a terminal: `gh workflow run nightly-release.yml --repo antimajorana/Nocturne --ref main`.
-- When nothing has merged since the last release the run stops early. Tick **force** (or add
+- To combine approved milestones, pass an explicit higher version, for example
+  `-f version=0.1.0`. The workflow checks the number, refuses to overwrite an existing
+  milestone tag, requires green CI on main and still changes the version only in the tag.
+  Without a version the scheduled patch rule continues from the highest published release.
+- Without an explicit version, the run stops if nothing has merged since the last release. Tick **force** (or add
   `-f force=true`) to release anyway, for example after a failed run.
-- A failed run leaves a tag without a release. The next run reuses that number and replaces the tag.
+- A failed scheduled patch can leave an unpublished tag. The next scheduled run can replace it. For a manually chosen version, retry the failed jobs on the original run.
 
 ### What it needs
 
@@ -42,8 +46,8 @@ is still compiled on pull requests (`build-website.yml`) as a check that it buil
   workflow asks only for what each job needs, but an organisation or repository setting of
   "read only" caps it and the tag push fails.
 - No tag ruleset may block `github-actions[bot]` from creating `v*` tags.
-- Nothing is signed. When signing secrets are added (see Signing below), the nightly needs a change
-  to use them.
+- The release notes reflect actual package signing. See Signing below for identities and checks.
+  The public IPA is for sideloading. Uploads to TestFlight use a separate manual workflow.
 
 ## Versions
 
@@ -68,33 +72,32 @@ is still compiled on pull requests (`build-website.yml`) as a check that it buil
 - Git tags and release names are `v<version>`, for example `v0.1.0`.
 - `cargo xtask version` prints it. `cargo xtask version set 0.1.0` changes it and refreshes
   `Cargo.lock`.
-- Nightly releases are regular GitHub releases marked latest. The manual draft workflow marks
-  every 0.x and every pre-release version as a pre-release.
+- Both release workflows publish regular GitHub releases marked latest. They do not pause for draft review.
 - The maturity label is **public beta** in the README and release notes. Keep numeric
   version tags for the updater and installers. A beta release still requires the full
   test, packaging and verification gates. See [the beta guide](how-to/beta.md).
 - An MSI version is numeric, so `0.1.0-rc.1` and `0.1.0-rc.2` both become `0.1.0` there. The
   installer allows same-version upgrades so release candidates replace each other.
 
-## Making a release by hand
+## Choosing a release number
 
-The nightly does all of this. These steps are for a release with a number the nightly would not
-pick, such as a minor version.
+For an approved milestone, use **Nightly release** on green `main` with an explicit
+`version` such as `0.1.0`. Run it before the next scheduled patch. This keeps the version
+change and regenerated Welcome notebook on the tag. Confirm that the proposed number
+is newer than every published release and that the tag is free.
 
-1. On `main`, with the gate green, keep the version as it is. Change it with `cargo xtask version set <x.y.z>` only
-   when the owner has approved that exact number. Commit it.
-2. Run Actions, Packaging, Run workflow on the approved commit. This manually builds and verifies
-   Linux, Windows, macOS and Android artifacts and uploads them without publishing anything. Record its
-   source commit and the version from `[workspace.package]`.
-3. Run Actions, Release, Run workflow from `main` at that same commit and enter that Packaging run
-   ID. The workflow rejects runs from another branch, commit, or workflow, and derives the release
-   version from the checked-out workspace. If `main` advanced, rerun Packaging for the new commit.
-   The workflow drafts `Nocturne v<version>`; it does not publish it.
-4. Android is built by the same Packaging run (`android/build.sh`, checked by `android/test.sh`):
-   `nocturne-<version>-android-arm64.apk`. Check the run's summary for how it was signed (see
-   Android signing below), then install it on a clean emulator or device before publishing.
-5. Review the draft's complete asset list and rendered notes, then test each platform package on a
-   clean target. Publish the draft only after the owner approves.
+**Release** (`.github/workflows/release.yml`) is a separate publishing path.
+Every push to `main` checks the workspace version. If that release does not exist,
+the workflow builds all five platforms from that commit and publishes automatically.
+A manual dispatch uses the workspace version too. Leave `replace_existing` off
+unless the owner specifically authorized replacement. Neither path accepts a
+Packaging run ID.
+
+For a dry run, manually run **Packaging** on the proposed commit. It uploads
+workflow artifacts without publishing. Check the source revision, version and
+signing summary, then test packages on clean targets. In particular, check the
+Android signing identity and test the APK on an emulator or device. Obtain owner
+approval for the exact version before changing the workspace version or publishing.
 
 Each package bundles both generated Welcome formats. Desktop Nocturne runs the first-use wizard
 once after installation or a preferences reset and creates the managed Welcome notebook only when
@@ -106,7 +109,7 @@ engine sample stays separate. Record and verify the source revision and version 
 
 Android installs only signed APKs, and an installed app can be updated only by an APK signed with
 the same key. The Packaging workflow signs with the release key when these repository secrets
-exist, and otherwise with a key made for that one build (with a warning in the run):
+and the pinned certificate fingerprint exist. With no configuration the beta uses a per-build key.
 
 | Secret | Holds |
 |---|---|
@@ -115,17 +118,22 @@ exist, and otherwise with a key made for that one build (with a warning in the r
 | `ANDROID_KEY_ALIAS` | Optional: the key's alias, when the keystore holds more than one |
 | `ANDROID_KEY_PASSWORD` | Optional: the key's password, when it differs from the keystore's |
 
-Make the key once, keep a copy offline, and never commit it. For example:
+Set the repository **variable** `ANDROID_SIGNING_SHA256` to the signing certificate's SHA-256
+fingerprint as shown by `keytool -list -v`. The build verifies the finished APK against the pin.
+A missing key, missing password or mismatched pin stops a configured release. Never replace
+an existing identity. Before first use, run `bash android/release-key.sh /private/path/release.p12`
+on the owner's machine and keep a separate encrypted backup. The script prompts locally and
+never sends the key anywhere. If you already have an identity use that keystore instead.
+For manual setup, the equivalent command is
 `keytool -genkeypair -keystore nocturne-release.p12 -storetype PKCS12 -alias nocturne -keyalg RSA -keysize 4096 -validity 10000`,
 then `base64 -w0 nocturne-release.p12` for the secret. The nightly release notes say which kind
 of key signed that night's APK. Until the secrets exist, each nightly APK has its own key: it
 installs, but cannot update another night's APK in place.
 
-### Notes and the draft
+### Release notes
 
-- The workflow writes its own fixed text into the draft, not the notes in
-  `docs/releases/<version>/RELEASE_NOTES.md`. After the draft exists, replace its body with those
-  notes: `gh release edit v<version> --draft --notes-file <file>`.
+- The workflows generate their own release body. To apply reviewed notes after publication,
+  use `gh release edit v<version> --notes-file <file>`. Retain installation and signing warnings.
 - Release notes are body content below the GitHub release title: do not add a duplicate H1 title
   such as `# Nocturne <version>` to `RELEASE_NOTES.md`.
 - Relative images are unreliable on a release page. Use absolute release-asset URLs for the
@@ -154,17 +162,20 @@ Each file also gets a build provenance attestation. Check a download with
 `gh attestation verify <file> --repo antimajorana/Nocturne`.
 
 The manual Packaging workflow builds Windows x64, Linux x64, macOS Apple Silicon/Intel and
-Android arm64 artifacts. They are not official public releases until the separate Release workflow is run and
-the draft is reviewed. A maintainer must complete native Intel and clean-machine testing,
+Android arm64 and iOS/iPadOS artifacts. Publishing runs rebuild their own packages. A maintainer must complete native Intel and clean-machine testing,
 Developer ID signing and notarization before public macOS distribution.
 
 ## In-app updates
 
 File > About and File > Options have **Check for updates** (`crates/ui-egui/src/update.rs`,
-issue #253). Nothing is fetched until it is pressed. It reads GitHub's
-`releases/latest`, and when that release is newer than the running version it downloads the
-file for this computer, checks it against the SHA-256 GitHub gives with the file (or the
-release's `SHA256SUMS.txt`), and puts it in place:
+issue #253). The same review is in **Help & feedback > Updates**. On desktop and iOS, a
+manual check or an optional daily check reads GitHub's public `releases/latest`. Automatic
+checks are off by default. A notice never initiates a download. The user can scan all open
+notebooks for format conflicts. This preflight reads the folders without performing a restore,
+writing any page or converting formats. External installation remains under the user's control.
+After a clean scan the desktop installer requires explicit approval. It rechecks the approved
+version, downloads the file for this computer, verifies it against the SHA-256 GitHub supplies
+with the file (or the release's `SHA256SUMS.txt`) and puts it in place.
 
 | Install | File it downloads | What happens |
 |---|---|---|
@@ -180,11 +191,21 @@ for that platform**. A download that does not match its checksum is deleted and 
 
 ## Signing
 
-`packaging/windows/sign.ps1` signs with `WINDOWS_CERTIFICATE` (a base64 PFX) or with Azure Trusted
-Signing (`AZURE_*` secrets), and leaves the files unsigned with a warning when neither is set.
-No signing secret exists yet, so releases are unsigned and Windows SmartScreen shows "Windows
-protected your PC" until a file builds reputation. The draft's notes say so. Keep any secret in
-the `release` environment of the repository, never in a file.
+The packaging workflow reads the following repository secrets only in its platform jobs.
+Keep private keys in the maintainer's custody. Avoid command lines or logs containing secret values.
+
+- **Windows** uses `WINDOWS_CERTIFICATE` (base64 PFX) and `WINDOWS_CERTIFICATE_PASSWORD`.
+  The signing script timestamps and verifies both executables and the MSI. The workflow also
+  checks the installer's Authenticode signature. Without a certificate this is an unsigned beta.
+- **macOS** uses `APPLE_CERTIFICATE_BASE64` (base64 Developer ID Application P12),
+  `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY` (full Developer ID Application name),
+  `APPLE_ID`, `APPLE_TEAM_ID` and `APPLE_APP_PASSWORD`. Each architecture uses a temporary
+  keychain. The DMG must pass notarization, stapling and Gatekeeper checks before upload.
+  With no credentials, the build uses an ad-hoc signature. Partial configuration fails closed.
+- **iOS** uses the [iOS distribution guide](../ios/README.md). App Store Connect credentials
+  and App Store provisioning profiles are distinct from Developer ID credentials.
+- **Android** uses the stable key and certificate pin described above. A new permanent key
+  cannot upgrade a beta signed by an earlier throwaway key. Back up before uninstalling.
 
 ## Before the first public release
 

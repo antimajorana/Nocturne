@@ -3,8 +3,13 @@
 # Info.plist metadata and document types, opaque RGB icons, 13-language Welcome notebook,
 # and (on macOS) codesign verification.
 #
-#   bash ios/test.sh
+#   bash ios/test.sh [--app-store]
 set -Eeuo pipefail
+
+if [[ $# -gt 1 || ( $# -eq 1 && "$1" != --app-store ) ]]; then
+    echo "usage: $0 [--app-store]" >&2
+    exit 2
+fi
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 VERSION="$(tr -d '\r' < "$ROOT/Cargo.toml" | sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\([^"]*\)"$/\1/p' | head -n 1)"
@@ -15,7 +20,7 @@ IPA="$DIST/nocturne-$VERSION-ios-arm64.ipa"
 [[ -s "$IPA" ]] || { echo "missing package: $IPA" >&2; exit 1; }
 [[ -s "$IPA.sha256" ]] || { echo "missing checksum: $IPA.sha256" >&2; exit 1; }
 
-python3 - "$IPA" "$VERSION" <<'PY'
+python3 - "$IPA" "$VERSION" "$ROOT/ios/PrivacyInfo.xcprivacy" "${1:-}" <<'PY'
 import hashlib
 import io
 import os
@@ -24,13 +29,14 @@ import re
 import struct
 import sys
 import zipfile
+from pathlib import Path
 
 try:
     from PIL import Image
 except ImportError:
     Image = None
 
-ipa_path, version = sys.argv[1], sys.argv[2]
+ipa_path, version, privacy_path, store_flag = sys.argv[1:]
 short_version = version.split("-", 1)[0].split("+", 1)[0]
 major, minor, patch = (int(x) for x in short_version.split("."))
 expected_bundle_version = str(major * 1_000_000 + minor * 1_000 + patch)
@@ -66,6 +72,21 @@ def parse_png_ihdr(data: bytes) -> tuple[int, int, int, bool]:
 with zipfile.ZipFile(ipa_path, "r") as zf:
     names = set(zf.namelist())
     app = "Payload/Nocturne.app"
+    if store_flag == "--app-store":
+        manifest_path = f"{app}/PrivacyInfo.xcprivacy"
+        assert zf.namelist().count(manifest_path) == 1, "missing or duplicate app privacy manifest"
+        manifest = zf.read(manifest_path)
+        assert manifest == Path(privacy_path).read_bytes(), "packaged privacy manifest differs from source"
+        declarations = plistlib.loads(manifest)["NSPrivacyAccessedAPITypes"]
+        reasons = {entry["NSPrivacyAccessedAPIType"]: entry["NSPrivacyAccessedAPITypeReasons"] for entry in declarations}
+        assert len(reasons) == len(declarations), "duplicate required-reason API category in app privacy manifest"
+        assert reasons == {
+            "NSPrivacyAccessedAPICategoryFileTimestamp": ["DDA9.1"],
+            "NSPrivacyAccessedAPICategorySystemBootTime": ["35F9.1"],
+            "NSPrivacyAccessedAPICategoryUserDefaults": ["CA92.1"],
+        }, "app privacy manifest does not match the reviewed API categories and reasons"
+        print("App privacy manifest checked: three reviewed required-reason API declarations")
+
     for doc in ("LICENSE", "NOTICE", "ATTRIBUTION.md", "licenses/PDF-RENDERING-NOTICES.txt", "licenses/OFL-KaTeX.txt", "licenses/FLUENT_UI_SYSTEM_ICONS_LICENSE.txt"):
         assert zf.getinfo(f"{app}/notices/{doc}").file_size > 0, f"missing or empty notice: {doc}"
 
