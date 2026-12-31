@@ -38,7 +38,7 @@ impl Drawing {
     /// strokes it crosses into the pieces left either side. Returns whether anything changed.
     ///
     /// The pieces take the place of the stroke they came from, in the same order. A sheet that
-    /// is already full of strokes ([`MAX_STROKES`]) keeps as many pieces as there is room for.
+    /// cannot hold every resulting piece ([`MAX_STROKES`]) keeps the original stroke intact.
     pub fn erase_pixel_segment(&mut self, from: (f32, f32), to: (f32, f32), radius: f32) -> bool {
         let finite = [from.0, from.1, to.0, to.1, radius].iter().all(|v| v.is_finite());
         if !finite || radius <= 0.0 {
@@ -54,11 +54,14 @@ impl Drawing {
             match cut(&stroke, from, to, radius) {
                 None => kept.push(stroke),
                 Some(pieces) => {
-                    changed = true;
-                    // Room for these pieces is what the sheet may hold, less what is already
-                    // kept and the strokes still to come.
+                    // Never discard an untouched fragment merely to stay under the limit.
                     let free = room.saturating_sub(kept.len() + left);
-                    kept.extend(pieces.into_iter().take(free));
+                    if pieces.len() <= free {
+                        changed = true;
+                        kept.extend(pieces);
+                    } else {
+                        kept.push(stroke);
+                    }
                 }
             }
             room = room.max(kept.len() + left);
@@ -341,7 +344,12 @@ mod tests {
             .collect();
         strokes.push(line(0.0, 200.0, 100.0, 4.0));
         let mut d = sheet(strokes);
-        assert!(d.erase_pixel_segment((100.0, 100.0), (100.0, 100.0), 5.0));
-        assert_eq!(d.strokes.len(), MAX_STROKES, "one piece is kept where there is room for one");
+        let original = d.strokes.last().cloned().expect("target stroke");
+        assert!(!d.erase_pixel_segment((100.0, 100.0), (100.0, 100.0), 5.0));
+        assert_eq!(d.strokes.len(), MAX_STROKES);
+        assert_eq!(d.strokes.last(), Some(&original), "both sides remain when the cut cannot fit");
+        let xml = crate::svg::write(&d, crate::svg::Flavour::Editable);
+        let (reopened, _) = crate::svg::read(&xml).expect("reopen ink");
+        assert_eq!(reopened.strokes.last(), Some(&original));
     }
 }
