@@ -81,6 +81,50 @@ impl NodeColor {
     }
 }
 
+/// Page backgrounds, unlike notebook labels, may also carry an exact 24-bit colour.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PaperColor {
+    Named(NodeColor),
+    Rgb(u8, u8, u8),
+}
+
+impl PaperColor {
+    pub fn parse(text: &str) -> Option<Self> {
+        let text = text.trim();
+        if let Some(hex) = text.strip_prefix('#') {
+            if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return None;
+            }
+            let [_, r, g, b] = u32::from_str_radix(hex, 16).ok()?.to_be_bytes();
+            return Some(Self::Rgb(r, g, b));
+        }
+        NodeColor::parse(text).map(Self::Named)
+    }
+
+    pub fn id(self) -> String {
+        match self {
+            Self::Named(c) => c.id().into(),
+            Self::Rgb(r, g, b) => format!("#{r:02X}{g:02X}{b:02X}"),
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn exact_backgrounds_do_not_change_the_notebook_colour_palette() {
+    for s in ["#abcdef", "#000000", "#FFFFFF", "#090aF1"] {
+        let c = PaperColor::parse(s).expect("paper colour");
+        assert_eq!(c.id(), s.to_ascii_uppercase());
+        assert_eq!(NodeColor::parse(s), None);
+    }
+    for s in ["123456", "#fff", "#+11111", "#00ff00ff", "#0102é", "#0000xz"] {
+        assert_eq!(PaperColor::parse(s), None);
+    }
+    for c in NodeColor::ALL {
+        assert_eq!(PaperColor::parse(c.id()), Some(PaperColor::Named(c)));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

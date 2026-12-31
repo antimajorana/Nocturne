@@ -19,7 +19,17 @@ fn parse_hex_input(raw: &str) -> Option<Rgb> {
 /// Returns `Some(next)` whenever the user changes the colour away from `current`. Does not close
 /// any enclosing popover so dragging sliders or the colour square remains smooth.
 pub fn show_rgb_picker(ui: &mut Ui, id: Id, current: Rgb, t: &Tokens) -> Option<Rgb> {
+    show_rgb_picker_inner(ui, id, current, t, false).0
+}
+
+/// Like the pen picker, but retains invalid hex input and reports whether it can be applied.
+pub(crate) fn show_rgb_picker_checked(ui: &mut Ui, id: Id, current: Rgb, t: &Tokens) -> (Option<Rgb>, bool) {
+    show_rgb_picker_inner(ui, id, current, t, true)
+}
+
+fn show_rgb_picker_inner(ui: &mut Ui, id: Id, current: Rgb, t: &Tokens, strict: bool) -> (Option<Rgb>, bool) {
     let mut next = current;
+    let mut valid = true;
     ui.push_id(id, |ui| {
         egui::Frame::NONE
             .fill(t.panel)
@@ -27,9 +37,13 @@ pub fn show_rgb_picker(ui: &mut Ui, id: Id, current: Rgb, t: &Tokens) -> Option<
             .corner_radius(CornerRadius::same(RADIUS_POPUP))
             .inner_margin(egui::Margin::same(8))
             .show(ui, |ui| {
-                ui.set_max_width(244.0);
+                if strict {
+                    ui.set_width(ui.available_width().min(360.0));
+                } else {
+                    ui.set_max_width(244.0);
+                }
                 ui.spacing_mut().item_spacing = vec2(6.0, 5.0);
-                ui.spacing_mut().slider_width = 148.0;
+                ui.spacing_mut().slider_width = (ui.available_width() - 70.0).clamp(40.0, if strict { 290.0 } else { 148.0 });
 
                 let hex_edit_id = id.with("hex-input");
                 let hex_state_id = id.with("hex-state");
@@ -37,19 +51,24 @@ pub fn show_rgb_picker(ui: &mut Ui, id: Id, current: Rgb, t: &Tokens) -> Option<
                 let mut hex_buf = ui
                     .ctx()
                     .data(|d| d.get_temp::<(Rgb, String)>(hex_state_id))
-                    .map_or_else(|| current.hex(), |(prev, buf)| if !focused || prev != current { current.hex() } else { buf });
+                    .map_or_else(|| current.hex(), |(prev, buf)| if prev != current || (!strict && !focused) { current.hex() } else { buf });
 
                 // Top row: live colour preview swatch + editable monospace `#rrggbb` readout.
                 let mut hex_edited = false;
                 let mut hex_has_focus = false;
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     let (sw_rect, _) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::hover());
                     let sw_radius = CornerRadius::same(RADIUS_CONTROL);
                     ui.painter().rect_filled(sw_rect, sw_radius, Color32::from_rgb(next.0, next.1, next.2));
                     ui.painter().rect_stroke(sw_rect, sw_radius, Stroke::new(1.0, t.border), StrokeKind::Inside);
 
-                    let hex_resp =
-                        ui.add(egui::TextEdit::singleline(&mut hex_buf).id(hex_edit_id).desired_width(86.0).font(egui::TextStyle::Monospace));
+                    let hex_resp = ui.add(
+                        egui::TextEdit::singleline(&mut hex_buf)
+                            .id(hex_edit_id)
+                            .desired_width(if strict { (ui.available_width() - 12.0).max(64.0) } else { 86.0 })
+                            .font(egui::TextStyle::Monospace)
+                            .hint_text(crate::tl_id!("ui.paper_hex_colour")),
+                    );
                     hex_has_focus = hex_resp.has_focus();
                     if hex_resp.changed() {
                         hex_edited = true;
@@ -57,7 +76,6 @@ pub fn show_rgb_picker(ui: &mut Ui, id: Id, current: Rgb, t: &Tokens) -> Option<
                             next = parsed;
                         }
                     }
-                    ui.label(RichText::new(next.hex().to_ascii_uppercase()).monospace().small().color(t.muted));
                 });
 
                 // Touch-friendly R, G, B channel sliders (0..=255).
@@ -86,11 +104,17 @@ pub fn show_rgb_picker(ui: &mut Ui, id: Id, current: Rgb, t: &Tokens) -> Option<
                 // strict MissingGlyphPolicy never trips on egui's built-in clipboard emoji).
                 let picker_changed = show_hsv_square_and_hue(ui, id.with("hsv"), &mut next, t);
 
-                let stored_hex = if (focused || hex_has_focus || hex_edited) && !sliders_changed && !picker_changed { hex_buf } else { next.hex() };
+                let stored_hex =
+                    if (strict || focused || hex_has_focus || hex_edited) && !sliders_changed && !picker_changed { hex_buf } else { next.hex() };
+                valid = parse_hex_input(&stored_hex).is_some();
                 ui.ctx().data_mut(|d| d.insert_temp(hex_state_id, (next, stored_hex)));
             });
     });
-    (next != current).then_some(next)
+    ((next != current).then_some(next), valid)
+}
+
+fn picker_width(available: f32) -> f32 {
+    available.clamp(1.0, 360.0)
 }
 
 /// Emoji-free 2D Saturation-Value square + horizontal Hue rainbow bar.
@@ -107,7 +131,8 @@ fn show_hsv_square_and_hue(ui: &mut Ui, id: Id, colour: &mut Rgb, t: &Tokens) ->
     }
 
     // 2D Saturation (x) × Value (y) square.
-    let sv_size = vec2(224.0, 112.0);
+    let width = picker_width(ui.available_width());
+    let sv_size = vec2(width, 112.0);
     let (sv_rect, sv_resp) = ui.allocate_exact_size(sv_size, Sense::click_and_drag());
     if (sv_resp.dragged() || sv_resp.clicked())
         && let Some(pos) = sv_resp.interact_pointer_pos()
@@ -119,7 +144,7 @@ fn show_hsv_square_and_hue(ui: &mut Ui, id: Id, colour: &mut Rgb, t: &Tokens) ->
     paint_sv_square(ui, sv_rect, hsv, t);
 
     // Horizontal Hue rainbow bar (0..=1).
-    let hue_size = vec2(224.0, 18.0);
+    let hue_size = vec2(width, 18.0);
     let (hue_rect, hue_resp) = ui.allocate_exact_size(hue_size, Sense::click_and_drag());
     if (hue_resp.dragged() || hue_resp.clicked())
         && let Some(pos) = hue_resp.interact_pointer_pos()
@@ -254,9 +279,27 @@ mod tests {
     }
 
     #[test]
-    fn rgb_picker_and_custom_button_render_across_all_14_themes() {
+    fn checked_picker_keeps_invalid_hex_until_corrected() {
+        let ctx = egui::Context::default();
+        let id = Id::new("checked-picker");
+        let colour = Rgb(12, 34, 56);
+        ctx.data_mut(|d| d.insert_temp(id.with("hex-state"), (colour, "#12".to_owned())));
+        let mut valid = true;
+        run_frame(&ctx, Vec::new(), |ui| {
+            egui::CentralPanel::default().show_inside(ui, |ui| {
+                valid = show_rgb_picker_checked(ui, id, colour, &Theme::DEFAULT.tokens()).1;
+            });
+        });
+        assert!(!valid);
+        assert_eq!(ctx.data(|d| d.get_temp::<(Rgb, String)>(id.with("hex-state"))).map(|(_, text)| text), Some("#12".to_owned()));
+        assert_eq!(picker_width(118.0), 118.0);
+        assert_eq!(picker_width(300.0), 300.0);
+    }
+
+    #[test]
+    fn rgb_picker_and_custom_button_render_across_all_themes() {
         let themes = Theme::all();
-        assert_eq!(themes.len(), 22);
+        assert_eq!(themes.len(), 26);
         let sample = Rgb(0x42, 0x9b, 0xc3);
         for theme in themes {
             let ctx = egui::Context::default();

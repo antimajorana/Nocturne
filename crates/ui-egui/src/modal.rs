@@ -122,7 +122,7 @@ pub fn frame(t: &Tokens) -> egui::Frame {
     egui::Frame::NONE
         .fill(t.surface_elevated)
         .stroke(Stroke::new(1.0, t.border))
-        .corner_radius(CornerRadius::same(RADIUS_MODAL))
+        .corner_radius(CornerRadius::same(t.radius(RADIUS_MODAL)))
         .shadow(t.shadow_floating())
         .inner_margin(Margin::same(16))
 }
@@ -166,10 +166,10 @@ fn close_button(ui: &mut Ui, t: &Tokens) -> Response {
     let painter = ui.painter();
     if hovered {
         let fill = if resp.is_pointer_button_down_on() { theme::mix(t.close_hover, Color32::BLACK, 0.14) } else { t.close_hover };
-        painter.rect_filled(rect, CornerRadius::same(RADIUS_CONTROL), fill);
+        painter.rect_filled(rect, CornerRadius::same(t.radius(RADIUS_CONTROL)), fill);
     }
     if resp.has_focus() {
-        painter.rect_stroke(rect.expand(2.0), CornerRadius::same(RADIUS_CONTROL + 2), Stroke::new(2.0, t.accent), StrokeKind::Outside);
+        painter.rect_stroke(rect.expand(2.0), CornerRadius::same(t.radius(RADIUS_CONTROL) + 2), Stroke::new(2.0, t.accent), StrokeKind::Outside);
     }
     let glyph_color = if hovered { Color32::WHITE } else { t.muted };
     let c = rect.center();
@@ -242,13 +242,13 @@ fn sized_button(ui: &mut Ui, label: &str, kind: ButtonKind, enabled: bool, t: &T
     };
 
     let painter = ui.painter();
-    let radius = CornerRadius::same(RADIUS_CONTROL);
+    let radius = CornerRadius::same(t.radius(RADIUS_CONTROL));
     painter.rect_filled(rect, radius, fill);
     if border_stroke.width > 0.0 {
         painter.rect_stroke(rect, radius, border_stroke, StrokeKind::Inside);
     }
     if enabled && resp.has_focus() {
-        painter.rect_stroke(rect.expand(2.0), CornerRadius::same(RADIUS_CONTROL + 2), Stroke::new(2.0, focus_color), StrokeKind::Outside);
+        painter.rect_stroke(rect.expand(2.0), CornerRadius::same(t.radius(RADIUS_CONTROL) + 2), Stroke::new(2.0, focus_color), StrokeKind::Outside);
     }
     let text_pos = rect.center();
     painter.with_clip_rect(rect.shrink2(vec2(6.0, 2.0))).text(text_pos, Align2::CENTER_CENTER, label, font.clone(), text_color);

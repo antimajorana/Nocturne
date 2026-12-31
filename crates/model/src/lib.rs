@@ -17,7 +17,7 @@ pub mod tag;
 pub mod text;
 pub mod time;
 
-pub use color::NodeColor;
+pub use color::{NodeColor, PaperColor};
 pub use container::Container;
 pub use format::{FormatError, PageFormat};
 pub use kind::NodeKind;

@@ -560,7 +560,7 @@ fn service_failure_shows_redacted_error_and_leaves_ink_intact() {
 }
 
 #[test]
-fn converted_math_block_round_trips_identically_in_cmgfm_and_html_and_passes_14_theme_contrasts() {
+fn converted_math_block_round_trips_identically_in_cmgfm_and_html_and_passes_all_theme_contrasts() {
     let convert_in = |name: &str, format: PageFormat| {
         let server = Server::start();
         server.reply_openai(200, "\\sum_{k=1}^{n} k^2");
@@ -587,7 +587,7 @@ fn converted_math_block_round_trips_identically_in_cmgfm_and_html_and_passes_14_
     }
 
     let all_themes = Theme::all();
-    assert_eq!(all_themes.len(), 22);
+    assert_eq!(all_themes.len(), 26);
     for theme in all_themes {
         let (t, label) = (theme.tokens(), theme.label());
         for (fg, bg, min) in

@@ -2,14 +2,17 @@
 
 ## Themes
 
-Open **… > View > Theme**. The **light and dark** modes each offer eleven accents for 22 combinations. Choose Default, Red, Green, Yellow, Blue, Gray, Purple, Ivory, Glacier, Midnight or Graphite.
+Open **… > View > Theme**. In the first row, try **Notion** for a quiet white workspace with compact controls, or **Obsidian** for dark graphite panels with violet highlights and rounder controls. These are independent Nocturne designs inspired by the two apps. The floating tools stay in place as you switch.
 
-A swatch picks that mode: clicking a dark swatch gives you a dark window even if Nocturne was
-following the system. The switch at the bottom, **Follow the system light or dark setting**, is
-the way back.
+All 13 palettes have light and dark versions. Choosing a swatch sets that mode. Turn on **Follow the system light or dark setting** to switch modes automatically. See [theme contrast checks](../themes.md).
 
-Every colour in every theme is checked against its background by a test, so no theme can ship
-text you cannot read. [docs/themes.md](../themes.md) lists the targets.
+## Paper for a single page
+
+Open **… > Page colour and template**. Try **White** with a dark interface, or choose **Custom colour** and enter `#FEF8E8` for warm paper. You can also use the colour field and the RGB sliders. Tap **Apply colour**. Tap **Default paper** to follow the current theme again.
+
+Change the pattern or select **Canvas layout** in the same panel. US Letter and A3 each have portrait and landscape options. Square sheets suit sketches and widescreen sheets suit presentation planning. **Infinite canvas** removes the sheet outlines. Changing guides preserves the positions of text, images and handwriting.
+
+A page's colour, ruling and layout travel with its file. The interface theme stays on your device. Use **… > Settings** to choose separate tool positions for portrait, landscape and Split View.
 
 ## Controls around the page
 
@@ -57,6 +60,7 @@ source code. [Nocturne on GitHub](https://github.com/antimajorana/Nocturne)
 
 ## Settings on disk
 
-Everything above is a line in a small settings file outside your notebooks:
-`%APPDATA%\Nocturne\settings.toml` on Windows, `~/.config/nocturne/settings.toml` elsewhere.
+The paper colour, ruling and canvas layout travel with each page. The interface theme and
+window preferences stay on your device. The desktop settings file is
+`%APPDATA%\Nocturne\settings.toml` on Windows and `~/.config/nocturne/settings.toml` elsewhere.
 Set `NOCTURNE_SETTINGS` to put it somewhere else, which is what the tests do.

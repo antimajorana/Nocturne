@@ -571,7 +571,7 @@ struct Editor {
     /// The paper this page is drawn on and the colour behind it, as the page's own file
     /// keeps them. `None` means the page says nothing and the window's own choice stands.
     paper: Option<ribbon::RuleLines>,
-    colour: Option<nocturne_model::NodeColor>,
+    colour: Option<nocturne_model::PaperColor>,
     /// The colour of this page's rule and grid lines, when it was given one (issue #288).
     rule_colour: Option<nocturne_model::NodeColor>,
     canvas_layout: nocturne_store::page::CanvasLayout,
@@ -3593,7 +3593,7 @@ impl NocturneApp {
             let first = (page.body.clone(), blocks.clone(), boxes.clone());
             // The paper this page is drawn on and the colour behind it are the page's own.
             let appearance = nocturne_store::page::appearance(dir)
-                .map(|(p, c)| (p.and_then(|p| ribbon::RuleLines::parse(&p)), c.and_then(|c| nocturne_model::NodeColor::parse(&c))))
+                .map(|(p, c)| (p.and_then(|p| ribbon::RuleLines::parse(&p)), c.and_then(|c| nocturne_model::PaperColor::parse(&c))))
                 .unwrap_or((None, None));
             let attachments = nocturne_store::assets::list(dir);
             let page_body = page.body.clone();
@@ -6021,7 +6021,6 @@ impl NocturneApp {
             ribbon::Act::BetaHelp => self.dialog = Some(Dialog::Beta(beta::Panel::Guide)),
             ribbon::Act::BetaUpdates => self.dialog = Some(Dialog::Beta(beta::Panel::Updates)),
             ribbon::Act::Recovery => self.open_recovery(false),
-            ribbon::Act::CanvasSettings => self.open_canvas_settings(),
             ribbon::Act::Study => {
                 self.study_mode("open");
             }
@@ -6135,10 +6134,13 @@ impl NocturneApp {
             ribbon::Act::RuleLines(r) => {
                 // The paper is the page's own, as OneNote's rule lines are. The window's
                 // own setting stays as what a page with none of its own is drawn on.
-                self.rules = r;
-                let _ = self.session.settings.set("rule_lines", r.id());
                 if self.editor.is_some() {
-                    self.set_page_appearance(Some(r), None);
+                    if !self.set_page_appearance(Some(r), None) {
+                        return;
+                    }
+                } else {
+                    self.rules = r;
+                    let _ = self.session.settings.set("rule_lines", r.id());
                 }
                 self.say(match r {
                     ribbon::RuleLines::None => crate::tl_id!("ui.no_lines_behind_the_page").to_string(),
@@ -6216,15 +6218,10 @@ impl NocturneApp {
             ribbon::Act::ToggleMinimap => self.set_minimap_mode(if self.minimap_visible_now() { "hidden" } else { "expanded" }),
             ribbon::Act::ToggleTabletTools => self.set_tools_minimized(!self.tools_minimized()),
             ribbon::Act::CanvasLayout(layout) => {
-                if let Some(path) = self.editor.as_ref().map(|ed| path_str(&ed.dir)) {
-                    self.save_now();
-                    if self.run("page.canvas_layout", &params(&[("path", &path), ("layout", layout.id())])).is_some()
-                        && let Some(ed) = self.editor.as_mut()
-                    {
-                        ed.canvas_layout = layout;
-                        self.sync_dirty_since_last = true;
-                        self.last_local_edit_at = Some(Instant::now());
-                    }
+                if self.write_paper_setting("page.canvas_layout", &[("layout", layout.id())])
+                    && let Some(ed) = self.editor.as_mut()
+                {
+                    ed.canvas_layout = layout;
                 }
             }
             ribbon::Act::FloatingPencils => self.move_pencil_case("floating"),
@@ -6415,24 +6412,28 @@ impl NocturneApp {
             ribbon::Act::TableAlign(align) => self.align_table_cells(align),
             ribbon::Act::TableShade(shade) => self.shade_table_cells(shade),
             ribbon::Act::RuleColour(c) => {
-                let Some(ed) = self.editor.as_mut() else {
-                    self.say(crate::tl_id!("ui.open_a_page_first"));
+                if !self.write_paper_setting("page.paper", &[("rules", c.map(nocturne_model::NodeColor::id).unwrap_or("none"))]) {
                     return;
-                };
-                ed.rule_colour = c;
-                let path = path_str(&ed.dir);
-                self.run("page.paper", &params(&[("path", &path), ("rules", c.map(nocturne_model::NodeColor::id).unwrap_or("none"))]));
+                }
+                if let Some(ed) = self.editor.as_mut() {
+                    ed.rule_colour = c;
+                }
                 self.say(match c {
                     Some(c) => crate::i18n::format_message_id("ui.the_lines_are_colour", &[("colour", &crate::tl!(c.label()).to_lowercase())]),
                     None => crate::tl_id!("ui.the_lines_are_the_theme_s_own_colour").to_string(),
                 });
             }
             ribbon::Act::PageColour(c) => {
-                self.set_page_appearance(None, Some(c));
+                if !self.set_page_appearance(None, Some(c)) {
+                    return;
+                }
                 self.say(match c {
                     Some(c) => {
-                        let colour = crate::tl!(c.label());
-                        crate::i18n::format_message_id("ui.the_page_is_colour", &[("colour", &colour.to_lowercase())])
+                        let colour = match c {
+                            nocturne_model::PaperColor::Named(c) => crate::tl!(c.label()).to_lowercase(),
+                            nocturne_model::PaperColor::Rgb(..) => c.id(),
+                        };
+                        crate::i18n::format_message_id("ui.the_page_is_colour", &[("colour", &colour)])
                     }
                     None => crate::tl_id!("ui.the_page_is_the_theme_s_own_colour").to_string(),
                 });
@@ -7191,31 +7192,51 @@ impl NocturneApp {
 
     /// Gives the open page its own paper, its own colour, or both, and writes them into
     /// the page's file. `None` for either leaves that one as it is.
-    fn set_page_appearance(&mut self, paper: Option<ribbon::RuleLines>, colour: Option<Option<nocturne_model::NodeColor>>) {
-        let Some(ed) = self.editor.as_mut() else {
-            self.say("Open a page first");
-            return;
+    fn set_page_appearance(&mut self, paper: Option<ribbon::RuleLines>, colour: Option<Option<nocturne_model::PaperColor>>) -> bool {
+        // A page from another editor or a newer release may have a pattern or
+        // colour we cannot display. Never rewrite a field the user didn't edit.
+        let mut fields = Vec::with_capacity(2);
+        if let Some(rule) = paper {
+            fields.push(("paper", if rule == ribbon::RuleLines::None { "blank" } else { rule.id() }));
+        }
+        let value = colour.flatten().map(nocturne_model::PaperColor::id);
+        if colour.is_some() {
+            fields.push(("color", value.as_deref().unwrap_or("none")));
+        }
+        if !self.write_paper_setting("page.paper", &fields) {
+            return false;
+        }
+        if let Some(ed) = self.editor.as_mut() {
+            if let Some(rule) = paper {
+                ed.paper = Some(rule);
+            }
+            if let Some(c) = colour {
+                ed.colour = c;
+            }
+        }
+        true
+    }
+
+    /// Drain pending writes first. Only show and sync a new appearance after
+    /// the page on disk has accepted it.
+    fn write_paper_setting(&mut self, command: &str, values: &[(&str, &str)]) -> bool {
+        let Some(ed) = self.editor.as_ref() else {
+            self.say(crate::tl_id!("ui.open_a_page_first"));
+            return false;
         };
-        if let Some(p) = paper {
-            ed.paper = Some(p);
+        let path = path_str(&ed.dir);
+        self.save_now();
+        if self.editor.as_ref().is_none_or(|ed| ed.dirty_since.is_some()) {
+            return false;
         }
-        if let Some(c) = colour {
-            ed.colour = c;
+        let mut pairs = values.to_vec();
+        pairs.push(("path", &path));
+        if self.run(command, &params(&pairs)).is_none() {
+            return false;
         }
-        let (path, paper, colour) = (path_str(&ed.dir), ed.paper, ed.colour);
-        let pairs: Vec<(&str, &str)> = vec![
-            ("path", path.as_str()),
-            (
-                "paper",
-                match paper {
-                    Some(ribbon::RuleLines::None) => "blank",
-                    Some(rule) => rule.id(),
-                    None => "none",
-                },
-            ),
-            ("color", colour.map(nocturne_model::NodeColor::id).unwrap_or("none")),
-        ];
-        self.run("page.paper", &params(&pairs));
+        self.sync_dirty_since_last = true;
+        self.last_local_edit_at = Some(Instant::now());
+        true
     }
 
     /// Takes the page back to how it was before the last change, or forward again.
@@ -9229,7 +9250,7 @@ impl NocturneApp {
         let mut close_clicked = false;
         let res = crate::modal::Modal::new("theme-chooser-modal", crate::tl_id!("ui.theme"))
             .backdrop_id("theme-chooser-modal-backdrop")
-            .width(430.0)
+            .width(484.0)
             .show_with_footer(
                 ctx,
                 &tokens,
@@ -10466,9 +10487,11 @@ impl NocturneApp {
         }
         if self.fit_page_width {
             let width = ui.available_width();
+            let sheet = self.editor.as_ref().and_then(|ed| crate::canvas_paper::sheet_size(ed.canvas_layout));
+            let (width, reference) = sheet.filter(|_| !in_scratchpad).map_or((width, 780.0), |size| ((width - 16.0).max(1.0), size.x));
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             let percent =
-                (width / 780.0 * 100.0).round().clamp(crate::touch_ux::MIN_ZOOM_PERCENT as f32, crate::touch_ux::MAX_ZOOM_PERCENT as f32) as u32;
+                (width / reference * 100.0).round().clamp(crate::touch_ux::MIN_ZOOM_PERCENT as f32, crate::touch_ux::MAX_ZOOM_PERCENT as f32) as u32;
             self.set_zoom_percent(percent);
             self.fit_page_width = false;
         }
@@ -10482,9 +10505,7 @@ impl NocturneApp {
         // The grid a moved or resized box snaps to: the paper's own lines, or 12 points on plain
         // paper. None while snapping is off (issue #79).
         let snap = self.snap_to_grid.then(|| if rules.on() { rules.step() } else { PLAIN_SNAP_STEP });
-        // The wash behind this page, if it carries a colour: a pale tint of it over the
-        // page's own background, so the words keep their contrast whatever is chosen.
-        let page_colour = self.editor.as_ref().and_then(|e| e.colour).map(|c| crate::theme::page_wash(&self.tokens, Some(c)));
+        let page_colour = self.editor.as_ref().filter(|_| !in_scratchpad).and_then(|e| e.colour);
         // What the title area is showing, so the page's words do not say it again.
         let shown_title = self.editor.as_ref().map(|e| e.title.clone()).unwrap_or_default();
         let mut toggle_source = false;
@@ -10571,7 +10592,8 @@ impl NocturneApp {
                             follow: &mut Option<String>,
                             rename: &mut Option<String>| {
                 let viewport = ui.available_rect_before_wrap().shrink2(vec2(0.0, 1.0));
-                if wide || ed.canvas_layout != nocturne_store::page::CanvasLayout::Infinite {
+                let tokens = crate::theme::paper_tokens(&tokens, page_colour);
+                if wide || page_colour.is_some() || ed.canvas_layout != nocturne_store::page::CanvasLayout::Infinite {
                     let visible = viewport.with_max_y(viewport.max.y.max(ui.clip_rect().max.y));
                     let painter = ui.painter_at(visible);
                     let lines = crate::theme::rule_lines_in(&tokens, ed.rule_colour);
@@ -10583,14 +10605,15 @@ impl NocturneApp {
                             origin,
                             zoom_scale,
                             sheet,
+                            viewport.top() + self.canvas_pan.y,
                             rules,
                             lines,
-                            page_colour.unwrap_or(tokens.editor),
+                            tokens.editor,
                             &tokens,
                         );
                     } else {
-                        if let Some(wash) = page_colour {
-                            painter.rect_filled(viewport, 0.0, wash);
+                        if page_colour.is_some() {
+                            painter.rect_filled(visible, 0.0, tokens.editor);
                         }
                         if rules.on() {
                             crate::ribbon::paint_paper_canvas(&painter, viewport, rules, zoom_scale, origin, lines.0, lines.1);
@@ -10599,12 +10622,28 @@ impl NocturneApp {
                 }
                 let content_rect = viewport.translate(self.canvas_pan);
                 ui.scope_builder(egui::UiBuilder::new().id_salt("page-canvas-content").max_rect(content_rect), |ui| {
+                    // TextEdit, plain paragraphs and disclosure arrows read the local
+                    // visuals directly. Keep these in sync with headings and handwritten ink.
+                    if page_colour.is_some() {
+                        let visuals = ui.visuals_mut();
+                        *visuals = tokens.visuals();
+                        visuals.override_text_color = Some(tokens.text);
+                        visuals.text_cursor.stroke.color = tokens.accent_text;
+                        visuals.selection.bg_fill = tokens.selection;
+                        visuals.selection.stroke.color = tokens.text;
+                    }
                     // Which way lines fall when they say nothing themselves: the page's own
                     // direction, if the writer gave it one.
                     let page_dir = ed.page_dir;
                     let available_width = ui.available_width();
                     let page_column = 780.0 * zoom_scale;
-                    let margin = if wide { ((available_width - page_column) / 2.0).clamp(8.0, 127.0) } else { 0.0 };
+                    let surface = crate::canvas_paper::sheet_size(ed.canvas_layout).filter(|_| !in_scratchpad);
+                    let margin = if wide {
+                        let suggested=surface.map_or((available_width-page_column)/2.0,|size| {
+                            (available_width-size.x*zoom_scale)/2.0+22.0*zoom_scale
+                        });
+                        suggested.clamp(8.0,127.0)
+                    } else {0.0};
                     #[allow(clippy::cast_possible_truncation)]
                     let margin_i8 = margin.round() as i8;
                     egui::Frame::NONE.inner_margin(egui::Margin { left: margin_i8, right: margin_i8, top: 4, bottom: 8 }).show(ui, |ui| {
@@ -13858,7 +13897,7 @@ impl NocturneApp {
             // The paper behind the pages, as the View tab's gallery sets it.
             "paper": self.paper_now().id(),
             "ruleColour": self.editor.as_ref().and_then(|e| e.rule_colour).map(nocturne_model::NodeColor::id),
-            "pageColour": self.editor.as_ref().and_then(|e| e.colour).map(nocturne_model::NodeColor::id),
+            "pageColour": self.editor.as_ref().and_then(|e| e.colour).map(nocturne_model::PaperColor::id),
             // The pen the Draw tab is set to, and the drawing it writes in.
             "ink": {
                 "pointer": self.pointer.id(),
@@ -14311,9 +14350,10 @@ fn theme_swatch(ui: &mut Ui, theme: Theme, selected: bool, featured: bool) -> eg
     if featured {
         // A sample of the actual paper, side panel, accent and heading contrast.
         let card = rect.shrink(2.0);
-        painter.rect_filled(card, 11, t.editor);
+        let radius = t.radius(11);
+        painter.rect_filled(card, radius, t.editor);
         let side = card.with_max_x(card.left() + 22.0);
-        painter.rect_filled(side, egui::CornerRadius { nw: 11, sw: 11, ..Default::default() }, t.panel);
+        painter.rect_filled(side, egui::CornerRadius { nw: radius, sw: radius, ..Default::default() }, t.panel);
         painter.rect_filled(egui::Rect::from_center_size(side.center(), vec2(12., 22.)), 6, t.accent);
         let at = egui::pos2(side.right() + 9.0, c.y);
         let label = crate::tl!(theme.accent.label());
@@ -14322,7 +14362,7 @@ fn theme_swatch(ui: &mut Ui, theme: Theme, selected: bool, featured: bool) -> eg
         let galley = painter.layout_job(line);
         painter.galley(at - vec2(0., galley.size().y * 0.5), galley, t.strong);
         let edge = if selected { (2.5, t.accent) } else { (1.0, t.border_subtle) };
-        painter.rect_stroke(card, 11, edge, egui::StrokeKind::Inside);
+        painter.rect_stroke(card, radius, edge, egui::StrokeKind::Inside);
     } else {
         painter.circle_filled(c, 14., t.panel);
         painter.circle_stroke(c, 14., egui::Stroke::new(if selected { 3. } else { 1.5 }, t.accent));
@@ -14516,13 +14556,22 @@ fn first_page_under(tree: &[Node], at: &Path) -> Option<PathBuf> {
     first_page(std::slice::from_ref(node), &node.path)
 }
 
-/// Keep the four signature palettes visible, then offer every other mode and accent.
+/// Keep the signature palettes visible, then offer every other mode and accent.
 fn theme_grid(ui: &mut Ui, current: Theme, pick: &mut Option<(Mode, Accent)>, follow: &mut bool) {
-    let width = ui.available_width().min(402.).min((ui.ctx().content_rect().width() - 60.).max(160.));
+    let width = ui.available_width().min(448.).min((ui.ctx().content_rect().width() - 60.).max(160.));
     ui.set_width(width);
     let presets = [(Mode::Light, [Accent::Ivory, Accent::Glacier]), (Mode::Dark, [Accent::Midnight, Accent::Graphite])];
     egui::ScrollArea::vertical().id_salt("theme-options").max_height((ui.ctx().content_rect().height() - 190.).max(135.)).show(ui, |ui| {
         ui.set_width(width);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            for (mode, accent) in [(Mode::Light, Accent::Notion), (Mode::Dark, Accent::Obsidian)] {
+                let theme = Theme { mode, accent };
+                if theme_swatch(ui, theme, current == theme, true).clicked() {
+                    *pick = Some((mode, accent));
+                }
+            }
+        });
         for (mode, accents) in presets {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
@@ -14539,7 +14588,10 @@ fn theme_grid(ui: &mut Ui, current: Theme, pick: &mut Option<(Mode, Accent)>, fo
             ui.label(egui::RichText::new(crate::tl!(mode.label())).strong());
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
-                for accent in Accent::ALL.into_iter().filter(|a| !featured.contains(a)) {
+                for accent in Accent::ALL
+                    .into_iter()
+                    .filter(|a| !featured.contains(a) && !matches!((mode, *a), (Mode::Light, Accent::Notion) | (Mode::Dark, Accent::Obsidian)))
+                {
                     let theme = Theme { mode, accent };
                     if theme_swatch(ui, theme, theme == current, false).clicked() {
                         *pick = Some((mode, accent));

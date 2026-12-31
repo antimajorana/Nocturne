@@ -11,6 +11,7 @@ enum Panel {
     Template,
     Recents,
     Layout,
+    CustomColour,
     Safety,
 }
 
@@ -61,7 +62,8 @@ pub(super) fn popup(ui: &Ui, more: &egui::Response, left: f32, input: &StudioTop
                     section_header(ui, &mut panel, t);
                 }
                 match previous {
-                    Panel::Template => paper(ui, input, out, t),
+                    Panel::Template => paper(ui, input, out, &mut panel, t),
+                    Panel::CustomColour => custom_colour(ui, input, out, t),
                     Panel::Safety => safety(ui, input, out, t),
                     Panel::Recents => recents(ui, input, out, t),
                     Panel::Layout => crate::ribbon::canvas_layout_choices(ui, input.view.canvas_layout, &mut out.acts),
@@ -125,7 +127,10 @@ fn section_header(ui: &mut Ui, panel: &mut Panel, t: &Tokens) {
         return;
     }
     let (parent, title) = match panel {
-        Panel::Layout => (Panel::View, crate::tl_id!("ui.canvas_layout")),
+        Panel::Layout => {
+            (ui.ctx().data(|d| d.get_temp::<Panel>(Id::new("canvas-layout-parent"))).unwrap_or(Panel::View), crate::tl_id!("ui.canvas_layout"))
+        }
+        Panel::CustomColour => (Panel::Template, crate::tl_id!("ui.paper_custom_colour")),
         Panel::Template => (Panel::Page, crate::tl_id!("ui.paper_title")),
         Panel::Safety => (Panel::Page, crate::tl_id!("ui.folio.notebook_safety")),
         _ => (Panel::Page, crate::tl_id!("ui.recent_pages")),
@@ -245,10 +250,6 @@ fn safety(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, t:
 }
 
 fn view(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, panel: &mut Panel, t: &Tokens) {
-    if row(ui, Icon::Settings, crate::tl_id!("ui.folio.settings"), t) {
-        out.acts.push(Act::CanvasSettings);
-        ui.close();
-    }
     if input.view.has_page && !input.show_source {
         ui.horizontal(|ui| {
             if studio_icon_btn(ui, Icon::Minus, false, true, crate::tl_id!("ui.zoom_out"), t).clicked() {
@@ -294,6 +295,7 @@ fn view(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, pane
             ui.close();
         }
         if button_row(ui, Icon::Page, crate::tl_id!("ui.canvas_layout"), t, true) {
+            ui.ctx().data_mut(|d| d.insert_temp(Id::new("canvas-layout-parent"), Panel::View));
             *panel = Panel::Layout;
         }
         ui.separator();
@@ -420,27 +422,50 @@ fn heading(ui: &mut Ui, text: &str, t: &Tokens) {
     ui.add_space(8.0);
 }
 
-fn paper(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, t: &Tokens) {
-    let tray = egui::Frame::NONE.fill(t.surface_elevated).corner_radius(16).inner_margin(8);
+fn paper(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, panel: &mut Panel, t: &Tokens) {
+    use nocturne_model::PaperColor::{Named, Rgb};
+    let tray = egui::Frame::NONE.fill(t.surface_elevated).corner_radius(t.radius(16)).inner_margin(8);
     heading(ui, crate::tl_id!("ui.colours"), t);
     tray.show(ui, |ui| {
-        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-        let width = ((ui.available_width() - 2.0) / 5.0).floor().max(STUDIO_TARGET);
-        for colours in [
-            [None, Some(NodeColor::Yellow), Some(NodeColor::Gray), Some(NodeColor::Blue), Some(NodeColor::Teal)],
-            [Some(NodeColor::Purple), Some(NodeColor::Green), Some(NodeColor::Orange), Some(NodeColor::Red), Some(NodeColor::Magenta)],
-        ] {
-            ui.horizontal_wrapped(|ui| {
-                for colour in colours {
-                    let name = colour.map_or_else(|| crate::tl_id!("ui.paper_default"), |c| crate::tl!(c.label()));
+        ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+        let choices = [
+            None,
+            Some(Rgb(255, 255, 255)),
+            Some(Rgb(0, 0, 0)),
+            Some(Named(NodeColor::Gray)),
+            Some(Named(NodeColor::Yellow)),
+            Some(Named(NodeColor::Orange)),
+            Some(Named(NodeColor::Red)),
+            Some(Named(NodeColor::Magenta)),
+            Some(Named(NodeColor::Purple)),
+            Some(Named(NodeColor::Blue)),
+            Some(Named(NodeColor::Teal)),
+            Some(Named(NodeColor::Green)),
+        ];
+        let cols = [6, 4, 3, 2, 1].into_iter().find(|n| *n as f32 * STUDIO_TARGET <= ui.available_width()).unwrap_or(1);
+        let width = (ui.available_width() / cols as f32).floor().max(STUDIO_TARGET);
+        for row in choices.chunks(cols) {
+            ui.horizontal(|ui| {
+                for &colour in row {
+                    let name = match colour {
+                        None => crate::tl_id!("ui.paper_default"),
+                        Some(Named(c)) => crate::tl!(c.label()),
+                        Some(Rgb(0, 0, 0)) => crate::tl_id!("ui.paper_black"),
+                        Some(Rgb(..)) => crate::tl_id!("ui.paper_white"),
+                    };
                     let selected = input.view.page_colour == colour;
                     let (rect, r) = ui.allocate_exact_size(vec2(width, STUDIO_TARGET), Sense::click());
                     r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, name));
                     let fill = crate::theme::page_wash(t, colour);
                     let edge = if r.has_focus() || r.hovered() { t.accent } else { t.border_subtle };
-                    ui.painter().circle(rect.center(), 16.0, fill, (1.0, edge));
-                    if selected {
-                        ui.painter().circle_stroke(rect.center(), 12.0, (2.5, t.accent));
+                    let center = rect.center();
+                    ui.painter().circle(center, 14.0, fill, (1., edge));
+                    if colour.is_none() {
+                        let left = rect.with_max_x(center.x).intersect(ui.clip_rect());
+                        ui.painter().with_clip_rect(left).circle_filled(center, 13.5, t.text);
+                    }
+                    if selected || r.has_focus() {
+                        ui.painter().circle_stroke(center, 18., (2., t.accent_text));
                     }
                     if r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(name).clicked() {
                         out.acts.push(Act::PageColour(colour));
@@ -449,6 +474,18 @@ fn paper(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, t: 
             });
         }
     });
+    if button_row(ui, Icon::Pen, crate::tl_id!("ui.paper_custom_colour"), t, true) {
+        let colour = crate::theme::page_wash(t, input.view.page_colour);
+        ui.ctx().data_mut(|d| {
+            d.remove::<(nocturne_ink::Rgb, String)>(Id::unique("paper-colour-picker").with("hex-state"));
+            d.insert_temp(Id::new("paper-colour-draft"), nocturne_ink::Rgb(colour.r(), colour.g(), colour.b()));
+        });
+        *panel = Panel::CustomColour;
+    }
+    if button_row(ui, Icon::Page, crate::tl_id!("ui.canvas_layout"), t, true) {
+        ui.ctx().data_mut(|d| d.insert_temp(Id::new("canvas-layout-parent"), Panel::Template));
+        *panel = Panel::Layout;
+    }
     heading(ui, crate::tl_id!("ui.paper_lines"), t);
     tray.show(ui, |ui| {
         ui.spacing_mut().item_spacing = vec2(8.0, 4.0);
@@ -465,7 +502,8 @@ fn paper(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, t: 
                     let tile = rect.with_max_y(rect.bottom() - 34.0).shrink(1.0);
                     let edge = if r.hovered() || r.has_focus() || selected { t.accent } else { t.border_subtle };
                     ui.painter().rect_filled(tile, 5, crate::theme::page_wash(t, input.view.page_colour));
-                    crate::ribbon::paint_paper(ui.painter(), tile.shrink(2.0), rules, 0.46, t.rule_line, t.rule_line_strong);
+                    let paper_tokens = crate::theme::paper_tokens(t, input.view.page_colour);
+                    crate::ribbon::paint_paper(ui.painter(), tile.shrink(2.0), rules, 0.46, paper_tokens.rule_line, paper_tokens.rule_line_strong);
                     ui.painter().rect_stroke(tile, 5, (if selected { 2.0 } else { 1.0 }, edge), StrokeKind::Inside);
                     let fg = if selected { t.btn_primary_text } else { t.text };
                     let text = ui.painter().layout(label.to_string(), egui::FontId::proportional(15.0), fg, w - 10.0);
@@ -481,12 +519,28 @@ fn paper(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, t: 
             });
         }
     });
+}
 
-    if row(ui, Icon::Bars, crate::tl_id!("ui.studio_cycle_paper_lines"), t) {
-        out.paper = Some(match input.view.rules {
-            RuleLines::None => RuleLines::College,
-            RuleLines::College => RuleLines::GridMedium,
-            _ => RuleLines::None,
-        });
+fn custom_colour(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, t: &Tokens) {
+    let key = Id::new("paper-colour-draft");
+    let initial = crate::theme::page_wash(t, input.view.page_colour);
+    let mut draft = ui.ctx().data(|d| d.get_temp::<nocturne_ink::Rgb>(key)).unwrap_or(nocturne_ink::Rgb(initial.r(), initial.g(), initial.b()));
+    let (next, valid) = crate::ink_color::show_rgb_picker_checked(ui, Id::unique("paper-colour-picker"), draft, t);
+    if let Some(next) = next {
+        draft = next;
+        ui.ctx().data_mut(|d| d.insert_temp(key, draft));
+    }
+    if !valid {
+        ui.colored_label(t.warn, crate::tl_id!("ui.paper_invalid_hex"));
+    }
+    if ui
+        .add_enabled_ui(valid, |ui| {
+            ui.add_sized(vec2(ui.available_width(), STUDIO_TARGET), egui::Button::new(crate::tl_id!("ui.paper_apply_colour")))
+        })
+        .inner
+        .clicked()
+    {
+        out.acts.push(Act::PageColour(Some(nocturne_model::PaperColor::Rgb(draft.0, draft.1, draft.2))));
+        ui.close();
     }
 }

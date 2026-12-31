@@ -7,7 +7,6 @@ pub(super) fn catalogue(ui: &mut Ui, query: &str, page: bool, editable: bool, so
     let source_label = if source { tl_id!("ui.hide_the_page_source") } else { tl_id!("ui.show_the_page_source") };
     let actions = [
         (tl_id!("ui.settings"), "View", Act::Options, true),
-        (tl_id!("ui.folio.settings"), "View", Act::CanvasSettings, true),
         (tl_id!("ui.research.math_symbols"), "Insert", Act::MathSymbols, editable),
         (tl_id!("ui.beta.help"), "Help", Act::BetaHelp, true),
         (tl_id!("ui.beta.updates"), "Help", Act::BetaUpdates, true),
@@ -45,7 +44,8 @@ pub(super) fn catalogue(ui: &mut Ui, query: &str, page: bool, editable: bool, so
     let mut matched = false;
     for (label, category, action, available) in actions {
         let translated = crate::tl!(category);
-        if available && search_matches(query, &[label, translated]) {
+        let alias = if matches!(action, Act::Options) { tl_id!("ui.folio.settings") } else { "" };
+        if available && search_matches(query, &[label, translated, alias]) {
             matched = true;
             let title = label.replace('\n', " ");
             let button = egui::Button::new(title).frame(false).min_size(vec2(ui.available_width(), 44.0)).wrap();

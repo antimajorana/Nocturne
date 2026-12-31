@@ -82,7 +82,7 @@ pub fn show_header_pill(
                 .fill(crate::app::folio::surface(ctx, t))
                 .stroke((1.0, crate::theme::mix(t.surface_elevated, t.border_subtle, 0.62)))
                 .shadow(shadow)
-                .corner_radius(24)
+                .corner_radius(t.radius(24))
                 .inner_margin(egui::Margin::symmetric(5, 1))
                 .show(ui, |ui| show_header(ui, width, input, search, focus_search, &quiet_tokens))
                 .inner

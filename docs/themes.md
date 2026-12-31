@@ -1,35 +1,32 @@
 # Themes
 
-Last reviewed: 2026-11-22.
+Last reviewed on 31 December 2026.
 
-Nocturne has 14 themes: **light and dark**, each with **seven accents**:
+Nocturne offers 13 palettes in light and dark modes for 26 combinations.
 
 | Accent | Light accent | Dark accent | Surfaces |
 |---|---|---|---|
-| Default | Nocturne ultramarine | starlight periwinkle | starlight / midnight-navy |
+| Default | crimson | periwinkle | white / midnight navy |
 | Red | crimson | salmon | clean charcoal / tinted red paper |
 | Green | forest green | mint | clean charcoal / tinted green paper |
 | Yellow | dark amber | warm yellow | clean charcoal / tinted yellow paper |
 | Blue | cobalt blue | sky | clean charcoal / tinted blue paper |
 | Gray | slate | light slate | true neutral alabaster / charcoal |
 | Purple | purple | lighter purple | clean charcoal / tinted purple paper |
+| Ivory | burgundy | rose | warm ivory / dark plum |
+| Glacier | blue | ice blue | pale blue / slate |
+| Midnight | purple | lavender | cool gray / dark violet |
+| Graphite | gray | silver | stone / charcoal |
+| Notion | blue | pale blue | white / soft black |
+| Obsidian | purple | lavender | pearl / graphite |
 
-`Default` preserves Nocturne's signature starlight (light) and midnight-navy (dark) surfaces.
-`Gray` uses true neutral alabaster and charcoal surfaces with no navy bias. Chromatic accents
-(`Red`, `Green`, `Yellow`, `Blue`, `Purple`) blend cleanly from neutral paper and dark charcoal
-so warm and cool dark hues never muddy into navy.
+## Choosing a theme
 
-## The switcher
+Open **… > View > Theme**. A swatch chooses a specific light or dark palette. **Follow the system light or dark setting** keeps the palette and changes its mode as the system changes. Nocturne saves the selection on the device under `theme_mode` and `theme_accent`.
 
-The title band, at the top right beside Search, has a **Theme: Light Default** button. It opens a grid of 14 swatches (a light row
-and a dark row, seven accents each) and a switch, **Follow the system light or dark setting**.
-Each swatch shows the theme's surface colour ringed and dotted in its accent. A swatch names a
-mode, so clicking one picks that mode and turns the switch off. The switch is the way back to
-following the system. (Until 2026-10-17 a swatch changed only the accent while the switch was
-on, so picking "Dark Default" on a light desktop did nothing visible. That was a bug.)
+The Notion and Obsidian presets change the rounding of menus, dialogs, toolbars and library controls. The Notion preset also reduces shadows. The presets keep the same touch targets, text metrics and ink coordinates.
 
-The choice is saved in the settings file (`theme_mode`: `light`, `dark` or `system`;
-`theme_accent`) outside any notebook, and is restored at the next start.
+**Default paper** follows the interface. An explicit background persists on the page through light and dark mode changes. Named page colours use fixed tints. Exact colours use six-digit RGB values in the existing page colour metadata, quoted in Markdown front matter. The editor picks contrasting text and lines for the paper. Neither choice changes the original ink.
 
 ## How colours, radii, and elevation are made
 
@@ -85,7 +82,7 @@ must be visible on the page but must never compete with the writing on top of it
 
 The unit tests `every_theme_is_readable`, `visuals_follow_the_tokens`,
 `gray_is_true_neutral_and_default_preserves_midnight_navy`, and
-`every_mark_meets_wcag_non_text_contrast_in_all_fourteen_themes` verify all 14 themes.
+`every_mark_meets_wcag_non_text_contrast_in_all_fourteen_themes` verify all 26 themes.
 
 ## Adding or changing a theme
 

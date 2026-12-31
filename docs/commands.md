@@ -257,7 +257,7 @@ Choose the canvas layout for a page.
 Parameters:
 
 - path (required): the page
-- layout (optional): infinite, portrait, or landscape. Omit to read the current layout
+- layout (optional): infinite, portrait, landscape, letter-portrait, letter-landscape, a3-portrait, a3-landscape, square, or widescreen. Omit to read the current layout
 
 ## `page.paper`
 
@@ -267,8 +267,8 @@ Parameters:
 
 - path (required): the page
 - paper (optional): none (inherit), blank, dots, narrow, college, standard, wide, grid-small, grid-medium, grid-large, grid-huge, craft-lines, craft-grid
-- color (optional): purple, blue, teal, green, yellow, orange, red, magenta, gray, or none
-- rules (optional): the colour of the rule and grid lines, one of the same colours, or none for the theme's own grey. Without paper or color, the page's own are reported, followed by the lines' colour when it has one
+- color (optional): purple, blue, teal, green, yellow, orange, red, magenta, gray, #RRGGBB for an exact paper colour, or none for the theme
+- rules (optional): the colour of the rule and grid lines, one of the named colours, or none for the theme's own grey. Without paper or color, the page's own are reported, followed by the lines' colour when it has one
 
 ## `page.columns`
 

@@ -345,7 +345,7 @@ fn page_cards_preserve_spaces_in_multi_word_titles_and_render_cached_ink_and_tex
     assert_eq!(spring_strokes, 0);
 
     let themes = Theme::all();
-    assert_eq!(themes.len(), 22);
+    assert_eq!(themes.len(), 26);
     for theme in themes {
         h.state_mut().set_theme(theme);
         steps(&mut h, 2);

@@ -105,7 +105,7 @@ pub fn show_pencil_pill_with_history(
             let frame = egui::Frame::NONE
                 .fill(crate::app::folio::surface(ctx, t))
                 .stroke(Stroke::new(1.0, t.border))
-                .corner_radius(CornerRadius::same(if popover_open { RADIUS_POPUP } else { RADIUS_PILL }))
+                .corner_radius(CornerRadius::same(t.radius(if popover_open { RADIUS_POPUP } else { RADIUS_PILL })))
                 .shadow(if popover_open { t.shadow_popup() } else { t.shadow_floating() })
                 .inner_margin(egui::Margin { left: if vertical { 8 } else { 10 }, right: if vertical { 8 } else { 10 }, top: 6, bottom: 6 });
             frame.show(ui, |ui| {
