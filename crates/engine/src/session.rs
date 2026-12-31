@@ -199,7 +199,8 @@ impl Session {
         Ok(())
     }
 
-    pub(crate) fn relocate_favourite_paths(&mut self, from: &Path, to: &Path) {
+    /// Follows a page or container move so its favourite paths still resolve.
+    pub fn relocate_favourite_paths(&mut self, from: &Path, to: &Path) {
         let mut changed = false;
         for favourite in &mut self.favourite_pages {
             if let FavouritePage::LegacyPath(path) = favourite

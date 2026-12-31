@@ -75,35 +75,33 @@ fn ingest_directory(inbox: &Path, session: &mut Session, report: &mut IngestRepo
     }
 }
 
-/// Imports a PDF using the editor that renders and stores printout pages.
-pub fn import_printout(inbox: &Path, file: &Path, app: &mut NocturneApp) -> IngestReport {
-    let mut report = IngestReport::default();
-    app.save_page_now();
-    if app.is_dirty() {
-        return report;
-    }
+/// Queues a shared document. The Inbox copy remains until the UI reports that every
+/// sheet was saved. No notebook page is created while the preview is loading.
+pub fn queue_printout(inbox: &Path, file: PathBuf, app: &mut NocturneApp, report: &mut IngestReport) {
     let stem = file.file_stem().and_then(OsStr::to_str).unwrap_or_default();
     let title = nocturne_import::clean_title(stem, DEFAULT_NOTE_TITLE);
-    let session = app.session_mut();
-    let format = session.settings.global_format().0;
-    match create_page(session, IMPORTED_SECTION, &title, format) {
-        Ok(page) if app.import_shared_pdf(&page, file) => {
-            report.last_opened = Some(page);
-            if let Err(error) = fs::remove_file(file) {
-                report.notices.push(format!("Imported {title}, but could not remove its Inbox copy: {error}."));
+    match ensure_quick_notes_section(app.session_mut(), IMPORTED_SECTION) {
+        Ok(section) => app.queue_shared_pdf(section, title, file),
+        Err(reason) => quarantine_with_notice(inbox, &file, &reason, report),
+    }
+}
+
+pub fn finish_printouts(inbox: &Path, app: &mut NocturneApp) -> IngestReport {
+    let mut report = IngestReport::default();
+    for completion in app.take_shared_pdf_completions() {
+        let source_is_current = completion.source_is_current();
+        match completion.result {
+            Ok(Some(page)) => {
+                report.last_opened = Some(page);
+                if source_is_current && let Err(error) = fs::remove_file(&completion.source) {
+                    report.notices.push(format!("Could not remove the imported PDF's Inbox copy: {error}."));
+                }
             }
+            // The Inbox copy is still available if the user retries the import.
+            Ok(None) => {}
+            Err(reason) if source_is_current => quarantine_with_notice(inbox, &completion.source, &reason, &mut report),
+            Err(_) => {}
         }
-        Ok(page) => {
-            let reason = app.status().to_owned();
-            app.close_to_library();
-            let session = app.session_mut();
-            if let Err(error) = ops::delete_node(session.root(), &page) {
-                report.notices.push(format!("Could not remove the incomplete printout page: {error}."));
-            }
-            session.refresh();
-            quarantine_with_notice(inbox, file, &reason, &mut report);
-        }
-        Err(reason) => quarantine_with_notice(inbox, file, &reason, &mut report),
     }
     report
 }
@@ -414,19 +412,55 @@ mod tests {
         assert_eq!(ingest_inbox(&inbox, &mut session), IngestReport::default());
     }
 
+    const SAMPLE_PDF: &[u8] = b"%PDF-1.4\n1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n2 0 obj\n<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj\n3 0 obj\n<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]/Contents 4 0 R/Resources<<>>>>\nendobj\n4 0 obj\n<</Length 33>>\nstream\n0.8 0.1 0.1 rg 20 20 100 100 re f\nendstream\nendobj\nxref\n0 5\n0000000000 65535 f \n0000000009 00000 n \n0000000054 00000 n \n0000000105 00000 n \n0000000199 00000 n \ntrailer\n<</Root 1 0 R/Size 5>>\nstartxref\n280\n%%EOF\n";
+
+    fn pdf_window(session: Session) -> NocturneApp {
+        session.settings.set("privacy_welcome_seen", "true").expect("skip first-use wizard");
+        NocturneApp::new(session)
+    }
+
+    fn queue_inbox_pdfs(inbox: &Path, app: &mut NocturneApp) {
+        let mut report = ingest_inbox(inbox, app.session_mut());
+        for path in std::mem::take(&mut report.printouts) {
+            queue_printout(inbox, path, app, &mut report);
+        }
+        assert!(report.notices.is_empty(), "{:?}", report.notices);
+    }
+
+    fn render_frame(ctx: &egui::Context, app: &mut NocturneApp, events: Vec<egui::Event>) {
+        let input =
+            egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1024., 768.))), events, ..Default::default() };
+        let mut frame = ctx.run_ui(input, |ui| app.show(ui));
+        frame.textures_delta.clear();
+    }
+
+    fn render_until(ctx: &egui::Context, app: &mut NocturneApp, mut done: impl FnMut(&mut NocturneApp) -> bool) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            render_frame(ctx, app, vec![]);
+            if done(app) {
+                return;
+            }
+            assert!(std::time::Instant::now() < deadline, "timed out waiting for shared PDF completion, status: {}", app.status());
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
     #[test]
     fn shared_pdf_is_saved_as_an_ink_ready_printout() {
         let temp = TempDir::new("ios-inbox-printout");
         let (inbox, session) = test_session(&temp);
         fs::create_dir_all(&inbox).expect("inbox directory");
         let path = inbox.join("Marked document.PDF");
-        let pdf = b"%PDF-1.4\n1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n2 0 obj\n<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj\n3 0 obj\n<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]/Contents 4 0 R/Resources<<>>>>\nendobj\n4 0 obj\n<</Length 33>>\nstream\n0.8 0.1 0.1 rg 20 20 100 100 re f\nendstream\nendobj\nxref\n0 5\n0000000000 65535 f \n0000000009 00000 n \n0000000054 00000 n \n0000000105 00000 n \n0000000199 00000 n \ntrailer\n<</Root 1 0 R/Size 5>>\nstartxref\n280\n%%EOF\n";
+        let pdf = SAMPLE_PDF;
         fs::write(&path, pdf).expect("write sample PDF");
-        let mut app = NocturneApp::new(session);
-        let report = ingest_inbox(&inbox, app.session_mut());
-        assert_eq!(report.printouts.as_slice(), std::slice::from_ref(&path));
+        let mut app = pdf_window(session);
+        queue_inbox_pdfs(&inbox, &mut app);
         assert!(path.exists(), "preserve source until the printout is saved");
-        let page = import_printout(&inbox, &path, &mut app).last_opened.expect("open saved printout");
+        let ctx = egui::Context::default();
+        render_until(&ctx, &mut app, |app| !app.session().tree()[0].children[0].children.is_empty());
+        assert!(path.exists(), "leave the original until the host receives completion");
+        let page = finish_printouts(&inbox, &mut app).last_opened.expect("open saved printout");
         let file_assets =
             fs::read_dir(page.join("assets")).expect("printout assets").map(|entry| entry.expect("asset directory entry").path()).collect::<Vec<_>>();
         assert!(file_assets.iter().any(|asset| fs::read(asset).is_ok_and(|bytes| bytes == pdf)));
@@ -444,11 +478,66 @@ mod tests {
         fs::create_dir_all(&inbox).expect("inbox directory");
         let path = inbox.join("broken.pdf");
         fs::write(&path, b"incomplete document").expect("write broken PDF");
-        let mut app = NocturneApp::new(session);
-        let report = import_printout(&inbox, &path, &mut app);
-        assert!(report.last_opened.is_none());
+        let mut app = pdf_window(session);
+        queue_inbox_pdfs(&inbox, &mut app);
+        let ctx = egui::Context::default();
+        render_until(&ctx, &mut app, |app| !finish_printouts(&inbox, app).notices.is_empty());
         assert_eq!(fs::read(quarantine_dir(&inbox).join("broken.pdf")).expect("quarantined PDF"), b"incomplete document");
         assert!(app.session().tree()[0].children[0].children.is_empty());
+    }
+
+    #[test]
+    fn cancelled_shared_pdf_stays_in_inbox_without_requeueing_on_rescan() {
+        let temp = TempDir::new("ios-inbox-cancel");
+        let (inbox, session) = test_session(&temp);
+        fs::create_dir_all(&inbox).expect("inbox directory");
+        let path = inbox.join("Cancelled.pdf");
+        fs::write(&path, SAMPLE_PDF).expect("source");
+        let mut app = pdf_window(session);
+        let ctx = egui::Context::default();
+        queue_inbox_pdfs(&inbox, &mut app);
+        render_frame(
+            &ctx,
+            &mut app,
+            vec![egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }],
+        );
+        let cancellations = app.take_shared_pdf_completions();
+        assert_eq!(cancellations.len(), 1);
+        assert_eq!(cancellations[0].result.as_ref().expect("cancelled"), &None);
+
+        // These are the same rescans the native host performs on returning to foreground.
+        // Another Escape would produce a second completion if the printout were requeued.
+        for _ in 0..3 {
+            queue_inbox_pdfs(&inbox, &mut app);
+            render_frame(
+                &ctx,
+                &mut app,
+                vec![egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }],
+            );
+            render_frame(&ctx, &mut app, vec![]);
+            assert!(app.take_shared_pdf_completions().is_empty());
+        }
+        assert!(app.session().tree()[0].children[0].children.is_empty());
+        assert_eq!(fs::read(path).expect("original remains available"), SAMPLE_PDF);
+    }
+
+    #[test]
+    fn shared_pdf_completion_preserves_an_external_replacement() {
+        let temp = TempDir::new("ios-inbox-replacement");
+        let (inbox, session) = test_session(&temp);
+        fs::create_dir_all(&inbox).expect("inbox directory");
+        let path = inbox.join("Shared.pdf");
+        fs::write(&path, SAMPLE_PDF).expect("source");
+        let mut app = pdf_window(session);
+        let ctx = egui::Context::default();
+        queue_inbox_pdfs(&inbox, &mut app);
+        render_until(&ctx, &mut app, |app| !app.session().tree()[0].children[0].children.is_empty());
+        let replacement = b"new contents placed in the Inbox";
+        fs::write(&path, replacement).expect("overwrite the Inbox file after the first revision rendered");
+        let saved = finish_printouts(&inbox, &mut app).last_opened.expect("completed first revision");
+        assert_eq!(fs::read(saved.join("assets/Shared.pdf")).expect("original revision stored"), SAMPLE_PDF);
+        assert_eq!(fs::read(&path).expect("preserve the replacement"), replacement);
+        assert_eq!(ingest_inbox(&inbox, app.session_mut()).printouts, vec![path]);
     }
 
     #[test]

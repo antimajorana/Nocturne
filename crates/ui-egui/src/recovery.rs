@@ -173,12 +173,25 @@ impl NocturneApp {
         settings_key(root, "daily").and_then(|k| self.session.settings.get(&k)).as_deref() == Some("true")
     }
 
-    pub(super) fn open_recovery(&mut self, review: bool) {
+    fn recovery_sync_summary(&self) -> Option<String> {
         let (when, summary) = nocturne_engine::SyncConfig::last_sync_info(&self.session.settings);
-        let last_sync = summary.map(|text| match when.and_then(|ts| i64::try_from(ts).ok()) {
+        summary.map(|text| match when.and_then(|ts| i64::try_from(ts).ok()) {
             Some(ts) => format!("{} · {text}", stamp(&time::iso_from_secs(ts))),
             None => text,
-        });
+        })
+    }
+
+    pub(super) fn refresh_recovery_sync(&mut self) {
+        if matches!(self.dialog, Some(Dialog::Recovery(_))) {
+            let summary = self.recovery_sync_summary();
+            if let Some(Dialog::Recovery(panel)) = &mut self.dialog {
+                panel.last_sync = summary;
+            }
+        }
+    }
+
+    pub(super) fn open_recovery(&mut self, review: bool) {
+        let last_sync = self.recovery_sync_summary();
         let mut panel = Panel { tab: if review { Tab::Conflicts } else { Tab::Backups }, last_sync, ..Panel::default() };
         self.set_recovery_book(&mut panel, self.recovery_root());
         self.dialog = Some(Dialog::Recovery(Box::new(panel)));

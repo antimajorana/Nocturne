@@ -21,7 +21,8 @@ pub(super) fn popup(ui: &Ui, more: &egui::Response, left: f32, input: &StudioTop
     }
     let screen = ui.ctx().content_rect();
     let width = (screen.width() - 48.0).clamp(150.0, 300.0);
-    let height = (screen.bottom() - more.rect.bottom() - 42.0).max(88.0);
+    let above = more.rect.center().y > screen.center().y;
+    let height = ((if above { more.rect.top() - screen.top() } else { screen.bottom() - more.rect.bottom() }) - 42.0).max(88.0);
     let frame = egui::Frame::NONE
         .fill(if panel == Panel::Template { t.panel } else { t.surface_elevated })
         .inner_margin(10)
@@ -29,8 +30,11 @@ pub(super) fn popup(ui: &Ui, more: &egui::Response, left: f32, input: &StudioTop
         .corner_radius(22)
         .shadow(t.shadow_floating());
     egui::Popup::from_toggle_button_response(more)
-        .at_position(pos2(left - 4.0, more.rect.bottom() + 8.0))
-        .align(egui::RectAlign::BOTTOM_START)
+        .at_position(pos2(
+            (left - 4.0).min(screen.right() - width - 32.0).max(screen.left() + 4.0),
+            if above { more.rect.top() - 8.0 } else { more.rect.bottom() + 8.0 },
+        ))
+        .align(if above { egui::RectAlign::TOP_START } else { egui::RectAlign::BOTTOM_START })
         .layout(egui::Layout::top_down(egui::Align::Min))
         .frame(frame)
         .width(width)
@@ -177,6 +181,10 @@ fn page(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, pane
                 out.bookmarks = true;
                 ui.close();
             }
+            if row(ui, Icon::PageStack, crate::tl_id!("ui.paper.study_mode"), t) {
+                out.acts.push(Act::Study);
+                ui.close();
+            }
             if row(ui, Icon::FullPage, crate::tl_id!("ui.folio_focus"), t) {
                 out.focus = true;
                 ui.close();
@@ -188,7 +196,9 @@ fn page(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, pane
             ui.close();
         }
     }
-    if row(ui, Icon::Notebook, crate::tl_id!("ui.recovery.title"), t) {
+    if !ui.ctx().data(|d| d.get_temp::<bool>(Id::new("folio-status-visible"))).unwrap_or(false)
+        && row(ui, Icon::Notebook, crate::tl_id!("ui.recovery.title"), t)
+    {
         out.acts.push(Act::Recovery);
         ui.close();
     }
@@ -229,6 +239,10 @@ fn page(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, pane
 }
 
 fn view(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, panel: &mut Panel, t: &Tokens) {
+    if row(ui, Icon::Settings, crate::tl_id!("ui.folio.settings"), t) {
+        out.acts.push(Act::CanvasSettings);
+        ui.close();
+    }
     if input.view.has_page && !input.show_source {
         ui.horizontal(|ui| {
             if studio_icon_btn(ui, Icon::Minus, false, true, crate::tl_id!("ui.zoom_out"), t).clicked() {

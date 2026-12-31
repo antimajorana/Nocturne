@@ -77,6 +77,7 @@ struct Rest {
 enum HeldShape {
     Line,
     Square,
+    Other,
 }
 
 /// Whether what was drawn before the pen came to rest is near enough to a straight line to be
@@ -106,9 +107,12 @@ fn straighten(stroke: &mut Stroke, drawn: usize, to: (f32, f32), zoom: f32) -> O
     if nearly_straight(readings, zoom) {
         stroke.dabs = vec![Dab::new(first.x, first.y, pressure), Dab::new(to.0, to.1, pressure)].into();
         Some(HeldShape::Line)
-    } else {
-        stroke.dabs = nocturne_ink::shapes::trace_square(readings, zoom, pressure)?.into();
+    } else if let Some(dabs) = nocturne_ink::shapes::trace_square(readings, zoom, pressure) {
+        stroke.dabs = dabs.into();
         Some(HeldShape::Square)
+    } else {
+        stroke.dabs = nocturne_ink::shapes::trace_held(readings, zoom, pressure)?.into();
+        Some(HeldShape::Other)
     }
 }
 
@@ -208,6 +212,8 @@ pub struct Pad {
     /// Where the pen has come to rest in the stroke being drawn, and since when.
     rest: Option<Rest>,
     held_shape: Option<HeldShape>,
+    held_original: Option<Stroke>,
+    correction_history: Option<(usize, Stroke)>,
     render: RefCell<InkRenderCache>,
     saving: Option<std::thread::JoinHandle<std::io::Result<()>>>,
 }
@@ -218,6 +224,7 @@ pub struct Pad {
 struct InkHistory {
     from: usize,
     strokes: Vec<Stroke>,
+    correction: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -244,11 +251,29 @@ struct InkRenderCache {
     content: Option<egui::Rect>,
     view: Option<InkView>,
     shapes: Vec<Option<egui::Shape>>,
+    /// Reuse a prefix of visible screen-space shapes while the pen moves and
+    /// the viewport stays still. Translating an Arc-backed mesh copies it.
+    placement: Option<(InkView, egui::Rect)>,
+    placed: Vec<egui::Shape>,
+    placed_bytes: usize,
     /// A stationary page repaints for every pen sample. Only newly appended ink
     /// needs another visibility check until the viewport or drawing changes.
     visible_clip: Option<egui::Rect>,
     visible_through: usize,
     visible: Vec<usize>,
+}
+
+fn shape_bytes(shape: &Option<egui::Shape>) -> usize {
+    match shape {
+        Some(egui::Shape::Mesh(mesh)) => mesh
+            .vertices
+            .len()
+            .saturating_mul(std::mem::size_of::<egui::epaint::Vertex>())
+            .saturating_add(mesh.indices.len().saturating_mul(std::mem::size_of::<u32>())),
+        Some(egui::Shape::Path(path)) => path.points.len().saturating_mul(std::mem::size_of::<egui::Pos2>()),
+        Some(_) => std::mem::size_of::<egui::Shape>(),
+        None => 0,
+    }
 }
 
 fn ink_rect([x0, y0, x1, y1]: [f32; 4]) -> egui::Rect {
@@ -277,8 +302,9 @@ impl InkRenderCache {
 
     fn paint(&mut self, painter: &egui::Painter, strokes: &[Stroke], view: InkView) {
         self.update(strokes);
-        if self.view != Some(view) {
-            self.view = Some(view);
+        let geometry_view = InkView { origin: egui::Pos2::ZERO, ..view };
+        if self.view != Some(geometry_view) {
+            self.view = Some(geometry_view);
             self.shapes.clear();
         }
         self.shapes.resize(strokes.len(), None);
@@ -287,13 +313,67 @@ impl InkRenderCache {
             return;
         }
         let local_clip = crate::minimap::viewport_in_page(clip.expand(2.0), view.origin, view.zoom);
+        let stationary = self.placement == Some((view, local_clip));
+        if !stationary {
+            self.placement = Some((view, local_clip));
+            self.placed.clear();
+            self.placed_bytes = 0;
+        }
         self.update_visible(local_clip);
-        for &i in &self.visible {
+        let mut held = self.shapes.iter().map(shape_bytes).sum::<usize>();
+        const GEOMETRY_BUDGET: usize = 64 * 1024 * 1024;
+        // The visible list only grows at its end for an unchanged viewport.
+        // Drawing edits other than appending invalidate the entire render cache.
+        for shape in &self.placed {
+            painter.add(shape.clone());
+        }
+        for (slot, &i) in self.visible.iter().enumerate().skip(self.placed.len()) {
             let stroke = &strokes[i];
-            let cached = self.shapes[i].get_or_insert_with(|| {
-                if view.zoom < 0.35 { stroke_shape_lod(view.origin, stroke, view.zoom, view.dark) } else { view.stroke_shape(stroke) }
-            });
-            painter.add(cached.clone());
+            let shape = &mut self.shapes[i];
+            if shape.is_none() {
+                *shape = Some(if view.zoom < 0.35 {
+                    stroke_shape_lod(egui::Pos2::ZERO, stroke, view.zoom, view.dark)
+                } else {
+                    geometry_view.stroke_shape(stroke)
+                });
+                held += shape_bytes(shape);
+            }
+            let Some(mut placed) = shape.clone() else { continue };
+            if view.origin != egui::Pos2::ZERO {
+                placed.translate(view.origin.to_vec2());
+                if stationary && slot == self.placed.len() {
+                    let bytes = shape_bytes(shape);
+                    if held + self.placed_bytes + bytes <= GEOMETRY_BUDGET {
+                        self.placed.push(placed.clone());
+                        self.placed_bytes += bytes;
+                    }
+                }
+            }
+            painter.add(placed);
+        }
+        self.trim_to(GEOMETRY_BUDGET, held);
+    }
+
+    fn trim_to(&mut self, budget: usize, mut held: usize) {
+        // Screen-space copies share the geometry budget and go first. Never
+        // discard the original geometry of a stroke that is still in view.
+        if held + self.placed_bytes > budget {
+            self.placed.clear();
+            self.placed_bytes = 0;
+        }
+        let mut visible = self.visible.iter().copied().peekable();
+        for (i, shape) in self.shapes.iter_mut().enumerate() {
+            if held <= budget {
+                break;
+            }
+            while visible.peek().is_some_and(|&index| index < i) {
+                visible.next();
+            }
+            if visible.peek().is_some_and(|&index| index == i) {
+                continue;
+            }
+            held = held.saturating_sub(shape_bytes(shape));
+            *shape = None;
         }
     }
 
@@ -393,6 +473,8 @@ impl Pad {
             pen_on_page: false,
             rest: None,
             held_shape: None,
+            held_original: None,
+            correction_history: None,
             render: RefCell::default(),
             saving: None,
         }
@@ -600,7 +682,7 @@ impl Pad {
         self.invalidate_render();
         self.kept.truncate(from);
         self.kept.extend(self.drawing.strokes[from..].iter().cloned());
-        InkHistory { from, strokes: old }
+        InkHistory { from, strokes: old, correction: step.correction }
     }
 
     /// Whether redo has anything to put back.
@@ -682,14 +764,17 @@ impl Pad {
         self.touched = false;
         let before = if let Some(from) = self.append_from.take().filter(|&from| from == self.kept.len() && from < self.drawing.strokes.len()) {
             self.kept.extend(self.drawing.strokes[from..].iter().cloned());
-            InkHistory { from, strokes: Vec::new() }
+            InkHistory { from, strokes: Vec::new(), correction: false }
         } else if self.drawing.strokes == self.kept {
             return;
         } else {
             let strokes = std::mem::replace(&mut self.kept, self.drawing.strokes.clone());
-            InkHistory { from: 0, strokes }
+            InkHistory { from: 0, strokes, correction: false }
         };
         self.undo_steps.push((before, std::time::Instant::now()));
+        if let Some((from, original)) = self.correction_history.take() {
+            self.undo_steps.push((InkHistory { from, strokes: vec![original], correction: true }, std::time::Instant::now()));
+        }
         self.redo_steps.clear();
         if self.undo_steps.len() > INK_UNDO_STEPS {
             self.undo_steps.remove(0);
@@ -706,6 +791,10 @@ impl Pad {
     }
 
     /// When the change undo would take back was made, if there is one.
+    pub(crate) fn newest_is_shape_correction(&self) -> bool {
+        self.undo_steps.last().is_some_and(|(history, _)| history.correction)
+    }
+
     pub fn newest_change(&self) -> Option<std::time::Instant> {
         self.undo_steps.last().map(|(_, when)| *when)
     }
@@ -1479,6 +1568,7 @@ pub fn show_with_input_and_handles(
                 pad.predict_history.clear();
                 pad.rest = None;
                 pad.held_shape = None;
+                pad.held_original = None;
                 pad.drawing_now = Some(Stroke::with_curve(pen.tool, pen.colour, pen.width, pen.gain, pen.curve));
             }
             if let Some(stroke) = pad.drawing_now.as_mut() {
@@ -1549,7 +1639,13 @@ pub fn show_with_input_and_handles(
                     match pad.rest.filter(|rest| (rest.at.0 - x).hypot(rest.at.1 - y) * zoom <= HOLD_DRIFT) {
                         Some(rest) if !rest.checked && now_secs - rest.since >= HOLD_TO_STRAIGHTEN_SECS => {
                             pad.rest = Some(Rest { checked: true, ..rest });
+                            let mut original = stroke.clone();
+                            let drawn = rest.drawn.min(original.dabs.len());
+                            original.dabs.truncate(drawn);
                             pad.held_shape = straighten(stroke, rest.drawn.min(stroke.dabs.len()), (x, y), zoom);
+                            if pad.held_shape.is_some() {
+                                pad.held_original = Some(original);
+                            }
                             if pad.held_shape.is_some() {
                                 pad.predict_history.clear();
                             }
@@ -1567,7 +1663,11 @@ pub fn show_with_input_and_handles(
                 pad.rest = None;
                 pad.held_shape = None;
                 if let Some(stroke) = pad.drawing_now.take() {
+                    let from = pad.drawing.strokes.len();
                     changed = pad.add_stroke(stroke);
+                    if changed && let Some(original) = pad.held_original.take() {
+                        pad.correction_history = Some((from, original));
+                    }
                 }
             }
         }
@@ -2060,6 +2160,86 @@ mod tests {
         assert!(std::sync::Arc::ptr_eq(&first, retained));
         assert!(cache.shapes[1].is_none());
         assert!(cache.shapes[2].is_some());
+    }
+
+    #[test]
+    fn panning_reuses_all_visible_geometry_on_dense_pages() {
+        let strokes: Vec<_> = (0..1_000).map(|i| stroke(i as f32 * 1.0)).collect();
+        let ctx = egui::Context::default();
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(2000.0, 2000.0));
+        let mut cache = InkRenderCache::default();
+        let view = InkView { origin: egui::Pos2::ZERO, zoom: 1.0, pixels_per_point: 1.0, dark: false };
+        let run = |cache: &mut InkRenderCache, view| {
+            let input = egui::RawInput { screen_rect: Some(rect), ..Default::default() };
+            let mut output = ctx.run_ui(input, |ui| cache.paint(&ui.painter_at(rect), &strokes, view));
+            output.textures_delta.clear();
+        };
+        run(&mut cache, view);
+        assert_eq!(cache.shapes.iter().filter(|s| s.is_some()).count(), strokes.len());
+        let index = cache.shapes.iter().rposition(|s| s.is_some()).expect("cached stroke");
+        let Some(egui::Shape::Mesh(mesh)) = cache.shapes[index].clone() else { panic!("mesh") };
+        run(&mut cache, InkView { origin: egui::pos2(5.0, 3.0), ..view });
+        let Some(egui::Shape::Mesh(after)) = cache.shapes[index].as_ref() else { panic!("retained mesh") };
+        assert!(std::sync::Arc::ptr_eq(&mesh, after));
+    }
+
+    #[test]
+    fn stationary_ink_shares_screen_meshes_only_until_the_view_changes() {
+        let ctx = egui::Context::default();
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(400., 400.));
+        let mut cache = InkRenderCache::default();
+        let mut strokes = vec![stroke(10.)];
+        let paint = |cache: &mut InkRenderCache, strokes: &[Stroke], x| {
+            let view = InkView { origin: egui::pos2(x, 15.), zoom: 1.0, pixels_per_point: 1.0, dark: false };
+            let input = egui::RawInput { screen_rect: Some(rect), ..Default::default() };
+            let mut output = ctx.run_ui(input, |ui| cache.paint(&ui.painter_at(rect), strokes, view));
+            output.textures_delta.clear();
+        };
+        paint(&mut cache, &strokes, 12.);
+        paint(&mut cache, &strokes, 12.);
+        let egui::Shape::Mesh(first) = cache.placed[0].clone() else { panic!("screen mesh") };
+        strokes.push(stroke(25.));
+        paint(&mut cache, &strokes, 12.);
+        assert_eq!(cache.placed.len(), 2);
+        let egui::Shape::Mesh(reused) = &cache.placed[0] else { panic!("reused mesh") };
+        assert!(std::sync::Arc::ptr_eq(&first, reused));
+        paint(&mut cache, &strokes, 42.);
+        assert!(cache.placed.is_empty());
+        paint(&mut cache, &strokes, 42.);
+        let egui::Shape::Mesh(translated) = &cache.placed[0] else { panic!("translated mesh") };
+        assert!(((translated.vertices[0].pos.x - first.vertices[0].pos.x) - 30.).abs() < 0.001);
+        let held = cache.shapes.iter().map(shape_bytes).sum();
+        cache.trim_to(held, held);
+        assert!(cache.placed.is_empty() && cache.shapes.iter().all(Option::is_some));
+    }
+
+    #[test]
+    fn geometry_budget_evicts_offscreen_without_discarding_visible_strokes() {
+        let mut cache = InkRenderCache::default();
+        let shape = egui::Shape::circle_filled(egui::Pos2::ZERO, 3.0, egui::Color32::WHITE);
+        cache.shapes = vec![Some(shape.clone()), Some(shape.clone()), Some(shape)];
+        cache.visible = vec![1, 2];
+        cache.trim_to(0, cache.shapes.iter().map(shape_bytes).sum());
+        assert!(cache.shapes[0].is_none());
+        assert!(cache.shapes[1].is_some() && cache.shapes[2].is_some());
+    }
+
+    #[test]
+    fn undo_shape_correction_restores_freehand_before_removing_stroke() {
+        let mut pad = Pad::temporary();
+        let original = stroke(10.0);
+        let mut corrected = original.clone();
+        corrected.dabs = vec![Dab::new(0.0, 0.0, 0.5), Dab::new(100.0, 0.0, 0.5)].into();
+        assert!(pad.add_stroke(corrected));
+        pad.touched = true;
+        pad.correction_history = Some((0, original.clone()));
+        pad.settle();
+        assert!(pad.newest_is_shape_correction());
+        assert!(pad.undo());
+        assert!(!pad.newest_is_shape_correction());
+        assert_eq!(pad.drawing.strokes, vec![original]);
+        assert!(pad.undo());
+        assert!(pad.drawing.strokes.is_empty());
     }
 
     #[test]

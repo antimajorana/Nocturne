@@ -1,6 +1,6 @@
 # Known gaps and risks
 
-Last reviewed: 2026-11-17. An honest list of what is missing or unproven. Remove an item when
+Last reviewed on 2026-12-31. An honest list of what is missing or unproven. Remove an item when
 it is fixed and tested, not when it is promised.
 
 ## Browser demo storage
@@ -55,8 +55,8 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
 - **Native UIKit bridges are built but not yet run on physical hardware.** `ios/src/app.rs`
   attaches four bridges to the eframe view at launch: finger-only `UIPanGestureRecognizer` and
   `UIPinchGestureRecognizer` (`gestures.rs`, `allowedTouchTypes` direct, so the Pencil bypasses
-  them and draws), `UIPencilInteraction` double-tap and iPadOS 17.5+ squeeze calling
-  `ink.toggle_eraser` (`pencil.rs`), a `UITextInput` / `UIKeyInput` responder with
+  them and draws), `UIPencilInteraction` double-tap and iPadOS 17.5+ squeeze dispatching the
+  system eraser or palette preference (`pencil.rs`), a `UITextInput` / `UIKeyInput` responder with
   `UIIndirectScribbleInteraction` (`text_input.rs`), and `UIEditMenuInteraction` with a
   `UIMenuController` fallback for Cut, Copy, Paste, Select All and Delete (`edit_menu.rs`). The
   shared tablet state machines (`Stylus`, scroll-vs-draw, `ink.toggle_eraser`,

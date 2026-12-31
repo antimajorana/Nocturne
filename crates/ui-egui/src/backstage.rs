@@ -26,8 +26,6 @@ pub enum Act {
     ImportNotebookFolder,
     /// Choose one importable file and pass it to the OfficeIMO bridge.
     ImportFile,
-    /// Cloud import is intentionally visible but unavailable.
-    ImportCloud,
     /// Open a page of this notebook (the first one).
     Open(std::path::PathBuf),
     /// Open a notebook from the recent list.
@@ -300,7 +298,6 @@ fn info_page(ui: &mut Ui, notebooks: &[Node], folder: &str, show_path: &dyn Fn(&
     ui.add_space(6.0);
     let location = crate::i18n::format_message_id("ui.all_of_them_live_in_folder", &[("folder", folder)]);
     ui.label(egui::RichText::new(location).size(11.5).color(t.muted));
-    ui.label(egui::RichText::new(crate::tl_id!("ui.online_notebooks_onedrive_sharepoint_are_not_built_a_860f0281c0")).size(11.5).color(t.muted));
 }
 
 fn new_page(ui: &mut Ui, folder: &str, t: &Tokens, acts: &mut Vec<Act>) {
@@ -313,7 +310,7 @@ fn new_page(ui: &mut Ui, folder: &str, t: &Tokens, acts: &mut Vec<Act>) {
     }
     ui.add_space(14.0);
     ui.label(egui::RichText::new(crate::tl_id!("ui.somewhere_else")).size(14.0).color(t.strong));
-    ui.label(egui::RichText::new(crate::tl_id!("ui.onedrive_and_sharepoint_not_built_point_nocturne_at_584930dc1b")).size(11.5).color(t.muted));
+    ui.label(egui::RichText::new(crate::tl_id!("ui.folio.sync_hint")).size(11.5).color(t.muted));
 }
 
 fn open_page(ui: &mut Ui, recent: &[Node], folder: &str, show_path: &dyn Fn(&std::path::Path) -> String, t: &Tokens, acts: &mut Vec<Act>) {
@@ -338,11 +335,13 @@ fn open_page(ui: &mut Ui, recent: &[Node], folder: &str, show_path: &dyn Fn(&std
             if modal::primary_button(ui, crate::tl_id!("ui.import_file"), t).clicked() {
                 acts.push(Act::ImportFile);
             }
-            let cloud = modal::secondary_button_enabled(ui, crate::tl_id!("ui.import_from_the_cloud"), false, t);
-            cloud.on_hover_text(crate::tl_id!("ui.cloud_import_is_not_implemented_yet"));
         });
         ui.add_space(20.0);
     }
+    if modal::secondary_button(ui, crate::tl_id!("ui.kdrive_sync_open_btn"), t).clicked() {
+        acts.push(Act::OpenCloudSync);
+    }
+    ui.add_space(12.0);
     ui.label(egui::RichText::new(crate::tl_id!("ui.recently_opened")).size(16.0).color(t.strong));
     ui.add_space(8.0);
     if recent.is_empty() {

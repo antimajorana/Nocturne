@@ -121,7 +121,6 @@
 @id	ui.close_notebook	नोटबुक बंद करें
 @id	ui.close_the_find_bar_escape	खोज बार बंद करें (Escape)
 @id	ui.close_the_source_pane	स्रोत पैनल बंद करें
-@id	ui.cloud_import_is_not_implemented_yet	क्लाउड आयात अभी लागू नहीं किया गया है।
 @id	ui.code_2	कोड
 @id	ui.code_in_one_line	कोड, एक पंक्ति में
 @id	ui.collapse	संकुचित करें
@@ -285,7 +284,6 @@
 @id	ui.images	छवियां
 @id	ui.immersive_reader	इमर्सिव रीडर
 @id	ui.import_file	फ़ाइल आयात करें
-@id	ui.import_from_the_cloud	क्लाउड से आयात करें
 @id	ui.import_notebook_folder	नोटबुक फ़ोल्डर आयात करें
 @id	ui.important	महत्वपूर्ण
 @id	ui.importing	आयात हो रहा है…
@@ -463,9 +461,7 @@
 @id	ui.officeimo_import_worker_stopped_unexpectedly	OfficeIMO आयात कार्यकर्ता अप्रत्याशित रूप से रुक गया
 @id	ui.ok	ठीक है
 @id	ui.one_tree_of_notebooks	नोटबुक्स का एक वृक्ष
-@id	ui.onedrive_and_sharepoint_not_built_point_nocturne_at_584930dc1b	OneDrive और SharePoint: बनाया नहीं गया। Nocturne को उस फ़ोल्डर की ओर इशारा करें जो आपका सिंक टूल पहले से देख रहा है, तो यह वही है।
 @id	ui.onenote_import	OneNote आयात
-@id	ui.online_notebooks_onedrive_sharepoint_are_not_built_a_860f0281c0	ऑनलाइन नोटबुक्स (OneDrive, SharePoint) बनाए नहीं गए हैं। आपके सिंक टूल द्वारा देखे जाने वाले फ़ोल्डर में एक नोटबुक उसी द्वारा सिंक होती है।
 @id	ui.only_a_list_item_can_be_indented	केवल सूची आइटम को इंडेंट किया जा सकता है
 @id	ui.only_open_it_if_you_trust_the_file_and_the_person_who_created_it	इसे केवल तभी खोलें यदि आप फ़ाइल और इसे बनाने वाले व्यक्ति पर भरोसा करते हैं।
 @id	ui.open	खोलें

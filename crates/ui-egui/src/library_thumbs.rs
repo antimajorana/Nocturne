@@ -71,6 +71,8 @@ pub struct CachedThumb {
     pub strokes: Vec<ThumbStroke>,
     /// A small cached raster of the first printout page, when present.
     pub printout: Option<std::sync::Arc<egui::ColorImage>>,
+    /// A fresh identity each time this thumbnail is rebuilt, so texture caches refresh too.
+    pub image_revision: u64,
 }
 
 type FileStamp = (u64, Option<SystemTime>);
@@ -106,6 +108,13 @@ pub struct ThumbCache {
 }
 
 impl ThumbCache {
+    /// A cached preview that can be shown while its next stamp check is deferred.
+    pub(crate) fn cached(&self, page_dir: &Path) -> Option<&CachedThumb> {
+        self.entries.get(page_dir).map(|entry| &entry.thumb)
+    }
+    pub(crate) fn needs_work(&self, page_dir: &Path, title: &str) -> bool {
+        self.entries.get(page_dir).is_none_or(|entry| entry.needs_check || entry.tree_title != title)
+    }
     pub fn get_or_build(&mut self, page_dir: &Path, tree_title: &str) -> &CachedThumb {
         use std::collections::hash_map::Entry;
         let make = || ThumbEntry {
@@ -191,7 +200,9 @@ pub fn build_thumb(page_dir: &Path, fallback_title: &str) -> CachedThumb {
         });
     }
     let (aspect, strokes) = nocturne_store::page::load_ink_drawing(page_dir).map_or((620.0 / 420.0, Vec::new()), |d| normalize_drawing(&d));
-    CachedThumb { title, paper, page_colour, aspect, lines, strokes, printout }
+    static REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let image_revision = REVISION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    CachedThumb { title, paper, page_colour, aspect, lines, strokes, printout, image_revision }
 }
 
 /// Extracts up to `MAX_THUMB_LINES` compact text lines from parsed page blocks, omitting `ink.svg` placeholders.
@@ -427,6 +438,8 @@ mod tests {
         std::fs::write(page_dir.join("ink.svg"), nocturne_ink::svg::write(&drawing, Flavour::Editable)).expect("write ink.svg");
         let mut cache = ThumbCache::default();
         let thumb = cache.get_or_build(&page_dir, "Fallback Title").clone();
+        let next = build_thumb(&page_dir, "Fallback Title");
+        assert_ne!(thumb.image_revision, next.image_revision, "rebuilt previews get a new texture identity");
         assert_eq!(
             (thumb.title.as_str(), thumb.page_colour, thumb.paper.as_deref(), thumb.strokes.len()),
             ("Wave Packet Derivation", Some(NodeColor::Blue), Some("grid-medium"), 2)

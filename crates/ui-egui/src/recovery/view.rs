@@ -14,6 +14,7 @@ enum Action {
     History,
     Deleted,
     Sync,
+    RetrySync,
     Mark(String, bool),
     #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
     Export(String),
@@ -36,6 +37,7 @@ impl NocturneApp {
                 ui.spacing_mut().item_spacing = egui::vec2(8.0, 6.0);
                 if let Some(ed) = self.editor.as_ref() {
                     ui.strong(&ed.title);
+                    ui.weak(tl_id!("ui.folio.local"));
                     ui.label(self.page_save_state(ed));
                     if self.status_is_error && self.is_dirty() {
                         ui.colored_label(t.warn, &self.status);
@@ -55,12 +57,22 @@ impl NocturneApp {
                         action = Some(Action::Sync);
                     }
                 });
+                ui.strong(tl_id!("ui.kdrive_sync_title"));
                 if self.sync_job.is_some() {
                     ui.label(tl_id!("ui.kdrive_sync_in_progress"));
                 } else if let Some(summary) = p.last_sync.as_ref() {
                     ui.weak(summary);
                     if self.sync_dirty_since_last {
                         ui.weak(tl_id!("ui.recovery.pending"));
+                    }
+                } else {
+                    ui.weak(tl_id!("ui.folio.nosync"));
+                }
+                if let Some(message) = self.folio.sync_failure.as_ref() {
+                    ui.colored_label(t.warn, tl_id!("ui.folio.sync_error"));
+                    ui.label(message);
+                    if button(ui, tl_id!("ui.folio.sync_retry"), !self.recovery.publishing() && self.sync_job.is_none(), &t) {
+                        action = Some(Action::RetrySync);
                     }
                 }
                 ui.separator();
@@ -144,6 +156,10 @@ impl NocturneApp {
                 self.dialog = Some(self.recycle_bin_dialog());
                 return false;
             }
+            Some(Action::RetrySync) => {
+                self.sync_now(ctx);
+                return false;
+            }
             Some(Action::Sync) => {
                 self.open_cloud_sync_dialog();
                 return false;
@@ -172,6 +188,12 @@ impl NocturneApp {
         if self.session_only_storage {
             ui.label(tl_id!("ui.kept_in_this_tab"));
             return None;
+        }
+        if let Some(b) = self.recovery.results.archives.iter().filter(|b| b.problem.is_none()).max_by_key(|b| &b.created) {
+            ui.strong(tl_id!("ui.folio.backup"));
+            ui.label(stamp(&b.created));
+        } else if self.recovery.job.is_none() && !p.refresh {
+            ui.weak(tl_id!("ui.folio.none"));
         }
         ui.label(tl_id!("ui.recovery.backup_hint"));
         ui.horizontal_wrapped(|ui| {

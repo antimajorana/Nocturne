@@ -137,6 +137,10 @@ pub fn trace(shape: Shape, from: (f32, f32), to: (f32, f32), pressure: f32) -> V
 
 /// Fits a square to a near-closed freehand outline, preserving its rotation and center.
 pub fn trace_square(drawn: &[Dab], zoom: f32, pressure: f32) -> Option<Vec<Dab>> {
+    trace_box(drawn, zoom, pressure, true)
+}
+
+fn trace_box(drawn: &[Dab], zoom: f32, pressure: f32, square: bool) -> Option<Vec<Dab>> {
     // Split a closed loop along its diagonal. The farthest point on either
     // side of that diagonal is the other corner on that half of the loop.
     let first = *drawn.first()?;
@@ -163,7 +167,7 @@ pub fn trace_square(drawn: &[Dab], zoom: f32, pressure: f32) -> Option<Vec<Dab>>
         let (start, end, next) = (corners[i], corners[(i + 1) % 4], corners[(i + 2) % 4]);
         let side = distance(drawn[start], drawn[end]);
         let angle = cross(drawn[start], drawn[end], drawn[next]) / (side * distance(drawn[end], drawn[next]));
-        if !(0.52 * diagonal..=0.88 * diagonal).contains(&side)
+        if !(if square { 0.52 } else { 0.22 } * diagonal..=0.98 * diagonal).contains(&side)
             || !angle.is_finite()
             || angle.abs() < 0.86
             || (i > 0 && angle * sign < 0.0)
@@ -176,7 +180,7 @@ pub fn trace_square(drawn: &[Dab], zoom: f32, pressure: f32) -> Option<Vec<Dab>>
         longest = longest.max(side);
         sign = angle.signum();
     }
-    if longest > shortest * 1.35 {
+    if longest > shortest * if square { 1.35 } else { 4.0 } {
         return None;
     }
 
@@ -185,9 +189,11 @@ pub fn trace_square(drawn: &[Dab], zoom: f32, pressure: f32) -> Option<Vec<Dab>>
     // Average all four sides in the same direction before normalizing.
     let ux = b.x - a.x + c.x - d.x + sign * (c.y - b.y + d.y - a.y);
     let uy = b.y - a.y + c.y - d.y - sign * (c.x - b.x + d.x - a.x);
-    let half = side_sum * 0.125 / ux.hypot(uy);
-    let (ux, uy) = (ux * half, uy * half);
-    let (vx, vy) = (-sign * uy, sign * ux);
+    let half_u = if square { side_sum * 0.125 } else { (distance(a, b) + distance(c, d)) * 0.25 };
+    let half_v = if square { half_u } else { (distance(b, c) + distance(d, a)) * 0.25 };
+    let scale = half_u / ux.hypot(uy);
+    let (ux, uy) = (ux * scale, uy * scale);
+    let (vx, vy) = (-sign * uy * half_v / half_u, sign * ux * half_v / half_u);
     let points = [
         (cx - ux - vx, cy - uy - vy),
         (cx + ux - vx, cy + uy - vy),
@@ -196,6 +202,80 @@ pub fn trace_square(drawn: &[Dab], zoom: f32, pressure: f32) -> Option<Vec<Dab>>
         (cx - ux - vx, cy - uy - vy),
     ];
     Some(along(&points, pressure))
+}
+
+/// Conservatively recognizes a held rectangle, circle, or single-stroke arrow.
+/// Returns ordinary editable ink, with no change to the page file format.
+pub fn trace_held(drawn: &[Dab], zoom: f32, pressure: f32) -> Option<Vec<Dab>> {
+    if let Some(rectangle) = trace_box(drawn, zoom, pressure, false) {
+        return Some(rectangle);
+    }
+    let first = *drawn.first()?;
+    let last = *drawn.last()?;
+    let left = drawn.iter().map(|d| d.x).fold(f32::INFINITY, f32::min);
+    let right = drawn.iter().map(|d| d.x).fold(f32::NEG_INFINITY, f32::max);
+    let top = drawn.iter().map(|d| d.y).fold(f32::INFINITY, f32::min);
+    let bottom = drawn.iter().map(|d| d.y).fold(f32::NEG_INFINITY, f32::max);
+    let (w, h) = (right - left, bottom - top);
+    let size = w.max(h);
+    if !size.is_finite() || size * zoom < 28.0 {
+        return None;
+    }
+    let path: f32 = drawn.windows(2).map(|p| distance(p[0], p[1])).sum();
+    if distance(first, last) <= size * 0.2 && drawn.len() >= 8 {
+        let (cx, cy) = ((left + right) * 0.5, (top + bottom) * 0.5);
+        if w.min(h) >= size * 0.75 && path > size * 2.5 && path < size * 4.0 {
+            let radius = (w + h) * 0.25;
+            if drawn.iter().all(|d| ((d.x - cx).hypot(d.y - cy) - radius).abs() < radius * 0.25) {
+                let points: Vec<_> = (0..=48)
+                    .map(|i| {
+                        let a = std::f32::consts::TAU * i as f32 / 48.0;
+                        (cx + radius * a.cos(), cy + radius * a.sin())
+                    })
+                    .collect();
+                return Some(along(&points, pressure));
+            }
+        }
+        // Four straight sides, with samples close to an axis-aligned box and
+        // enough travel to exclude a short arc or handwritten loop.
+        if w.min(h) > size * 0.25
+            && path > (w + h) * 1.7
+            && path < (w + h) * 2.4
+            && drawn.iter().all(|d| (d.x - left).abs().min((d.x - right).abs()).min((d.y - top).abs()).min((d.y - bottom).abs()) < size * 0.09)
+        {
+            return Some(along(&[(left, top), (right, top), (right, bottom), (left, bottom), (left, top)], pressure));
+        }
+    }
+    // Arrow is drawn tail to tip, back along one barb, to the tip, then the other barb.
+    let tip_index = (1..drawn.len()).fold(0, |best, i| if distance(first, drawn[i]) > distance(first, drawn[best]) { i } else { best });
+    let tip = drawn[tip_index];
+    let shaft = distance(first, tip);
+    if shaft * zoom < 28.0 || tip_index < 1 || tip_index + 3 >= drawn.len() {
+        return None;
+    }
+    let tail = &drawn[..=tip_index];
+    let shaft_path: f32 = tail.windows(2).map(|p| distance(p[0], p[1])).sum();
+    if shaft_path > shaft * 1.2 {
+        return None;
+    }
+    let after = &drawn[tip_index + 1..];
+    let first_barb = after.iter().position(|d| distance(tip, *d) >= shaft * 0.14)?;
+    let return_index = after.iter().enumerate().skip(first_barb + 1).find(|(_, d)| distance(tip, **d) <= shaft * 0.08).map(|(i, _)| i)?;
+    if return_index + 1 >= after.len() || distance(after[return_index], tip) > shaft * 0.12 {
+        return None;
+    }
+    let barb = after[..return_index].iter().max_by(|a, b| distance(tip, **a).total_cmp(&distance(tip, **b)))?;
+    let (b1, b2) = (distance(tip, *barb), distance(tip, last));
+    let side1 = cross(first, tip, *barb);
+    let side2 = cross(first, tip, last);
+    if !(shaft * 0.08..=shaft * 0.45).contains(&b1)
+        || !(shaft * 0.08..=shaft * 0.45).contains(&b2)
+        || side1 * side2 >= 0.0
+        || side1.abs().min(side2.abs()) < shaft * shaft * 0.025
+    {
+        return None;
+    }
+    Some(along(&arrow_points((first.x, first.y), (tip.x, tip.y)), pressure))
 }
 
 fn distance(a: Dab, b: Dab) -> f32 {
@@ -315,6 +395,17 @@ mod tests {
         assert!(trace_square(&trace(Shape::Circle, (0.0, 0.0), (70.0, 70.0), 0.7), 1.0, 0.6).is_none());
         assert!(trace_square(&trace(Shape::Triangle, (0.0, 0.0), (70.0, 70.0), 0.7), 1.0, 0.6).is_none());
         assert!(trace_square(&trace(Shape::Rectangle, (0.0, 0.0), (64.0, 42.0), 0.7), 1.0, 0.6).is_none());
+    }
+
+    #[test]
+    fn held_recognition_fits_shapes_and_rejects_open_curves() {
+        let circle = trace(Shape::Circle, (0.0, 0.0), (80.0, 80.0), 0.5);
+        let rectangle = trace(Shape::Rectangle, (0.0, 0.0), (100.0, 50.0), 0.5);
+        let arrow = trace(Shape::Arrow, (0.0, 0.0), (100.0, 0.0), 0.5);
+        assert!(trace_held(&circle, 1.0, 0.6).is_some());
+        assert!(trace_held(&rectangle, 1.0, 0.6).is_some());
+        assert!(trace_held(&arrow, 1.0, 0.6).is_some());
+        assert!(trace_held(&circle[..circle.len() / 2], 1.0, 0.6).is_none());
     }
 
     fn box_of(dabs: &[Dab]) -> (f32, f32, f32, f32) {

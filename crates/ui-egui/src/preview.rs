@@ -67,48 +67,201 @@ fn image_bytes(ctx: &egui::Context, page_dir: &Path, src: &str) -> Option<(Strin
     image_bytes_for_mode(ctx, page_dir, src, false)
 }
 
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+enum PrintMode {
+    Original,
+    AutoDark,
+    Warm,
+    Night,
+}
+
 fn image_bytes_for_mode(ctx: &egui::Context, page_dir: &Path, src: &str, dark_page: bool) -> Option<(String, egui::load::Bytes)> {
     let rel = src.strip_prefix("assets/")?;
     if rel.is_empty() || rel.contains("..") || rel.contains('\\') || rel.starts_with('/') {
         return None;
     }
-    let dark_printout = dark_page && is_printout_src(src);
+    let options = crate::app::folio::options(ctx);
+    let mode = if !is_printout_src(src) {
+        PrintMode::Original
+    } else {
+        match options.paper {
+            nocturne_engine::folio::Paper::Original => PrintMode::Original,
+            nocturne_engine::folio::Paper::Warm => PrintMode::Warm,
+            nocturne_engine::folio::Paper::Night => PrintMode::Night,
+            nocturne_engine::folio::Paper::Auto if dark_page => PrintMode::AutoDark,
+            nocturne_engine::folio::Paper::Auto => PrintMode::Original,
+        }
+    };
     let path = page_dir.join("assets").join(rel);
     let meta = std::fs::metadata(&path).ok()?;
     let stamp = (meta.len(), file_time(&path));
+    let frame = ctx.cumulative_frame_nr();
+    let interacting = ctx.input(|input| !input.events.is_empty());
     let cache = ctx.data_mut(|d| d.get_temp_mut_or_default::<PageImages>(egui::Id::new("nocturne-page-images")).clone());
     let mut cache = cache.lock().ok()?;
-    let key = (path.clone(), dark_printout);
-    if let Some((had, uri, bytes)) = cache.get(&key)
-        && *had == stamp
+    cache.tick = cache.tick.saturating_add(1);
+    let tick = cache.tick;
+    let key = (path.clone(), mode);
+    let limit = if options.low_power { PAGE_IMAGES_MAX_BYTES / 4 } else { PAGE_IMAGES_MAX_BYTES };
+    if interacting {
+        cache.trim_until = frame.saturating_add(3);
+    }
+    if let Some(entry) = cache.entries.get_mut(&key)
+        && entry.stamp == stamp
     {
-        return Some((uri.clone(), egui::load::Bytes::Shared(bytes.clone())));
+        entry.used = tick;
+        entry.frame = frame;
+        let result = (entry.uri.clone(), egui::load::Bytes::Shared(entry.bytes.clone()));
+        let forgotten = cache.evict_to(limit, Some(frame.saturating_sub(1)));
+        drop(cache);
+        for old in forgotten {
+            ctx.forget_image(&old);
+        }
+        return Some(result);
     }
     let raw = std::fs::read(&path).ok()?;
     #[cfg(test)]
     IMAGE_READS.with(|n| n.set(n.get() + 1));
-    let adapted = if dark_printout { crate::pictures::invert_printout_png_for_dark_mode(&raw).unwrap_or(raw) } else { raw };
-    let bytes: std::sync::Arc<[u8]> = adapted.into();
+    let dimensions =
+        png_dimensions(&raw).or_else(|| image::ImageReader::new(std::io::Cursor::new(&raw)).with_guessed_format().ok()?.into_dimensions().ok());
+    let estimate = dimensions.map_or(raw.len(), |(w, h)| (w as usize).saturating_mul(h as usize).saturating_mul(8).saturating_add(raw.len()));
+    let adapted = match mode {
+        PrintMode::AutoDark => crate::pictures::invert_printout_png_for_dark_mode(&raw).unwrap_or(raw),
+        PrintMode::Warm => crate::pictures::adapt_printout_neutral(&raw, false).unwrap_or(raw),
+        PrintMode::Night => crate::pictures::adapt_printout_neutral(&raw, true).unwrap_or(raw),
+        PrintMode::Original => raw,
+    };
+    let bytes: Arc<[u8]> = adapted.into();
     let nanos = stamp.1.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
-    let suffix = if dark_printout { "#dark" } else { "" };
+    let suffix = match mode {
+        PrintMode::Original => "",
+        PrintMode::AutoDark => "#dark",
+        PrintMode::Warm => "#warm",
+        PrintMode::Night => "#night",
+    };
     let uri = format!("bytes://page-image/{}#{}-{nanos}{suffix}", path.display(), stamp.0);
-    // Pictures of pages no longer shown would pile up; past a generous size the store starts over.
-    let held: usize = cache.values().map(|(_, _, b)| b.len()).sum();
-    if held + bytes.len() > PAGE_IMAGES_MAX_BYTES {
-        cache.clear();
+    let mut forgotten = Vec::new();
+    if let Some(old) = cache.entries.remove(&key) {
+        forgotten.push(old.uri);
     }
-    cache.insert(key, (stamp, uri.clone(), bytes.clone()));
+    forgotten.extend(cache.evict_to(limit.saturating_sub(estimate), Some(frame.saturating_sub(1))));
+    cache.entries.insert(key, ImageEntry { stamp, uri: uri.clone(), bytes: bytes.clone(), cost: estimate, used: tick, frame });
+    let over_budget = cache.held() > limit;
+    if over_budget {
+        cache.trim_until = frame.saturating_add(3);
+    }
+    drop(cache);
+    if over_budget {
+        ctx.request_repaint_after(std::time::Duration::from_millis(32));
+    }
+    for old in forgotten {
+        ctx.forget_image(&old);
+    }
     Some((uri, egui::load::Bytes::Shared(bytes)))
 }
 
-/// The bytes of the page pictures drawn so far, by file and dark-printout mode, with the size
-/// and time they were read at and the name egui has them under.
-type PageImages = std::sync::Arc<
-    std::sync::Mutex<std::collections::HashMap<(std::path::PathBuf, bool), ((u64, Option<std::time::SystemTime>), String, std::sync::Arc<[u8]>)>>,
->;
+#[derive(Default)]
+struct ImageCache {
+    entries: std::collections::HashMap<(PathBuf, PrintMode), ImageEntry>,
+    tick: u64,
+    trimmed_frame: Option<u64>,
+    trim_until: u64,
+}
+impl ImageCache {
+    fn held(&self) -> usize {
+        self.entries.values().fold(0_usize, |sum, entry| sum.saturating_add(entry.cost))
+    }
 
-/// How much picture data [`image_bytes`] keeps before it starts over.
+    fn evict_to(&mut self, limit: usize, pinned_since: Option<u64>) -> Vec<String> {
+        let mut removed = Vec::new();
+        let mut held = self.held();
+        while held > limit {
+            let Some(key) = self
+                .entries
+                .iter()
+                .filter(|(_, entry)| pinned_since.is_none_or(|frame| entry.frame < frame))
+                .min_by_key(|(_, entry)| entry.used)
+                .map(|(key, _)| key.clone())
+            else {
+                break;
+            };
+            if let Some(entry) = self.entries.remove(&key) {
+                held = held.saturating_sub(entry.cost);
+                removed.push(entry.uri);
+            }
+        }
+        removed
+    }
+}
+struct ImageEntry {
+    stamp: (u64, Option<std::time::SystemTime>),
+    uri: String,
+    bytes: Arc<[u8]>,
+    cost: usize,
+    used: u64,
+    frame: u64,
+}
+type PageImages = Arc<std::sync::Mutex<ImageCache>>;
 const PAGE_IMAGES_MAX_BYTES: usize = 512 * 1024 * 1024;
+
+/// Release over-budget geometry after it has left the visible working set.
+pub(crate) fn trim_page_images(ctx: &egui::Context) {
+    let frame = ctx.cumulative_frame_nr();
+    let interacting = ctx.input(|input| !input.events.is_empty());
+    let limit = if crate::app::folio::options(ctx).low_power { PAGE_IMAGES_MAX_BYTES / 4 } else { PAGE_IMAGES_MAX_BYTES };
+    let Some(cache) = ctx.data(|d| d.get_temp::<PageImages>(egui::Id::new("nocturne-page-images"))) else { return };
+    let Ok(mut cache) = cache.lock() else { return };
+    if cache.trimmed_frame == Some(frame) {
+        return;
+    }
+    cache.trimmed_frame = Some(frame);
+    if interacting {
+        cache.trim_until = frame.saturating_add(3);
+    }
+    let forgotten = cache.evict_to(limit, Some(frame.saturating_sub(1)));
+    let wake = cache.held() > limit && frame < cache.trim_until;
+    drop(cache);
+    for old in forgotten {
+        ctx.forget_image(&old);
+    }
+    if wake {
+        ctx.request_repaint_after(std::time::Duration::from_millis(32));
+    }
+}
+
+fn png_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    if bytes.get(..8)? != b"\x89PNG\r\n\x1a\n" || bytes.get(12..16)? != b"IHDR" {
+        return None;
+    }
+    let w = u32::from_be_bytes(bytes.get(16..20)?.try_into().ok()?);
+    let h = u32::from_be_bytes(bytes.get(20..24)?.try_into().ok()?);
+    (w > 0 && h > 0).then_some((w, h))
+}
+
+fn printout_size(ctx: &egui::Context, page_dir: &Path, src: &str, width: f32, zoom: f32) -> Option<egui::Vec2> {
+    use std::io::Read;
+    let rel = src.strip_prefix("assets/")?;
+    if rel.contains("..") || rel.contains('\\') || rel.starts_with('/') {
+        return None;
+    }
+    let path = page_dir.join("assets").join(rel);
+    let meta = std::fs::metadata(&path).ok()?;
+    let stamp = (meta.len(), file_time(&path));
+    let id = egui::Id::new(("printout-dimensions", &path));
+    let cached = ctx.data(|d| d.get_temp::<((u64, Option<std::time::SystemTime>), (u32, u32))>(id));
+    let (w, h) = if let Some((had, dimensions)) = cached.filter(|(had, _)| *had == stamp) {
+        let _ = had;
+        dimensions
+    } else {
+        let mut header = [0; 24];
+        std::fs::File::open(path).ok()?.read_exact(&mut header).ok()?;
+        let dimensions = png_dimensions(&header)?;
+        ctx.data_mut(|d| d.insert_temp(id, (stamp, dimensions)));
+        dimensions
+    };
+    let shown = (w as f32 * zoom).min(width).max(1.0);
+    Some(vec2(shown, shown * h as f32 / w as f32))
+}
 
 #[cfg(test)]
 thread_local! {
@@ -872,36 +1025,58 @@ pub(crate) fn show_block_zoomed(
             // line itself takes no room.
             Block::Image { src, .. } if crate::inkpad::is_page_ink(src) => {}
             Block::Image { alt, src, width, height } => {
-                match image_bytes_for_mode(ui.ctx(), page_dir, src, dark_page) {
-                    Some((uri, bytes)) => {
-                        let image = egui::Image::from_bytes(uri, bytes).sense(egui::Sense::hover());
-                        let image = match (width, height) {
-                            (Some(width), Some(height)) => image.fit_to_exact_size(vec2(*width * zoom, *height * zoom)).maintain_aspect_ratio(false),
-                            // At most its own size times the zoom, so it grows and shrinks with
-                            // the words, and never wider than its column.
-                            _ => image.max_width(ui.available_width()).max_height(picture_max_height(src, zoom)).fit_to_original_size(zoom),
-                        };
-                        // Native image decoding is asynchronous. Check before layout so a decode
-                        // finishing mid-frame cannot make egui's loading placeholder an export sheet.
-                        let ready = !is_printout_src(src)
-                            || matches!(image.load_for_size(ui.ctx(), ui.available_size()), Ok(egui::load::TexturePoll::Ready { .. }));
-                        let response = ui.add(image);
-                        rendered_object_rect = Some(response.rect);
-                        if ready
-                            && object_link(&Block::Image { alt: alt.clone(), src: src.clone(), width: *width, height: *height }, page_dir).is_none()
-                        {
-                            record_rendered_image(ui.ctx(), i, response.rect, src);
-                        }
-                        if response.hovered() {
-                            log::debug!(
-                                "image render hover: block={i} src={src:?} rect={:?} pointer={:?}",
-                                response.rect,
-                                ui.ctx().pointer_latest_pos()
-                            );
-                        }
+                let size = if is_printout_src(src) {
+                    match (width, height) {
+                        (Some(w), Some(h)) => Some(vec2(*w * zoom, *h * zoom)),
+                        _ => printout_size(ui.ctx(), page_dir, src, ui.available_width(), zoom),
                     }
-                    None => {
-                        ui.weak(format!("[image: {alt} ({src})]"));
+                } else {
+                    None
+                };
+                let offscreen = size.is_some_and(|size| !ui.is_rect_visible(egui::Rect::from_min_size(ui.next_widget_position(), size)));
+                if offscreen {
+                    if let Some(size) = size {
+                        let (_, rect) = ui.allocate_space(size);
+                        // Export and ink coordinates need every sheet, including those outside
+                        // the viewport. The exporter validates source images before writing.
+                        record_rendered_image(ui.ctx(), i, rect, src);
+                    }
+                } else {
+                    match image_bytes_for_mode(ui.ctx(), page_dir, src, dark_page) {
+                        Some((uri, bytes)) => {
+                            let image = egui::Image::from_bytes(uri, bytes).sense(egui::Sense::hover());
+                            let image = match (width, height) {
+                                _ if size.is_some() => image.fit_to_exact_size(size.unwrap_or_default()).maintain_aspect_ratio(false),
+                                (Some(width), Some(height)) => {
+                                    image.fit_to_exact_size(vec2(*width * zoom, *height * zoom)).maintain_aspect_ratio(false)
+                                }
+                                // At most its own size times the zoom, so it grows and shrinks with
+                                // the words, and never wider than its column.
+                                _ => image.max_width(ui.available_width()).max_height(picture_max_height(src, zoom)).fit_to_original_size(zoom),
+                            };
+                            // Native image decoding is asynchronous. Check before layout so a decode
+                            // finishing mid-frame cannot make egui's loading placeholder an export sheet.
+                            let ready = !is_printout_src(src)
+                                || matches!(image.load_for_size(ui.ctx(), ui.available_size()), Ok(egui::load::TexturePoll::Ready { .. }));
+                            let response = ui.add(image);
+                            rendered_object_rect = Some(response.rect);
+                            if ready
+                                && object_link(&Block::Image { alt: alt.clone(), src: src.clone(), width: *width, height: *height }, page_dir)
+                                    .is_none()
+                            {
+                                record_rendered_image(ui.ctx(), i, response.rect, src);
+                            }
+                            if response.hovered() {
+                                log::debug!(
+                                    "image render hover: block={i} src={src:?} rect={:?} pointer={:?}",
+                                    response.rect,
+                                    ui.ctx().pointer_latest_pos()
+                                );
+                            }
+                        }
+                        None => {
+                            ui.weak(format!("[image: {alt} ({src})]"));
+                        }
                     }
                 }
                 ui.add_space(4.0);
@@ -1163,6 +1338,47 @@ mod tests {
         assert!(labels.contains(&"(1)"));
         assert!(labels.contains(&"(2)"));
         assert_eq!(html, markdown);
+    }
+
+    #[test]
+    fn image_cache_evicts_least_recently_used_instead_of_everything() {
+        let mut cache = ImageCache::default();
+        for (index, used) in [(0, 1), (1, 3), (2, 2)] {
+            cache.entries.insert(
+                (PathBuf::from(index.to_string()), PrintMode::Original),
+                ImageEntry { stamp: (0, None), uri: index.to_string(), bytes: Arc::from(&b"x"[..]), cost: 10, used, frame: 0 },
+            );
+        }
+        assert_eq!(cache.evict_to(20, None), vec!["0"]);
+        assert_eq!(cache.entries.len(), 2);
+        assert_eq!(cache.evict_to(10, None), vec!["2"]);
+        assert!(cache.entries.contains_key(&(PathBuf::from("1"), PrintMode::Original)));
+    }
+
+    #[test]
+    fn visible_images_and_oversized_images_survive_budget_pressure_until_offscreen() {
+        let mut cache = ImageCache::default();
+        for (index, frame, cost) in [(0, 10, 30), (1, 10, 30), (2, 8, 100)] {
+            cache.entries.insert(
+                (PathBuf::from(index.to_string()), PrintMode::Original),
+                ImageEntry { stamp: (0, None), uri: index.to_string(), bytes: Arc::from(&b"x"[..]), cost, used: index + 1, frame },
+            );
+        }
+        assert_eq!(cache.evict_to(20, Some(9)), vec!["2"]);
+        assert_eq!(cache.entries.len(), 2, "both visible images remain even above budget");
+        assert!(cache.evict_to(20, Some(10)).is_empty(), "the previous frame is retained");
+        assert_eq!(cache.evict_to(20, Some(11)).len(), 2, "offscreen images are eventually released");
+    }
+
+    #[test]
+    fn printout_header_dimensions_validate_png() {
+        let mut header = [0_u8; 24];
+        header[..8].copy_from_slice(b"\x89PNG\r\n\x1a\n");
+        header[12..16].copy_from_slice(b"IHDR");
+        header[16..20].copy_from_slice(&400_u32.to_be_bytes());
+        header[20..24].copy_from_slice(&600_u32.to_be_bytes());
+        assert_eq!(png_dimensions(&header), Some((400, 600)));
+        assert_eq!(png_dimensions(&header[..20]), None);
     }
 
     /// A printout's page is drawn as wide as its box, the way a sheet of paper fills the page
@@ -1592,6 +1808,66 @@ mod tests {
         };
         let rtl_height = height_of(&rtl_nested, 1.0);
         assert!(rtl_height > 10.0, "rtl nested item renders: {rtl_height}");
+    }
+
+    #[test]
+    fn zoomed_printout_reserves_the_same_sheet_for_visible_and_offscreen_annotation() {
+        let t = nocturne_store::testing::TempDir::new("printout-visible-geometry");
+        std::fs::create_dir_all(t.path().join("assets")).expect("assets");
+        let src = "assets/page.pdf.printout-001.png";
+        image::RgbaImage::from_pixel(100, 200, image::Rgba([255, 255, 255, 255])).save(t.path().join(src)).expect("png");
+        let ctx = egui::Context::default();
+        crate::pictures::install(&ctx);
+        let tokens = crate::theme::Theme::DEFAULT.tokens();
+        let block = Block::Image { alt: "Sheet".into(), src: src.into(), width: None, height: None };
+        let draw = |visible: bool| {
+            let mut observed = None;
+            for _ in 0..100 {
+                ctx.data_mut(|d| d.remove::<Vec<RenderedImage>>(rendered_images_id()));
+                let input =
+                    egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(600.0, 600.0))), ..Default::default() };
+                let mut output = ctx.run_ui(input, |ui| {
+                    ui.set_width(500.0);
+                    if !visible {
+                        ui.set_clip_rect(egui::Rect::from_min_size(egui::pos2(0.0, 1000.0), vec2(500.0, 100.0)));
+                    }
+                    let id = ui.id().with("printout-geometry");
+                    show_block_zoomed(ui, &block, 0, t.path(), &tokens, false, Some(Dir::Ltr), None, None, id, 1.5);
+                });
+                output.textures_delta.clear();
+                observed = ctx.data(|d| d.get_temp::<Vec<RenderedImage>>(rendered_images_id())).and_then(|v| v.first().cloned());
+                if observed.is_some() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            observed.expect("sheet geometry")
+        };
+        let offscreen = draw(false);
+        let visible = draw(true);
+        for sheet in [&visible, &offscreen] {
+            assert!((sheet.rect.width() - 150.0).abs() < 0.1);
+            assert!((sheet.rect.height() - 300.0).abs() < 0.1);
+            assert_eq!(sheet.src, src);
+        }
+        assert_eq!(visible.rect, offscreen.rect);
+    }
+
+    #[test]
+    fn reading_colors_leave_export_source_bytes_untouched() {
+        let t = nocturne_store::testing::TempDir::new("printout-original-export");
+        std::fs::create_dir_all(t.path().join("assets")).expect("assets");
+        let src = "assets/page.pdf.printout-001.png";
+        let path = t.path().join(src);
+        image::RgbaImage::from_pixel(2, 2, image::Rgba([255, 255, 255, 255])).save(&path).expect("png");
+        let original = std::fs::read(&path).expect("source");
+        let ctx = egui::Context::default();
+        for paper in [nocturne_engine::folio::Paper::Warm, nocturne_engine::folio::Paper::Night] {
+            ctx.data_mut(|d| d.insert_temp(egui::Id::new("folio-options"), nocturne_engine::folio::FolioOptions { paper, ..Default::default() }));
+            let (_, screen) = image_bytes_for_mode(&ctx, t.path(), src, false).expect("screen image");
+            assert_ne!(&*screen, original.as_slice());
+            assert_eq!(std::fs::read(&path).expect("export source"), original);
+        }
     }
 
     #[test]

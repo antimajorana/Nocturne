@@ -348,7 +348,14 @@ fn an_open_page_reaches_the_top_of_the_screen_under_a_small_floating_header() {
     assert!(any_in(&h, "Notebook tools", header));
     assert!(any_in(&h, "Search all pages", header));
     assert!(any_in(&h, "More...", header));
-    assert!(header.width() < 260.0);
+    let status = labelled(&h, |l| l.starts_with("Save and sync status")).expect("save status next to More");
+    assert!(header.contains_rect(status));
+    assert!(status.width() >= 44.0 && status.height() >= 44.0);
+    assert!(!status.intersects(named(&h, "More...").expect("menu")));
+    assert!(!status.intersects(named(&h, "Search all pages").expect("search")));
+    // Keep the five navigation targets within their original width budget.
+    // The added status target needs one 44-point slot plus its 2-point gap.
+    assert!(header.width() - 46.0 < 260.0 && header.height() < 52.0, "{header:?}");
     assert!(named(&h, "Reference").is_none(), "reference tab is quiet until pinned");
     let actions = area(&h, "folio-actions").expect("history beside the header");
     assert!(!actions.intersects(header));

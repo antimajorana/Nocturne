@@ -271,7 +271,7 @@ jobs:
           else
             android="The Android APK (\`android-arm64.apk\`, 64-bit ARM, Android 8 or later) is signed with a key made for this build only, so it cannot update an APK from another night in place: Android asks to uninstall first, and uninstalling removes notebooks kept in Nocturne's own storage unless you choose to keep the app's data. Copy notebooks off the phone (Android/data/io.github.antimajorana.nocturne/files/Nocturne) before switching builds."
           fi
-          notes="**Alpha nightly build.** Nocturne is not a finished product. It has had little use, and the folder format can still change. Keep a backup of any notebook you care about.
+          notes="**Public beta.** Start with a sample notebook and keep a separate backup of important notes. The folder format may change. [Installation, known limits and feedback](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/docs/how-to/beta.md).
 
           Built automatically from \`main\`.
 

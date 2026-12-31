@@ -1,4 +1,5 @@
 //! Navigation, annotations and selectable text for the current page's printouts.
+use super::pdf_excerpt::{Clip, FigureSelection, Region, region_bounds};
 use super::*;
 use crate::modal::{ButtonKind, touch_button};
 use ::std::collections::HashMap;
@@ -20,6 +21,10 @@ pub(super) struct Reader {
     current: Option<usize>,
     selection: Option<[usize; 2]>,
     copied: bool,
+    figure: Option<FigureSelection>,
+    clip: Option<Clip>,
+    prefer_figure: bool,
+    reveal_range: Option<[usize; 2]>,
 }
 
 impl Reader {
@@ -40,6 +45,10 @@ enum Action {
     Insert(usize),
     Copy(String),
     Mark(Option<[usize; 2]>),
+    StartFigure(usize),
+    SelectQuote(usize, [usize; 2]),
+    SelectFigure,
+    SaveExcerpt(bool),
 }
 
 struct Note {
@@ -169,129 +178,235 @@ impl NocturneApp {
         self.dialog = Some(Dialog::NotebookTools(Panel::Study));
     }
 
+    pub(in crate::app) fn request_pdf_excerpt(&mut self, kind: &str) -> bool {
+        if !matches!(kind, "text" | "figure") {
+            return false;
+        }
+        self.open_reader();
+        if !matches!(self.dialog, Some(Dialog::NotebookTools(Panel::Study))) {
+            return false;
+        }
+        self.workspace.reader.prefer_figure = kind == "figure";
+        true
+    }
+
+    pub(in crate::app) fn poll_pdf_excerpt_jump(&mut self, ctx: &Context) {
+        let Some(jump) = self.workspace.pdf_excerpt_jump.as_ref() else { return };
+        if self.editor.as_ref().is_none_or(|ed| ed.dir != jump.page) {
+            self.workspace.pdf_excerpt_jump = None;
+            return;
+        }
+        let Some(sheet) = self.workspace.sheets.iter().find(|sheet| sheet.src == jump.locator.src).cloned() else { return };
+        let Some(jump) = self.workspace.pdf_excerpt_jump.take() else { return };
+        match jump.locator.region {
+            Region::Text { start, end, key } => {
+                self.open_reader();
+                let reader = &mut self.workspace.reader;
+                reader.current = reader.rows.iter().position(|row| row.page.as_ref().is_some_and(|page| page.key == key));
+                reader.reveal_range = Some([start, end]);
+            }
+            Region::Figure(region) => {
+                let whole = Rect::from_min_size(pos2(sheet.x, sheet.y), vec2(sheet.width, sheet.height));
+                let area = region_bounds(whole, region);
+                let view = self.page_view_rect.map_or(vec2(820., 620.), |r| r.size());
+                self.set_zoom_percent(crate::minimap::compute_fit_zoom_percent(area, view));
+                self.fit_page_width = false;
+                self.pending_fit_bounds = Some(area);
+                ctx.request_repaint();
+            }
+        }
+    }
+
     pub(super) fn study_printout(&mut self, ctx: &Context) -> bool {
         let t = self.tokens;
         let writable = self.page_is_writable() && !self.show_source;
         let reader = &mut self.workspace.reader;
         let mut action = None;
-        let res = Modal::new(("pdf-study", reader.current), tl_id!("ui.pdf_study")).width(580.).max_height_fraction(0.94).show(ctx, &t, |ui| {
-            ui.spacing_mut().interact_size.y = 44.;
-            ui.spacing_mut().item_spacing = vec2(8., 6.);
-            if let Some(index) = reader.current
-                && let Some(page) = reader.rows.get(index).and_then(|r| r.page.as_ref())
-            {
-                ui.horizontal_wrapped(|ui| {
-                    if touch_button(ui, tl_id!("ui.back"), ButtonKind::Secondary, true, &t).clicked() {
-                        reader.current = None;
-                    }
-                    if touch_button(ui, &format!("{} {}", tl_id!("ui.page"), index + 1), ButtonKind::Secondary, true, &t).clicked() {
-                        action = Some(Action::Open(index));
-                    }
-                    if !page.highlights.is_empty() && touch_button(ui, tl_id!("ui.pdf_unmark"), ButtonKind::Secondary, true, &t).clicked() {
-                        action = Some(Action::Mark(None));
-                    }
-                });
-                ui.label(egui::RichText::new(tl_id!("ui.pdf_highlight_help")).color(t.muted));
-                let text_id = Id::new(("pdf-text", &page.key));
-                ui.horizontal_wrapped(|ui| {
-                    if touch_button(ui, tl_id!("ui.pdf_select_all"), ButtonKind::Secondary, true, &t).clicked() {
-                        let end = page.text.chars().count();
-                        let mut state = egui::TextEdit::load_state(ui.ctx(), text_id).unwrap_or_default();
-                        state.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(end))));
-                        state.store(ui.ctx(), text_id);
-                        ui.memory_mut(|m| m.request_focus(text_id));
-                        reader.selection = Some([0, end]);
-                        reader.copied = false;
-                    }
-                    if touch_button(ui, tl_id!("ui.copy"), ButtonKind::Secondary, reader.selection.is_some(), &t).clicked()
-                        && let Some(range) = reader.selection
-                    {
-                        action = Some(Action::Copy(passage(&page.text, range)));
-                    }
-                    if touch_button(ui, tl_id!("ui.highlight"), ButtonKind::Secondary, reader.selection.is_some(), &t).clicked() {
-                        action = Some(Action::Mark(reader.selection));
-                    }
-                    if reader.copied {
-                        ui.label(tl_id!("ui.pdf_copied"));
-                    }
-                });
-                let mut text = page.text.as_str();
-                let mut layout = |ui: &Ui, buf: &dyn egui::TextBuffer, width: f32| {
-                    let job = highlighted_text(buf.as_str(), &page.highlights, t.text, width);
-                    ui.fonts_mut(|fonts| fonts.layout_job(job))
-                };
-                let out = egui::TextEdit::multiline(&mut text).id(text_id).desired_width(ui.available_width()).layouter(&mut layout).show(ui);
-                if let Some(cursor) = out.cursor_range.filter(|_| out.response.has_focus() || out.response.dragged()) {
-                    let range = cursor.as_sorted_char_range();
-                    let selection = (!range.is_empty()).then_some([range.start.0, range.end.0]);
-                    if selection != reader.selection {
-                        reader.selection = selection;
-                        reader.copied = false;
-                    }
+        let res = Modal::new(("pdf-study", reader.current, reader.figure.is_some(), reader.clip.is_some()), tl_id!("ui.pdf_study"))
+            .width(580.)
+            .max_height_fraction(0.94)
+            .show(ctx, &t, |ui| {
+                ui.spacing_mut().interact_size.y = 44.;
+                ui.spacing_mut().item_spacing = vec2(8., 6.);
+                if reader.clip.is_some() {
+                    ui.label(tl_id!("ui.paper.pdf_excerpt_destination"));
+                    ui.horizontal_wrapped(|ui| {
+                        if touch_button(ui, tl_id!("ui.back"), ButtonKind::Secondary, true, &t).clicked() {
+                            reader.clip = None;
+                        }
+                        if touch_button(ui, tl_id!("ui.paper.pdf_excerpt_here"), ButtonKind::Secondary, writable, &t).clicked() {
+                            action = Some(Action::SaveExcerpt(false));
+                        }
+                        if touch_button(ui, tl_id!("ui.paper.pdf_excerpt_new_note"), ButtonKind::Primary, true, &t).clicked() {
+                            action = Some(Action::SaveExcerpt(true));
+                        }
+                    });
+                    return;
                 }
-                return;
-            }
-            ui.horizontal_wrapped(|ui| {
-                for (tab, label) in
-                    [(Tab::Pages, tl_id!("ui.pdf_sheets")), (Tab::Outline, tl_id!("ui.pdf_outline")), (Tab::Marks, tl_id!("ui.pdf_marks"))]
+                if let Some(figure) = reader.figure.as_mut() {
+                    ui.label(tl_id!("ui.paper.pdf_figure_help"));
+                    let mut back = false;
+                    ui.horizontal_wrapped(|ui| {
+                        back = touch_button(ui, tl_id!("ui.back"), ButtonKind::Secondary, true, &t).clicked();
+                        if touch_button(ui, tl_id!("ui.paper.pdf_figure_clip"), ButtonKind::Primary, figure.selected(), &t).clicked() {
+                            action = Some(Action::SelectFigure);
+                        }
+                    });
+                    if back {
+                        reader.figure = None;
+                    } else {
+                        figure.show(ui, &t);
+                    }
+                    return;
+                }
+                if let Some(index) = reader.current
+                    && let Some(page) = reader.rows.get(index).and_then(|r| r.page.as_ref())
                 {
-                    ui.selectable_value(&mut reader.tab, tab, egui::RichText::new(label).size(15.0));
-                }
-            });
-            ui.add(
-                egui::TextEdit::singleline(&mut reader.query)
-                    .id(Id::unique("pdf-reader-search"))
-                    .hint_text(tl_id!("ui.search"))
-                    .desired_width(ui.available_width())
-                    .char_limit(180),
-            );
-            let needle = reader.query.trim().to_lowercase();
-            let mut count = 0;
-            for (index, row) in reader.rows.iter().enumerate() {
-                let Some(detail) = row.description(reader.tab, &needle) else { continue };
-                count += 1;
-                ui.push_id(index, |ui| {
-                    egui::Frame::NONE.fill(t.faint).corner_radius(14).inner_margin(10).show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        let label = if row.sheet.src.starts_with("assets/leaf-") { tl_id!("ui.pdf_leaf") } else { tl_id!("ui.page") };
-                        let title = format!("{} {}", label, index + 1);
-                        let title = if detail.is_empty() { title } else { format!("{title}   ·   {detail}") };
-                        if ui
-                            .add_sized(
-                                vec2(ui.available_width(), 44.0),
-                                egui::Button::new(egui::RichText::new(title).size(15.0).color(t.text).strong())
-                                    .fill(t.panel)
-                                    .stroke(egui::Stroke::NONE)
-                                    .corner_radius(10)
-                                    .wrap(),
-                            )
-                            .clicked()
-                        {
+                    ui.horizontal_wrapped(|ui| {
+                        if touch_button(ui, tl_id!("ui.back"), ButtonKind::Secondary, true, &t).clicked() {
+                            reader.current = None;
+                        }
+                        if touch_button(ui, &format!("{} {}", tl_id!("ui.page"), index + 1), ButtonKind::Secondary, true, &t).clicked() {
                             action = Some(Action::Open(index));
                         }
-                        ui.horizontal_wrapped(|ui| {
-                            if row.page.as_ref().is_some_and(|p| !p.text.is_empty())
-                                && touch_button(ui, tl_id!("ui.pdf_text_read"), ButtonKind::Secondary, true, &t).clicked()
+                        if !page.highlights.is_empty() && touch_button(ui, tl_id!("ui.pdf_unmark"), ButtonKind::Secondary, true, &t).clicked() {
+                            action = Some(Action::Mark(None));
+                        }
+                    });
+                    ui.label(egui::RichText::new(tl_id!("ui.pdf_highlight_help")).color(t.muted));
+                    let text_id = Id::new(("pdf-text", &page.key));
+                    ui.horizontal_wrapped(|ui| {
+                        if touch_button(ui, tl_id!("ui.pdf_select_all"), ButtonKind::Secondary, true, &t).clicked() {
+                            let end = page.text.chars().count();
+                            let mut state = egui::TextEdit::load_state(ui.ctx(), text_id).unwrap_or_default();
+                            state
+                                .cursor
+                                .set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(end))));
+                            state.store(ui.ctx(), text_id);
+                            ui.memory_mut(|m| m.request_focus(text_id));
+                            reader.selection = Some([0, end]);
+                            reader.copied = false;
+                        }
+                        if touch_button(ui, tl_id!("ui.copy"), ButtonKind::Secondary, reader.selection.is_some(), &t).clicked()
+                            && let Some(range) = reader.selection
+                        {
+                            action = Some(Action::Copy(passage(&page.text, range)));
+                        }
+                        if touch_button(ui, tl_id!("ui.highlight"), ButtonKind::Secondary, reader.selection.is_some(), &t).clicked() {
+                            action = Some(Action::Mark(reader.selection));
+                        }
+                        if touch_button(ui, tl_id!("ui.paper.pdf_quote_clip"), ButtonKind::Secondary, reader.selection.is_some(), &t).clicked()
+                            && let Some(range) = reader.selection
+                        {
+                            action = Some(Action::SelectQuote(index, range));
+                        }
+                        if reader.copied {
+                            ui.label(tl_id!("ui.pdf_copied"));
+                        }
+                    });
+                    let requested = reader.reveal_range.take();
+                    if let Some([start, end]) = requested {
+                        let mut state = egui::TextEdit::load_state(ui.ctx(), text_id).unwrap_or_default();
+                        state
+                            .cursor
+                            .set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(start), egui::text::CCursor::new(end))));
+                        state.store(ui.ctx(), text_id);
+                        ui.memory_mut(|m| m.request_focus(text_id));
+                        reader.selection = Some([start, end]);
+                    }
+                    let mut text = page.text.as_str();
+                    let mut layout = |ui: &Ui, buf: &dyn egui::TextBuffer, width: f32| {
+                        let job = highlighted_text(buf.as_str(), &page.highlights, t.text, width);
+                        ui.fonts_mut(|fonts| fonts.layout_job(job))
+                    };
+                    let out = egui::TextEdit::multiline(&mut text).id(text_id).desired_width(ui.available_width()).layouter(&mut layout).show(ui);
+                    if let Some([start, _]) = requested {
+                        let rect = out.galley.pos_from_cursor(egui::text::CCursor::new(start)).translate(out.galley_pos.to_vec2());
+                        ui.scroll_to_rect(rect, Some(egui::Align::Center));
+                    }
+                    if let Some(cursor) = out.cursor_range.filter(|_| out.response.has_focus() || out.response.dragged()) {
+                        let range = cursor.as_sorted_char_range();
+                        let selection = (!range.is_empty()).then_some([range.start.0, range.end.0]);
+                        if selection != reader.selection {
+                            reader.selection = selection;
+                            reader.copied = false;
+                        }
+                    }
+                    return;
+                }
+                ui.horizontal_wrapped(|ui| {
+                    for (tab, label) in
+                        [(Tab::Pages, tl_id!("ui.pdf_sheets")), (Tab::Outline, tl_id!("ui.pdf_outline")), (Tab::Marks, tl_id!("ui.pdf_marks"))]
+                    {
+                        ui.selectable_value(&mut reader.tab, tab, egui::RichText::new(label).size(15.0));
+                    }
+                });
+                ui.add(
+                    egui::TextEdit::singleline(&mut reader.query)
+                        .id(Id::unique("pdf-reader-search"))
+                        .hint_text(tl_id!("ui.search"))
+                        .desired_width(ui.available_width())
+                        .char_limit(180),
+                );
+                let needle = reader.query.trim().to_lowercase();
+                let mut count = 0;
+                for (index, row) in reader.rows.iter().enumerate() {
+                    let Some(detail) = row.description(reader.tab, &needle) else { continue };
+                    count += 1;
+                    ui.push_id(index, |ui| {
+                        egui::Frame::NONE.fill(t.faint).corner_radius(14).inner_margin(10).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            let label = if row.sheet.src.starts_with("assets/leaf-") { tl_id!("ui.pdf_leaf") } else { tl_id!("ui.page") };
+                            let title = format!("{} {}", label, index + 1);
+                            let title = if detail.is_empty() { title } else { format!("{title}   ·   {detail}") };
+                            if ui
+                                .add_sized(
+                                    vec2(ui.available_width(), 44.0),
+                                    egui::Button::new(egui::RichText::new(title).size(15.0).color(t.text).strong())
+                                        .fill(t.panel)
+                                        .stroke(egui::Stroke::NONE)
+                                        .corner_radius(10)
+                                        .wrap(),
+                                )
+                                .clicked()
                             {
-                                reader.current = Some(index);
-                                reader.selection = None;
-                                reader.copied = false;
+                                action = Some(Action::Open(index));
                             }
-                            if writable && touch_button(ui, tl_id!("ui.pdf_write_after"), ButtonKind::Secondary, true, &t).clicked() {
-                                action = Some(Action::Insert(index));
-                            }
+                            ui.horizontal_wrapped(|ui| {
+                                if row.page.as_ref().is_some_and(|p| !p.text.is_empty())
+                                    && touch_button(ui, tl_id!("ui.pdf_text_read"), ButtonKind::Secondary, true, &t).clicked()
+                                {
+                                    reader.current = Some(index);
+                                    reader.selection = None;
+                                    reader.copied = false;
+                                }
+                                if row.sheet.src.contains(".printout-")
+                                    && touch_button(
+                                        ui,
+                                        tl_id!("ui.paper.pdf_figure"),
+                                        if reader.prefer_figure { ButtonKind::Primary } else { ButtonKind::Secondary },
+                                        true,
+                                        &t,
+                                    )
+                                    .clicked()
+                                {
+                                    action = Some(Action::StartFigure(index));
+                                }
+                                if writable && touch_button(ui, tl_id!("ui.pdf_write_after"), ButtonKind::Secondary, true, &t).clicked() {
+                                    action = Some(Action::Insert(index));
+                                }
+                            });
                         });
                     });
-                });
-            }
-            if count == 0 {
-                ui.label(match reader.tab {
-                    Tab::Outline if needle.is_empty() => tl_id!("ui.pdf_no_outline"),
-                    Tab::Marks if needle.is_empty() => tl_id!("ui.pdf_no_marks"),
-                    _ => tl_id!("ui.pdf_blank_result"),
-                });
-            }
-        });
+                }
+                if count == 0 {
+                    ui.label(match reader.tab {
+                        Tab::Outline if needle.is_empty() => tl_id!("ui.pdf_no_outline"),
+                        Tab::Marks if needle.is_empty() => tl_id!("ui.pdf_no_marks"),
+                        _ => tl_id!("ui.pdf_blank_result"),
+                    });
+                }
+            });
         let mut close = res.closed || res.backdrop_clicked;
         match action {
             Some(Action::Open(index)) => {
@@ -336,6 +451,32 @@ impl NocturneApp {
                     {
                         page.highlights = spans;
                     }
+                }
+            }
+            Some(Action::StartFigure(index)) => {
+                reader.figure = self.editor.as_ref().and_then(|ed| FigureSelection::load(&ed.dir, &reader.rows[index].sheet.src));
+                if reader.figure.is_none() {
+                    self.complain(tl_id!("ui.paper.pdf_excerpt_unavailable"));
+                }
+            }
+            Some(Action::SelectQuote(index, range)) => {
+                reader.clip = self.editor.as_ref().and_then(|ed| reader.rows[index].page.as_ref().and_then(|page| Clip::text(&ed.dir, page, range)));
+                if reader.clip.is_none() {
+                    self.complain(tl_id!("ui.paper.pdf_excerpt_unavailable"));
+                }
+            }
+            Some(Action::SelectFigure) => {
+                reader.clip = self.editor.as_ref().and_then(|ed| reader.figure.as_ref()?.make_clip(&ed.dir));
+                if reader.clip.is_none() {
+                    self.complain(tl_id!("ui.paper.pdf_excerpt_unavailable"));
+                }
+            }
+            Some(Action::SaveExcerpt(new_note)) => {
+                if let Some(clip) = reader.clip.take() {
+                    if self.paste_pdf_excerpt(clip, new_note).is_none() {
+                        self.complain(tl_id!("ui.paper.pdf_excerpt_unavailable"));
+                    }
+                    close = true;
                 }
             }
             None => {}

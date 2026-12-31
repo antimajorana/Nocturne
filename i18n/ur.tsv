@@ -121,7 +121,6 @@
 @id	ui.close_notebook	نات بک بند کریں
 @id	ui.close_the_find_bar_escape	تلاش بار بند کریں (Escape)
 @id	ui.close_the_source_pane	سورس پین بند کریں
-@id	ui.cloud_import_is_not_implemented_yet	کلاؤڈ درآمد ابھی تک نافذ نہیں کیا گیا ہے۔
 @id	ui.code_2	کوڈ
 @id	ui.code_in_one_line	کوڈ، ایک لائن میں
 @id	ui.collapse	سکیڑیں
@@ -285,7 +284,6 @@
 @id	ui.images	تصاویر
 @id	ui.immersive_reader	غوطہ زن قاری
 @id	ui.import_file	فائل درآمد کریں
-@id	ui.import_from_the_cloud	کلاؤڈ سے درآمد کریں
 @id	ui.import_notebook_folder	نوٹ بک فولڈر درآمد کریں
 @id	ui.important	اہم
 @id	ui.importing	درآمد ہو رہا ہے…
@@ -463,9 +461,7 @@
 @id	ui.officeimo_import_worker_stopped_unexpectedly	OfficeIMO امپورٹ ورکر غیر متوقع طور پر رک گیا
 @id	ui.ok	ٹھیک ہے
 @id	ui.one_tree_of_notebooks	نوٹ بکس کا ایک درخت
-@id	ui.onedrive_and_sharepoint_not_built_point_nocturne_at_584930dc1b	OneDrive اور SharePoint: تیار نہیں۔ Nocturne کو اس فولڈر کی طرف اشارہ کریں جسے آپ کا سنک ٹول پہلے سے دیکھ رہا ہے، یہ وہی چیز ہے۔
 @id	ui.onenote_import	OneNote امپورٹ
-@id	ui.online_notebooks_onedrive_sharepoint_are_not_built_a_860f0281c0	آن لائن نوٹ بکس (OneDrive، SharePoint) تیار نہیں ہیں۔ آپ کے سنک ٹول کے ذریعے دیکھے جانے والے فولڈر میں موجود نوٹ بک اس کے ذریعے سنک ہوتی ہے۔
 @id	ui.only_a_list_item_can_be_indented	صرف فہرست کا ایک آئٹم انڈینٹ کیا جا سکتا ہے
 @id	ui.only_open_it_if_you_trust_the_file_and_the_person_who_created_it	صرف اس صورت میں کھولیں جب آپ فائل اور اسے بنانے والے شخص پر بھروسہ کریں۔
 @id	ui.open	کھولیں

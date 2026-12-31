@@ -41,23 +41,34 @@ impl NocturneApp {
         }
         let total = roots.len();
         let mut done = 0usize;
+        let keep_previous = self.page_undo.take();
+        let mut batch: Option<page_undo::UndoNotice> = None;
         for path in &roots {
             let ok = match op {
                 Operation::Move(dest) => path.parent() == Some(dest) || self.move_or_copy(path, dest, false, false),
                 Operation::Duplicate => path.parent().is_some_and(|parent| self.move_or_copy(path, parent, false, true)),
                 Operation::Recycle => {
-                    let success = self.run("node.delete", &params(&[("path", &path_str(path))])).is_some();
+                    let success = self.recycle_with_undo(path);
                     if success && self.selected.as_ref().is_some_and(|p| p.starts_with(path)) {
                         self.selected = None;
                     }
                     success
                 }
             };
+            if let Some(change) = self.page_undo.take() {
+                if let Some(batch) = batch.as_mut() {
+                    batch.append(change);
+                } else {
+                    batch = Some(change);
+                }
+            }
             if !ok {
                 break;
             }
             done += 1;
         }
+        let undo_offered = batch.is_some();
+        self.page_undo = batch.or(keep_previous);
         self.library_grid.invalidate_all();
         if done != total {
             let error = self.status.clone();
@@ -66,7 +77,9 @@ impl NocturneApp {
             self.complain(&format!("{count}. {error}"));
         } else if matches!(op, Operation::Recycle) {
             self.say(crate::tl_id!("ui.moved_to_the_notebook_recycle_bin"));
-            self.studio_notice = Some((self.status.clone(), Instant::now()));
+            if !undo_offered {
+                self.studio_notice = Some((self.status.clone(), Instant::now()));
+            }
         } else if matches!(op, Operation::Duplicate) && total > 1 {
             self.say(crate::i18n::format_message_id("ui.library.duplicates", &[("count", &done.to_string())]));
             self.studio_notice = Some((self.status.clone(), Instant::now()));
@@ -177,5 +190,8 @@ mod tests {
         app.library_batch(vec![moved.clone(), moved.join("aside"), section.join("second")], Operation::Recycle);
         assert_eq!(nocturne_store::recycle::list(&nb).expect("bin").len(), 2);
         assert!(!moved.exists() && !section.join("second").exists());
+        assert!(app.undo_page_operation());
+        assert!(moved.join("aside").is_dir() && section.join("second").is_dir());
+        assert!(nocturne_store::recycle::list(&nb).expect("empty bin").is_empty());
     }
 }

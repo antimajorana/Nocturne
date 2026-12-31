@@ -134,19 +134,18 @@ fn bundle_resources_dir() -> Option<PathBuf> {
     (!path.is_empty()).then(|| PathBuf::from(path))
 }
 
-fn apply_ingest_report(app: &mut NocturneApp, inbox_dir: &std::path::Path, report: inbox::IngestReport) {
-    if let Some(path) = report.last_opened {
+fn apply_ingest_report(app: &mut NocturneApp, inbox_dir: &std::path::Path, mut report: inbox::IngestReport) {
+    if let Some(path) = report.last_opened.take() {
         app.open_path(&path.to_string_lossy());
     }
-    let mut notices = report.notices;
-    for path in report.printouts {
-        notices.extend(inbox::import_printout(inbox_dir, &path, app).notices);
+    for path in std::mem::take(&mut report.printouts) {
+        inbox::queue_printout(inbox_dir, path, app, &mut report);
     }
-    if !notices.is_empty() {
-        for notice in &notices {
+    if !report.notices.is_empty() {
+        for notice in &report.notices {
             log::info!("inbox: {notice}");
         }
-        app.say(notices.join(" · "));
+        app.say(report.notices.join(" · "));
     }
 }
 
@@ -395,6 +394,9 @@ impl eframe::App for Shell {
         }
 
         if let Some(bridge) = self.bridge.as_ref() {
+            for _ in 0..bridge.pencil.take_wheel_count() {
+                self.app.open_pencil_wheel(ctx);
+            }
             for _ in 0..bridge.pencil.take_toggle_eraser_count() {
                 self.app.toggle_eraser_tool();
             }
@@ -539,6 +541,10 @@ impl eframe::App for Shell {
             self.app.save_page_now();
             export_current_diagnostics_log();
         }
+        let mut completed = inbox::finish_printouts(&self.inbox, &mut self.app);
+        // The editor already opened the committed page and armed the Pencil.
+        completed.last_opened = None;
+        apply_ingest_report(&mut self.app, &self.inbox, completed);
         let incoming = documents::take_incoming();
         self.pending_incoming.quick_notes += incoming.quick_notes;
         self.pending_incoming.inbox_changed |= (!self.focused && focused) || incoming.inbox_changed;

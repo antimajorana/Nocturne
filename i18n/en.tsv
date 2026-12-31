@@ -165,7 +165,6 @@
 @id	ui.close_notebook	Close notebook
 @id	ui.close_the_find_bar_escape	Close the Find bar (Escape)
 @id	ui.close_the_source_pane	Close the source pane
-@id	ui.cloud_import_is_not_implemented_yet	Cloud import is not implemented yet.
 @id	ui.code_2	Code
 @id	ui.code_in_one_line	Code, in one line
 @id	ui.collapse	Collapse
@@ -341,7 +340,6 @@
 @id	ui.images	Images
 @id	ui.immersive_reader	Immersive reader
 @id	ui.import_file	Import file
-@id	ui.import_from_the_cloud	Import from the cloud
 @id	ui.import_notebook_folder	Import notebook folder
 @id	ui.important	Important
 @id	ui.importing	Importing…
@@ -520,9 +518,7 @@
 @id	ui.officeimo_import_worker_stopped_unexpectedly	OfficeIMO import worker stopped unexpectedly
 @id	ui.ok	OK
 @id	ui.one_tree_of_notebooks	One tree of notebooks
-@id	ui.onedrive_and_sharepoint_not_built_point_nocturne_at_584930dc1b	OneDrive and SharePoint: not built. Point Nocturne at a folder your sync tool already watches and it is the same thing.
 @id	ui.onenote_import	OneNote import
-@id	ui.online_notebooks_onedrive_sharepoint_are_not_built_a_860f0281c0	Online notebooks (OneDrive, SharePoint) are not built. A notebook in a folder your sync tool watches is synced by it.
 @id	ui.only_a_list_item_can_be_indented	Only a list item can be indented
 @id	ui.only_open_it_if_you_trust_the_file_and_the_person_who_created_it	Only open it if you trust the file and the person who created it.
 @id	ui.open	Open
@@ -1427,3 +1423,84 @@
 @id	ui.citation.remove_cancel	Keep reference
 @id	ui.citation.remove_confirm_action	Remove reference
 @id	ui.research.indexing	Reading pages…
+@id	ui.folio.settings	Canvas preferences
+@id	ui.folio.header	Page controls
+@id	ui.folio.tl	Top left
+@id	ui.folio.tr	Top right
+@id	ui.folio.bl	Bottom left
+@id	ui.folio.br	Bottom right
+@id	ui.folio.paper	PDF appearance
+@id	ui.folio.auto	Automatic
+@id	ui.folio.original	Original
+@id	ui.folio.warm	Warm
+@id	ui.folio.night	Night
+@id	ui.folio.zoom	Double-tap blank paper to zoom
+@id	ui.folio.motion	Reduce motion
+@id	ui.folio.opaque	Reduce transparency
+@id	ui.folio.energy	Save battery
+@id	ui.folio.links	Preview links before opening
+@id	ui.folio.reset	Reset layout
+@id	ui.folio.preview	Link preview
+@id	ui.folio.missing	The source changed or is unavailable.
+@id	ui.folio.open	Open source
+@id	ui.folio.status	Save and sync status
+@id	ui.folio.local	On this device
+@id	ui.folio.backup	Last verified backup
+@id	ui.folio.none	No verified backup yet
+@id	ui.folio.nosync	No sync recorded yet
+@id	ui.folio.select	Select a notebook first.
+@id	ui.folio.pending	Saved locally. Sync pending.
+@id	ui.folio.saving	Unsaved changes
+@id	ui.folio.check	Review save or sync status
+@id	ui.folio.applied	Layout restored
+@id	ui.undo_page.renamed	Renamed to {title}
+@id	ui.undo_page.empty	There is no page operation to undo.
+@id	ui.undo_page.busy	Wait for sync or recovery to finish, then try Undo again.
+@id	ui.undo_page.changed	This page has changed since the operation. Refresh and check its current location or title.
+@id	ui.undo_page.original_changed	The original page location has changed. Check its notebook and section before trying again.
+@id	ui.undo_page.done	Page operation undone.
+@id	ui.undo_page.original_occupied	Original location is occupied
+@id	ui.undo_page.safe_destination	Restore in {place} using the folder {folder}?
+@id	ui.undo_page.restore_beside	Restore beside existing page
+@id	ui.undo_page.undo	Undo page operation
+@id	ui.cover.edit	Edit cover
+@id	ui.cover.title	Cover title
+@id	ui.cover.plain	Plain cover
+@id	ui.cover.symbol	Subject symbol
+@id	ui.cover.none	None
+@id	ui.pencil_wheel.title	Pencil shortcuts
+@id	ui.pencil_wheel.pen	Use active pen
+@id	ui.smart_zoom.action	Smart zoom
+@id	ui.smart_zoom.hint	Magnify the page or return to the previous view
+@id	ui.paper.pdf_import	Importing PDF
+@id	ui.paper.pdf_import_preparing	Preparing the first sheet…
+@id	ui.paper.pdf_import_progress	{completed} of {total} sheets ready
+@id	ui.paper.pdf_import_cancelled	PDF import cancelled
+@id	ui.paper.pdf_import_failed	The PDF import stopped unexpectedly
+@id	ui.paper.pdf_import_error	PDF import failed. {error}
+@id	ui.paper.pdf_import_destination	The destination page is unavailable
+@id	ui.paper.pdf_figure	Clip a figure
+@id	ui.paper.pdf_figure_help	Drag across the figure to select the area to keep.
+@id	ui.paper.pdf_figure_clip	Use selected area
+@id	ui.paper.pdf_quote_clip	Quote selection
+@id	ui.paper.pdf_excerpt_destination	Where should the excerpt go?
+@id	ui.paper.pdf_excerpt_here	Insert on this page
+@id	ui.paper.pdf_excerpt_new_note	Insert in a new note
+@id	ui.paper.pdf_excerpt_source	PDF source
+@id	ui.paper.pdf_excerpt_saved	PDF excerpt saved
+@id	ui.paper.pdf_excerpt_unavailable	This PDF source selection is unavailable
+@id	ui.folio.sync_error	Sync needs attention
+@id	ui.folio.sync_retry	Retry sync
+@id	ui.folio.sync_hint	Use Cloud Sync to connect a notebook service.
+@id	ui.paper.study_mode	Study mode
+@id	ui.paper.study_cover	Cover a step
+@id	ui.paper.study_reveal	Reveal next
+@id	ui.paper.study_reset	Cover all
+@id	ui.paper.study_remove	Remove last cover
+@id	ui.paper.study_done	Done
+@id	ui.paper.study_drag	Drag a rectangle over the step to cover.
+@id	ui.paper.study_progress	{revealed} of {total} steps revealed
+@id	ui.paper.study_limit	This page has reached the study cover limit
+@id	ui.undo_page.already_active	This page is already in the library. Undo would create another copy.
+@id	ui.folio.replaced	Save paused. The original page moved or was replaced. Keep this window open and restore the original folder before retrying.
+@id	ui.paper.pdf_import_cancelling	The previous PDF import is still stopping. Try again shortly.

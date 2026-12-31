@@ -28,6 +28,7 @@ image = { workspace = true }
 jxl-oxide = { workspace = true }
 hayro = { workspace = true }
 log = { workspace = true }
+serde = { version = "1", features = ["derive"] }
 serde_json = { workspace = true }
 zip = { workspace = true }
 # File > Check for updates: release versions and the SHA-256 of a download (see `update.rs`).

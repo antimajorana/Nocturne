@@ -171,6 +171,10 @@ pub(crate) fn scan_recycled_prefixes(root: &Path) -> std::collections::BTreeSet<
         let bin_dir = nb_path.join(".nocturne").join("recycle-bin");
         let Ok(recycled_entries) = std::fs::read_dir(&bin_dir) else { continue };
         for rec_entry in recycled_entries.flatten() {
+            // A restore commits the item move before cleaning up its empty manifest directory.
+            if !std::fs::symlink_metadata(rec_entry.path().join("item")).is_ok_and(|metadata| metadata.is_dir()) {
+                continue;
+            }
             let meta = rec_entry.path().join("recycled.toml");
             let Ok(text) = std::fs::read_to_string(&meta) else { continue };
             let map = nocturne_model::kv::parse(&text);

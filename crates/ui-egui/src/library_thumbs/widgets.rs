@@ -51,6 +51,10 @@ pub(crate) fn node_menu_items(
         actions.push(LibraryAction::NewSection { parent: path.to_path_buf(), parent_kind: kind });
         ui.close();
     }
+    if kind == NodeKind::Notebook && ui.button(crate::tl_id!("ui.cover.edit")).clicked() {
+        ui.ctx().data_mut(|data| data.insert_temp(Id::unique("library-edit-cover"), (path.to_path_buf(), title.to_owned())));
+        ui.close();
+    }
     ui.menu_button(crate::tl_id!("ui.colour"), |ui| {
         ui.spacing_mut().interact_size.y = ROW_HEIGHT;
         egui::ScrollArea::vertical().max_height((ui.ctx().content_rect().height() - 48.0).max(ROW_HEIGHT)).show(ui, |ui| {
@@ -126,8 +130,12 @@ pub(crate) fn draw_page_card(
     let paper = painter.with_clip_rect(sheet_clip.intersect(ui.clip_rect()));
     paint_paper_rules(&paper, sheet_clip, thumb.paper.as_deref(), t);
     if let Some(image) = &thumb.printout {
-        let texture =
-            ui.ctx().load_texture_cached("library-printout", Id::unique(("library-printout", page_dir)), image.clone(), egui::TextureOptions::LINEAR);
+        let texture = ui.ctx().load_texture_cached(
+            "library-printout",
+            Id::unique(("library-printout", page_dir, thumb.image_revision)),
+            image.clone(),
+            egui::TextureOptions::LINEAR,
+        );
         paper.image(texture.id(), sheet_clip, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         paint_thumb_strokes(&paper, sheet_clip, thumb, luminance(paper_color) < 0.35);
     } else if thumb.lines.is_empty() && thumb.strokes.is_empty() {

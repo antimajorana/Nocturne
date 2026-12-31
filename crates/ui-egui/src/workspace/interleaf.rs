@@ -155,7 +155,7 @@ mod tests {
         image::RgbImage::from_pixel(100, 140, image::Rgb([7, 8, 9])).save(dir.join(src)).expect("printout");
         let mut app = NocturneApp::new(session);
         app.open_path(&dir.to_string_lossy());
-        app.insert_printout_blocks(&snippets::printout_page(PageFormat::Cmgfm, src, 1));
+        app.insert_in_own_container(&snippets::printout_page(PageFormat::Cmgfm, src, 1));
         let original = app.editor.as_ref().expect("editor").blocks.clone();
         app.insert_writing_sheet(&Sheet { src: src.into(), x: 0.0, y: 0.0, width: 100.0, height: 140.0 });
         let ed = app.editor.as_ref().expect("editor");

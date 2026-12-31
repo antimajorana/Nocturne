@@ -240,29 +240,154 @@ pub fn move_node(path: &Path, dest: &Path) -> Result<PathBuf> {
     }
     let order = next_order(&dest);
     let target = unique_child(&dest, &tree::folder_name(&path));
-    match fs::rename(&path, &target) {
-        Ok(()) => {
-            if let Err(error) = set_node_order(&target, order) {
-                fs::rename(&target, &path).map_err(|e| StoreError::io("restore after failed move", &target, e))?;
-                return Err(error);
-            }
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => {
-            copy_and_remove_tree(&path, &target, order)?;
-        }
-        Err(e) => return Err(StoreError::io("move", &target, e)),
-    }
+    relocate_node(&path, &target, order)?;
     // Keep the source siblings' order numbers and leave room for future insertions.
     Ok(target)
 }
 
-fn copy_and_remove_tree(from: &Path, to: &Path, order: u32) -> Result<()> {
-    copy_tree(from, to).map_err(|e| StoreError::io("copy", to, e))?;
-    if let Err(e) = set_node_order(to, order) {
-        let _ = remove_tree(to);
-        return Err(e);
+// A relative symlink can resolve to unrelated contents after a rename. Check the
+// complete subtree before moving it, including page indices and attachments.
+fn validate_move_tree(root: &Path) -> Result<()> {
+    for entry in fs::read_dir(root).map_err(|e| StoreError::io("read", root, e))? {
+        let entry = entry.map_err(|e| StoreError::io("read", root, e))?;
+        let kind = entry.file_type().map_err(|e| StoreError::io("read", &entry.path(), e))?;
+        if kind.is_dir() {
+            validate_move_tree(&entry.path())?;
+        } else if !kind.is_file() {
+            return Err(StoreError::invalid("cannot move a notebook item containing a symbolic link or special file"));
+        }
     }
-    remove_tree(from).map_err(|e| StoreError::io("delete", from, e))
+    Ok(())
+}
+
+fn relocate_node(path: &Path, target: &Path, order: u32) -> Result<()> {
+    validate_move_tree(path)?;
+    match fs::rename(path, target) {
+        Ok(()) => {
+            if let Err(error) = set_node_order(target, order) {
+                fs::rename(target, path).map_err(|e| StoreError::io("restore after failed move", target, e))?;
+                return Err(error);
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => {
+            copy_and_remove_tree(path, target, order)?;
+        }
+        Err(e) => return Err(StoreError::io("move", target, e)),
+    }
+    Ok(())
+}
+
+/// The exact former path, or a proposed unused sibling when a collision was confirmed.
+/// Case-insensitive checks keep a restore portable to a case-insensitive sync client.
+pub fn page_return_target(original: &Path, allow_alternate: bool) -> Result<Option<PathBuf>> {
+    let parent = original.parent().ok_or_else(|| StoreError::invalid("the original page has no parent"))?;
+    let name = tree::folder_name(original);
+    if name.is_empty() {
+        return Err(StoreError::invalid("the original page has no folder name"));
+    }
+    let occupied = fs::read_dir(parent)
+        .map_err(|e| StoreError::io("read", parent, e))?
+        .map(|entry| entry.map(|entry| entry.file_name().to_string_lossy().to_lowercase()))
+        .collect::<std::io::Result<HashSet<_>>>()
+        .map_err(|e| StoreError::io("read", parent, e))?;
+    if !occupied.contains(&name.to_lowercase()) {
+        return Ok(Some(original.to_path_buf()));
+    }
+    Ok(allow_alternate.then(|| unique_child(parent, &names::slug(&name))))
+}
+
+/// Returns a page to a previously chosen path and restores its position in that section.
+pub fn return_moved_page(path: &Path, target: &Path, order: u32) -> Result<()> {
+    let path = canonical_page(path)?;
+    let parent = target.parent().ok_or_else(|| StoreError::invalid("the original page has no parent"))?;
+    check_destination(&path, parent)?;
+    if page_return_target(target, false)?.is_none() {
+        return Err(StoreError::invalid("the original location is occupied"));
+    }
+    relocate_node(&path, target, order)
+}
+
+// A crossing between physical volumes is rare, and a large file can change as
+// it is copied. Compare bytes in bounded chunks once the source is out of the
+// live tree. The browser only has one in-memory filesystem.
+#[cfg(not(target_arch = "wasm32"))]
+fn verify_move_copy(source: &Path, copy: &Path) -> std::io::Result<()> {
+    use std::io::{BufRead, BufReader};
+    let changed = || std::io::Error::other("source changed during the move");
+    let mut remaining = fs::read_dir(copy)?.map(|e| e.map(|e| e.file_name())).collect::<std::io::Result<HashSet<_>>>()?;
+    for entry in fs::read_dir(source)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let other = copy.join(&name);
+        if !remaining.remove(&name) {
+            return Err(changed());
+        }
+        let a = entry.file_type()?;
+        let b = fs::symlink_metadata(&other)?;
+        if a.is_dir() && b.is_dir() {
+            verify_move_copy(&entry.path(), &other)?;
+        } else if a.is_file() && b.is_file() {
+            let mut left = BufReader::new(fs::File::open(entry.path())?);
+            let mut right = BufReader::new(fs::File::open(other)?);
+            loop {
+                let one = left.fill_buf()?;
+                let two = right.fill_buf()?;
+                let n = one.len().min(two.len());
+                if (n == 0 && one.len() != two.len()) || one[..n] != two[..n] {
+                    return Err(changed());
+                }
+                if n == 0 {
+                    break;
+                }
+                left.consume(n);
+                right.consume(n);
+            }
+        } else {
+            return Err(changed());
+        }
+    }
+    if remaining.is_empty() { Ok(()) } else { Err(changed()) }
+}
+
+fn copy_and_remove_tree(from: &Path, to: &Path, order: u32) -> Result<()> {
+    let source_parent = from.parent().ok_or_else(|| StoreError::invalid("the source has no parent"))?;
+    let name = from.file_name().ok_or_else(|| StoreError::invalid("the source has no folder name"))?;
+    let target_parent = to.parent().ok_or_else(|| StoreError::invalid("the target has no parent"))?;
+    // The hidden folders share a transaction id. Keep the original folder name
+    // inside the source staging directory so interrupted moves can be recovered.
+    let id = new_id();
+    let staged_copy = target_parent.join(format!(".nocturne-move-{id}-copy"));
+    let holding = source_parent.join(format!(".nocturne-move-{id}-source"));
+    let staged_source = holding.join(name);
+    copy_tree(from, &staged_copy).map_err(|e| StoreError::io("copy", &staged_copy, e))?;
+    if let Err(error) = fs::create_dir(&holding) {
+        let _ = remove_tree(&staged_copy);
+        return Err(StoreError::io("prepare move", &holding, error));
+    }
+    if let Err(error) = fs::rename(from, &staged_source) {
+        let _ = fs::remove_dir(&holding);
+        let _ = remove_tree(&staged_copy);
+        return Err(StoreError::io("stage source for move", from, error));
+    }
+    let publish = || {
+        #[cfg(not(target_arch = "wasm32"))]
+        verify_move_copy(&staged_source, &staged_copy).map_err(|e| StoreError::io("verify move", from, e))?;
+        set_node_order(&staged_copy, order)?;
+        if page_return_target(to, false)?.is_none() {
+            return Err(StoreError::invalid("the move destination is occupied"));
+        }
+        fs::rename(&staged_copy, to).map_err(|e| StoreError::io("publish move", to, e))
+    };
+    if let Err(error) = publish() {
+        fs::rename(&staged_source, from).map_err(|e| StoreError::io("restore source after failed move", &staged_source, e))?;
+        let _ = fs::remove_dir(&holding);
+        let _ = remove_tree(&staged_copy);
+        return Err(error);
+    }
+    if let Err(error) = remove_tree(&holding) {
+        log::warn!("Move completed, but the staged source at {} could not be removed: {error}", holding.display());
+    }
+    Ok(())
 }
 
 /// Copies a page (with its subpages, files and ink), a section or a section group into another
@@ -886,6 +1011,7 @@ mod tests {
         fs::write(&note, "kept").expect("note");
         std::os::unix::fs::symlink(&note, &link).expect("link");
 
+        assert!(relocate_node(&source, &to, 10).is_err());
         assert!(copy_and_remove_tree(&source, &to, 10).is_err());
         assert!(!to.exists());
         assert_eq!(fs::read_link(link).expect("source link remains"), note);
@@ -1085,6 +1211,50 @@ mod tests {
 
         remove_tree(&shared).expect("delete through the share");
         assert!(!nb.exists());
+    }
+
+    #[test]
+    #[cfg(not(target_arch = "wasm32"))]
+    fn move_verification_detects_changed_removed_and_added_files() {
+        let t = TempDir::new("ops-move-verify");
+        let source = t.path().join("source");
+        let copy = t.path().join("copy");
+        fs::create_dir_all(source.join("assets")).expect("assets");
+        let file = source.join("assets/note");
+        fs::write(&file, [1u8; 10000]).expect("first version");
+        copy_tree(&source, &copy).expect("copy");
+        verify_move_copy(&source, &copy).expect("same content");
+        fs::write(&file, [2u8; 10000]).expect("same size replacement");
+        assert!(verify_move_copy(&source, &copy).is_err());
+        fs::remove_file(&file).expect("remove original");
+        assert!(verify_move_copy(&source, &copy).is_err());
+        fs::write(&file, [1u8; 10000]).expect("restore");
+        fs::write(source.join("new"), "draft").expect("late change");
+        assert!(verify_move_copy(&source, &copy).is_err());
+    }
+
+    #[test]
+    fn cross_device_move_staging_publishes_one_complete_page_and_preserves_a_collision() {
+        let t = TempDir::new("ops-move-across-volumes");
+        let settings = settings(&t);
+        let notebook = create_notebook(&root(&t), "Notebook", None, &settings).expect("notebook");
+        let source = create_node(&notebook, "Source", NodeKind::Section, None, &settings).expect("source");
+        let target = create_node(&notebook, "Target", NodeKind::Section, None, &settings).expect("target");
+        let page = create_node(&source, "Journal", NodeKind::Page, None, &settings).expect("page");
+        let detail = create_node(&page, "Detail", NodeKind::Page, None, &settings).expect("subpage");
+        let detail_id = read_node(&detail).map(|node| node.id);
+        let existing = create_node(&target, "Journal", NodeKind::Page, None, &settings).expect("unrelated page");
+        let original_target = read_node(&existing);
+        assert!(copy_and_remove_tree(&page, &existing, 30).is_err());
+        assert_eq!(read_node(&existing), original_target);
+        assert!(detail.is_dir());
+        let restored = target.join("journal-2");
+        copy_and_remove_tree(&page, &restored, 20).expect("transfer complete subtree");
+        assert!(!page.exists());
+        assert_eq!(read_node(&restored.join("detail")).map(|node| node.id), detail_id);
+        assert_eq!(read_node(&restored).map(|node| node.order), Some(20));
+        assert_eq!(fs::read_dir(source).expect("clean source").count(), 1);
+        assert_eq!(fs::read_dir(target).expect("clean destination").count(), 3);
     }
 
     #[test]

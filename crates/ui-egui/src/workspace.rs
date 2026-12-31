@@ -4,8 +4,11 @@
 mod citations;
 #[path = "workspace/interleaf.rs"]
 mod interleaf;
+#[path = "workspace/pdf_excerpt.rs"]
+mod pdf_excerpt;
 #[path = "workspace/reading.rs"]
 mod reading;
+pub(super) use pdf_excerpt::{PdfExcerptPreview, is_pdf_excerpt_link};
 #[path = "workspace/research.rs"]
 mod research;
 #[path = "workspace/typography.rs"]
@@ -45,6 +48,7 @@ pub(super) struct Workspace {
     pub(super) sheets: Vec<nocturne_engine::annotated_pdf::Sheet>,
     margin: u32,
     reader: reading::Reader,
+    pdf_excerpt_jump: Option<pdf_excerpt::Jump>,
     research: research::Research,
     citations: citations::Citations,
     text_frames: preview::NoteFrames,
@@ -1231,7 +1235,7 @@ mod tests {
         std::fs::write(sample.html_page.join(source), b"\x89PNG\r\n\x1a\n").expect("truncated image");
         let app = h.state_mut();
         let format = app.editor.as_ref().expect("editor").format;
-        app.insert_printout_blocks(&snippets::printout_page(format, source, 1));
+        app.insert_in_own_container(&snippets::printout_page(format, source, 1));
         h.step();
         assert!(h.state().workspace.sheets.is_empty());
         let ctx = h.ctx.clone();
@@ -1252,7 +1256,7 @@ mod tests {
             std::fs::create_dir_all(path.join("assets")).expect("assets");
             image::RgbImage::from_pixel(240, 140, image::Rgb([255, 255, 255])).save(path.join(source)).expect("image");
             let body = snippets::printout_page(format, source, 1);
-            app.insert_printout_blocks(&body);
+            app.insert_in_own_container(&body);
             app.set_zoom_percent(125);
             let start = Instant::now();
             let sheet = loop {

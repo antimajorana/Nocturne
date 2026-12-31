@@ -31,7 +31,24 @@ pub fn page_uri(roots: &[PathBuf], dir: &Path) -> Option<String> {
     let full = normalise(dir.to_path_buf())?;
     let root = roots.iter().find(|r| full.starts_with(r))?;
     let rest = full.strip_prefix(link_base(root)).ok()?;
-    let path = rest.components().filter_map(|c| c.as_os_str().to_str()).collect::<Vec<_>>().join("/");
+    // External notebook names can contain URI delimiters, literal percent
+    // escapes and Markdown punctuation. Decode exactly once in resolve_in.
+    let mut path = String::new();
+    const HEX: &[u8] = b"0123456789ABCDEF";
+    for part in rest.components() {
+        if !path.is_empty() {
+            path.push('/');
+        }
+        for byte in part.as_os_str().to_str()?.bytes() {
+            if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+                path.push(char::from(byte));
+            } else {
+                path.push('%');
+                path.push(char::from(HEX[usize::from(byte >> 4)]));
+                path.push(char::from(HEX[usize::from(byte & 15)]));
+            }
+        }
+    }
     // The page's id goes with its path, so the link still finds the page once it has moved,
     // as Make Subpage moves it (issue #129). Only an id made of plain characters is written:
     // it is read back from the link as it stands.
@@ -384,6 +401,20 @@ mod tests {
         for not in ["", "C", "page/C:/x", "1:/x", "ab:/x", "../C:/x"] {
             assert!(!is_drive(not), "{not}");
         }
+    }
+
+    #[test]
+    fn page_links_keep_reserved_folder_names_separate_from_ids_and_fragments() {
+        let (_t, root, a, b) = fixture("links-reserved");
+        let target = b.with_file_name("Lecture #1 (50%20)");
+        fs::rename(&b, &target).expect("external name");
+        let roots = vec![root];
+        let uri = page_uri(&roots, &target).expect("link");
+        assert!(uri.contains("Lecture%20%231%20%2850%2520%29?id="), "{uri}");
+        let cite = format!("{uri}#pdf-region");
+        assert_eq!(resolve_in(&roots, &a, &cite), Link::Node(target.clone()));
+        fs::rename(&target, &b).expect("move after clipping");
+        assert_eq!(resolve_in(&roots, &a, &cite), Link::Node(b));
     }
 
     #[test]

@@ -11,8 +11,13 @@ use nocturne_store::tree::Node;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+#[path = "library_grid/cover.rs"]
+mod cover;
 #[path = "library_grid/page_menu.rs"]
 mod page_menu;
+#[path = "library_grid/transition.rs"]
+mod transition;
+pub(crate) use transition::paint as paint_transition;
 #[path = "library_grid/view.rs"]
 mod view;
 pub(crate) use view::breadcrumb;
@@ -69,6 +74,8 @@ pub struct LibraryGrid {
     last_searched: String,
     search_cards: Vec<(PathBuf, String)>,
     thumbs: ThumbCache,
+    cover_editor: Option<cover::CoverEditor>,
+    covers: std::collections::HashMap<PathBuf, cover::CoverEditor>,
     sidebar_collapsed: bool,
     drawer_open: bool,
     drawer_focus_pending: bool,
@@ -112,6 +119,8 @@ impl LibraryGrid {
         self.search_cards.clear();
     }
     pub fn relocate(&mut self, from: &Path, to: &Path, settings: &Settings) {
+        cover::relocate(settings, from, to);
+        self.covers.clear();
         let mut changed = false;
         for entry in &mut self.recent_pages {
             if let Some(updated) = rewrite_prefix(entry, from, to) {

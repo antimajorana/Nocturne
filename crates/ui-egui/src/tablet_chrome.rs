@@ -65,6 +65,7 @@ pub fn shown_nib_color(colour: Rgb, panel: Color32) -> Color32 {
 /// title at rest, while keeping `page_view_rect` borderless to the top of the window.
 #[must_use]
 pub fn canvas_top_clearance(view_rect: Rect, header_pill: Option<Rect>, pencil_pill: Option<Rect>, dock: ToolbarDock) -> f32 {
+    let header_pill = header_pill.filter(|r| r.center().y < view_rect.center().y);
     let mut clear_to = view_rect.min.y;
     if let Some(h) = header_pill {
         clear_to = clear_to.max(h.max.y + 8.0);

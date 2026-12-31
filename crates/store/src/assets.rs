@@ -205,6 +205,109 @@ pub fn attach_file(page_dir: &Path, source: &Path) -> Result<String> {
     Ok(format!("assets/{name}"))
 }
 
+/// Files of a staged printout. Drop rolls back the assets until their references
+/// have been saved together in the page body.
+pub struct PrintoutAssets {
+    page: std::path::PathBuf,
+    original: String,
+    sheets: Vec<std::path::PathBuf>,
+    icons: Option<[String; 2]>,
+    committed: bool,
+}
+
+impl PrintoutAssets {
+    pub fn original(&self) -> String {
+        format!("assets/{}", self.original)
+    }
+
+    pub fn sheets(&self) -> impl Iterator<Item = String> + '_ {
+        self.sheets.iter().enumerate().map(|(index, _)| format!("assets/{}.printout-{:03}.png", self.original, index + 1))
+    }
+
+    pub fn commit(mut self) {
+        self.committed = true;
+    }
+}
+
+impl Drop for PrintoutAssets {
+    fn drop(&mut self) {
+        if self.committed {
+            return;
+        }
+        let dir = self.page.join("assets");
+        for path in &self.sheets {
+            let _ = fs::remove_file(path);
+        }
+        if let Some(icons) = &self.icons {
+            for icon in icons {
+                if fs::remove_file(dir.join(icon)).is_ok() {
+                    let _ = set_recorded(&self.page, icon, false);
+                }
+            }
+        }
+        let _ = fs::remove_file(dir.join(&self.original));
+    }
+}
+
+/// Publishes the original and numbered sheets as a single named family, without replacing
+/// an existing attachment, icon or sheet. Keep the rendered files on disk while staging.
+pub fn stage_printout(page: &Path, original: &Path, sheets: &[std::path::PathBuf]) -> Result<PrintoutAssets> {
+    if sheets.is_empty() || page.join("assets").is_symlink() {
+        return Err(StoreError::invalid("the printout has no sheets or the page's assets folder is a link"));
+    }
+    let dir = assets_dir(page)?;
+    let name = names::safe_file_name(&original.file_name().unwrap_or_default().to_string_lossy());
+    let taken: HashSet<_> = fs::read_dir(&dir)
+        .map_err(|error| StoreError::io("read", &dir, error))?
+        .filter_map(|entry| entry.ok().map(|entry| entry.file_name().to_string_lossy().to_lowercase()))
+        .collect();
+    let (stem, extension) = names::split_extension(&name);
+    let reserved = |candidate: &str| {
+        let lower = candidate.to_lowercase();
+        taken.contains(&lower)
+            || taken.contains(&format!("{lower}.svg"))
+            || taken.contains(&format!("{lower}.png"))
+            || (1..=sheets.len()).any(|index| taken.contains(&format!("{lower}.printout-{index:03}.png")))
+    };
+    let mut name = name.clone();
+    let mut number = 2;
+    while reserved(&name) {
+        name = names::fit_file_name(stem, extension, &format!("-{number}"));
+        number += 1;
+    }
+    copy_new(original, &dir.join(&name))?;
+    let icons = [format!("{name}.svg"), format!("{name}.png")];
+    let mut staged =
+        PrintoutAssets { page: page.to_path_buf(), original: name, sheets: Vec::with_capacity(sheets.len()), icons: None, committed: false };
+    for (index, source) in sheets.iter().enumerate() {
+        let target = dir.join(format!("{}.printout-{:03}.png", staged.original, index + 1));
+        copy_new(source, &target)?;
+        staged.sheets.push(target);
+    }
+    if icons.iter().any(|icon| fs::symlink_metadata(dir.join(icon)).is_ok()) {
+        return Err(StoreError::invalid("the printout attachment icon name is already in use"));
+    }
+    staged.icons = Some(icons);
+    ensure_icon(page, &staged.original)?;
+    Ok(staged)
+}
+
+fn copy_new(source: &Path, target: &Path) -> Result<()> {
+    // The usual case is a rename-sized operation, including for large, many-page printouts.
+    // Copy with exclusive creation if the target lives on a different file system.
+    if fs::hard_link(source, target).is_ok() {
+        return Ok(());
+    }
+    let mut input = fs::File::open(source).map_err(|e| StoreError::io("read", source, e))?;
+    let mut output = fs::File::create_new(target).map_err(|e| StoreError::io("create", target, e))?;
+    if let Err(error) = std::io::copy(&mut input, &mut output) {
+        drop(output);
+        let _ = fs::remove_file(target);
+        return Err(StoreError::io("write", target, error));
+    }
+    Ok(())
+}
+
 /// The attachments of a page: file name and size, sorted by name.
 pub fn list(page_dir: &Path) -> Vec<(String, u64)> {
     let owners = IconOwners::of(page_dir);

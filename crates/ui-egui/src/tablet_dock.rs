@@ -55,13 +55,14 @@ pub fn show_pencil_pill_with_history(
     let dock = studio.toolbar_dock;
     let vertical = dock.is_vertical();
     let mut dock_view = view_rect;
-    if dock == ToolbarDock::Left {
-        dock_view.min.y += edge_clearance.min((view_rect.height() - 150.0).max(0.0));
-    } else if dock == ToolbarDock::Right {
-        let dock_x = view_rect.max.x - edge_clearance - DOCK_MARGIN;
+    if vertical {
         let header_id = Id::unique("studio-header-pill");
-        if let Some(header) = ctx.memory(|m| m.area_rect(header_id)).filter(|h| h.max.x > dock_x - 64.0) {
-            dock_view.min.y = (header.max.y + 4.0).clamp(view_rect.min.y, (view_rect.max.y - 150.0).max(view_rect.min.y));
+        if let Some(header) = ctx.memory(|m| m.area_rect(header_id)).filter(|r| r.intersects(view_rect)) {
+            if header.center().y < view_rect.center().y {
+                dock_view.min.y = (header.max.y + 4.0).clamp(view_rect.min.y, (view_rect.max.y - 150.0).max(view_rect.min.y));
+            } else {
+                dock_view.max.y = (header.min.y - 4.0).clamp((view_rect.min.y + 150.0).min(view_rect.max.y), view_rect.max.y);
+            }
         }
     }
     let (pivot, anchor) = dock_anchor(dock_view, dock, edge_clearance);
@@ -102,7 +103,7 @@ pub fn show_pencil_pill_with_history(
         .sizing_pass(dock_changed)
         .show(ctx, |ui| {
             let frame = egui::Frame::NONE
-                .fill(t.surface_elevated)
+                .fill(crate::app::folio::surface(ctx, t))
                 .stroke(Stroke::new(1.0, t.border))
                 .corner_radius(CornerRadius::same(if popover_open { RADIUS_POPUP } else { RADIUS_PILL }))
                 .shadow(if popover_open { t.shadow_popup() } else { t.shadow_floating() })
