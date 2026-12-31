@@ -747,7 +747,7 @@
 @id	ui.updated_the_welcome_notebook	Carnet de bienvenue mis à jour
 @id	ui.use_nocturne_s_own_title_bar	Utiliser la barre de titre de Nocturne
 @id	ui.use_the_system_title_bar	Utiliser la barre de titre du système
-@id	ui.version_version_alpha	Version {version} (alpha)
+@id	ui.version_version_alpha	Version {version} (beta)
 @id	ui.very_large	Très grand
 @id	ui.very_large_squares	Carrés très grands
 @id	ui.view	Affichage
@@ -1095,3 +1095,101 @@
 @id	ui.undo_page.already_active	Cette page se trouve déjà dans la bibliothèque. L’annulation créerait une autre copie.
 @id	ui.folio.replaced	Enregistrement suspendu. La page a été déplacée ou remplacée. Gardez cette fenêtre ouverte et restaurez le dossier initial avant de réessayer.
 @id	ui.paper.pdf_import_cancelling	L’importation précédente est encore en cours d’arrêt. Réessayez dans un instant.
+@id	ui.beta.help	Aide et commentaires
+@id	ui.beta.write	Écrire
+@id	ui.beta.navigate	Naviguer
+@id	ui.beta.organize	Organiser
+@id	ui.beta.navigation	Déplacez deux doigts sur la page pour naviguer. Pincez pour zoomer. Touchez deux fois la mini-carte pour revenir au dernier trait. Le menu du canevas donne accès aux pages récentes.
+@id	ui.beta.organization	Dans la bibliothèque, ouvrez le menu de la page et choisissez Déplacer. Sélectionnez un bloc-notes et une section. Pour récupérer une page, ouvrez Pages supprimées dans le menu de la bibliothèque.
+@id	ui.beta.practice	Dessinez ici ou essayez un trait, puis annulez-le. Cette zone d’essai ne sera pas enregistrée.
+@id	ui.beta.try	Essayer un trait
+@id	ui.beta.undo	Annuler le trait
+@id	ui.beta.panic	Dernière erreur critique dans la version
+@id	ui.beta.privacy	Ce brouillon reste ici jusqu’à la fermeture de cette fenêtre. Relisez-le avant de le coller dans un ticket public. Les journaux et les blocs-notes sont exclus.
+@id	ui.beta.consent	Mémoriser la version en cas d’erreur critique
+@id	ui.beta.describe	Que s’est-il passé ? Évitez les détails privés.
+@id	ui.beta.preview	Aperçu du rapport
+@id	ui.beta.copy	Copier le rapport
+@id	ui.beta.github	Ouvrir un ticket public sur GitHub
+@id	ui.beta.paste	Collez le rapport dans GitHub si vous souhaitez le partager.
+@id	ui.beta.forget	Effacer l’erreur
+@id	ui.beta.notice	Consulte la version publique sur GitHub. Aucune donnée des blocs-notes n’est transmise. Les téléchargements nécessitent votre accord.
+@id	ui.beta.notify	Me signaler les mises à jour une fois par jour
+@id	ui.beta.available	Nocturne {version} est disponible
+@id	ui.beta.current	À jour · Dernière version {version}
+@id	ui.beta.offline	GitHub est inaccessible. Réessayez une fois connecté.
+@id	ui.beta.manual	La vérification automatique est indisponible ici. Consultez la dernière version sur GitHub.
+@id	ui.beta.compatibility	Avant la mise à jour
+@id	ui.beta.review	Vérifiez les formats de tous les blocs-notes ouverts sur cet appareil. Les fichiers sont lus sans modification. Faites une sauvegarde avant la mise à jour.
+@id	ui.beta.native	Ouvrez les blocs-notes dans l’application installée pour lancer cette vérification.
+@id	ui.beta.scan	Vérifier les blocs-notes
+@id	ui.beta.scan_failed	Vérification interrompue. Réessayez.
+@id	ui.beta.incompatible	Éléments à vérifier avant la mise à jour · {count}
+@id	ui.beta.ready	Aucun conflit de format détecté · {count} dossiers vérifiés
+@id	ui.beta.install	Télécharger et installer
+@id	ui.beta.guide	Guide
+@id	ui.beta.feedback	Avis
+@id	ui.beta.updates	Mises à jour
+@id	ui.beta.warning	Impossible d’enregistrer vos modifications. Vérifiez le stockage et réessayez.
+@id	ui.check_for_updates_hint	Consultez la dernière version sur GitHub et vérifiez vos blocs-notes avant de télécharger. Les notifications automatiques sont désactivées par défaut.
+@id	ui.pen_stabilization	Stabilisation du trait
+@id	ui.pen_opacity	Opacité
+@id	ui.pen_beautify	Lisser l’écriture
+@id	ui.beta.github_info	Consultez la documentation, signalez des problèmes et suivez le développement sur GitHub.
+@id	ui.beta.copy_manual	Presse-papiers indisponible. Sélectionnez l’aperçu pour le copier manuellement.
+@id	ui.beta.changed	Une autre version est disponible. Consultez-la avant de l’installer.
+@id	ui.research.math_symbols	Palette de symboles mathématiques
+@id	ui.research.symbol_favourites	Favoris
+@id	ui.research.symbol_recent	Utilisés récemment
+@id	ui.research.symbol_available	Symboles intégrés
+@id	ui.research.symbol_custom	Symbole ou expression LaTeX personnalisés
+@id	ui.research.symbol_use_custom	Aperçu du symbole personnalisé
+@id	ui.research.symbol_unfavourite	Retirer des favoris
+@id	ui.research.symbol_favourite	Ajouter aux favoris
+@id	ui.research.symbol_insert	Insérer le symbole
+@id	ui.research.symbol_storage_error	Impossible d’enregistrer la palette de symboles.
+@id	ui.research.align_equation	Aligner sur les signes égal
+@id	ui.research.align_hint	Placez le curseur dans une équation hors texte comportant au moins deux lignes avec des signes égal.
+@id	ui.research.fold_proof	Réduire la démonstration
+@id	ui.research.expand_proof	Développer la démonstration
+@id	ui.research.proof_hint	Sélectionnez un titre de démonstration.
+@id	ui.research.concepts	Concepts
+@id	ui.research.dependencies	Dépendances des équations
+@id	ui.research.annotations	Annotations PDF
+@id	ui.research.graph	Graphe de recherche
+@id	ui.research.graph_contains	Contient
+@id	ui.research.graph_links	Renvoie à
+@id	ui.research.graph_cites	Cite
+@id	ui.research.graph_depends	Dépend de
+@id	ui.research.dependencies_hint	Une dépendance provient d’une référence LaTeX ou d’un lien vers une équation dans le bloc précédant immédiatement une équation hors texte.
+@id	ui.research.graph_incoming	Relations entrantes
+@id	ui.research.graph_outgoing	Relations sortantes
+@id	ui.research.graph_open_node	Ouvrir l’élément sélectionné
+@id	ui.research.graph_no_edges	Cet élément n’a aucune relation dans le périmètre sélectionné.
+@id	ui.research.concepts_hint	Recherchez un concept de mathématiques ou de physique pour trouver les notes et articles associés.
+@id	ui.research.concept_match	Concept associé
+@id	ui.research.concept_limit	Affichage des 100 premiers résultats. Précisez la recherche pour affiner les résultats.
+@id	ui.research.annotation_note	Ouvrir la note
+@id	ui.research.annotation_pdf	Accéder au passage du PDF
+@id	ui.research.annotation_missing	L’extrait PDF lié a changé ou n’est plus disponible.
+@id	ui.citation.import_zotero_title	Importer Zotero, CSL JSON ou BibTeX
+@id	ui.citation.import_zotero_hint	Exportez depuis Zotero au format CSL JSON ou BibTeX. L’importation remplace les références de même clé.
+@id	ui.citation.import_paste	Importer les références collées
+@id	ui.citation.import_file	Importer un fichier de références
+@id	ui.folio.adaptive	Atténuer l’en-tête pendant la lecture ou l’écriture
+@id	ui.folio.edge_top	Haut
+@id	ui.folio.edge_bottom	Bas
+@id	ui.folio.edge_left	Gauche
+@id	ui.folio.edge_right	Droite
+@id	ui.folio.general_settings	Paramètres généraux
+@id	ui.folio.landscape	Paysage
+@id	ui.folio.language	Langue
+@id	ui.folio.no_matches	Aucun résultat
+@id	ui.folio.notebook_safety	Sécurité des blocs-notes
+@id	ui.folio.pen_dock	Palette de stylos
+@id	ui.folio.portrait	Portrait
+@id	ui.folio.quick_actions	Actions rapides de l’en-tête
+@id	ui.folio.search_commands	Rechercher des commandes
+@id	ui.folio.search_settings	Rechercher dans les paramètres
+@id	ui.folio.split_view	Vue scindée / fenêtre étroite
+@id	ui.folio.workspace_layout	Disposition de l’espace de travail

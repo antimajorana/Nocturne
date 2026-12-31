@@ -747,7 +747,7 @@
 @id	ui.updated_the_welcome_notebook	स्वागत नोटबुक को अपडेट किया गया
 @id	ui.use_nocturne_s_own_title_bar	Nocturne का अपना शीर्ष पट्टी उपयोग करें
 @id	ui.use_the_system_title_bar	सिस्टम की शीर्ष पट्टी उपयोग करें
-@id	ui.version_version_alpha	संस्करण {version} (एल्फा)
+@id	ui.version_version_alpha	संस्करण {version} (beta)
 @id	ui.very_large	बहुत बड़ा
 @id	ui.very_large_squares	बहुत बड़े वर्ग
 @id	ui.view	दृश्य

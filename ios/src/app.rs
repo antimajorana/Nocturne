@@ -243,6 +243,7 @@ pub(crate) fn run() -> Result<(), String> {
     std::fs::create_dir_all(&layout.notebooks).map_err(|e| format!("cannot create {}: {e}", layout.notebooks.display()))?;
 
     let settings = Settings::at(&layout.settings);
+    nocturne_ui_egui::feedback::install(settings.clone());
     if settings.default_format().is_none() {
         let _ = settings.set_default_format(nocturne_model::PageFormat::Cmgfm);
     }

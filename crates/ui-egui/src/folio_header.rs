@@ -8,8 +8,21 @@ mod canvas_menu;
 const GAP: f32 = 2.0;
 const WIDTH: f32 = 6.0 * STUDIO_TARGET + 5.0 * GAP;
 
-pub(crate) fn history_in_header(view: Rect) -> bool {
-    view.width() >= WIDTH + 2.0 * STUDIO_TARGET + 56.0
+type QuickAction = (bool, bool, Icon, &'static str, Act);
+
+fn quick_actions(ctx: &Context, input: &StudioTopBarIn<'_>) -> [QuickAction; 4] {
+    let prefs = crate::app::folio::options(ctx);
+    [
+        (prefs.quick_undo, input.view.can_undo, Icon::Undo, crate::tl_id!("ui.undo"), Act::Undo),
+        (prefs.quick_redo, input.view.can_redo || input.view.can_ink_redo, Icon::Redo, crate::tl_id!("ui.redo"), Act::Redo),
+        (prefs.quick_fit, input.view.has_page, Icon::ExitFullPage, crate::tl_id!("ui.fit_all_content"), Act::FitAllContent),
+        (prefs.quick_settings, true, Icon::Settings, crate::tl_id!("ui.settings"), Act::Options),
+    ]
+}
+
+pub(crate) fn history_in_header(ctx: &Context, view: Rect) -> bool {
+    let prefs = crate::app::folio::options(ctx);
+    prefs.quick_undo && prefs.quick_redo && view.width() >= WIDTH + 2.0 * STUDIO_TARGET + 56.0
 }
 
 pub fn show_header_pill(
@@ -18,78 +31,93 @@ pub fn show_header_pill(
     input: &StudioTopBarIn<'_>,
     search: &mut String,
     focus_search: &mut bool,
+    quiet: bool,
     t: &Tokens,
 ) -> (StudioTopBarOut, Rect) {
     let edge = DOCK_MARGIN.min(12.0);
-    let width = (view_rect.width() - 2.0 * edge - 12.0).clamp(STUDIO_TARGET, WIDTH);
     let pivot = crate::app::folio::anchor(crate::app::folio::options(ctx).header);
     let at = pivot.pos_in_rect(&view_rect.shrink(edge));
-    let right = at.x > view_rect.center().x;
-    let top = view_rect.top() + edge;
     let mut out = StudioTopBarOut::default();
     let mut bounds = Rect::from_min_size(view_rect.min + vec2(edge, edge), vec2(0.0, 48.0));
-    if !input.focused {
-        let area = egui::Area::new(Id::unique("studio-header-pill"))
-            .order(Order::Foreground)
-            .pivot(pivot)
-            .fixed_pos(at)
-            .default_width(width + 12.0)
-            .constrain_to(view_rect)
-            .movable(false)
-            .show(ctx, |ui| {
-                let mut shadow = t.shadow_popup();
-                shadow.color = shadow.color.gamma_multiply(0.55);
-                egui::Frame::NONE
-                    .fill(crate::app::folio::surface(ctx, t))
-                    .stroke((1.0, crate::theme::mix(t.surface_elevated, t.border_subtle, 0.62)))
-                    .shadow(shadow)
-                    .corner_radius(24)
-                    .inner_margin(egui::Margin::symmetric(5, 1))
-                    .show(ui, |ui| show_header(ui, width, input, search, focus_search, t))
-                    .inner
-            });
-        bounds = area.response.rect;
-        out = area.inner;
-    }
-    let history = history_in_header(view_rect) && (input.view.docked || input.view.tablet_tools_minimized);
-    if history || input.focused {
-        let anchor = if input.focused {
-            pos2(view_rect.right() - edge, top)
-        } else if right {
-            pos2(bounds.left() - 8.0, bounds.top() + 2.0)
-        } else {
-            pos2(bounds.right() + 8.0, bounds.top() + 2.0)
-        };
+    if input.focused {
         egui::Area::new(Id::unique("folio-actions"))
             .order(Order::Foreground)
-            .pivot(if input.focused || right { Align2::RIGHT_TOP } else { Align2::LEFT_TOP })
+            .pivot(Align2::RIGHT_TOP)
+            .fixed_pos(pos2(view_rect.right() - edge, view_rect.top() + edge))
+            .constrain_to(view_rect)
+            .movable(false)
+            .show(ctx, |ui| out.focus = focus_button(ui, true, t));
+        return (out, bounds);
+    }
+    let id = Id::unique("studio-header-pill");
+    let prefs = crate::app::folio::options(ctx);
+    let actions = quick_actions(ctx, input);
+    let history = input.view.docked || input.view.tablet_tools_minimized;
+    let room = (view_rect.width() - 2.0 * edge - 12.0).max(STUDIO_TARGET);
+    let width = room.min(WIDTH);
+    // Keep navigation compact and leave the adjacent shortcuts independently
+    // configurable. On narrow screens the pencil case and menu retain history.
+    let extras = ((view_rect.width() - WIDTH - 56.) / STUDIO_TARGET).floor().max(0.) as usize;
+    let shown = actions.into_iter().filter(|(pin, _, _, _, act)| *pin && (history || !matches!(act, Act::Undo | Act::Redo))).take(extras);
+    let hovered = ctx.pointer_hover_pos().is_some_and(|p| ctx.memory(|m| m.area_rect(id)).is_some_and(|r| r.expand(10.0).contains(p)));
+    let reveal = !quiet || hovered || *focus_search || !search.is_empty() || ctx.egui_wants_keyboard_input() || egui::Popup::is_any_open(ctx);
+    let fade = if prefs.reduce_motion || prefs.low_power {
+        if reveal { 1.0 } else { 0.0 }
+    } else {
+        ctx.animate_bool_with_time(id.with("emphasis"), reveal, 0.18)
+    };
+    let mut quiet_tokens = *t;
+    quiet_tokens.text = crate::theme::mix(t.text, t.muted, 1.0 - fade);
+    let area = egui::Area::new(id)
+        .order(Order::Foreground)
+        .pivot(pivot)
+        .fixed_pos(at)
+        .default_width(width + 12.0)
+        .constrain_to(view_rect)
+        .movable(false)
+        .show(ctx, |ui| {
+            let mut shadow = t.shadow_popup();
+            shadow.color = shadow.color.gamma_multiply(0.55);
+            egui::Frame::NONE
+                .fill(crate::app::folio::surface(ctx, t))
+                .stroke((1.0, crate::theme::mix(t.surface_elevated, t.border_subtle, 0.62)))
+                .shadow(shadow)
+                .corner_radius(24)
+                .inner_margin(egui::Margin::symmetric(5, 1))
+                .show(ui, |ui| show_header(ui, width, input, search, focus_search, &quiet_tokens))
+                .inner
+        });
+    bounds = area.response.rect;
+    out = area.inner;
+    let mut shown = shown.peekable();
+    if shown.peek().is_some() {
+        let right = at.x > view_rect.center().x;
+        let anchor = pos2(if right { bounds.left() - 8. } else { bounds.right() + 8. }, bounds.top() + 2.);
+        let actions = egui::Area::new(Id::unique("folio-actions"))
+            .order(Order::Foreground)
+            .pivot(if right { Align2::RIGHT_TOP } else { Align2::LEFT_TOP })
             .fixed_pos(anchor)
             .constrain_to(view_rect)
             .movable(false)
             .show(ctx, |ui| {
-                ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+                ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
                 ui.horizontal(|ui| {
-                    if input.focused {
-                        out.focus = focus_button(ui, true, t);
-                    } else {
-                        for (icon, label, enabled, act) in [
-                            (Icon::Undo, crate::tl_id!("ui.undo"), input.view.can_undo, Act::Undo),
-                            (Icon::Redo, crate::tl_id!("ui.redo"), input.view.can_redo || input.view.can_ink_redo, Act::Redo),
-                        ] {
-                            let (rect, r) =
-                                ui.allocate_exact_size(vec2(STUDIO_TARGET, STUDIO_TARGET), if enabled { Sense::click() } else { Sense::hover() });
-                            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
-                            paint_studio_btn_chrome(ui, rect, &r, false, enabled, t);
-                            let fg = if enabled { t.text } else { t.disabled };
-                            ui.painter().circle(rect.center(), 11.5, t.surface_elevated, (1.3, fg));
-                            icons::paint(ui.painter(), rect.shrink(12.5), icon, fg);
-                            if enabled && r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(label).clicked() {
-                                out.acts.push(act);
-                            }
+                    for (_, enabled, icon, label, action) in shown {
+                        let (rect, r) =
+                            ui.allocate_exact_size(egui::Vec2::splat(STUDIO_TARGET), if enabled { Sense::click() } else { Sense::hover() });
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
+                        paint_studio_btn_chrome(ui, rect, &r, false, enabled, &quiet_tokens);
+                        let fg = if enabled { quiet_tokens.text } else { t.disabled };
+                        ui.painter().circle(rect.center(), 11.5, t.surface_elevated, (1.3, fg));
+                        icons::paint(ui.painter(), rect.shrink(12.5), icon, fg);
+                        if enabled && r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(label).clicked() {
+                            out.acts.push(action);
                         }
                     }
                 });
             });
+        // Use the real size for OCR, selection and map collision checks.
+        bounds = bounds.union(actions.response.rect);
     }
     (out, bounds)
 }
@@ -154,7 +182,6 @@ pub(super) fn show_header(
             }
         }
         let status = crate::app::folio::SaveState::for_header(ui.ctx()).filter(|_| input.view.has_page && width >= WIDTH);
-        ui.ctx().data_mut(|d| d.insert_temp(Id::new("folio-status-visible"), status.is_some()));
         if status.is_some_and(|state| state.button(ui, t)) {
             out.acts.push(Act::Recovery);
         }

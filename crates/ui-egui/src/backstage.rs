@@ -43,6 +43,7 @@ pub enum Act {
     ExportTelemetry(std::path::PathBuf),
     /// Look for a newer release and install it (issue #253).
     CheckForUpdates,
+    Help,
     /// Open the releases page in the browser, when an update cannot be installed from here.
     OpenReleases,
     /// Open Infomaniak kDrive Cloud Sync setup and status.
@@ -82,8 +83,7 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// version on this page tells whether a build is behind.
 pub const LATEST_RELEASE: &str = "https://github.com/antimajorana/Nocturne/releases/latest";
 
-/// The running version, and the button that updates Nocturne (issue #253). Nothing is sent
-/// until it is pressed; see `crate::update` for what it does.
+/// The running version and manual entry into update review.
 fn version_and_updates(ui: &mut Ui, update: &crate::update::Status, t: &Tokens, acts: &mut Vec<Act>) {
     use crate::update::Status;
     ui.label(egui::RichText::new(crate::tl_id!("ui.version_and_updates")).strong().size(14.0).color(t.strong));
@@ -424,6 +424,9 @@ fn about_page(
     acts: &mut Vec<Act>,
 ) {
     heading(ui, crate::tl_id!("ui.about_nocturne"), t);
+    if modal::secondary_button(ui, crate::tl_id!("ui.beta.help"), t).clicked() {
+        acts.push(Act::Help);
+    }
     ui.horizontal_top(|ui| {
         ui.add(egui::Image::from_bytes("bytes://nocturne-logo", crate::LOGO_PNG).fit_to_exact_size(vec2(64.0, 64.0)));
         ui.add_space(8.0);
@@ -442,7 +445,7 @@ fn about_page(
     ui.label(egui::RichText::new(crate::tl_id!("ui.the_code")).size(14.0).color(t.strong));
     ui.hyperlink_to(REPOSITORY, REPOSITORY);
     ui.add_space(4.0);
-    ui.label(egui::RichText::new(crate::tl_id!("ui.issues_the_roadmap_and_the_documentation_are_all_the_2beb6e100f")).size(11.5).color(t.muted));
+    ui.label(egui::RichText::new(crate::tl_id!("ui.beta.github_info")).size(11.5).color(t.muted));
     ui.add_space(14.0);
     ui.label(egui::RichText::new(crate::tl_id!("ui.licence")).size(14.0).color(t.strong));
     ui.label(egui::RichText::new(crate::tl_id!("ui.licence_summary_nocturne")).size(11.5).color(t.muted));

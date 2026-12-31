@@ -52,6 +52,10 @@ iPad > Nocturne`), bridges the system clipboard via `UIPasteboard` (`NocturneApp
 imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and receives Apple Pencil
 / touch pressure forwarded by `egui-winit`. What is missing or unproven:
 
+- **VoiceOver and distribution.** The iOS host enables AccessKit. The focus order, spoken
+  labels and switching between Apple Pencil and VoiceOver still need testing on a device.
+  GitHub's IPA is for sideloading. A TestFlight invitation requires a separate signed build,
+  App Store Connect processing and, for external testing, Apple's approval.
 - **Native UIKit bridges are built but not yet run on physical hardware.** `ios/src/app.rs`
   attaches four bridges to the eframe view at launch: finger-only `UIPanGestureRecognizer` and
   `UIPinchGestureRecognizer` (`gestures.rs`, `allowedTouchTypes` direct, so the Pencil bypasses
@@ -294,11 +298,13 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
   notebooks. If the ID is gone, reusing the folder name does not redirect that link to
   the new page. Older path-only links and ordinary relative file links still depend on
   their paths. Unresolved IDs and closed notebooks can leave links unavailable.
-- **Research and citations.** Research indexes structured headings, labels, display
-  equations and links in open notebooks. Handwritten statements need a corresponding
-  text block. References are kept locally in `references.toml` alongside settings.
-  Cite markers and bibliographies travel with the page. Updating the library leaves
-  existing page content unchanged. BibTeX import supports a subset of the format.
+- **Research and citations.** Research indexes text, headings, display equations and links in
+  open notebooks. Concept matches use a built-in English and French vocabulary for mathematics
+  and physics. The graph follows the page structure, page links, citations and explicit equation
+  references. PDF annotations show excerpts linked from notebook pages. References are kept in
+  `references.toml` alongside settings, while cite markers and bibliographies travel with the
+  page. Zotero imports use exported CSL JSON or BibTeX bibliographic records. Attached PDFs and
+  Zotero library changes are managed separately.
 - **One weight per bundled script.** Arabic, Hebrew, Devanagari, Chinese, Japanese and
   Korean draw from bundled Noto faces (the CJK one is 16 MB, most of the app's size), but in
   one weight each and with Simplified Chinese forms for characters the CJK scripts share; a
@@ -750,8 +756,8 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
   backtrace and the last step reached; see [the README](../README.md#logs).
 - **The installer is built but not yet installed, upgraded or removed on a clean machine.** The
   MSI's contents and properties were checked by unpacking it. The Start menu shortcut, the
-  finish-page launch box and an uninstall that leaves notebooks alone are unchecked. Builds are
-  unsigned, so Windows SmartScreen warns. The release workflow has not run on GitHub.
+  finish-page launch box and an uninstall that leaves notebooks alone are unchecked. Check the release
+  notes for the signing status. Without an Authenticode identity, SmartScreen may warn.
 
 ## Legal and provenance
 

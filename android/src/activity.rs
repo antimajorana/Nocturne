@@ -47,6 +47,7 @@ fn run(app: AndroidApp) -> Result<(), String> {
 
     std::fs::create_dir_all(&layout.notebooks).map_err(|e| format!("cannot create {}: {e}", layout.notebooks.display()))?;
     let settings = Settings::at(&layout.settings);
+    nocturne_ui_egui::feedback::install(settings.clone());
     let root = nocturne_store::settings::configured_notebooks_dir(&settings).filter(|p| p.is_dir()).unwrap_or_else(|| layout.notebooks.clone());
     let session = Session::new(&root, settings).map_err(|e| format!("cannot open the notebooks folder {}: {e}", root.display()))?;
 

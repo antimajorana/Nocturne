@@ -59,6 +59,7 @@ pub struct ThumbStroke {
     pub colour: Rgb,
     pub width: f32,
     pub highlighter: bool,
+    pub opacity: f32,
 }
 
 #[derive(Clone, Debug)]
@@ -240,7 +241,7 @@ pub fn normalize_drawing(drawing: &Drawing) -> (f32, Vec<ThumbStroke>) {
         {
             pts.push(last);
         }
-        strokes.push(ThumbStroke { pts, colour: s.colour, width: s.width, highlighter: s.tool == Tool::Highlighter });
+        strokes.push(ThumbStroke { pts, colour: s.colour, width: s.width, highlighter: s.tool == Tool::Highlighter, opacity: s.opacity });
     }
     ((ww / wh).clamp(0.5, 2.4), strokes)
 }

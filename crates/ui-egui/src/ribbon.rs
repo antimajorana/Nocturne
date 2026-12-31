@@ -59,6 +59,8 @@ pub enum Act {
     PageVersions,
     /// Check saves, resolve conflicts and manage local backups.
     Recovery,
+    BetaHelp,
+    BetaUpdates,
     CanvasSettings,
     Study,
     /// Open the active notebook's recycle bin.
@@ -78,6 +80,7 @@ pub enum Act {
     Insert(&'static str),
     /// Put this TeX in the page as an equation: the one picked from the Equation gallery.
     Equation(&'static str),
+    MathSymbols,
     /// Add a file to the page (opens the same question a dropped file asks).
     AddFile,
     /// Pick a document and insert it as a printout.
@@ -1518,6 +1521,10 @@ fn equation_gallery(ui: &mut Ui, t: &Tokens, acts: &mut Vec<Act>) {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.set_min_width(WIDTH - 20.0);
                     ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
+                    if ui.button(crate::tl_id!("ui.research.math_symbols")).clicked() {
+                        acts.push(Act::MathSymbols);
+                        picked = true;
+                    }
                     for (name, tex) in EQUATIONS {
                         // The row is the name and the formula; the whole of it is the button.
                         let inner = ui.horizontal(|ui| {
@@ -2639,6 +2646,7 @@ fn modify_tool(ui: &mut Ui, id: egui::Id, under: Rect, i: usize, nib: Nib, rack_
                     // so the sample cannot say one thing and the page another.
                     let (sample, _) = ui.allocate_exact_size(vec2(180.0, 26.0), Sense::hover());
                     let mut stroke = nocturne_ink::Stroke::new(nib.tool, nib.colour, nib.width());
+                    stroke.opacity = f32::from(nib.opacity.min(100)) / 100.0;
                     for (at, press) in [(0.04, 0.12), (0.3, 0.55), (0.62, 1.0), (0.96, 0.3)] {
                         stroke.dabs.push(nocturne_ink::Dab::new(sample.width() * at, 13.0 + (at * 9.0).sin() * 3.0, press));
                     }
@@ -2716,6 +2724,7 @@ fn modify_tool(ui: &mut Ui, id: egui::Id, under: Rect, i: usize, nib: Nib, rack_
                         acts.push(Act::InkRack(RackEdit::Set(i, Nib { colour: rgb, ..nib })));
                     }
                     popup_action_button(ui, crate::tl_id!("ui.eyedropper"), false, t.accent_text, t, crate::tl_id!("ui.eyedropper_not_built"));
+                    crate::tool_settings::nib_adjustments(ui, i, nib, acts);
                     if popup_action_button(
                         ui,
                         crate::tl_id!("ui.delete_tool"),

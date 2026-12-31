@@ -57,6 +57,15 @@ It does not own product policy. Route as follows:
 6. Do not infer a telemetry event from a log line or an engine session from a
    telemetry session. They are different records with different purposes.
 
+## Optional crash marker
+
+Native hosts chain a panic hook after local logging. With `keep_crash_marker` enabled,
+the settings file's sibling with extension `.last-panic` contains only the numeric app
+version. Help & feedback reads this record on launch. Clearing it, revoking consent or
+resetting preferences removes it. No panic payload, device identifier, notebook data or
+stack trace enters the marker. It does not record operating system terminations. The draft
+report is reviewed locally, copied by the user and never included in the GitHub link.
+
 ## Fast triage
 
 When a runtime issue is reported:

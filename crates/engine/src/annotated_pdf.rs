@@ -6,7 +6,7 @@ mod vector;
 use crate::{EngineError, Output, Params, Session, commands::req};
 use flate2::{Compression, write::ZlibEncoder};
 use nocturne_formats::Block;
-use nocturne_ink::{Stroke, Tool};
+use nocturne_ink::Stroke;
 use nocturne_store::{StoreError, page};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
@@ -166,7 +166,8 @@ fn create_output(root: &Path) -> Result<(PathBuf, File), EngineError> {
 
 /// Each page uses a lossless image overlaid by filled vector outlines. The PDF coordinate
 /// system starts at bottom left, the note at top left. The media box clips crossing ink.
-fn content(sh: &Sheet, strokes: &[Stroke], notes: &[Note], margin: f32, scale: f32) -> io::Result<Vec<u8>> {
+fn content(sh: &Sheet, strokes: &[Stroke], notes: &[Note], margin: f32, scale: f32) -> io::Result<(Vec<u8>, String)> {
+    let mut opacities = std::collections::BTreeSet::new();
     let extra = sh.width * margin;
     let mut out = ZlibEncoder::new(Vec::new(), Compression::fast());
     writeln!(out, "q {:.4} 0 0 {:.4} {:.4} 0 cm /Print Do Q", sh.width * scale, sh.height * scale, extra * scale)?;
@@ -180,8 +181,15 @@ fn content(sh: &Sheet, strokes: &[Stroke], notes: &[Note], margin: f32, scale: f
             continue;
         }
         let nocturne_ink::Rgb(r, g, b) = stroke.colour;
-        let gs = if stroke.tool == Tool::Highlighter { "/Highlighter gs" } else { "" };
-        writeln!(out, "q {gs} {:.4} {:.4} {:.4} rg", f32::from(r) / 255.0, f32::from(g) / 255.0, f32::from(b) / 255.0)?;
+        // Combine the pen preset with the tool's normal opacity. Define a state
+        // only for each distinct alpha actually painted on this sheet.
+        let alpha = (stroke.tool.opacity() * stroke.opacity * 1000.0).round() as u16;
+        write!(out, "q ")?;
+        if alpha < 1000 {
+            opacities.insert(alpha);
+            write!(out, "/Ink{alpha} gs ")?;
+        }
+        writeln!(out, "{:.4} {:.4} {:.4} rg", f32::from(r) / 255.0, f32::from(g) / 255.0, f32::from(b) / 255.0)?;
         for (index, (x, y)) in ring.into_iter().enumerate() {
             writeln!(out, "{:.3} {:.3} {}", (x - sh.x + extra) * scale, (sh.height - y + sh.y) * scale, if index == 0 { "m" } else { "l" })?;
         }
@@ -234,7 +242,8 @@ fn content(sh: &Sheet, strokes: &[Stroke], notes: &[Note], margin: f32, scale: f
             }
         }
     }
-    out.finish()
+    let states = opacities.into_iter().map(|alpha| format!("/Ink{alpha} << /Type /ExtGState /ca {:.3} >> ", f32::from(alpha) / 1000.0)).collect();
+    Ok((out.finish()?, states))
 }
 
 fn write_pdf(file: &mut File, sheets: &[Sheet], paths: &[PathBuf], strokes: &[Stroke], notes: &[Note], margin: f32) -> io::Result<()> {
@@ -316,13 +325,13 @@ fn write_pdf(file: &mut File, sheets: &[Sheet], paths: &[PathBuf], strokes: &[St
         reader.limits(limits);
         let img = reader.decode().map_err(io::Error::other)?.into_rgb8();
         let scale = (img.width() as f32 * 0.5 / sheet.width).min(14_400.0 / (sheet.width * (1.0 + 2.0 * margin)).max(sheet.height));
-        let body = content(sheet, strokes, notes, margin, scale)?;
+        let (body, states) = content(sheet, strokes, notes, margin, scale)?;
         object!();
         let id = offsets.len();
         let note_resources: String = note_ids.iter().enumerate().filter_map(|(i, id)| id.map(|id| format!("/Note{i} {id} 0 R "))).collect();
         writeln!(
             out,
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {:.4} {:.4}] /Resources << /Font << /NoteFont << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> /XObject << /Print {} 0 R {note_resources} >> /ExtGState << /Highlighter << /Type /ExtGState /ca 0.4 >> >> >> /Contents {} 0 R >>\nendobj",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {:.4} {:.4}] /Resources << /Font << /NoteFont << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> /XObject << /Print {} 0 R {note_resources} >> /ExtGState << {states} >> >> /Contents {} 0 R >>\nendobj",
             sheet.width * (1.0 + 2.0 * margin) * scale,
             sheet.height * scale,
             id + 1,
@@ -387,12 +396,32 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn exported_ink_composes_preset_and_highlighter_opacity_once_per_sheet() {
+        use nocturne_ink::{Dab, Rgb, Tool};
+        use std::io::Read;
+        let sheet = Sheet { src: "assets/test.printout-001.png".into(), x: 0.0, y: 0.0, width: 100.0, height: 100.0 };
+        let mut stroke = Stroke::new(Tool::Highlighter, Rgb::BLACK, 3.0);
+        stroke.opacity = 0.5;
+        stroke.add(Dab::new(1.0, 1.0, 1.0));
+        stroke.add(Dab::new(32.0, 24.0, 1.0));
+        let mut pen = stroke.clone();
+        pen.tool = Tool::Pen;
+        let (body, states) = content(&sheet, &[stroke.clone(), stroke, pen], &[], 0.0, 1.0).expect("content");
+        let mut stream = String::new();
+        flate2::read::ZlibDecoder::new(body.as_slice()).read_to_string(&mut stream).expect("inflate");
+        assert_eq!(stream.matches("/Ink200 gs").count(), 2);
+        assert!(stream.contains("/Ink500 gs"));
+        assert_eq!(states.matches("/ca 0.200").count(), 1);
+        assert!(states.contains("/ca 0.500"));
+    }
+
+    #[test]
     fn typed_notes_are_escaped_and_included_in_page_content() {
         use std::io::Read;
         let sheet = Sheet { src: "assets/test.printout-001.png".into(), x: 10.0, y: 20.0, width: 100.0, height: 100.0 };
         let note = Note { x: 20.0, y: 30.0, text: "Note (one)".into(), size: 12.0, width: 100.0, png: None, height: None };
         assert!(note.valid());
-        let compressed = content(&sheet, &[], &[note], 0.2, 1.0).expect("content");
+        let (compressed, _) = content(&sheet, &[], &[note], 0.2, 1.0).expect("content");
         let mut decoded = String::new();
         flate2::read::ZlibDecoder::new(compressed.as_slice()).read_to_string(&mut decoded).expect("inflate");
         assert!(decoded.contains(r"Note \(one\)"));

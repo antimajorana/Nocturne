@@ -22,6 +22,7 @@ pub enum PickerKind {
 }
 
 pub(crate) enum Destination {
+    Citations,
     Attach(PathBuf),
     Printout(PathBuf),
     NewPrintout(PathBuf),

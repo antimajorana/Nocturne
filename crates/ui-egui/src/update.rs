@@ -1,6 +1,6 @@
 //! File > About and File > Options: "Check for updates" (issue #253).
 //!
-//! Nothing here runs until the button is pressed. Then Nocturne asks GitHub for the newest
+//! After the user reviews a release, checks notebooks and approves installation, we fetch the newest
 //! release, and if it is newer than this copy, downloads the file made for this computer,
 //! checks it against the SHA-256 the release publishes, and puts it in place:
 //!
@@ -404,7 +404,7 @@ mod net {
     }
 
     /// Checks, downloads and prepares the update on a thread of its own.
-    pub fn start(ctx: egui::Context, status: Arc<Mutex<Status>>) {
+    pub fn start(ctx: egui::Context, status: Arc<Mutex<Status>>, approved: semver::Version) {
         if status.lock().is_ok_and(|s| s.busy()) {
             return;
         }
@@ -412,7 +412,7 @@ mod net {
         let spawned = std::thread::Builder::new().name("nocturne-update".into()).spawn({
             let (ctx, status) = (ctx.clone(), status.clone());
             move || {
-                let end = run(&ctx, &status).unwrap_or_else(|e| {
+                let end = run(&ctx, &status, &approved).unwrap_or_else(|e| {
                     log::warn!("update: {e}");
                     Status::Failed(e)
                 });
@@ -442,9 +442,12 @@ mod net {
         }
     }
 
-    fn run(ctx: &egui::Context, status: &Arc<Mutex<Status>>) -> Result<Status, String> {
+    fn run(ctx: &egui::Context, status: &Arc<Mutex<Status>>, approved: &semver::Version) -> Result<Status, String> {
         let agent = agent();
         let release = GitHub(agent.clone()).latest()?;
+        if &release.version != approved {
+            return Err(crate::tl_id!("ui.beta.changed").to_owned());
+        }
         let version = release.version.to_string();
         log::info!("update: newest release {version}, running {}", crate::backstage::VERSION);
         if !is_newer(&release.version, crate::backstage::VERSION) {
@@ -629,7 +632,7 @@ pub use net::start;
 
 /// Builds without a downloader (the web, Android) cannot install an update themselves.
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
-pub fn start(ctx: egui::Context, status: std::sync::Arc<std::sync::Mutex<Status>>) {
+pub fn start(ctx: egui::Context, status: std::sync::Arc<std::sync::Mutex<Status>>, _approved: semver::Version) {
     if let Ok(mut s) = status.lock() {
         *s = Status::Manual { version: String::new() };
     }

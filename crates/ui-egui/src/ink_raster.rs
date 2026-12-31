@@ -46,7 +46,7 @@ pub fn render_png(strokes: &[Stroke]) -> Option<Picture> {
         let r = f32::from(stroke.colour.0) / 255.0;
         let g = f32::from(stroke.colour.1) / 255.0;
         let b = f32::from(stroke.colour.2) / 255.0;
-        let a = stroke.tool.opacity().clamp(0.0, 1.0);
+        let a = (stroke.tool.opacity() * stroke.opacity).clamp(0.0, 1.0);
         polys.push((ring, [r, g, b, a]));
     }
     if polys.is_empty() || !(x0.is_finite() && y0.is_finite() && x1.is_finite() && y1.is_finite()) {

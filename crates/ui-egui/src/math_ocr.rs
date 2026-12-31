@@ -327,12 +327,13 @@ fn show_preview(ctx: &Context, mode: OcrMode, text: &mut String, opened: &mut bo
                         crate::mathview::display(ui, text, 20.0, t.strong);
                     });
                     ui.add_space(8.0);
-                    ui.label(RichText::new(crate::tl_id!("ui.latex_source")).color(t.text));
+                    let source_label = ui.label(RichText::new(crate::tl_id!("ui.latex_source")).color(t.text));
                     if !*opened && ui.is_enabled() && !ui.is_sizing_pass() {
                         ui.memory_mut(|m| m.request_focus(tex_id));
                         *opened = true;
                     }
-                    ui.add(egui::TextEdit::singleline(text).id(tex_id).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace));
+                    ui.add(egui::TextEdit::singleline(text).id(tex_id).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace))
+                        .labelled_by(source_label.id);
                     if text.contains(['\r', '\n']) {
                         *text = text.replace("\r\n", " ").replace(['\r', '\n'], " ");
                     }
@@ -342,13 +343,13 @@ fn show_preview(ctx: &Context, mode: OcrMode, text: &mut String, opened: &mut bo
                     }
                 }
                 OcrMode::HandwritingText => {
-                    ui.label(RichText::new(crate::tl_id!("ui.ocr_text_edit_label")).color(t.text));
+                    let text_label = ui.label(RichText::new(crate::tl_id!("ui.ocr_text_edit_label")).color(t.text));
                     ui.add_space(4.0);
                     if !*opened && ui.is_enabled() && !ui.is_sizing_pass() {
                         ui.memory_mut(|m| m.request_focus(tex_id));
                         *opened = true;
                     }
-                    ui.add(egui::TextEdit::multiline(text).id(tex_id).desired_rows(4).desired_width(f32::INFINITY));
+                    ui.add(egui::TextEdit::multiline(text).id(tex_id).desired_rows(4).desired_width(f32::INFINITY)).labelled_by(text_label.id);
                 }
             }
         },

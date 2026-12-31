@@ -747,7 +747,7 @@
 @id	ui.updated_the_welcome_notebook	Willkommens-Notizbuch aktualisiert
 @id	ui.use_nocturne_s_own_title_bar	Nocturne-eigene Titelleiste verwenden
 @id	ui.use_the_system_title_bar	System-Titelleiste verwenden
-@id	ui.version_version_alpha	Version {version} (Alpha)
+@id	ui.version_version_alpha	Version {version} (beta)
 @id	ui.very_large	Sehr groß
 @id	ui.very_large_squares	Sehr große Quadrate
 @id	ui.view	Ansicht

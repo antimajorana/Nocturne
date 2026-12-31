@@ -23,6 +23,19 @@ block is set large, with limits above and below.
 Both page formats keep the same TeX. A Markdown page holds `$...$` and `$$` blocks; an HTML page
 holds `<span class="math">`. The equation looks the same from either.
 
+## Edit, align or reuse symbols
+
+Choose **Math symbol palette** in the Equation gallery or Notebook tools. Select a symbol to
+preview its LaTeX, add it to **Favourites** or insert it. Paste or type an expression into the
+custom field to add your own symbols. The palette remembers your favourites and recently used
+symbols on this device. When the caret is in a display equation, a symbol goes straight into its
+LaTeX source. Elsewhere it goes into the page as inline math.
+
+Click a display equation to edit the source. When it contains two or more rows with top-level
+equals signs, **Align at equals signs** wraps the rows in a LaTeX `aligned` environment and
+aligns their first equals signs. Use line breaks or `\\` to separate rows. You can edit the
+result and keep the equation's existing reference label.
+
 ## What it draws
 
 The engine is RaTeX, a Rust typesetter that follows KaTeX. In a test of 32 formulas it drew 31;

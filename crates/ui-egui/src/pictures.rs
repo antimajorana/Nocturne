@@ -47,6 +47,26 @@ pub(crate) fn invert_printout_png_for_dark_mode(bytes: &[u8]) -> Option<Vec<u8>>
     Some(out)
 }
 
+fn printout_tone(l: u16, a: u8, night: bool) -> [u8; 4] {
+    if night {
+        let v = (235_u16.saturating_sub(l * 207 / 255)) as u8;
+        [v, v, v, a]
+    } else {
+        [(l * 250 / 255) as u8, (l * 239 / 255) as u8, (l * 213 / 255) as u8, a]
+    }
+}
+
+/// The same white pixel that a neutral sheet would display in the reader.
+pub(crate) fn printout_sample(t: &crate::theme::Tokens, paper: nocturne_engine::folio::Paper) -> egui::Color32 {
+    use nocturne_engine::folio::Paper;
+    let [r, g, b, _] = match paper {
+        Paper::Auto => return t.editor,
+        Paper::Original => return egui::Color32::WHITE,
+        Paper::Warm | Paper::Night => printout_tone(255, 255, paper == Paper::Night),
+    };
+    egui::Color32::from_rgb(r, g, b)
+}
+
 /// Recolors only near-neutral pixels for screen reading, preserving colored diagrams.
 pub(crate) fn adapt_printout_neutral(bytes: &[u8], night: bool) -> Option<Vec<u8>> {
     let mut image = image::load_from_memory(bytes).ok()?.into_rgba8();
@@ -58,12 +78,7 @@ pub(crate) fn adapt_printout_neutral(bytes: &[u8], night: bool) -> Option<Vec<u8
             continue;
         }
         let l = (u16::from(r) + u16::from(g) + u16::from(b)) / 3;
-        pixel.0 = if night {
-            let v = (235_u16.saturating_sub(l * 207 / 255)) as u8;
-            [v, v, v, a]
-        } else {
-            [(l * 250 / 255) as u8, (l * 239 / 255) as u8, (l * 213 / 255) as u8, a]
-        };
+        pixel.0 = printout_tone(l, a, night);
     }
     let (w, h) = image.dimensions();
     let mut out = Vec::new();

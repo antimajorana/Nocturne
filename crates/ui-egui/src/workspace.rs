@@ -11,6 +11,8 @@ mod reading;
 pub(super) use pdf_excerpt::{PdfExcerptPreview, is_pdf_excerpt_link};
 #[path = "workspace/research.rs"]
 mod research;
+#[path = "workspace/symbols.rs"]
+mod symbols;
 #[path = "workspace/typography.rs"]
 mod typography;
 use super::*;
@@ -29,6 +31,7 @@ pub(super) enum Panel {
     Study,
     Research,
     Citations,
+    Symbols,
 }
 
 #[derive(Default)]
@@ -51,6 +54,7 @@ pub(super) struct Workspace {
     pdf_excerpt_jump: Option<pdf_excerpt::Jump>,
     research: research::Research,
     citations: citations::Citations,
+    symbols: symbols::Symbols,
     text_frames: preview::NoteFrames,
     pub(super) jump_after_load: Option<(PathBuf, String)>,
     pub(super) pin_rect: Option<Rect>,
@@ -68,6 +72,7 @@ impl Workspace {
             .take(12)
             .collect();
         Self {
+            symbols: symbols::Symbols::load(&s.settings),
             tabs: s.settings.get("show_recent_tabs").and_then(|v| v.parse().ok()),
             margin: s.settings.get("printout_margin").and_then(|v| v.parse().ok()).unwrap_or(20u32).min(100),
             closed,
@@ -128,6 +133,7 @@ impl Workspace {
         match panel {
             Panel::Research if id == egui::Id::new("research-query") => Some(self.research.query.as_str()),
             Panel::Citations => self.citations.focused_text(id),
+            Panel::Symbols => self.symbols.focused_text(id),
             _ => None,
         }
     }
@@ -473,6 +479,7 @@ impl NocturneApp {
             Panel::Study => return self.study_printout(ctx),
             Panel::Research => return self.research_panel(ctx),
             Panel::Citations => return self.citations_panel(ctx),
+            Panel::Symbols => return self.math_symbols_panel(ctx),
         };
         let mut action = None;
         let mut chosen = None;
@@ -521,6 +528,7 @@ impl NocturneApp {
                         &[
                             ("backlinks", tl_id!("ui.backlinks"), true),
                             ("equation", tl_id!("ui.insert_equation_reference"), writable),
+                            ("symbols", tl_id!("ui.research.math_symbols"), !self.show_source),
                             ("research", tl_id!("ui.research_open"), !self.show_source),
                             ("citations", tl_id!("ui.citation_open"), !self.show_source),
                         ],
@@ -529,6 +537,7 @@ impl NocturneApp {
                         tl_id!("ui.pdf_section"),
                         &[
                             ("pdf", tl_id!("ui.annotate_pdf"), writable),
+                            ("annotations", tl_id!("ui.research.annotations"), !self.show_source),
                             ("export", tl_id!("ui.export_pdf"), has_printout && !self.show_source),
                             ("study", tl_id!("ui.pdf_study"), has_printout && !self.show_source),
                             ("beside", tl_id!("ui.pdf_beside"), has_printout && writable),
@@ -542,7 +551,7 @@ impl NocturneApp {
                         action = Some("forget".into());
                     }
                 }
-                Panel::Study | Panel::Research | Panel::Citations => {}
+                Panel::Study | Panel::Research | Panel::Citations | Panel::Symbols => {}
                 Panel::Bookmarks => {
                     ui.horizontal(|ui| {
                         let text = egui::TextEdit::singleline(&mut self.workspace.name)
@@ -620,6 +629,7 @@ impl NocturneApp {
                 "research" | "citations" => self.open_research_tools(action == "citations"),
                 "backlinks" => self.open_backlinks(),
                 "equation" => self.open_equation_references(),
+                "symbols" => self.open_math_symbols(),
                 "choose" => self.dialog = Some(Dialog::NotebookTools(Panel::Split)),
                 "export" => self.dialog = Some(Dialog::NotebookTools(Panel::Pdf)),
                 "forget" => {
@@ -632,6 +642,7 @@ impl NocturneApp {
                     }
                 }
                 "study" => self.open_reader(),
+                "annotations" => self.open_research_view("annotations"),
                 "beside" => self.read_beside_new_notes(ctx),
                 "pdf" => self.ribbon_act(ribbon::Act::AddPrintout),
                 "photo" => self.ribbon_act(ribbon::Act::AddPicture),
@@ -684,8 +695,8 @@ fn tool_button(ui: &mut Ui, t: &Tokens, width: f32, action: &str, label: &str, e
         "choose" | "unsplit" => Icon::TableColumn,
         "research" => Icon::Search,
         "backlinks" | "citations" => Icon::Link,
-        "equation" => Icon::Equation,
-        "pdf" | "study" => Icon::Page,
+        "equation" | "symbols" => Icon::Equation,
+        "pdf" | "study" | "annotations" => Icon::Page,
         "beside" => Icon::TableColumn,
         "export" => Icon::Folder,
         "photo" => Icon::Picture,

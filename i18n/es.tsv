@@ -747,7 +747,7 @@
 @id	ui.updated_the_welcome_notebook	Se ha actualizado el cuaderno de bienvenida
 @id	ui.use_nocturne_s_own_title_bar	Usar la barra de título propia de Nocturne
 @id	ui.use_the_system_title_bar	Usar la barra de título del sistema
-@id	ui.version_version_alpha	Versión {version} (alfa)
+@id	ui.version_version_alpha	Versión {version} (beta)
 @id	ui.very_large	Muy grande
 @id	ui.very_large_squares	Cuadrícula muy grande
 @id	ui.view	Vista

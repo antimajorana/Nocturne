@@ -29,6 +29,10 @@ pub struct Pen {
     pub width: f32,
     /// How readily this pen answers pressure; 1 leaves the readings as they came.
     pub gain: f32,
+    /// Amount of gentle point stabilization.
+    pub stabilization: u8,
+    pub opacity: u8,
+    pub beautify: bool,
     /// Monotonic pressure-response curve applied before `gain`.
     pub curve: PressureCurve,
     /// The eraser rubs out only what is under it, cutting strokes, and does not take them whole.
@@ -47,10 +51,36 @@ impl Default for Pen {
             colour: Rgb::BLACK,
             width: 3.0,
             gain: 1.0,
+            stabilization: 0,
+            opacity: 100,
+            beautify: false,
             curve: PressureCurve::Linear,
             pixel_eraser: false,
             eraser_width: 6.0,
             hold_to_straighten: true,
+        }
+    }
+}
+
+fn stabilized_dab(previous: Option<Dab>, current: Dab, strength: u8) -> Dab {
+    let Some(previous) = previous else { return current };
+    // Limit lag and preserve pressure readings. A zero setting keeps the raw point.
+    let blend = f32::from(strength.min(100)) / 100.0 * 0.45;
+    Dab::new(current.x + (previous.x - current.x) * blend, current.y + (previous.y - current.y) * blend, current.pressure)
+}
+
+/// Smooth small deviations while retaining endpoints, pressure and sharp corners.
+fn beautify(stroke: &mut Stroke) {
+    let original = stroke.dabs.to_vec();
+    for i in 1..original.len().saturating_sub(1) {
+        let (a, b, c) = (original[i - 1], original[i], original[i + 1]);
+        let (ux, uy, vx, vy) = (b.x - a.x, b.y - a.y, c.x - b.x, c.y - b.y);
+        let lengths = ux.hypot(uy) * vx.hypot(vy);
+        if lengths > 0.01 && (ux * vx + uy * vy) / lengths > 0.5 {
+            let x = (a.x + c.x) * 0.5 - b.x;
+            let y = (a.y + c.y) * 0.5 - b.y;
+            let factor = (1.0 / x.hypot(y).max(1.0)) * 0.2;
+            stroke.dabs[i] = Dab::new(b.x + x * factor, b.y + y * factor, b.pressure);
         }
     }
 }
@@ -829,9 +859,12 @@ impl Pad {
 
     /// The box round each stroke, in page points, in the drawing's order.
     pub fn stroke_bounds(&self) -> Vec<[f32; 4]> {
-        let mut cache = self.render.borrow_mut();
-        cache.update(&self.drawing.strokes);
-        cache.bounds.clone()
+        self.map_bounds().to_vec()
+    }
+
+    pub(crate) fn map_bounds(&self) -> std::cell::Ref<'_, [[f32; 4]]> {
+        self.render.borrow_mut().update(&self.drawing.strokes);
+        std::cell::Ref::map(self.render.borrow(), |cache| cache.bounds.as_slice())
     }
 
     fn invalidate_render(&mut self) {
@@ -1569,7 +1602,9 @@ pub fn show_with_input_and_handles(
                 pad.rest = None;
                 pad.held_shape = None;
                 pad.held_original = None;
-                pad.drawing_now = Some(Stroke::with_curve(pen.tool, pen.colour, pen.width, pen.gain, pen.curve));
+                let mut stroke = Stroke::with_curve(pen.tool, pen.colour, pen.width, pen.gain, pen.curve);
+                stroke.opacity = f32::from(pen.opacity.min(100)) / 100.0;
+                pad.drawing_now = Some(stroke);
             }
             if let Some(stroke) = pad.drawing_now.as_mut() {
                 // Every movement the pointer made this frame, not only where it ended: a pen
@@ -1596,6 +1631,7 @@ pub fn show_with_input_and_handles(
                     let count = moves.len();
                     for (idx, (x, y, force)) in moves.iter().enumerate() {
                         let dab = Dab::new(*x, *y, *force);
+                        let dab = stabilized_dab(stroke.dabs.last().copied(), dab, pen.stabilization);
                         stroke.add(dab);
                         if down {
                             #[allow(clippy::cast_precision_loss)]
@@ -1662,7 +1698,10 @@ pub fn show_with_input_and_handles(
                 pad.predict_history.clear();
                 pad.rest = None;
                 pad.held_shape = None;
-                if let Some(stroke) = pad.drawing_now.take() {
+                if let Some(mut stroke) = pad.drawing_now.take() {
+                    if pen.beautify && pad.held_original.is_none() {
+                        beautify(&mut stroke);
+                    }
                     let from = pad.drawing.strokes.len();
                     changed = pad.add_stroke(stroke);
                     if changed && let Some(original) = pad.held_original.take() {
@@ -1679,6 +1718,7 @@ pub fn show_with_input_and_handles(
                     let from = *pad.shape_from.get_or_insert((x, y));
                     let dabs = nocturne_ink::shapes::trace(shape, from, (x, y), 0.6);
                     let mut stroke = Stroke::with_curve(pen.tool, pen.colour, pen.width, pen.gain, pen.curve);
+                    stroke.opacity = f32::from(pen.opacity.min(100)) / 100.0;
                     for dab in dabs {
                         stroke.add(dab);
                     }
@@ -1835,7 +1875,7 @@ fn grab_corner(box_: egui::Rect, at: egui::Pos2, reach: f32) -> Option<Grab> {
 
 fn stroke_shape_lod(origin: egui::Pos2, stroke: &Stroke, zoom: f32, dark_page: bool) -> egui::Shape {
     let shown = shown_colour(stroke.colour, dark_page);
-    let opacity = if stroke.tool == Tool::Pencil { 0.66 } else { stroke.tool.opacity() };
+    let opacity = if stroke.tool == Tool::Pencil { 0.66 } else { stroke.tool.opacity() } * stroke.opacity;
     let colour = egui::Color32::from_rgb(shown.0, shown.1, shown.2).gamma_multiply(opacity);
     let width = (stroke.width * zoom).max(0.8);
     if stroke.dabs.len() == 1 {
@@ -1942,7 +1982,7 @@ pub fn paint_stroke(painter: &egui::Painter, origin: egui::Pos2, stroke: &Stroke
 }
 
 fn stroke_shape(origin: egui::Pos2, stroke: &Stroke, Rgb(r, g, b): Rgb, pixels_per_point: f32, zoom: f32) -> egui::Shape {
-    let colour = egui::Color32::from_rgb(r, g, b).gamma_multiply(stroke.tool.opacity());
+    let colour = egui::Color32::from_rgb(r, g, b).gamma_multiply(stroke.tool.opacity() * stroke.opacity);
     let put = |x: f32, y: f32| egui::pos2(origin.x + x * zoom, origin.y + y * zoom);
     let (left, right) = shape::sides(stroke);
     if left.len() < 2 {
@@ -2800,6 +2840,22 @@ mod tests {
             assert!(pad.undo(), "{label}");
             assert_eq!(pick::bounds(&pad.drawing, &[0]), Some(before), "{label}: undo puts the ink back");
         }
+    }
+
+    #[test]
+    fn gentle_smoothing_preserves_ends_pressure_and_sharp_corners() {
+        let mut stroke = Stroke::new(Tool::Pen, Rgb::BLACK, 3.0);
+        for (x, y) in [(0.0, 0.0), (10.0, 1.0), (20.0, 0.0), (20.0, 10.0)] {
+            stroke.add(Dab::new(x, y, 0.7));
+        }
+        let before = stroke.dabs.to_vec();
+        beautify(&mut stroke);
+        assert_eq!(stroke.dabs[0], before[0]);
+        assert_eq!(stroke.dabs[3], before[3]);
+        assert_eq!(stroke.dabs[2], before[2]);
+        assert!(stroke.dabs[1].y < before[1].y);
+        assert_eq!(stroke.dabs[1].pressure, before[1].pressure);
+        assert_eq!(stabilized_dab(Some(before[0]), before[1], 0), before[1]);
     }
 
     #[test]

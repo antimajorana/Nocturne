@@ -157,6 +157,9 @@ pub fn write(drawing: &Drawing, flavour: Flavour) -> String {
             if (stroke.gain - 1.0).abs() > 0.001 {
                 out.push_str(&format!(" nc:gain=\"{}\"", num(stroke.gain)));
             }
+            if stroke.opacity < 1.0 {
+                out.push_str(&format!(" nc:opacity=\"{}\"", num(stroke.opacity)));
+            }
             if stroke.curve != PressureCurve::Linear {
                 out.push_str(&format!(" nc:curve=\"{}\"", stroke.curve.write()));
             }
@@ -166,7 +169,7 @@ pub fn write(drawing: &Drawing, flavour: Flavour) -> String {
         if stroke.tool == Tool::Pencil {
             out.push_str(" mask=\"url(#nc-pencil-grain)\"");
         }
-        let opacity = stroke.tool.opacity();
+        let opacity = stroke.tool.opacity() * stroke.opacity;
         if opacity < 1.0 {
             out.push_str(&format!(" fill-opacity=\"{}\"", num(opacity)));
         }
@@ -234,12 +237,15 @@ pub fn write_selection(strokes: &[Stroke]) -> String {
         if (stroke.gain - 1.0).abs() > 0.001 {
             out.push_str(&format!(" nc:gain=\"{}\"", num(stroke.gain)));
         }
+        if stroke.opacity < 1.0 {
+            out.push_str(&format!(" nc:opacity=\"{}\"", num(stroke.opacity)));
+        }
         if stroke.curve != PressureCurve::Linear {
             out.push_str(&format!(" nc:curve=\"{}\"", stroke.curve.write()));
         }
         out.push_str(&format!(" nc:dabs=\"{}\"", dabs_text(&stroke.dabs)));
         out.push_str(&format!(" fill=\"{}\"", stroke.colour.hex()));
-        let opacity = stroke.tool.opacity();
+        let opacity = stroke.tool.opacity() * stroke.opacity;
         if opacity < 1.0 {
             out.push_str(&format!(" fill-opacity=\"{}\"", num(opacity)));
         }
@@ -371,6 +377,7 @@ pub fn read(text: &str) -> Result<(Drawing, usize), InkError> {
             colour: attr(tag, "fill").and_then(|v| Rgb::parse(&v)).unwrap_or(Rgb::BLACK),
             width: attr(tag, "nc:width").and_then(|v| v.trim().parse().ok()).unwrap_or(3.0),
             gain: attr(tag, "nc:gain").and_then(|v| v.trim().parse().ok()).unwrap_or(1.0),
+            opacity: attr(tag, "nc:opacity").and_then(|v| v.trim().parse().ok()).unwrap_or(1.0),
             curve: attr(tag, "nc:curve").and_then(|v| PressureCurve::parse(&v)).unwrap_or_default(),
             dabs: dabs_from(&dabs).into(),
         }
@@ -694,6 +701,21 @@ mod tests {
         assert_eq!(flat, 0);
         assert!(back.is_empty());
         assert_eq!((back.width, back.height), (100.0, 80.0), "the sheet is the size it was");
+    }
+
+    #[test]
+    fn opacity_survives_editable_and_clipboard_svg() {
+        let mut drawing = Drawing::new(100.0, 100.0);
+        let mut stroke = Stroke::new(Tool::Pen, Rgb::BLACK, 3.0);
+        stroke.opacity = 0.4;
+        stroke.add(Dab::new(5.0, 5.0, 1.0));
+        stroke.add(Dab::new(20.0, 20.0, 1.0));
+        drawing.add(stroke);
+        for xml in [write(&drawing, Flavour::Editable), write_selection(&drawing.strokes)] {
+            assert!(xml.contains("fill-opacity=\"0.4"));
+            let (back, _) = read(&xml).expect("read");
+            assert!((back.strokes[0].opacity - 0.4).abs() < 0.001);
+        }
     }
 
     #[test]

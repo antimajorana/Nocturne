@@ -747,7 +747,7 @@
 @id	ui.updated_the_welcome_notebook	Обновлена приветственная тетрадь
 @id	ui.use_nocturne_s_own_title_bar	Использовать собственную строку заголовка Nocturne
 @id	ui.use_the_system_title_bar	Использовать системную строку заголовка
-@id	ui.version_version_alpha	Версия {version} (альфа)
+@id	ui.version_version_alpha	Версия {version} (beta)
 @id	ui.very_large	Очень большой
 @id	ui.very_large_squares	Очень большие квадраты
 @id	ui.view	Вид

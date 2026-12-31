@@ -143,6 +143,11 @@ fn is_math_operator_char(c: char) -> bool {
             | '∏'
             | '∫'
             | '∮'
+            | '∬'
+            | '∭'
+            | '⊕'
+            | '⊗'
+            | '↦'
             | '∈'
             | '∉'
             | '⊂'
@@ -234,7 +239,7 @@ pub fn split_math_token_ranges<'a>(text: &'a str) -> Vec<MathTokenRange<'a>> {
             continue;
         }
 
-        if ch == '√' {
+        if matches!(ch, '√' | '∛' | '∜') {
             flush(&mut tokens, &mut cur, byte_idx, utf16_pos);
             cur = Some((byte_idx, utf16_pos, MathTokenClass::Radical));
             utf16_pos += ch_utf16;
@@ -533,6 +538,13 @@ mod tests {
         wrong_chunk[12..16].copy_from_slice(b"IDAT");
         assert_eq!(png_dimensions(&wrong_chunk), None);
         assert!((resolve_image_aspect(&PNG_MAGIC, 0, 0) - 1.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn splits_higher_radicals_and_tensor_operators() {
+        let terms = split_math_token_ranges("∛8⊗∜x");
+        assert_eq!(terms.iter().map(|t| t.text).collect::<Vec<_>>(), ["∛8", "⊗", "∜x"]);
+        assert_eq!(terms[2].utf16_start, 3);
     }
 
     #[test]
