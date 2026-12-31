@@ -96,6 +96,8 @@ jobs:
       TAG: ${{ needs.check.outputs.tag }}
       EXISTS: ${{ needs.check.outputs.exists }}
       ANDROID_SIGNING: ${{ needs.packaging.outputs.android-signing }}
+      WINDOWS_SIGNING: ${{ needs.packaging.outputs.windows-signing }}
+      MACOS_SIGNING: ${{ needs.packaging.outputs.macos-signing }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -168,7 +170,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$ANDROID_SIGNING" = "release" ]; then
-            android_note="Install \`nocturne-${VERSION}-android-arm64.apk\` (64-bit ARM, Android 8+). Signed with the project release key so updates preserve your notebooks in place."
+            android_note="Install \`nocturne-${VERSION}-android-arm64.apk\` (64-bit ARM, Android 8+). Signed with the pinned project key. Only builds signed with the same key can update in place."
           else
             android_note="Install \`nocturne-${VERSION}-android-arm64.apk\` (64-bit ARM, Android 8+). Signed with a per-build key; copy \`Android/data/io.github.antimajorana.nocturne/files/Nocturne\` before uninstalling an earlier build."
           fi
@@ -193,11 +195,11 @@ jobs:
           - **macOS / Linux:** `curl -fsSL https://raw.githubusercontent.com/{repo}/main/packaging/install.sh | sh`
 
           ### Platform Downloads
-          - **Windows (x64):** `nocturne-{version}-windows-x64.msi` or `nocturne-{version}-windows-x64-portable.zip`. Desktop builds are currently **unsigned**; if Windows SmartScreen shows *"Windows protected your PC"*, choose **More info -> Run anyway**.
+          - **Windows (x64):** `nocturne-{version}-windows-x64.msi` or `nocturne-{version}-windows-x64-portable.zip`. Installer signature: {os.environ["WINDOWS_SIGNING"]}.
           - **iPadOS / iOS (arm64):** `nocturne-{version}-ios-arm64.ipa`
             - **SideStore / AltStore (1-tap source):** add `https://github.com/{repo}/releases/latest/download/altstore-source.json` in Sources, or open the `.ipa` in SideStore/AltStore.
             - **Sideloadly:** install `nocturne-{version}-ios-arm64.ipa` over USB-C and re-sign with your Apple ID (free Apple IDs require trusting your profile in Settings and refreshing every 7 days).
-          - **macOS (Apple Silicon & Intel):** `Nocturne-{version}-macos-aarch64.dmg`, `Nocturne-{version}-macos-x86_64.dmg`, and standalone CLI archives `Nocturne-cli-{version}-macos-*.zip`. Unsigned builds may require right-click -> **Open** on first launch.
+          - **macOS (Apple Silicon & Intel):** `Nocturne-{version}-macos-aarch64.dmg`, `Nocturne-{version}-macos-x86_64.dmg`, and standalone CLI archives `Nocturne-cli-{version}-macos-*.zip`. Signing: {os.environ["MACOS_SIGNING"]}.
           - **Linux (x86_64 & aarch64):** `.AppImage`, `.deb`, `.rpm`, and `.tar.gz` packages.
           - **Android (arm64):** {android_note}
 

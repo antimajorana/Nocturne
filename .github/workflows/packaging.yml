@@ -18,6 +18,12 @@ on:
         required: false
         default: ""
     outputs:
+      windows-signing:
+        description: "Authenticode status"
+        value: ${{ jobs.windows.outputs.signing }}
+      macos-signing:
+        description: "Developer ID status"
+        value: ${{ jobs.macos.outputs.signing }}
       android-signing:
         description: "How the APK was signed: release or throwaway"
         value: ${{ jobs.android.outputs.signing }}
@@ -98,6 +104,8 @@ jobs:
           if-no-files-found: error
 
   windows:
+    outputs:
+      signing: ${{ steps.package.outputs.signing }}
     name: Windows x64 package
     runs-on: windows-2025
     timeout-minutes: 90
@@ -119,7 +127,24 @@ jobs:
           wix extension add -g WixToolset.Util.wixext/5.0.2
       - name: Build the installer and portable zip
         shell: pwsh
-        run: ./packaging/windows/package.ps1
+        id: package
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if ($env:WINDOWS_CERTIFICATE_PASSWORD -and !$env:WINDOWS_CERTIFICATE) {
+            throw 'Windows signing certificate is missing'
+          }
+          ./packaging/windows/package.ps1
+          if ($env:WINDOWS_CERTIFICATE) {
+            $msi = Get-ChildItem -Path dist/release/*.msi
+            if (!$msi -or (Get-AuthenticodeSignature $msi.FullName).Status -ne 'Valid') {
+              throw 'Invalid installer signature'
+            }
+            'signing=Authenticode' >> $env:GITHUB_OUTPUT
+          } else {
+            'signing=unsigned' >> $env:GITHUB_OUTPUT
+          }
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
@@ -132,6 +157,8 @@ jobs:
           if-no-files-found: error
 
   macos:
+    outputs:
+      signing: ${{ steps.package.outputs.signing }}
     name: macOS ${{ matrix.arch }} package
     strategy:
       fail-fast: false
@@ -154,7 +181,15 @@ jobs:
         with:
           save-if: false
       - name: Build app, DMG and CLI archive
-        run: packaging/OSX/package.sh --arch "${{ matrix.arch }}"
+        id: package
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: bash packaging/OSX/signed-release.sh --arch "${{ matrix.arch }}"
       - name: Reject stale or changed binaries
         run: packaging/OSX/test-stale.sh "${{ matrix.arch }}"
       - name: Reject mismatched source provenance
@@ -193,11 +228,16 @@ jobs:
       - name: Write the release key, when there is one
         id: key
         env:
+          ANDROID_SIGNING_SHA256: ${{ vars.ANDROID_SIGNING_SHA256 }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ]; then
+          if [[ -n "$ANDROID_SIGNING_SHA256$ANDROID_KEYSTORE_BASE64$ANDROID_KEYSTORE_PASSWORD" ]]; then
+            : "${ANDROID_SIGNING_SHA256:?Missing pinned certificate SHA-256}"
+            : "${ANDROID_KEYSTORE_BASE64:?Missing pinned keystore}"
+            : "${ANDROID_KEYSTORE_PASSWORD:?Missing keystore password}"
+            umask 077
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/nocturne-release.keystore"
             echo "ANDROID_KEYSTORE=$RUNNER_TEMP/nocturne-release.keystore" >> "$GITHUB_ENV"
             echo "signing=release" >> "$GITHUB_OUTPUT"
@@ -213,6 +253,11 @@ jobs:
         run: bash android/build.sh
       - name: Verify the APK
         run: bash android/test.sh
+      - name: Verify the permanent signing identity
+        if: steps.key.outputs.signing == 'release'
+        env:
+          ANDROID_SIGNING_SHA256: ${{ vars.ANDROID_SIGNING_SHA256 }}
+        run: bash android/verify-identity.sh dist/android/*.apk
       - name: Remove the release key
         if: always()
         run: rm -f "$RUNNER_TEMP/nocturne-release.keystore"
