@@ -4,6 +4,7 @@ Short guides for getting work done. Each one is a page; none is longer than a sc
 
 | Guide | What it covers |
 |---|---|
+| [Try the public beta](beta.md) | Choose a package, try the main workflows and report a problem |
 | [Use Nocturne on iPad, Android and PC](ipad.md) | Find the controls, use split view, mark up a PDF, reference equations and start a Quick Note |
 | [Start a notebook](start-a-notebook.md) | The first notebook, sections, pages and sub-pages |
 | [Arrange a page in boxes](arrange-a-page.md) | Containers: moving and resizing them, and where the arrangement is kept |

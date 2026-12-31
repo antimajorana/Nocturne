@@ -197,7 +197,8 @@ fn node_delete(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
         }
         ancestor = ancestor.parent().ok_or_else(|| EngineError::BadParam("that node is not inside a notebook".into()))?;
     };
-    Ok(Output::Count(recycle::delete(&notebook, &path)?))
+    let (count, receipt) = recycle::delete_with_receipt(&notebook, &path)?;
+    Ok(if p.get("receipt").is_some_and(|value| value == "true") { Output::Text(receipt) } else { Output::Count(count) })
 }
 
 fn recycle_list(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
@@ -435,6 +436,47 @@ fn page_version_preview(s: &mut Session, p: &Params) -> Result<Output, EngineErr
 fn open_window_panel(p: &Params, panel: &str) -> Result<Output, EngineError> {
     recovery_params(p, &[])?;
     Ok(Output::Json(serde_json::json!({"action": "open", "panel": panel})))
+}
+
+fn ui_undo_page_operation(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    open_window_panel(p, "undo_page_operation")
+}
+
+fn ui_canvas_settings(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    open_window_panel(p, "canvas_settings")
+}
+
+fn ui_pencil_wheel(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    open_window_panel(p, "pencil_wheel")
+}
+
+fn ui_smart_zoom(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    open_window_panel(p, "smart_zoom")
+}
+
+fn ui_study(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    if p.is_empty() {
+        return open_window_panel(p, "study");
+    }
+    recovery_params(p, &["action"])?;
+    let action = req(p, "action")?;
+    if !matches!(action, "open" | "cover" | "reveal" | "reset" | "remove" | "exit") {
+        return Err(EngineError::BadParam("unknown study action".into()));
+    }
+    Ok(Output::Json(serde_json::json!({"action":action,"panel":"study"})))
+}
+
+fn ui_cover(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    open_window_panel(p, "cover")
+}
+
+fn ui_pdf_excerpt(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    recovery_params(p, &["kind"])?;
+    let kind = p.get("kind").map(String::as_str).unwrap_or("text");
+    if !matches!(kind, "text" | "figure") {
+        return Err(EngineError::BadParam("kind must be text or figure".into()));
+    }
+    Ok(Output::Json(serde_json::json!({"action":"open","panel":"pdf_excerpt","kind":kind})))
 }
 
 fn ui_recovery(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
@@ -1058,7 +1100,7 @@ name (required): the template's name",
     CommandSpec {
         id: "node.delete",
         label: "Move a page, section or group into its notebook's recycle bin",
-        params: "path (required): the page, section or group to recycle",
+        params: "path (required): the page, section or group to recycle\nreceipt: set true to return the recycle-bin id instead of the node count",
         changes_tree: true,
         run: node_delete,
     },
@@ -1420,6 +1462,62 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
         params: "tools (optional): the tools in order, comma separated, a minus before one to hide it (write, pens, eraser, lasso, select, shapes, picture, math_ocr, history); without it, reports the list",
         changes_tree: false,
         run: ink_configure_tools,
+    },
+    CommandSpec {
+        id: "ui.undo_page_operation",
+        label: "Undo the most recent page move, rename or deletion",
+        params: "",
+        changes_tree: false,
+        run: ui_undo_page_operation,
+    },
+    CommandSpec {
+        id: "ui.canvas_settings",
+        label: "Open canvas preferences",
+        params: "",
+        changes_tree: false,
+        run: ui_canvas_settings,
+    },
+    CommandSpec {
+        id: "ui.pencil_wheel",
+        label: "Open the Pencil shortcut wheel",
+        params: "",
+        changes_tree: false,
+        run: ui_pencil_wheel,
+    },
+    CommandSpec {
+        id: "ui.smart_zoom",
+        label: "Toggle smart zoom",
+        params: "",
+        changes_tree: false,
+        run: ui_smart_zoom,
+    },
+    CommandSpec {
+        id: "ui.study",
+        label: "Start or finish studying the current page",
+        params: "action (optional): open, cover, reveal, reset, remove or exit",
+        changes_tree: false,
+        run: ui_study,
+    },
+    CommandSpec {
+        id: "ui.cover",
+        label: "Edit the selected notebook cover",
+        params: "",
+        changes_tree: false,
+        run: ui_cover,
+    },
+    CommandSpec {
+        id: "ui.pdf_excerpt",
+        label: "Insert a linked quote or figure from a PDF",
+        params: "kind (optional): text or figure",
+        changes_tree: false,
+        run: ui_pdf_excerpt,
+    },
+    CommandSpec {
+        id: "ui.folio",
+        label: "Read or update device canvas and reading preferences",
+        params: "header, map (optional): top_left, top_right, bottom_left or bottom_right\npaper (optional): auto, original, warm or night\nsmart_zoom, low_power, reduce_motion, opaque, peek_links (optional): true or false\nreset (optional): true alone to restore defaults",
+        changes_tree: false,
+        run: crate::folio::configure,
     },
     CommandSpec {
         id: "ui.recovery",
@@ -1825,11 +1923,38 @@ mod tests {
         }
 
         #[test]
+        fn folio_settings_are_atomic_and_resettable() {
+            let tmp = TempDir::new("folio-options");
+            let mut s = session(&tmp);
+            let default = json_run(&mut s, "ui.folio", &[]);
+            let new = json_run(&mut s, "ui.folio", &[("paper", "warm"), ("map", "bottom_left"), ("low_power", "true")]);
+            assert_eq!(new["paper"], "warm");
+            assert_eq!(new["low_power"], true);
+            for (key, value) in [("paper", "bad"), ("typo", "true"), ("reset", "false"), ("smart_zoom", "maybe")] {
+                assert!(s.run("ui.folio", &p(&[(key, value), ("header", "bottom_left")])).is_err());
+                assert_eq!(json_run(&mut s, "ui.folio", &[]), new);
+            }
+            assert_eq!(json_run(&mut s, "ui.folio", &[("reset", "true")]), default);
+            assert_eq!(json_run(&mut s, "ui.pdf_excerpt", &[("kind", "figure")])["kind"], "figure");
+            assert!(s.run("ui.pdf_excerpt", &p(&[("kind", "other")])).is_err());
+        }
+
+        #[test]
         fn panel_commands_are_registered_instructions_without_file_writes() {
             let temp = TempDir::new("command-window-tools");
             let mut session = session(&temp);
             let before = file_tree(temp.path());
-            for (id, panel) in [("ui.recovery", "recovery"), ("ui.research", "research"), ("ui.citations", "citations")] {
+            for (id, panel) in [
+                ("ui.undo_page_operation", "undo_page_operation"),
+                ("ui.canvas_settings", "canvas_settings"),
+                ("ui.pencil_wheel", "pencil_wheel"),
+                ("ui.smart_zoom", "smart_zoom"),
+                ("ui.study", "study"),
+                ("ui.cover", "cover"),
+                ("ui.recovery", "recovery"),
+                ("ui.research", "research"),
+                ("ui.citations", "citations"),
+            ] {
                 assert_eq!(json_run(&mut session, id, &[]), json!({"action": "open", "panel": panel}));
                 assert!(!registry().iter().find(|spec| spec.id == id).expect("registered panel command").changes_tree);
                 assert!(session.run(id, &p(&[("path", "arbitrary-file")])).is_err());
@@ -2471,6 +2596,25 @@ mod tests {
         let mut s = session(&t);
         s.run("notebook.create", &p(&[("name", "Work")])).expect("nb");
         s.run("node.create", &p(&[("parent", "work"), ("kind", "page"), ("title", "P")])).expect("page by relative path");
+    }
+
+    #[test]
+    fn node_delete_can_return_the_exact_recycle_receipt() {
+        let t = TempDir::new("eng-recycle-receipt");
+        let mut s = session(&t);
+        let Output::Path(notebook) = s.run("notebook.create", &p(&[("name", "Work")])).expect("notebook") else { panic!("notebook path") };
+        let Output::Path(page) =
+            s.run("node.create", &p(&[("parent", "work/new-section-1"), ("kind", "page"), ("title", "Planning")])).expect("page")
+        else {
+            panic!("page path")
+        };
+        let Output::Text(receipt) = s.run("node.delete", &p(&[("path", &page.to_string_lossy()), ("receipt", "true")])).expect("delete") else {
+            panic!("expected a receipt")
+        };
+        let entries = recycle::list(&notebook).expect("recycle bin");
+        assert_eq!(entries.first().map(|item| item.id.as_str()), Some(receipt.as_str()));
+        s.run("recycle.restore", &p(&[("notebook", &notebook.to_string_lossy()), ("id", &receipt)])).expect("restore");
+        assert!(page.is_dir());
     }
 
     #[test]

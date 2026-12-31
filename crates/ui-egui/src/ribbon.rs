@@ -59,6 +59,8 @@ pub enum Act {
     PageVersions,
     /// Check saves, resolve conflicts and manage local backups.
     Recovery,
+    CanvasSettings,
+    Study,
     /// Open the active notebook's recycle bin.
     RecycleBin,
     /// Open the built-in symbol picker.
@@ -108,6 +110,8 @@ pub enum Act {
     Zoom(i8),
     /// Set the page zoom to this percentage.
     ZoomTo(u32),
+    SmartZoom,
+    PencilWheel,
     /// Fit the page width to the available reading area.
     PageWidth,
     /// Zoom and pan so every container and ink stroke on the page fits in view.
@@ -3491,6 +3495,9 @@ fn view_tab(ui: &mut Ui, source: bool, view: &View<'_>, t: &Tokens, acts: &mut V
                         }
                     }
                 });
+                if small_labeled_icon(ui, Icon::ZoomIn, crate::tl_id!("ui.smart_zoom.action"), crate::tl_id!("ui.smart_zoom.hint"), t).clicked() {
+                    acts.push(Act::SmartZoom);
+                }
                 // i18n-exempt: 100% is a numeric zoom value, not translated copy.
                 if small(ui, None, "100%", crate::tl_id!("ui.zoom_to_100"), crate::tl_id!("ui.show_the_page_at_100"), false, t).clicked() {
                     acts.push(Act::Zoom(0));

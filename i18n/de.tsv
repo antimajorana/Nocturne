@@ -121,7 +121,6 @@
 @id	ui.close_notebook	Notizbuch schließen
 @id	ui.close_the_find_bar_escape	Die Suchleiste schließen (Esc)
 @id	ui.close_the_source_pane	Den Quellbereich schließen
-@id	ui.cloud_import_is_not_implemented_yet	Cloud-Import ist noch nicht implementiert.
 @id	ui.code_2	Code
 @id	ui.code_in_one_line	Code, in einer Zeile
 @id	ui.collapse	Zusammenklappen
@@ -285,7 +284,6 @@
 @id	ui.images	Bilder
 @id	ui.immersive_reader	Immersive Reader
 @id	ui.import_file	Datei importieren
-@id	ui.import_from_the_cloud	Aus der Cloud importieren
 @id	ui.import_notebook_folder	Notizbuchordner importieren
 @id	ui.important	Wichtig
 @id	ui.importing	Importiere…
@@ -463,9 +461,7 @@
 @id	ui.officeimo_import_worker_stopped_unexpectedly	OfficeIMO-Importarbeiter wurde unerwartet gestoppt
 @id	ui.ok	OK
 @id	ui.one_tree_of_notebooks	Ein Baum von Notizbüchern
-@id	ui.onedrive_and_sharepoint_not_built_point_nocturne_at_584930dc1b	OneDrive und SharePoint: nicht implementiert. Verweisen Sie Nocturne auf einen Ordner, den Ihr Synchronisierungstool bereits überwacht, und es ist dasselbe.
 @id	ui.onenote_import	OneNote-Import
-@id	ui.online_notebooks_onedrive_sharepoint_are_not_built_a_860f0281c0	Online-Notizbücher (OneDrive, SharePoint) sind nicht implementiert. Ein Notizbuch in einem Ordner, den Ihr Synchronisierungstool überwacht, wird von diesem synchronisiert.
 @id	ui.only_a_list_item_can_be_indented	Nur ein Listenelement kann eingerückt werden
 @id	ui.only_open_it_if_you_trust_the_file_and_the_person_who_created_it	Öffnen Sie es nur, wenn Sie der Datei und der Person, die sie erstellt hat, vertrauen.
 @id	ui.open	Öffnen

@@ -121,7 +121,6 @@
 @id	ui.close_notebook	Cerrar el bloc de notas
 @id	ui.close_the_find_bar_escape	Cerrar la barra Buscar (Escape)
 @id	ui.close_the_source_pane	Cerrar el panel de origen
-@id	ui.cloud_import_is_not_implemented_yet	La importación en la nube aún no está implementada.
 @id	ui.code_2	Código
 @id	ui.code_in_one_line	Código, en una línea
 @id	ui.collapse	Contraer
@@ -285,7 +284,6 @@
 @id	ui.images	Im?genes
 @id	ui.immersive_reader	Lector inmersivo
 @id	ui.import_file	Importar archivo
-@id	ui.import_from_the_cloud	Importar desde la nube
 @id	ui.import_notebook_folder	Importar carpeta del cuaderno
 @id	ui.important	Importante
 @id	ui.importing	Importando…
@@ -463,9 +461,7 @@
 @id	ui.officeimo_import_worker_stopped_unexpectedly	El trabajador de importación de OfficeIMO se detuvo inesperadamente
 @id	ui.ok	Aceptar
 @id	ui.one_tree_of_notebooks	Un árbol de cuadernos
-@id	ui.onedrive_and_sharepoint_not_built_point_nocturne_at_584930dc1b	OneDrive y SharePoint: no compilados. Señala Nocturne a una carpeta que tu herramienta de sincronización ya vigila y es lo mismo.
 @id	ui.onenote_import	Importación de OneNote
-@id	ui.online_notebooks_onedrive_sharepoint_are_not_built_a_860f0281c0	Los cuadernos en línea (OneDrive, SharePoint) no están compilados. Un cuaderno en una carpeta que tu herramienta de sincronización vigila se sincroniza por ella.
 @id	ui.only_a_list_item_can_be_indented	Solo un elemento de lista puede estar sangrado
 @id	ui.only_open_it_if_you_trust_the_file_and_the_person_who_created_it	Ábrelo solo si confías en el archivo y en la persona que lo creó.
 @id	ui.open	Abrir

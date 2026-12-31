@@ -139,6 +139,50 @@ fn a_move_with_attachments_subpages_and_edited_ink_survives_sync_and_relaunch() 
 }
 
 #[test]
+fn a_synced_cross_notebook_move_can_be_undone_without_a_duplicate_after_relaunch() {
+    for format in PageFormat::ALL {
+        let test = TempDir::new("drive-move-undo-relaunch");
+        let (mut sender, receiver, doc) = prepare_devices(&test, format);
+        let original = sender.root().join(SOURCE_PAGE);
+        let original_info = tree::read_node(&original).expect("original page");
+        let subpage_id = node_id(&original.join(SUBPAGE));
+        let moved = transfer(&mut sender, "node.move");
+        assert_eq!(sync(&sender, &doc).moved_remote, [(SOURCE_PAGE.to_owned(), DESTINATION_PAGE.to_owned())]);
+        assert_eq!(sync(&receiver, &doc).moved_local, [(SOURCE_PAGE.to_owned(), DESTINATION_PAGE.to_owned())]);
+        assert_no_source(&sender);
+        assert_no_source(&receiver);
+
+        let revised_ink = ink(510.0);
+        fs::write(moved.join("ink.svg"), &revised_ink).expect("edit moved ink");
+        let restored = ops::page_return_target(&original, false).expect("read destination").expect("available destination");
+        ops::return_moved_page(&moved, &restored, original_info.order).expect("undo cross-notebook move");
+        assert_eq!(sync(&sender, &doc).moved_remote, [(DESTINATION_PAGE.to_owned(), SOURCE_PAGE.to_owned())]);
+        assert_eq!(sync(&receiver, &doc).moved_local, [(DESTINATION_PAGE.to_owned(), SOURCE_PAGE.to_owned())]);
+        drop(sender);
+        drop(receiver);
+        drop(doc);
+
+        let sender = open_device(&test, "sender");
+        let receiver = open_device(&test, "receiver");
+        let doc = DriveFile::open(&test.path().join("Nocturne.zip"), sender.root()).expect("reopen document");
+        let fresh = open_device(&test, "fresh");
+        for device in [&sender, &receiver, &fresh] {
+            let report = sync(device, &doc);
+            assert!(report.conflicts.is_empty(), "{report:?}");
+            assert!(device.resolve(DESTINATION_PAGE).is_err(), "the old moved path cannot resolve after undo");
+            let restored = device.resolve(SOURCE_PAGE).expect("resolve original path");
+            let siblings = tree::child_dirs(&device.root().join(SOURCE_SECTION));
+            assert_eq!(siblings.as_slice(), std::slice::from_ref(&restored), "only one page in the original section");
+            assert_eq!(tree::read_node(&restored).expect("restored metadata"), original_info);
+            assert_eq!(node_id(&restored.join(SUBPAGE)), subpage_id);
+            assert_eq!(fs::read(restored.join(ATTACHMENT)).expect("preserved attachment"), b"background information");
+            assert_eq!(fs::read_to_string(restored.join("ink.svg")).expect("preserved ink"), revised_ink);
+            assert_eq!(page::load_ink_drawing(&restored).expect("editable ink").strokes.len(), 1);
+        }
+    }
+}
+
+#[test]
 fn a_copy_keeps_both_pages_and_sync_still_restores_an_ordinary_missing_page() {
     for format in PageFormat::ALL {
         let test = TempDir::new("drive-copy-and-ordinary-missing-file");

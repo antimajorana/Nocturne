@@ -47,6 +47,35 @@ pub(crate) fn invert_printout_png_for_dark_mode(bytes: &[u8]) -> Option<Vec<u8>>
     Some(out)
 }
 
+/// Recolors only near-neutral pixels for screen reading, preserving colored diagrams.
+pub(crate) fn adapt_printout_neutral(bytes: &[u8], night: bool) -> Option<Vec<u8>> {
+    let mut image = image::load_from_memory(bytes).ok()?.into_rgba8();
+    for pixel in image.pixels_mut() {
+        let [r, g, b, a] = pixel.0;
+        let max = r.max(g).max(b);
+        let min = r.min(g).min(b);
+        if a == 0 || max - min > 16 {
+            continue;
+        }
+        let l = (u16::from(r) + u16::from(g) + u16::from(b)) / 3;
+        pixel.0 = if night {
+            let v = (235_u16.saturating_sub(l * 207 / 255)) as u8;
+            [v, v, v, a]
+        } else {
+            [(l * 250 / 255) as u8, (l * 239 / 255) as u8, (l * 213 / 255) as u8, a]
+        };
+    }
+    let (w, h) = image.dimensions();
+    let mut out = Vec::new();
+    let encoder = image::codecs::png::PngEncoder::new_with_quality(
+        &mut out,
+        image::codecs::png::CompressionType::Fast,
+        image::codecs::png::FilterType::NoFilter,
+    );
+    image::ImageEncoder::write_image(encoder, image.as_raw(), w, h, image::ExtendedColorType::Rgba8).ok()?;
+    Some(out)
+}
+
 fn invert_rgb_lightness(r: u8, g: u8, b: u8) -> [u8; 3] {
     let rf = f32::from(r) / 255.0;
     let gf = f32::from(g) / 255.0;
@@ -154,6 +183,25 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         panic!("never ready: {last}");
+    }
+
+    #[test]
+    fn reading_modes_change_neutrals_and_preserve_coloured_pixels() {
+        let mut source = image::RgbaImage::new(3, 1);
+        source.put_pixel(0, 0, image::Rgba([255, 255, 255, 255]));
+        source.put_pixel(1, 0, image::Rgba([0, 0, 0, 255]));
+        source.put_pixel(2, 0, image::Rgba([230, 40, 20, 255]));
+        let mut png = std::io::Cursor::new(Vec::new());
+        source.write_to(&mut png, image::ImageFormat::Png).expect("encode");
+        for night in [false, true] {
+            let transformed = adapt_printout_neutral(png.get_ref(), night).expect("transform");
+            let result = image::load_from_memory(&transformed).expect("decode").into_rgba8();
+            assert_eq!(result.get_pixel(2, 0).0, [230, 40, 20, 255]);
+            assert_ne!(result.get_pixel(0, 0).0, [255, 255, 255, 255]);
+            if night {
+                assert!(result.get_pixel(0, 0).0[0] < result.get_pixel(1, 0).0[0]);
+            }
+        }
     }
 
     #[test]

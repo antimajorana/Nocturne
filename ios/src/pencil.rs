@@ -1,6 +1,6 @@
 //! Apple Pencil double-tap and squeeze interaction bridge (`UIPencilInteraction`).
 //!
-//! Splits pure-Rust action/phase resolution and pending-toggle accounting (testable on all
+//! Splits pure-Rust action/phase resolution and pending-command accounting (testable on all
 //! hosts) from the iPadOS-only `#[cfg(target_os = "ios")]` `UIPencilInteractionDelegate` glue.
 
 /// Pure-Rust mirror of `UIKit`'s `UIPencilPreferredAction` settings enum.
@@ -12,11 +12,11 @@ pub enum PencilPreferredAction {
     SwitchEraser,
     /// Switch between the current tool and the previously used writing tool.
     SwitchPrevious,
-    /// Show/hide the color palette (unsupported in Nocturne's Pencil bridge).
+    /// Show/hide the color palette.
     ShowColorPalette,
-    /// Show the ink attributes palette (unsupported in Nocturne's Pencil bridge).
+    /// Show the ink attributes palette.
     ShowInkAttributes,
-    /// Show a contextual palette (iPadOS 17.5+; unsupported in Nocturne's Pencil bridge).
+    /// Show a contextual palette (iPadOS 17.5+).
     ShowContextualPalette,
     /// Run a system shortcut (iPadOS 17.5+; handled by system / unsupported in-app).
     RunSystemShortcut,
@@ -75,6 +75,8 @@ impl PencilSqueezePhase {
 pub enum PencilCommand {
     /// Dispatch `NocturneApp::toggle_eraser_tool()` (`ink.toggle_eraser`).
     ToggleEraser,
+    /// Present Nocturne's Pencil shortcuts for the system palette action.
+    OpenWheel,
     /// Do nothing for this interaction event.
     Ignore,
 }
@@ -83,27 +85,23 @@ pub enum PencilCommand {
 ///
 /// Both [`PencilPreferredAction::SwitchEraser`] and [`PencilPreferredAction::SwitchPrevious`]
 /// map to [`PencilCommand::ToggleEraser`] because Nocturne's `toggle_eraser_tool()` toggles
-/// between the eraser and the active/previous writing tool. [`PencilPreferredAction::Ignore`]
-/// and unmapped palette/shortcut actions (`ShowColorPalette`, `ShowInkAttributes`,
-/// `ShowContextualPalette`, `RunSystemShortcut`, `Unknown`) resolve to [`PencilCommand::Ignore`]
-/// so system settings are respected without unexpectedly switching to the eraser.
+/// between the eraser and the active/previous writing tool. Palette actions open the shortcut
+/// wheel and system shortcuts continue to be handled by iPadOS.
 #[must_use]
 pub fn resolve_tap_command(action: PencilPreferredAction) -> PencilCommand {
     match action {
         PencilPreferredAction::SwitchEraser | PencilPreferredAction::SwitchPrevious => PencilCommand::ToggleEraser,
-        PencilPreferredAction::Ignore
-        | PencilPreferredAction::ShowColorPalette
-        | PencilPreferredAction::ShowInkAttributes
-        | PencilPreferredAction::ShowContextualPalette
-        | PencilPreferredAction::RunSystemShortcut
-        | PencilPreferredAction::Unknown(_) => PencilCommand::Ignore,
+        PencilPreferredAction::ShowColorPalette | PencilPreferredAction::ShowInkAttributes | PencilPreferredAction::ShowContextualPalette => {
+            PencilCommand::OpenWheel
+        }
+        PencilPreferredAction::Ignore | PencilPreferredAction::RunSystemShortcut | PencilPreferredAction::Unknown(_) => PencilCommand::Ignore,
     }
 }
 
 /// Maps a squeeze `(action, phase)` pair to a [`PencilCommand`].
 ///
-/// Only [`PencilSqueezePhase::Ended`] can trigger [`PencilCommand::ToggleEraser`], preventing
-/// repeated toggles across `Began` / `Changed` updates and ignoring `Cancelled` gestures.
+/// Only [`PencilSqueezePhase::Ended`] can trigger a command, preventing
+/// repeated actions across `Began` / `Changed` updates and ignoring `Cancelled` gestures.
 #[must_use]
 pub fn resolve_squeeze_command(action: PencilPreferredAction, phase: PencilSqueezePhase) -> PencilCommand {
     match phase {
@@ -118,6 +116,7 @@ pub fn resolve_squeeze_command(action: PencilPreferredAction, phase: PencilSquee
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct PencilBridgeState {
     pending_toggle_eraser: usize,
+    pending_wheel: usize,
     tap_events: u64,
     squeeze_events: u64,
 }
@@ -126,16 +125,14 @@ impl PencilBridgeState {
     /// Creates an empty [`PencilBridgeState`].
     #[must_use]
     pub const fn new() -> Self {
-        Self { pending_toggle_eraser: 0, tap_events: 0, squeeze_events: 0 }
+        Self { pending_toggle_eraser: 0, pending_wheel: 0, tap_events: 0, squeeze_events: 0 }
     }
 
     /// Records a double-tap interaction with the system's preferred tap action.
     pub fn record_tap(&mut self, action: PencilPreferredAction) -> PencilCommand {
         self.tap_events = self.tap_events.saturating_add(1);
         let command = resolve_tap_command(action);
-        if command == PencilCommand::ToggleEraser {
-            self.pending_toggle_eraser = self.pending_toggle_eraser.saturating_add(1);
-        }
+        self.queue(command);
         command
     }
 
@@ -143,10 +140,21 @@ impl PencilBridgeState {
     pub fn record_squeeze(&mut self, action: PencilPreferredAction, phase: PencilSqueezePhase) -> PencilCommand {
         self.squeeze_events = self.squeeze_events.saturating_add(1);
         let command = resolve_squeeze_command(action, phase);
-        if command == PencilCommand::ToggleEraser {
-            self.pending_toggle_eraser = self.pending_toggle_eraser.saturating_add(1);
-        }
+        self.queue(command);
         command
+    }
+
+    fn queue(&mut self, command: PencilCommand) {
+        match command {
+            PencilCommand::ToggleEraser => self.pending_toggle_eraser = self.pending_toggle_eraser.saturating_add(1),
+            PencilCommand::OpenWheel => self.pending_wheel = self.pending_wheel.saturating_add(1),
+            PencilCommand::Ignore => {}
+        }
+    }
+
+    /// Drains the number of pending palette actions since the last frame.
+    pub fn take_wheel_count(&mut self) -> usize {
+        std::mem::take(&mut self.pending_wheel)
     }
 
     /// Drains and returns the number of queued eraser-toggle commands since the last drain.
@@ -304,6 +312,11 @@ pub mod ios {
             Self { interaction, _delegate: delegate, state }
         }
 
+        /// Drains the palette actions requested by the system since the last frame.
+        pub fn take_wheel_count(&self) -> usize {
+            self.state.try_borrow_mut().map(|mut state| state.take_wheel_count()).unwrap_or(0)
+        }
+
         /// Drains and returns the number of pending eraser-toggle commands.
         pub fn take_toggle_eraser_count(&self) -> usize {
             self.state.try_borrow_mut().map(|mut state| state.take_toggle_eraser_count()).unwrap_or(0)
@@ -334,15 +347,28 @@ mod tests {
     fn tap_ignore_and_unmapped_actions_are_ignored() {
         for action in [
             PencilPreferredAction::Ignore,
-            PencilPreferredAction::ShowColorPalette,
-            PencilPreferredAction::ShowInkAttributes,
-            PencilPreferredAction::ShowContextualPalette,
             PencilPreferredAction::RunSystemShortcut,
             PencilPreferredAction::Unknown(-1),
             PencilPreferredAction::Unknown(99),
         ] {
             assert_eq!(resolve_tap_command(action), PencilCommand::Ignore);
         }
+    }
+
+    #[test]
+    fn system_palette_actions_queue_the_wheel_and_preserve_eraser_shortcuts() {
+        let mut state = PencilBridgeState::default();
+        for action in
+            [PencilPreferredAction::ShowColorPalette, PencilPreferredAction::ShowInkAttributes, PencilPreferredAction::ShowContextualPalette]
+        {
+            assert_eq!(state.record_tap(action), PencilCommand::OpenWheel);
+            assert_eq!(state.record_squeeze(action, PencilSqueezePhase::Began), PencilCommand::Ignore);
+            assert_eq!(state.record_squeeze(action, PencilSqueezePhase::Ended), PencilCommand::OpenWheel);
+        }
+        assert_eq!(state.record_tap(PencilPreferredAction::SwitchEraser), PencilCommand::ToggleEraser);
+        assert_eq!(state.take_wheel_count(), 6);
+        assert_eq!(state.take_wheel_count(), 0);
+        assert_eq!(state.take_toggle_eraser_count(), 1);
     }
 
     #[test]
@@ -355,7 +381,7 @@ mod tests {
         assert_eq!(resolve_squeeze_command(PencilPreferredAction::SwitchEraser, PencilSqueezePhase::Ended), PencilCommand::ToggleEraser);
         assert_eq!(resolve_squeeze_command(PencilPreferredAction::SwitchPrevious, PencilSqueezePhase::Ended), PencilCommand::ToggleEraser);
         assert_eq!(resolve_squeeze_command(PencilPreferredAction::Ignore, PencilSqueezePhase::Ended), PencilCommand::Ignore);
-        assert_eq!(resolve_squeeze_command(PencilPreferredAction::ShowContextualPalette, PencilSqueezePhase::Ended), PencilCommand::Ignore);
+        assert_eq!(resolve_squeeze_command(PencilPreferredAction::ShowContextualPalette, PencilSqueezePhase::Ended), PencilCommand::OpenWheel);
     }
 
     #[test]

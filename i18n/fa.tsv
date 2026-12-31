@@ -121,7 +121,6 @@
 @id	ui.close_notebook	بستن دفترچه یادداشت
 @id	ui.close_the_find_bar_escape	نوار جستجو را ببندید (Escape)
 @id	ui.close_the_source_pane	پنجره منبع را ببندید
-@id	ui.cloud_import_is_not_implemented_yet	وارد کردن ابری هنوز پیاده‌سازی نشده است.
 @id	ui.code_2	کد
 @id	ui.code_in_one_line	کد، در یک خط
 @id	ui.collapse	جمع کردن
@@ -285,7 +284,6 @@
 @id	ui.images	تصاویر
 @id	ui.immersive_reader	خواننده غوطه‌ور
 @id	ui.import_file	وارد کردن فایل
-@id	ui.import_from_the_cloud	وارد کردن از فضای ابری
 @id	ui.import_notebook_folder	وارد کردن پوشه دفترچه یادداشت
 @id	ui.important	مهم
 @id	ui.importing	در حال وارد کردن…
@@ -463,9 +461,7 @@
 @id	ui.officeimo_import_worker_stopped_unexpectedly	کارگر وارد کردن OfficeIMO به طور غیرمنتظره متوقف شد
 @id	ui.ok	تأیید
 @id	ui.one_tree_of_notebooks	یک درخت از دفترچه‌ها
-@id	ui.onedrive_and_sharepoint_not_built_point_nocturne_at_584930dc1b	OneDrive و SharePoint: ساخته نشده است. Nocturne را به پوشه‌ای که ابزار همگام‌سازی شما نظارت می‌کند هدایت کنید؛ همان کار را انجام می‌دهد.
 @id	ui.onenote_import	وارد کردن OneNote
-@id	ui.online_notebooks_onedrive_sharepoint_are_not_built_a_860f0281c0	دفترچه‌های آنلاین (OneDrive، SharePoint) ساخته نشده‌اند. دفترچه‌ای در پوشه‌ای که ابزار همگام‌سازی شما نظارت می‌کند توسط آن همگام می‌شود.
 @id	ui.only_a_list_item_can_be_indented	فقط یک مورد فهرست می‌تواند تورفتگی داشته باشد
 @id	ui.only_open_it_if_you_trust_the_file_and_the_person_who_created_it	تنها در صورتی آن را باز کنید که به فایل و شخصی که آن را ایجاد کرده اعتماد دارید.
 @id	ui.open	باز کردن

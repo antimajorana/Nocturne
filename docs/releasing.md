@@ -23,7 +23,7 @@ One run:
    command line zip), Android arm64 (APK; see Android signing below) and iPadOS / iOS arm64 (IPA).
 6. Publishes GitHub Release `v<version>` as a regular release marked latest, with every file above,
    one `SHA256SUMS.txt` and `altstore-source.json`, the SideStore / AltStore source feed. The notes
-   are a fixed alpha notice plus GitHub's list of merged pull requests.
+   are a public beta notice plus GitHub's list of merged pull requests.
 
 No website is deployed: the owner decided on 2026-11-18 that Nocturne has none. The browser build
 is still compiled on pull requests (`build-website.yml`) as a check that it builds.
@@ -70,11 +70,9 @@ is still compiled on pull requests (`build-website.yml`) as a check that it buil
   `Cargo.lock`.
 - Nightly releases are regular GitHub releases marked latest. The manual draft workflow marks
   every 0.x and every pre-release version as a pre-release.
-- The maturity label is **alpha**, said in the README and in each release's notes. The sibling
-  Craft apps (WordCraft, PdfCraft, GridCraft) call themselves alpha in their READMEs and release
-  plain `v0.x` tags; none of them uses `-alpha` or `-beta` in a version, and neither do we. A
-  `-rc.N` tag is for a build to test before a number is final. Beta is a word for later, when
-  the owner says so, and it changes the README, not the version.
+- The maturity label is **public beta** in the README and release notes. Keep numeric
+  version tags for the updater and installers. A beta release still requires the full
+  test, packaging and verification gates. See [the beta guide](how-to/beta.md).
 - An MSI version is numeric, so `0.1.0-rc.1` and `0.1.0-rc.2` both become `0.1.0` there. The
   installer allows same-version upgrades so release candidates replace each other.
 

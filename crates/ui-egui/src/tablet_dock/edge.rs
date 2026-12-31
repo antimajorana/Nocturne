@@ -95,6 +95,8 @@ pub(super) fn launcher(ctx: &Context, pane: Rect, rect: Rect, dock: ToolbarDock,
         paint_case_nib(ui.painter(), Rect::from_center_size(rect.center(), size), dock, view.in_hand(), t);
         if let Some(edge) = drag_destination(&response, pane, t) {
             action = Some(Act::ToolbarDock(edge));
+        } else if response.long_touched() {
+            action = Some(Act::PencilWheel);
         } else if can_expand && response.clicked() {
             action = Some(Act::ToggleTabletTools);
         }

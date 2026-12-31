@@ -15,6 +15,7 @@ pub mod canvas;
 mod commands;
 pub mod conflicts;
 mod error;
+pub mod folio;
 mod json;
 pub mod ocr;
 pub mod reading;

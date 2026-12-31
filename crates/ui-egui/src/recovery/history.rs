@@ -40,7 +40,16 @@ impl VersionView {
             .map(|(name, svg)| {
                 let thumb = nocturne_ink::svg::read(&svg).ok().map(|(drawing, _)| {
                     let (aspect, strokes) = normalize_drawing(&drawing);
-                    CachedThumb { title: String::new(), paper: None, page_colour: None, aspect, lines: Vec::new(), strokes, printout: None }
+                    CachedThumb {
+                        title: String::new(),
+                        paper: None,
+                        page_colour: None,
+                        aspect,
+                        lines: Vec::new(),
+                        strokes,
+                        printout: None,
+                        image_revision: 0,
+                    }
                 });
                 (name, thumb)
             })

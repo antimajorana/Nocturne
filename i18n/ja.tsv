@@ -121,7 +121,6 @@
 @id	ui.close_notebook	ノートブックを閉じる
 @id	ui.close_the_find_bar_escape	検索バーを閉じる（Esc）
 @id	ui.close_the_source_pane	ソースペインを閉じる
-@id	ui.cloud_import_is_not_implemented_yet	クラウドインポートはまだ実装されていません。
 @id	ui.code_2	コード
 @id	ui.code_in_one_line	1行のコード
 @id	ui.collapse	折りたたむ
@@ -285,7 +284,6 @@
 @id	ui.images	画像
 @id	ui.immersive_reader	集中読書モード
 @id	ui.import_file	ファイルのインポート
-@id	ui.import_from_the_cloud	クラウドからインポート
 @id	ui.import_notebook_folder	ノートブックフォルダーをインポート
 @id	ui.important	重要
 @id	ui.importing	インポート中…
@@ -463,9 +461,7 @@
 @id	ui.officeimo_import_worker_stopped_unexpectedly	OfficeIMO インポートワーカーが予期せず停止しました
 @id	ui.ok	OK
 @id	ui.one_tree_of_notebooks	ノートブックの単一ツリー
-@id	ui.onedrive_and_sharepoint_not_built_point_nocturne_at_584930dc1b	OneDrive および SharePoint: 構築されていません。Nocturne をすでに同期ツールが監視しているフォルダを指すように設定すると、同じようになります。
 @id	ui.onenote_import	OneNote インポート
-@id	ui.online_notebooks_onedrive_sharepoint_are_not_built_a_860f0281c0	オンラインノートブック（OneDrive、SharePoint）は構築されていません。同期ツールが監視しているフォルダ内のノートブックはそれによって同期されます。
 @id	ui.only_a_list_item_can_be_indented	リスト項目のみがインデントできます
 @id	ui.only_open_it_if_you_trust_the_file_and_the_person_who_created_it	ファイルと作成者を信頼できる場合のみ開いてください。
 @id	ui.open	開く

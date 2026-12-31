@@ -407,17 +407,20 @@ pub fn table_columns(dir: &Path) -> Result<tablecols::Widths> {
 pub fn set_table_columns(dir: &Path, widths: &tablecols::Widths) -> Result<()> {
     let (format, file) = page_file(dir).ok_or_else(|| StoreError::NotFound(format!("{} is not a page", dir.display())))?;
     let text = fs::read_to_string(&file).map_err(|e| StoreError::io("read", &file, e))?;
+    write_atomic(&file, &with_table_columns(format, &text, widths))
+}
+
+fn with_table_columns(format: PageFormat, text: &str, widths: &tablecols::Widths) -> String {
     let line = tablecols::write(widths);
-    let out = match format {
-        PageFormat::Html => html::set_meta(&text, COLUMNS_META, &line),
+    match format {
+        PageFormat::Html => html::set_meta(text, COLUMNS_META, &line),
         PageFormat::Cmgfm => {
-            let (front, rest) = frontmatter::split_front(&text);
+            let (front, rest) = frontmatter::split_front(text);
             let front =
                 if widths.is_empty() { frontmatter::remove_value(&front, COLUMNS_KEY) } else { frontmatter::set_value(&front, COLUMNS_KEY, &line) };
             format!("{front}{rest}")
         }
-    };
-    write_atomic(&file, &out)
+    }
 }
 
 const JUSTIFY_KEY: &str = "justify";
@@ -444,22 +447,30 @@ pub fn justified(dir: &Path) -> Result<justify::Justified> {
 pub fn set_justified(dir: &Path, marked: &justify::Justified) -> Result<()> {
     let (format, file) = page_file(dir).ok_or_else(|| StoreError::NotFound(format!("{} is not a page", dir.display())))?;
     let text = fs::read_to_string(&file).map_err(|e| StoreError::io("read", &file, e))?;
+    write_atomic(&file, &with_justified(format, &text, marked))
+}
+
+fn with_justified(format: PageFormat, text: &str, marked: &justify::Justified) -> String {
     let line = justify::write(marked);
-    let out = match format {
-        PageFormat::Html => html::set_meta(&text, JUSTIFY_META, &line),
+    match format {
+        PageFormat::Html => html::set_meta(text, JUSTIFY_META, &line),
         PageFormat::Cmgfm => {
-            let (front, rest) = frontmatter::split_front(&text);
+            let (front, rest) = frontmatter::split_front(text);
             let front =
                 if marked.is_empty() { frontmatter::remove_value(&front, JUSTIFY_KEY) } else { frontmatter::set_value(&front, JUSTIFY_KEY, &line) };
             format!("{front}{rest}")
         }
-    };
-    write_atomic(&file, &out)
+    }
 }
 
 /// Saves the editable part of a page, keeping its metadata and updating `updated`.
 /// Returns the new `updated` timestamp.
 pub fn save_body(dir: &Path, body: &str) -> Result<String> {
+    save_body_with_marks(dir, body, None, None)
+}
+
+/// Saves the body and any affected block-indexed layout marks in one atomic write.
+pub fn save_body_with_marks(dir: &Path, body: &str, columns: Option<&tablecols::Widths>, justified: Option<&justify::Justified>) -> Result<String> {
     let _guard = versions::lock()?;
     versions::recover_restore(dir)?;
     if body.len() > MAX_PAGE_BYTES {
@@ -477,7 +488,13 @@ pub fn save_body(dir: &Path, body: &str) -> Result<String> {
         }
     };
     // A body with its boxes in the text says everything the older line said, so the line goes.
-    let out = if boxes::read(format, body).1.is_some() { without_old_boxes(format, &out) } else { out };
+    let mut out = if boxes::read(format, body).1.is_some() { without_old_boxes(format, &out) } else { out };
+    if let Some(columns) = columns {
+        out = with_table_columns(format, &out, columns);
+    }
+    if let Some(justified) = justified {
+        out = with_justified(format, &out, justified);
+    }
     write_atomic_locked(&file, &out)?;
     Ok(now)
 }

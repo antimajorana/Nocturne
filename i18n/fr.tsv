@@ -121,7 +121,6 @@
 @id	ui.close_notebook	Fermer le bloc-notes
 @id	ui.close_the_find_bar_escape	Fermer la barre de recherche (Échap)
 @id	ui.close_the_source_pane	Fermer le panneau source
-@id	ui.cloud_import_is_not_implemented_yet	L’importation depuis le cloud n’est pas encore disponible.
 @id	ui.code_2	Code
 @id	ui.code_in_one_line	Code, sur une seule ligne
 @id	ui.collapse	R?duire
@@ -285,7 +284,6 @@
 @id	ui.images	Images
 @id	ui.immersive_reader	Lecteur immersif
 @id	ui.import_file	Importer un fichier
-@id	ui.import_from_the_cloud	Importer depuis le cloud
 @id	ui.import_notebook_folder	Importer un dossier de bloc-notes
 @id	ui.important	Important
 @id	ui.importing	Importation en cours…
@@ -463,9 +461,7 @@
 @id	ui.officeimo_import_worker_stopped_unexpectedly	Le travailleur d'import OfficeIMO s'est arrêté de manière inattendue
 @id	ui.ok	OK
 @id	ui.one_tree_of_notebooks	Un seul arbre de cahiers
-@id	ui.onedrive_and_sharepoint_not_built_point_nocturne_at_584930dc1b	OneDrive et SharePoint ne sont pas encore pris en charge. Indiquez à Nocturne un dossier déjà surveillé par votre outil de synchronisation : le résultat est le même.
 @id	ui.onenote_import	Importation depuis OneNote
-@id	ui.online_notebooks_onedrive_sharepoint_are_not_built_a_860f0281c0	Les blocs-notes en ligne (OneDrive, SharePoint) ne sont pas encore pris en charge. Un bloc-notes placé dans un dossier surveillé par votre outil de synchronisation sera synchronisé par celui-ci.
 @id	ui.only_a_list_item_can_be_indented	Seul un élément de liste peut être indenté
 @id	ui.only_open_it_if_you_trust_the_file_and_the_person_who_created_it	Ouvrez-le uniquement si vous faites confiance au fichier et à son créateur.
 @id	ui.open	Ouvrir
@@ -1018,3 +1014,84 @@
 @id	ui.citation.remove_cancel	Conserver la référence
 @id	ui.citation.remove_confirm_action	Retirer la référence
 @id	ui.research.indexing	Lecture des pages…
+@id	ui.folio.settings	Préférences du canevas
+@id	ui.folio.header	Commandes de page
+@id	ui.folio.tl	En haut à gauche
+@id	ui.folio.tr	En haut à droite
+@id	ui.folio.bl	En bas à gauche
+@id	ui.folio.br	En bas à droite
+@id	ui.folio.paper	Affichage des PDF
+@id	ui.folio.auto	Automatique
+@id	ui.folio.original	Original
+@id	ui.folio.warm	Chaud
+@id	ui.folio.night	Nuit
+@id	ui.folio.zoom	Toucher deux fois le papier vierge pour zoomer
+@id	ui.folio.motion	Réduire les animations
+@id	ui.folio.opaque	Réduire la transparence
+@id	ui.folio.energy	Économiser la batterie
+@id	ui.folio.links	Aperçu des liens avant ouverture
+@id	ui.folio.reset	Réinitialiser la disposition
+@id	ui.folio.preview	Aperçu du lien
+@id	ui.folio.missing	La source a changé ou est indisponible.
+@id	ui.folio.open	Ouvrir la source
+@id	ui.folio.status	État de sauvegarde et de synchronisation
+@id	ui.folio.local	Sur cet appareil
+@id	ui.folio.backup	Dernière sauvegarde vérifiée
+@id	ui.folio.none	Aucune sauvegarde vérifiée
+@id	ui.folio.nosync	Aucune synchronisation enregistrée
+@id	ui.folio.select	Sélectionnez d’abord un bloc-notes.
+@id	ui.folio.pending	Enregistré localement. Synchronisation en attente.
+@id	ui.folio.saving	Modifications non enregistrées
+@id	ui.folio.check	Vérifier la sauvegarde ou la synchronisation
+@id	ui.folio.applied	Disposition rétablie
+@id	ui.undo_page.renamed	Renommée en {title}
+@id	ui.undo_page.empty	Aucune opération sur une page à annuler.
+@id	ui.undo_page.busy	Attendez la fin de la synchronisation ou de la récupération, puis réessayez.
+@id	ui.undo_page.changed	Cette page a changé depuis l’opération. Actualisez et vérifiez son emplacement ou son titre.
+@id	ui.undo_page.original_changed	L’emplacement d’origine de la page a changé. Vérifiez son bloc-notes et sa section avant de réessayer.
+@id	ui.undo_page.done	Opération sur la page annulée.
+@id	ui.undo_page.original_occupied	Emplacement d’origine occupé
+@id	ui.undo_page.safe_destination	Restaurer dans {place} en utilisant le dossier {folder} ?
+@id	ui.undo_page.restore_beside	Restaurer à côté de la page existante
+@id	ui.undo_page.undo	Annuler l’opération sur la page
+@id	ui.cover.edit	Modifier la couverture
+@id	ui.cover.title	Titre de la couverture
+@id	ui.cover.plain	Couverture unie
+@id	ui.cover.symbol	Symbole du sujet
+@id	ui.cover.none	Aucun
+@id	ui.pencil_wheel.title	Raccourcis du stylet
+@id	ui.pencil_wheel.pen	Utiliser le stylo actif
+@id	ui.smart_zoom.action	Zoom intelligent
+@id	ui.smart_zoom.hint	Agrandir la page ou revenir à la vue précédente
+@id	ui.paper.pdf_import	Importation du PDF
+@id	ui.paper.pdf_import_preparing	Préparation de la première feuille…
+@id	ui.paper.pdf_import_progress	{completed} feuilles sur {total} sont prêtes
+@id	ui.paper.pdf_import_cancelled	Importation du PDF annulée
+@id	ui.paper.pdf_import_failed	L’importation du PDF s’est interrompue
+@id	ui.paper.pdf_import_error	Échec de l’importation du PDF. {error}
+@id	ui.paper.pdf_import_destination	La page de destination est indisponible
+@id	ui.paper.pdf_figure	Découper une figure
+@id	ui.paper.pdf_figure_help	Faites glisser le pointeur sur la figure pour sélectionner la zone à conserver.
+@id	ui.paper.pdf_figure_clip	Utiliser la zone sélectionnée
+@id	ui.paper.pdf_quote_clip	Citer la sélection
+@id	ui.paper.pdf_excerpt_destination	Où placer l’extrait ?
+@id	ui.paper.pdf_excerpt_here	Insérer sur cette page
+@id	ui.paper.pdf_excerpt_new_note	Insérer dans une nouvelle note
+@id	ui.paper.pdf_excerpt_source	Source PDF
+@id	ui.paper.pdf_excerpt_saved	Extrait du PDF enregistré
+@id	ui.paper.pdf_excerpt_unavailable	Cette sélection du PDF source est indisponible
+@id	ui.folio.sync_error	Synchronisation à vérifier
+@id	ui.folio.sync_retry	Réessayer la synchronisation
+@id	ui.folio.sync_hint	Utilisez la synchronisation cloud pour connecter un service de blocs-notes.
+@id	ui.paper.study_mode	Mode étude
+@id	ui.paper.study_cover	Masquer une étape
+@id	ui.paper.study_reveal	Révéler la suivante
+@id	ui.paper.study_reset	Masquer toutes les étapes
+@id	ui.paper.study_remove	Retirer le dernier masque
+@id	ui.paper.study_done	Terminé
+@id	ui.paper.study_drag	Tracez un rectangle autour de l’étape à masquer.
+@id	ui.paper.study_progress	{revealed} étapes révélées sur {total}
+@id	ui.paper.study_limit	Cette page a atteint la limite de masques
+@id	ui.undo_page.already_active	Cette page se trouve déjà dans la bibliothèque. L’annulation créerait une autre copie.
+@id	ui.folio.replaced	Enregistrement suspendu. La page a été déplacée ou remplacée. Gardez cette fenêtre ouverte et restaurez le dossier initial avant de réessayer.
+@id	ui.paper.pdf_import_cancelling	L’importation précédente est encore en cours d’arrêt. Réessayez dans un instant.

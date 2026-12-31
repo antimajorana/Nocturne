@@ -6,7 +6,7 @@ use super::*;
 mod canvas_menu;
 
 const GAP: f32 = 2.0;
-const WIDTH: f32 = 5.0 * STUDIO_TARGET + 4.0 * GAP;
+const WIDTH: f32 = 6.0 * STUDIO_TARGET + 5.0 * GAP;
 
 pub(crate) fn history_in_header(view: Rect) -> bool {
     view.width() >= WIDTH + 2.0 * STUDIO_TARGET + 56.0
@@ -22,13 +22,17 @@ pub fn show_header_pill(
 ) -> (StudioTopBarOut, Rect) {
     let edge = DOCK_MARGIN.min(12.0);
     let width = (view_rect.width() - 2.0 * edge - 12.0).clamp(STUDIO_TARGET, WIDTH);
+    let pivot = crate::app::folio::anchor(crate::app::folio::options(ctx).header);
+    let at = pivot.pos_in_rect(&view_rect.shrink(edge));
+    let right = at.x > view_rect.center().x;
     let top = view_rect.top() + edge;
     let mut out = StudioTopBarOut::default();
     let mut bounds = Rect::from_min_size(view_rect.min + vec2(edge, edge), vec2(0.0, 48.0));
     if !input.focused {
         let area = egui::Area::new(Id::unique("studio-header-pill"))
             .order(Order::Foreground)
-            .fixed_pos(pos2(view_rect.min.x + edge, top))
+            .pivot(pivot)
+            .fixed_pos(at)
             .default_width(width + 12.0)
             .constrain_to(view_rect)
             .movable(false)
@@ -36,7 +40,7 @@ pub fn show_header_pill(
                 let mut shadow = t.shadow_popup();
                 shadow.color = shadow.color.gamma_multiply(0.55);
                 egui::Frame::NONE
-                    .fill(t.surface_elevated)
+                    .fill(crate::app::folio::surface(ctx, t))
                     .stroke((1.0, crate::theme::mix(t.surface_elevated, t.border_subtle, 0.62)))
                     .shadow(shadow)
                     .corner_radius(24)
@@ -49,10 +53,16 @@ pub fn show_header_pill(
     }
     let history = history_in_header(view_rect) && (input.view.docked || input.view.tablet_tools_minimized);
     if history || input.focused {
-        let anchor = if input.focused { pos2(view_rect.right() - edge, top) } else { pos2(bounds.right() + 8.0, top + 2.0) };
+        let anchor = if input.focused {
+            pos2(view_rect.right() - edge, top)
+        } else if right {
+            pos2(bounds.left() - 8.0, bounds.top() + 2.0)
+        } else {
+            pos2(bounds.right() + 8.0, bounds.top() + 2.0)
+        };
         egui::Area::new(Id::unique("folio-actions"))
             .order(Order::Foreground)
-            .pivot(if input.focused { Align2::RIGHT_TOP } else { Align2::LEFT_TOP })
+            .pivot(if input.focused || right { Align2::RIGHT_TOP } else { Align2::LEFT_TOP })
             .fixed_pos(anchor)
             .constrain_to(view_rect)
             .movable(false)
@@ -142,6 +152,11 @@ pub(super) fn show_header(
             } else {
                 search.clear();
             }
+        }
+        let status = crate::app::folio::SaveState::for_header(ui.ctx()).filter(|_| input.view.has_page && width >= WIDTH);
+        ui.ctx().data_mut(|d| d.insert_temp(Id::new("folio-status-visible"), status.is_some()));
+        if status.is_some_and(|state| state.button(ui, t)) {
+            out.acts.push(Act::Recovery);
         }
         let more = studio_more_btn(ui, false, crate::tl_id!("ui.more"), t);
         canvas_menu::popup(ui, &more, start.x, input, &mut out, t);

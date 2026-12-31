@@ -1,7 +1,7 @@
 # Back up and recover notes
 
-On the canvas, tap **… > Backups and recovery**. From the library, use the same
-entry in **…**. The top of the panel shows the open page's local save status.
+On the canvas, tap the save indicator beside **…**. In the library or on narrow
+screens, choose **… > Backups and recovery**. The top of the panel shows the open page's local save status.
 If a save fails, keep Nocturne open, check free space and folder access, then
 tap **Save**. Check the notebook name before making a backup.
 
@@ -64,3 +64,15 @@ for a second notebook alongside the first one.
 Use **Notebook check** for a read-only report on duplicate IDs, missing metadata,
 ambiguous page files, and naming or path problems. Review flagged files before
 making changes. The check does not repair notes or validate every attachment.
+
+## If a move between drives is interrupted
+
+Pause sync and make separate copies of both notebooks, including hidden files.
+Check both locations for the page and its attachments. If it is missing from
+both locations, show hidden files in the original section. A folder named
+`.nocturne-move-…-source` holds the original folder under its own name. With
+Nocturne closed, move that inner folder back into the original section only if
+its name is still free. Reopen the notebook and check the page, subpages, ink
+and attachments before resuming sync. Keep any matching `.nocturne-move-…-copy`
+folder separate until verification is complete. If both notebooks already show
+the page, keep both backups and compare the copies before making more changes.

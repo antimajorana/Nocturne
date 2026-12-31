@@ -121,7 +121,6 @@
 @id	ui.close_notebook	Закрыть блокнот
 @id	ui.close_the_find_bar_escape	Закрыть панель поиска (Escape)
 @id	ui.close_the_source_pane	Закрыть панель исходного кода
-@id	ui.cloud_import_is_not_implemented_yet	Импорт из облака ещё не реализован.
 @id	ui.code_2	Код
 @id	ui.code_in_one_line	Код, в одну строку
 @id	ui.collapse	Свернуть
@@ -285,7 +284,6 @@
 @id	ui.images	Изображения
 @id	ui.immersive_reader	Режим чтения
 @id	ui.import_file	Импорт файла
-@id	ui.import_from_the_cloud	Импорт из облака
 @id	ui.import_notebook_folder	Импорт папки блокнота
 @id	ui.important	Важно
 @id	ui.importing	Импорт…
@@ -463,9 +461,7 @@
 @id	ui.officeimo_import_worker_stopped_unexpectedly	Рабочий процесс импорта OfficeIMO неожиданно остановился
 @id	ui.ok	ОК
 @id	ui.one_tree_of_notebooks	Одно дерево блокнотов
-@id	ui.onedrive_and_sharepoint_not_built_point_nocturne_at_584930dc1b	OneDrive и SharePoint: не реализовано. Укажите Nocturne на папку, которую уже отслеживает ваш инструмент синхронизации, и всё будет работать.
 @id	ui.onenote_import	Импорт из OneNote
-@id	ui.online_notebooks_onedrive_sharepoint_are_not_built_a_860f0281c0	Онлайн-блокноты (OneDrive, SharePoint) не реализованы. Блокнот в папке, отслеживаемой вашим инструментом синхронизации, будет синхронизироваться этим инструментом.
 @id	ui.only_a_list_item_can_be_indented	Отступить можно только элемент списка
 @id	ui.only_open_it_if_you_trust_the_file_and_the_person_who_created_it	Открывайте его только если вы доверяете файлу и человеку, который его создал.
 @id	ui.open	Открыть

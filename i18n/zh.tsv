@@ -122,7 +122,6 @@
 @id	ui.close_notebook	关闭笔记本
 @id	ui.close_the_find_bar_escape	关闭查找栏（Escape）
 @id	ui.close_the_source_pane	关闭源窗格
-@id	ui.cloud_import_is_not_implemented_yet	云导入尚未实现。
 @id	ui.code_2	代码
 @id	ui.code_in_one_line	代码，单行
 @id	ui.collapse	折叠
@@ -286,7 +285,6 @@
 @id	ui.images	图片
 @id	ui.immersive_reader	沉浸式阅读
 @id	ui.import_file	导入文件
-@id	ui.import_from_the_cloud	从云端导入
 @id	ui.import_notebook_folder	导入笔记本文件夹
 @id	ui.important	重要
 @id	ui.importing	正在导入…
@@ -464,9 +462,7 @@
 @id	ui.officeimo_import_worker_stopped_unexpectedly	OfficeIMO 导入进程意外停止
 @id	ui.ok	确定
 @id	ui.one_tree_of_notebooks	一个笔记本树
-@id	ui.onedrive_and_sharepoint_not_built_point_nocturne_at_584930dc1b	OneDrive 和 SharePoint：未内置。将 Nocturne 指向同步工具已监控的文件夹即可实现相同效果。
 @id	ui.onenote_import	OneNote 导入
-@id	ui.online_notebooks_onedrive_sharepoint_are_not_built_a_860f0281c0	在线笔记本（OneDrive、SharePoint）未内置。位于同步工具监控文件夹中的笔记本将由该工具同步。
 @id	ui.only_a_list_item_can_be_indented	只有列表项可以缩进
 @id	ui.only_open_it_if_you_trust_the_file_and_the_person_who_created_it	仅当您信任该文件及其创建者时才打开。
 @id	ui.open	打开

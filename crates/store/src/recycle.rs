@@ -51,6 +51,11 @@ fn checked_bin(notebook: &Path, create: bool) -> Result<PathBuf> {
 /// Move a node below a notebook into its recycle bin. Deleting the notebook itself is not
 /// supported yet because its bin would otherwise move with it.
 pub fn delete(notebook: &Path, path: &Path) -> Result<usize> {
+    delete_with_receipt(notebook, path).map(|(count, _)| count)
+}
+
+/// As [`delete`], also returning the exact recycle-bin entry to restore.
+pub fn delete_with_receipt(notebook: &Path, path: &Path) -> Result<(usize, String)> {
     let notebook = canonical(notebook)?;
     let path = canonical(path)?;
     let info = tree::read_node(&notebook).ok_or_else(|| StoreError::invalid("that is not a notebook"))?;
@@ -85,7 +90,7 @@ pub fn delete(notebook: &Path, path: &Path) -> Result<usize> {
         let _ = fs::remove_dir_all(&entry);
         return Err(StoreError::io("move", &path, e));
     }
-    Ok(count)
+    Ok((count, id))
 }
 
 /// Items in the notebook's bin, newest first.
@@ -129,11 +134,31 @@ pub fn list(notebook: &Path) -> Result<Vec<Recycled>> {
 /// Restore an item to its original location. It refuses to overwrite anything that has
 /// since been created at that path.
 pub fn restore(notebook: &Path, id: &str) -> Result<()> {
+    let (entry, original) = restore_entry(notebook, id)?;
+    restore_item(&entry, &original)
+}
+
+/// Restore a particular page to a selected unused folder in its former parent.
+pub fn restore_page_at(notebook: &Path, id: &str, page_id: &str, target: &Path) -> Result<()> {
+    let (entry, original) = restore_entry(notebook, id)?;
+    if target.parent() != original.parent()
+        || !tree::read_node(&entry.join("item")).is_some_and(|node| node.kind == NodeKind::Page && node.id == page_id)
+    {
+        return Err(StoreError::invalid("the recycled page or its original parent has changed"));
+    }
+    restore_item(&entry, target)
+}
+
+fn restore_entry(notebook: &Path, id: &str) -> Result<(PathBuf, PathBuf)> {
     if id.len() != 20 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(StoreError::invalid("that recycle-bin id is not valid"));
     }
     let notebook = canonical(notebook)?;
-    let entry = checked_bin(&notebook, false)?.join(id);
+    let bin = checked_bin(&notebook, false)?;
+    let entry = bin.join(id);
+    if canonical(&entry)? != entry || canonical(&entry.join("item"))? != entry.join("item") {
+        return Err(StoreError::invalid("the recycle-bin entry points outside its folder"));
+    }
     let manifest = entry.join("recycled.toml");
     let text = fs::read_to_string(&manifest).map_err(|e| StoreError::io("read", &manifest, e))?;
     let fields = kv::parse(&text);
@@ -142,21 +167,27 @@ pub fn restore(notebook: &Path, id: &str) -> Result<()> {
     }
     let relative = fields.get("original").ok_or_else(|| StoreError::invalid("that recycle-bin entry has no original location"))?;
     let relative = Path::new(relative);
-    if relative.components().any(|part| !matches!(part, Component::Normal(_))) {
+    if relative.as_os_str().is_empty() || relative.components().any(|part| !matches!(part, Component::Normal(_))) {
         return Err(StoreError::invalid("that recycle-bin location is not valid"));
     }
     let destination = notebook.join(relative);
-    if !destination.starts_with(&notebook) || fs::symlink_metadata(&destination).is_ok() {
-        return Err(StoreError::invalid("the original location is occupied or outside the notebook"));
-    }
-    let Some(parent) = destination.parent() else {
-        return Err(StoreError::invalid("the original section no longer exists"));
-    };
+    let parent = destination.parent().ok_or_else(|| StoreError::invalid("the original section no longer exists"))?;
     if !parent.is_dir() || !canonical(parent)?.starts_with(&notebook) {
         return Err(StoreError::invalid("the original section no longer exists"));
     }
-    fs::rename(entry.join("item"), &destination).map_err(|e| StoreError::io("restore", &destination, e))?;
-    crate::ops::remove_tree(&entry).map_err(|e| StoreError::io("clean up", &entry, e))
+    Ok((entry, destination))
+}
+
+fn restore_item(entry: &Path, destination: &Path) -> Result<()> {
+    if crate::ops::page_return_target(destination, false)?.is_none() {
+        return Err(StoreError::invalid("the original location is occupied"));
+    }
+    fs::rename(entry.join("item"), destination).map_err(|e| StoreError::io("restore", destination, e))?;
+    // The page is already restored. A leftover manifest has no item and is ignored by list.
+    if let Err(error) = crate::ops::remove_tree(entry) {
+        log::warn!("Recycle-bin cleanup after restore: {error}");
+    }
+    Ok(())
 }
 
 /// Permanently remove one recycled item.

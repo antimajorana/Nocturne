@@ -113,8 +113,59 @@ pub fn show(
     stroke_bounds: &[[f32; 4]],
     tokens: &Tokens,
 ) -> MinimapOut {
-    let mut out = MinimapOut::default();
     let free_rect = Rect::from_min_max(view_rect.min + vec2(0.0, top_clearance.max(0.0)), view_rect.max - vec2(right_clearance.max(0.0), 0.0));
+    show_in(ctx, view_rect, free_rect, origin, zoom_percent, collapsed, container_frames, stroke_bounds, tokens)
+}
+
+/// Keep the full viewport for coordinate conversion while making space for floating controls.
+pub(crate) fn clear_controls(mut room: Rect, header: Option<Rect>, pen: Option<Rect>, history: bool, corner: nocturne_engine::folio::Corner) -> Rect {
+    let anchor = crate::app::folio::anchor(corner);
+    let at = anchor.pos_in_rect(&room);
+    let top = at.y <= room.center().y;
+    let left = at.x <= room.center().x;
+    let header = header.map(|mut h| {
+        if history {
+            if h.center().x < room.center().x {
+                h.max.x += 100.0;
+            } else {
+                h.min.x -= 100.0;
+            }
+        }
+        h
+    });
+    let reserved = Vec2::new(MAP_W + 24.0, MAP_W * 0.75 + 24.0);
+    for block in [pen, header].into_iter().flatten() {
+        if !anchor.anchor_size(anchor.pos_in_rect(&room), reserved).intersects(block) {
+            continue;
+        }
+        if block.height() > block.width() && room.width() > block.width() + TOGGLE_SIZE + 20.0 {
+            if left {
+                room.min.x = room.min.x.max(block.max.x + 4.0);
+            } else {
+                room.max.x = room.max.x.min(block.min.x - 4.0);
+            }
+        } else if top {
+            room.min.y = room.min.y.max(block.max.y + 4.0);
+        } else {
+            room.max.y = room.max.y.min(block.min.y - 4.0);
+        }
+    }
+    room
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn show_in(
+    ctx: &Context,
+    view_rect: Rect,
+    free_rect: Rect,
+    origin: Pos2,
+    zoom_percent: u32,
+    collapsed: bool,
+    container_frames: &[Rect],
+    stroke_bounds: &[[f32; 4]],
+    tokens: &Tokens,
+) -> MinimapOut {
+    let mut out = MinimapOut::default();
     if free_rect.width().min(free_rect.height()) < TOGGLE_SIZE {
         return out;
     }
@@ -133,7 +184,8 @@ pub fn show(
         (view_rect.width() * 0.15).clamp(110.0, MAP_W).min(available.width())
     };
     let panel_h = if collapsed { TOGGLE_SIZE } else { (panel_w * 0.75).max(64.0).min(available.height()) };
-    let min_pos = available.right_top() - vec2(panel_w, 0.0);
+    let pivot = crate::app::folio::anchor(crate::app::folio::options(ctx).map);
+    let min_pos = pivot.anchor_size(pivot.pos_in_rect(&available), vec2(panel_w, panel_h)).min;
     let drag_world_id = Id::new("infinite-canvas-minimap-drag-world");
 
     let area_resp = egui::Area::new(Id::new("infinite-canvas-minimap"))

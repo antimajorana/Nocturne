@@ -80,7 +80,7 @@ pub mod theme;
 pub mod tool_settings;
 pub mod touch_ux;
 
-pub use app::{NocturneApp, PlatformEditAction, PlatformTextField};
+pub use app::{NocturneApp, PlatformEditAction, PlatformTextField, SharedCompletion};
 
 /// Translate a source string supplied dynamically by an enum or a shared UI helper.
 #[macro_export]

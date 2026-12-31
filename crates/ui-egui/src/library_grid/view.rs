@@ -98,6 +98,12 @@ impl LibraryGrid {
             self.selected_pages.clear();
             self.selecting_pages = false;
         }
+        if let Some((path, _title)) = ctx.data_mut(|d| d.remove_temp::<(PathBuf, String)>(Id::unique("library-edit-cover")))
+            && let Some(node) = find_node(session.tree(), &path)
+        {
+            self.open_cover_editor(node, &session.settings);
+        }
+        self.show_cover_editor(&ctx, &session.settings);
         self.show_page_menu(&ctx, session, t, &mut out);
         out
     }
@@ -317,6 +323,12 @@ impl LibraryGrid {
                     });
                 }
 
+                if let Some(node) =
+                    self.scope_node_path().and_then(|path| find_node(session.tree(), path)).filter(|n| n.info.kind == NodeKind::Notebook)
+                {
+                    ui.add_space(12.0);
+                    self.notebook_cover(ui, node, &session.settings, t);
+                }
                 let (cards, searching, context) = self.cards(session, lists);
                 ui.add_space(if compact { 10.0 } else { 14.0 });
                 let show_actions = !searching && !self.selecting_pages;
@@ -385,16 +397,42 @@ impl LibraryGrid {
                     }
                 }
                 let metrics = card_grid_metrics(ui.available_width());
+                let mut thumbnail_budget = if crate::app::folio::options(ui.ctx()).low_power { 1 } else { 3 };
+                let mut pending_thumbnails = false;
                 for row in cards.chunks(metrics.0) {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = CARD_GAP;
                         for (dir, name) in row {
+                            let card_rect = Rect::from_min_size(ui.next_widget_position(), metrics.1);
+                            if !ui.is_rect_visible(card_rect) {
+                                ui.allocate_space(metrics.1);
+                                continue;
+                            }
+                            let preview_rect = card_rect.with_max_y(card_rect.min.y + metrics.2);
+                            super::transition::card(ui.ctx(), dir, preview_rect);
                             let favourite = find_node(session.tree(), dir).is_some_and(|node| session.is_page_favourite(&node.path, &node.info.id));
                             let selected = self.selected_pages.contains(dir) || self.page_menu.as_ref().is_some_and(|menu| menu.path == *dir);
                             let location = if context { dir.parent().map(|path| breadcrumb(session.tree(), path)) } else { None };
                             let drag_paths =
                                 if self.selecting_pages && self.selected_pages.contains(dir) { self.selection_paths() } else { vec![dir.clone()] };
-                            let thumb = self.thumbs.get_or_build(dir, name);
+                            let needs_work = self.thumbs.needs_work(dir, name);
+                            if needs_work && thumbnail_budget > 0 {
+                                self.thumbs.get_or_build(dir, name);
+                                thumbnail_budget -= 1;
+                            } else if needs_work {
+                                pending_thumbnails = true;
+                            }
+                            let placeholder = crate::library_thumbs::CachedThumb {
+                                title: name.clone(),
+                                paper: None,
+                                page_colour: None,
+                                aspect: 0.75,
+                                lines: Vec::new(),
+                                strokes: Vec::new(),
+                                printout: None,
+                                image_revision: 0,
+                            };
+                            let thumb = self.thumbs.cached(dir).unwrap_or(&placeholder);
                             match draw_page_card(
                                 ui,
                                 (dir, name, location.as_deref(), favourite),
@@ -403,7 +441,10 @@ impl LibraryGrid {
                                 (t, selected, self.selecting_pages),
                                 drag_paths,
                             ) {
-                                Some(PageCardEvent::Open) => out.open_page = Some(dir.clone()),
+                                Some(PageCardEvent::Open) => {
+                                    super::transition::begin(ui.ctx(), dir, preview_rect);
+                                    out.open_page = Some(dir.clone());
+                                }
                                 Some(PageCardEvent::Menu(anchor)) => self.page_menu = Some(PageMenu::new(dir.clone(), anchor, false)),
                                 Some(PageCardEvent::Preview(anchor)) => self.page_menu = Some(PageMenu::new(dir.clone(), anchor, true)),
                                 Some(PageCardEvent::Rename) => out.actions.push(LibraryAction::Rename { path: dir.clone(), title: name.clone() }),
@@ -418,6 +459,9 @@ impl LibraryGrid {
                         }
                     });
                     ui.add_space(CARD_GAP);
+                }
+                if pending_thumbnails {
+                    ui.ctx().request_repaint();
                 }
                 ui.add_space(12.0);
             });

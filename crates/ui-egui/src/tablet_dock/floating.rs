@@ -232,7 +232,7 @@ pub(super) fn surface(ctx: &Context, id: &str, rect: Rect, radius: u8, popup: bo
             let radius = CornerRadius::same(radius);
             let shadow = if popup { t.shadow_popup() } else { t.shadow_floating() };
             ui.painter().add(shadow.as_shape(rect, radius));
-            ui.painter().rect(rect, radius, t.surface_elevated, Stroke::new(1.0, t.border_subtle), StrokeKind::Inside);
+            ui.painter().rect(rect, radius, crate::app::folio::surface(ui.ctx(), t), Stroke::new(1.0, t.border_subtle), StrokeKind::Inside);
             show(ui);
         },
     );
@@ -312,8 +312,11 @@ fn pen_rack(ui: &mut Ui, height: f32, left_handed: bool, view: &View<'_>, t: &To
             paint_studio_btn_chrome(ui, rect.shrink2(vec2(1.0, 3.0)), &response, selected, true, t);
             // Animate only the artwork; the full-size hit target and focus ring stay fixed.
             // egui's configured animation time also allows motion to be disabled.
-            let picked = ui.ctx().animate_bool(response.id.with("case-picked"), selected);
-            let hover = ui.ctx().animate_bool(response.id.with("case-hover"), response.hovered());
+            let options = crate::app::folio::options(ui.ctx());
+            let animate =
+                |id, value| if options.reduce_motion || options.low_power { if value { 1.0 } else { 0.0 } } else { ui.ctx().animate_bool(id, value) };
+            let picked = animate(response.id.with("case-picked"), selected);
+            let hover = animate(response.id.with("case-hover"), response.hovered());
             let length = 67.0 + 10.0 * picked + 6.0 * hover * (1.0 - picked);
             let nib_rect = if left_handed {
                 Rect::from_min_size(pos2(rect.left() - 2.0, rect.center().y - 10.0), vec2(length, 20.0))
@@ -323,7 +326,10 @@ fn pen_rack(ui: &mut Ui, height: f32, left_handed: bool, view: &View<'_>, t: &To
             };
             let direction = if left_handed { ToolbarDock::Left } else { ToolbarDock::Right };
             paint_case_nib(&ui.painter().with_clip_rect(rect), nib_rect, direction, nib, t);
-            if response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(label).clicked() {
+            if response.long_touched() {
+                *page = None;
+                acts.push(Act::PencilWheel);
+            } else if response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(label).clicked() {
                 if selected {
                     toggle_page(page, Page::Nib(i));
                 } else {
@@ -390,6 +396,7 @@ fn draw_page(
                 3.min(tiles.len()),
                 Tile { active: view.space_tool, ..Tile::command(Icon::InsertSpace, crate::tl_id!("ui.pencils.space"), Act::InsertSpaceTool) },
             );
+            tiles.push(Tile::command(Icon::Pen, crate::tl_id!("ui.pencil_wheel.title"), Act::PencilWheel));
             // Compact case layouts use this tile to keep insert tools reachable.
             tiles.push(Tile {
                 active: view.finger_drawing,

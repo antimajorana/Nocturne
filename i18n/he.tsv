@@ -121,7 +121,6 @@
 @id	ui.close_notebook	סגירת מחברת
 @id	ui.close_the_find_bar_escape	סגירת סרגל החיפוש (Escape)
 @id	ui.close_the_source_pane	סגירת פאנל המקור
-@id	ui.cloud_import_is_not_implemented_yet	ייבוא ענן טרם יושם.
 @id	ui.code_2	קוד
 @id	ui.code_in_one_line	קוד, בשורה אחת
 @id	ui.collapse	כיווץ
@@ -285,7 +284,6 @@
 @id	ui.images	תמונות
 @id	ui.immersive_reader	קורא אימרגסיבי
 @id	ui.import_file	ייבוא קובץ
-@id	ui.import_from_the_cloud	ייבוא מהענן
 @id	ui.import_notebook_folder	ייבוא תיקיית מחברת
 @id	ui.important	חשוב
 @id	ui.importing	מייבא…
@@ -463,9 +461,7 @@
 @id	ui.officeimo_import_worker_stopped_unexpectedly	עובד הייבוא OfficeIMO הופסק באופן בלתי צפוי
 @id	ui.ok	אישור
 @id	ui.one_tree_of_notebooks	עץ מחברות אחד
-@id	ui.onedrive_and_sharepoint_not_built_point_nocturne_at_584930dc1b	OneDrive ו-SharePoint: טרם נבנו. הפנה את Nocturne לתיקייה שכבר מופקחת על ידי כלי הסינכרון שלך והיא תהיה אותו הדבר.
 @id	ui.onenote_import	ייבוא OneNote
-@id	ui.online_notebooks_onedrive_sharepoint_are_not_built_a_860f0281c0	מחברות מקוונות (OneDrive, SharePoint) טרם נבנו. מחברת בתיקייה שכבר מופקחת על ידי כלי הסינכרון שלך מסונכרנת על ידו.
 @id	ui.only_a_list_item_can_be_indented	רק פריט רשימה ניתן להזחה
 @id	ui.only_open_it_if_you_trust_the_file_and_the_person_who_created_it	פתח אותו רק אם אתה סומך על הקובץ ועל מי שיצר אותו.
 @id	ui.open	פתח

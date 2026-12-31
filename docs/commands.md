@@ -143,6 +143,7 @@ Move a page, section or group into its notebook's recycle bin (changes the tree)
 Parameters:
 
 - path (required): the page, section or group to recycle
+- receipt: set true to return the recycle-bin id instead of the node count
 
 ## `recycle.list`
 
@@ -592,6 +593,63 @@ Choose the tools on the Tablet Studio tool bar.
 Parameters:
 
 - tools (optional): the tools in order, comma separated, a minus before one to hide it (write, pens, eraser, lasso, select, shapes, picture, math_ocr, history); without it, reports the list
+
+## `ui.undo_page_operation`
+
+Undo the most recent page move, rename or deletion.
+
+No parameters.
+
+## `ui.canvas_settings`
+
+Open canvas preferences.
+
+No parameters.
+
+## `ui.pencil_wheel`
+
+Open the Pencil shortcut wheel.
+
+No parameters.
+
+## `ui.smart_zoom`
+
+Toggle smart zoom.
+
+No parameters.
+
+## `ui.study`
+
+Start or finish studying the current page.
+
+Parameters:
+
+- action (optional): open, cover, reveal, reset, remove or exit
+
+## `ui.cover`
+
+Edit the selected notebook cover.
+
+No parameters.
+
+## `ui.pdf_excerpt`
+
+Insert a linked quote or figure from a PDF.
+
+Parameters:
+
+- kind (optional): text or figure
+
+## `ui.folio`
+
+Read or update device canvas and reading preferences.
+
+Parameters:
+
+- header, map (optional): top_left, top_right, bottom_left or bottom_right
+- paper (optional): auto, original, warm or night
+- smart_zoom, low_power, reduce_motion, opaque, peek_links (optional): true or false
+- reset (optional): true alone to restore defaults
 
 ## `ui.recovery`
 

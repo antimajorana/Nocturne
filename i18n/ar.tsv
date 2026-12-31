@@ -121,7 +121,6 @@
 @id	ui.close_notebook	إغلاق الدفتر
 @id	ui.close_the_find_bar_escape	إغلاق شريط البحث (Escape)
 @id	ui.close_the_source_pane	إغلاق لوحة المصدر
-@id	ui.cloud_import_is_not_implemented_yet	استيراد السحابة غير مُنفَّذ بعد.
 @id	ui.code_2	كود
 @id	ui.code_in_one_line	كود، في سطر واحد
 @id	ui.collapse	طي
@@ -285,7 +284,6 @@
 @id	ui.images	الصور
 @id	ui.immersive_reader	القارئ الغامر
 @id	ui.import_file	استيراد ملف
-@id	ui.import_from_the_cloud	استيراد من السحابة
 @id	ui.import_notebook_folder	استيراد مجلد الدفتر
 @id	ui.important	مهم
 @id	ui.importing	جارٍ الاستيراد…
@@ -463,9 +461,7 @@
 @id	ui.officeimo_import_worker_stopped_unexpectedly	توقف عامل استيراد OfficeIMO بشكل غير متوقع
 @id	ui.ok	موافق
 @id	ui.one_tree_of_notebooks	شجرة واحدة من الدفترة
-@id	ui.onedrive_and_sharepoint_not_built_point_nocturne_at_584930dc1b	OneDrive و SharePoint: غير مبنين. وجه Nocturne إلى مجلد يراقه أداة المزامنة الخاصة بك بالفعل، وسيكون الأمر نفسه.
 @id	ui.onenote_import	استيراد OneNote
-@id	ui.online_notebooks_onedrive_sharepoint_are_not_built_a_860f0281c0	الدفترة عبر الإنترنت (OneDrive، SharePoint) غير مبنية. الدفتر في مجلد تراقه أداة المزامنة الخاصة بك يتم مزامنته بواسطةها.
 @id	ui.only_a_list_item_can_be_indented	يمكن فقط لعنصر قائمة أن يكون مسنداً
 @id	ui.only_open_it_if_you_trust_the_file_and_the_person_who_created_it	افتحه فقط إذا كنت تثق في الملف والشخص الذي أنشأه.
 @id	ui.open	فتح
