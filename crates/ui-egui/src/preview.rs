@@ -792,7 +792,12 @@ pub fn show_zoomed(
 ) -> Option<String> {
     record_equation_numbers(ui, page_dir, blocks);
     let mut link = None;
+    let folds = crate::research_math::ProofFolds::new(ui, page_dir, blocks, 0..blocks.len(), None);
     for (i, block) in blocks.iter().enumerate() {
+        if folds.hidden(i) {
+            continue;
+        }
+        let _ = folds.toggle(ui, i);
         let out = show_block_zoomed(ui, block, i, page_dir, tokens, false, page, justified.strength_of(i), None, ui.id().with(("block", i)), zoom);
         let resp = out.response;
         if resp.clicked()

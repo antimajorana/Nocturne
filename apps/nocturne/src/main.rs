@@ -153,6 +153,7 @@ fn main() -> eframe::Result {
     let telemetry_level =
         Settings::default_location().get("telemetry_level").as_deref().and_then(telemetry::Level::parse).unwrap_or_else(telemetry::Level::for_build);
     applog::init(settings_dir.clone(), telemetry_level == telemetry::Level::Debug);
+    nocturne_ui_egui::feedback::install(Settings::default_location());
     let telemetry = (telemetry_level != telemetry::Level::None)
         .then(|| telemetry::Session::start(telemetry::telemetry_root(&settings_dir), telemetry_level).ok())
         .flatten();

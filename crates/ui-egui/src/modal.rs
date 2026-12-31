@@ -420,6 +420,12 @@ impl<'a> Modal<'a> {
                 stay_above(ctx, backdrop_layer, ui.layer_id());
                 frame(t)
                     .show(ui, |ui| {
+                        // Anchored areas remember their last size. Allow a longer
+                        // tab to grow. Set this before the header because changing
+                        // max height moves the layout cursor back to the top.
+                        if self.scrollable {
+                            ui.set_max_height((screen.height() * self.max_height_fraction - 32.).max(120.));
+                        }
                         ui.set_width(inner_w);
                         ui.set_max_width(inner_w);
                         ui.visuals_mut().override_text_color = Some(t.text);

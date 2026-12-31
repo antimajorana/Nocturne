@@ -622,6 +622,7 @@ fn more_menu(ui: &mut Ui, sync_busy: bool, sync_configured: bool, can_reopen: bo
         action(ui, crate::tl_id!("ui.kdrive_sync_open_btn"), Act::OpenCloudSync);
         action(ui, crate::tl_id!("ui.theme"), Act::OpenThemes);
         action(ui, crate::tl_id!("ui.settings"), Act::Options);
+        action(ui, crate::tl_id!("ui.beta.help"), Act::BetaHelp);
         action(ui, crate::tl_id!("ui.file"), Act::File);
     });
 }

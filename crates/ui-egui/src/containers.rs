@@ -1914,7 +1914,12 @@ pub(crate) fn show_reference(
         child.style_mut().interaction.selectable_labels = false;
         child.set_width(container.width * zoom);
         let child_id = child.id();
+        let folds = crate::research_math::ProofFolds::new(&child, page_dir, blocks, range.clone(), None);
         for index in range {
+            if folds.hidden(index) {
+                continue;
+            }
+            let _ = folds.toggle(&mut child, index);
             if pageedit::is_title_echo(blocks, index, shown_title) {
                 continue;
             }

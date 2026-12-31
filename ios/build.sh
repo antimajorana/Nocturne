@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Builds the Nocturne iPadOS/iOS IPA: dist/ios/nocturne-<version>-ios-arm64.ipa
 #
-#   bash ios/build.sh [--skip-build] [--simulator] [--icon <path>]
+#   bash ios/build.sh [--skip-build] [--simulator] [--app-store] [--icon <path>]
 #
 # Options:
 #   --skip-build   Reuse an existing release binary in target/<triple>/release/nocturne-ios.
 #   --simulator    Build for aarch64-apple-ios-sim and copy Nocturne.app to dist/ios/.
+#   --app-store    Build an App Store IPA with distribution profiles and a signing keychain.
 #   --icon <path>  Override the source PNG passed to ios/generate_icons.py.
 #
 # Signing: on macOS, signs Payload/Nocturne.app using IOS_CODESIGN_IDENTITY, defaulting to
@@ -18,6 +19,7 @@ ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 
 SKIP_BUILD=0
 SIMULATOR=0
+APP_STORE=0
 ICON_PATH=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -27,6 +29,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --simulator)
             SIMULATOR=1
+            shift
+            ;;
+        --app-store)
+            APP_STORE=1
             shift
             ;;
         --icon)
@@ -40,11 +46,11 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         -h|--help)
-            sed -n '2,14p' "$0"
+            sed -n '2,15p' "$0"
             exit 0
             ;;
         *)
-            echo "usage: $0 [--skip-build] [--simulator] [--icon <path>]" >&2
+            echo "usage: $0 [--skip-build] [--simulator] [--app-store] [--icon <path>]" >&2
             exit 2
             ;;
     esac
@@ -53,6 +59,16 @@ done
 if [[ -n "$ICON_PATH" ]]; then
     [[ -f "$ICON_PATH" ]] || { echo "missing icon file: $ICON_PATH" >&2; exit 1; }
     ICON_PATH="$(cd -- "$(dirname -- "$ICON_PATH")" && pwd)/$(basename -- "$ICON_PATH")"
+fi
+
+if [[ "$APP_STORE" == 1 ]]; then
+    [[ "$(uname -s)" == Darwin && "$SIMULATOR" == 0 && -z "$ICON_PATH" &&
+        -n "${IOS_CODESIGN_IDENTITY:-}" && "${IOS_CODESIGN_IDENTITY}" != "-" &&
+        -f "${IOS_CODESIGN_KEYCHAIN:-}" && -f "${IOS_PROVISIONING_PROFILE:-}" &&
+        -f "${IOS_WIDGET_PROVISIONING_PROFILE:-}" ]] || {
+        echo "App Store packaging requires macOS, the release icon, a signing keychain, and app and widget profiles" >&2
+        exit 1
+    }
 fi
 
 cd "$ROOT"
@@ -141,6 +157,11 @@ if [[ -n "$ICON_PATH" ]]; then
     ICON_ARGS+=(--source "$ICON_PATH")
 fi
 python3 "$ROOT/ios/generate_icons.py" "${ICON_ARGS[@]}"
+if [[ "$APP_STORE" == 1 ]]; then
+    bash "$ROOT/ios/testflight-metadata.sh" "$APP" "$WORK"
+    cp "$ROOT/ios/PrivacyInfo.xcprivacy" "$APP/PrivacyInfo.xcprivacy"
+    plutil -lint "$APP/PrivacyInfo.xcprivacy" >/dev/null
+fi
 
 # 4. Bundled Welcome notebook editions (html + cmgfm).
 python3 - "$DEMO_DIR" "$APP/WelcomeNotebook" <<'PY'
@@ -162,6 +183,10 @@ if [[ "$SIMULATOR" == 1 ]]; then
     WIDGET_PROFILE=""
     APP_PROFILE=""
     SIGN_IDENTITY="-"
+fi
+SIGN_ARGS=(--force --sign "$SIGN_IDENTITY")
+if [[ "$APP_STORE" == 1 ]]; then
+    SIGN_ARGS+=(--keychain "$IOS_CODESIGN_KEYCHAIN")
 fi
 APP_ENTITLEMENTS="$ROOT/ios/entitlements.plist"
 WIDGET_ENTITLEMENTS="$ROOT/ios/entitlements.plist"
@@ -205,12 +230,15 @@ if [[ "$ON_MACOS" == 1 && ( "$SIMULATOR" == 1 || -n "$WIDGET_PROFILE" ) ]]; then
     xcrun --sdk "$SDK" swiftc -sdk "$(xcrun --sdk "$SDK" --show-sdk-path)" -target "$SWIFT_TARGET" \
         -parse-as-library -application-extension -O -module-name NocturneQuickNote \
         "$ROOT/ios/widget/QuickNoteWidget.swift" -o "$WIDGET/NocturneQuickNote"
-    codesign --force --sign "$SIGN_IDENTITY" --entitlements "$WIDGET_ENTITLEMENTS" "$WIDGET"
+    if [[ "$APP_STORE" == 1 ]]; then
+        bash "$ROOT/ios/testflight-metadata.sh" "$WIDGET"
+    fi
+    codesign "${SIGN_ARGS[@]}" --entitlements "$WIDGET_ENTITLEMENTS" "$WIDGET"
 fi
 
 # 6. Sign the app after its nested code.
 if [[ "$ON_MACOS" == 1 ]]; then
-    codesign --force --sign "$SIGN_IDENTITY" --entitlements "$APP_ENTITLEMENTS" "$APP"
+    codesign "${SIGN_ARGS[@]}" --entitlements "$APP_ENTITLEMENTS" "$APP"
     codesign --verify --deep --strict "$APP"
 else
     echo "warning: not on macOS; skipping strip -x and codesign" >&2

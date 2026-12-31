@@ -2059,7 +2059,18 @@ pub fn show_blocks_with_touch(
         return changed;
     }
 
+    let folds = crate::research_math::ProofFolds::new(ui, page_dir, blocks, range.clone(), caret.as_ref().map(|caret| caret.block));
     for i in range.start..range.end.min(count) {
+        if folds.hidden(i) {
+            continue;
+        }
+        if let Some(hidden) = folds.toggle(ui, i) {
+            if caret.as_ref().is_some_and(|caret| hidden.contains(&caret.block)) {
+                *caret = None;
+                changed.caret = true;
+            }
+            *across = None;
+        }
         let Some(block) = blocks.get(i).cloned() else { continue };
         // The title area above the page is already showing this; see `is_title_echo`.
         if is_title_echo(blocks, i, shown_title) {
@@ -2413,6 +2424,18 @@ pub fn show_blocks_with_touch(
                     c.selection = (b, a);
                 }
                 ui.data_mut(|d| d.remove::<(usize, usize, usize)>(restore_selection_id()));
+            }
+            let aligned = if matches!(block, Block::MathBlock(_)) { crate::research_math::align_equation(&c.text) } else { None };
+            if let Some(aligned) = aligned
+                && ui.button(crate::tl_id!("ui.research.align_equation")).clicked()
+            {
+                c.text = aligned;
+                c.focus = true;
+                c.place = Some(c.text.chars().count());
+                if let Some(block) = blocks.get_mut(i) {
+                    c.write(block);
+                }
+                changed.blocks = true;
             }
             if resp.changed() {
                 // What was typed goes into the block at once, so the page and the file

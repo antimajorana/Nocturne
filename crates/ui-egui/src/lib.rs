@@ -22,6 +22,7 @@ pub mod containers;
 pub mod control;
 pub mod datetime;
 pub mod diagramview;
+pub mod feedback;
 #[cfg(target_os = "android")]
 #[path = "filepicker.android.rs"]
 pub(crate) mod filepicker;
@@ -64,6 +65,7 @@ pub mod pictures;
 pub mod preview;
 pub(crate) mod printout;
 pub mod quickaccess;
+mod research_math;
 pub mod ribbon;
 pub mod ribbon_icons;
 pub mod saver;

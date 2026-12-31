@@ -747,7 +747,7 @@
 @id	ui.updated_the_welcome_notebook	עודכן מחברת הברכה
 @id	ui.use_nocturne_s_own_title_bar	השתמש בשורת הכותרת של Nocturne
 @id	ui.use_the_system_title_bar	השתמש בשורת הכותרת של המערכת
-@id	ui.version_version_alpha	גרסה {version} (אלפא)
+@id	ui.version_version_alpha	גרסה {version} (beta)
 @id	ui.very_large	גדול מאוד
 @id	ui.very_large_squares	ריבועים גדולים מאוד
 @id	ui.view	תצוגה

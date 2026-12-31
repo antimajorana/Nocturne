@@ -648,8 +648,21 @@ Parameters:
 
 - header, map (optional): top_left, top_right, bottom_left or bottom_right
 - paper (optional): auto, original, warm or night
-- smart_zoom, low_power, reduce_motion, opaque, peek_links (optional): true or false
+- smart_zoom, low_power, reduce_motion, opaque, peek_links, adaptive, quick_undo, quick_redo, quick_fit, quick_settings (optional): true or false
+- layouts (optional): JSON array of three placements for portrait, landscape and split view, with optional header, map and pens keys. Pens: top, bottom, left or right
 - reset (optional): true alone to restore defaults
+
+## `ui.beta_help`
+
+Open the interactive guide and feedback panel.
+
+No parameters.
+
+## `ui.beta_updates`
+
+Review update notices and notebook compatibility.
+
+No parameters.
 
 ## `ui.recovery`
 
@@ -661,7 +674,29 @@ No parameters.
 
 Open the research navigator in the active window.
 
+Parameters:
+
+- view (optional): concepts, dependencies, annotations, or graph
+
+## `ui.math_symbols`
+
+Open the math symbol palette.
+
 No parameters.
+
+## `ui.align_equation`
+
+Align the active display equation at its equals signs.
+
+No parameters.
+
+## `ui.proof_fold`
+
+Collapse or expand a proof under its heading.
+
+Parameters:
+
+- block (optional): zero-based proof heading block index (defaults to the caret's block)
 
 ## `ui.citations`
 

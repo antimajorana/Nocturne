@@ -28,6 +28,66 @@ pub fn check_tree(dir: &Path) -> Report {
     report
 }
 
+/// A read-only upgrade preflight. Unlike opening a page this must never finish a
+/// pending restore or rewrite metadata. Keep it independent of the cached library
+/// tree, whose loader deliberately skips unreadable entries.
+pub fn compatibility(books: &[PathBuf]) -> Report {
+    use nocturne_model::{NodeKind, PageFormat, kv};
+    let mut report = Report::default();
+    let mut pending = books.to_vec();
+    while let Some(dir) = pending.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            problem(&mut report, &dir, "unreadable directory");
+            continue;
+        };
+        report.nodes += 1;
+        let mut pages = 0;
+        let mut meta = false;
+        for entry in entries {
+            let Ok(entry) = entry else {
+                problem(&mut report, &dir, "unreadable entry");
+                continue;
+            };
+            let path = entry.path();
+            let name = entry.file_name();
+            if name == "assets" || name.to_string_lossy().starts_with('.') {
+                continue;
+            }
+            let Ok(kind) = entry.file_type() else {
+                problem(&mut report, &path, "unknown file type");
+                continue;
+            };
+            if kind.is_dir() {
+                pending.push(path);
+            } else if name == "_node.toml" {
+                meta = true;
+                if !kind.is_file()
+                    || !entry.metadata().is_ok_and(|m| m.len() <= crate::page::MAX_PAGE_BYTES as u64)
+                    || !fs::read_to_string(&path).is_ok_and(|text| {
+                        let fields = kv::parse(&text);
+                        fields.get("kind").is_some_and(|k| NodeKind::parse(k).is_some())
+                            && fields.get("format").is_none_or(|f| PageFormat::parse(f).is_ok())
+                    })
+                {
+                    problem(&mut report, &path, "unsupported notebook metadata");
+                }
+            } else if PageFormat::ALL.iter().any(|f| name == f.file_name()) {
+                pages += 1;
+                if !kind.is_file()
+                    || !entry.metadata().is_ok_and(|m| m.len() <= crate::page::MAX_PAGE_BYTES as u64)
+                    || fs::read_to_string(&path).is_err()
+                {
+                    problem(&mut report, &path, "unreadable or oversized page");
+                }
+            }
+        }
+        if pages + usize::from(meta) != 1 {
+            problem(&mut report, &dir, "missing or ambiguous node format");
+        }
+    }
+    report
+}
+
 fn problem(report: &mut Report, path: &Path, message: impl Into<String>) {
     report.problems.push(Problem { path: path.to_path_buf(), message: message.into() });
 }
@@ -87,6 +147,30 @@ mod tests {
         let s = Settings::at(t.path().join("s.toml"));
         let nb = ops::create_notebook(&t.path().join("nb"), "NB", None, &s).expect("nb");
         (s, nb)
+    }
+
+    #[test]
+    fn preflight_reads_both_formats_and_leaves_incompatible_data_alone() {
+        let t = TempDir::new("migration-preflight");
+        let (s, nb) = notebook(&t);
+        let sec = ops::create_node(&nb, "Notes", NodeKind::Section, None, &s).expect("section");
+        let mut page = sec.clone();
+        for format in nocturne_model::PageFormat::ALL {
+            page = ops::create_node(&page, format.id(), NodeKind::Page, Some(format), &s).expect("page");
+        }
+        let scan = || compatibility(std::slice::from_ref(&nb));
+        let clean = scan();
+        assert_eq!(clean.nodes, 4);
+        assert!(clean.problems.is_empty(), "{:?}", clean.problems);
+        let meta = sec.join("_node.toml");
+        let future = "kind = \"section\"\nformat = \"unrecognised-v2\"\n";
+        fs::write(&meta, future).expect("future metadata");
+        fs::write(page.join("index.md"), [0xff]).expect("invalid page");
+        fs::write(page.join("index.html"), "alternate").expect("second format");
+        assert_eq!(scan().problems.len(), 3);
+        assert_eq!(fs::read(&meta).expect("unchanged"), future.as_bytes());
+        assert_eq!(fs::read(page.join("index.md")).expect("unchanged"), [0xff]);
+        assert!(!compatibility(&[t.path().join("offline")]).problems.is_empty());
     }
 
     #[test]

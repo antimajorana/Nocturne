@@ -461,6 +461,8 @@ fn the_picture_is_dark_ink_on_white_with_a_margin_and_fits_a_fixed_size() {
 fn an_answer_is_tidied_to_one_line_of_bare_latex() {
     for (raw, want) in [
         ("x", "x"),
+        ("$$aₙ₊₁ ∈ ℝ$$", r"a_{n+1} \in \mathbb{R}"),
+        (r"\text{½ length}", r"\text{½ length}"),
         ("  $$\n\\frac{a}{b}\n$$  ", "\\frac{a}{b}"),
         ("```latex\n\\alpha\n```", "\\alpha"),
         ("```\n\\beta\n```", "\\beta"),

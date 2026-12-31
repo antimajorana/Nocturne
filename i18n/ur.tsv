@@ -747,7 +747,7 @@
 @id	ui.updated_the_welcome_notebook	خوش آمدید نوٹ بک اپ ڈیٹ کی گئی
 @id	ui.use_nocturne_s_own_title_bar	Nocturne کا اپنا ٹائٹل بار استعمال کریں
 @id	ui.use_the_system_title_bar	سسٹم ٹائٹل بار استعمال کریں
-@id	ui.version_version_alpha	ورژن {version} (الفا)
+@id	ui.version_version_alpha	ورژن {version} (beta)
 @id	ui.very_large	بہت بڑا
 @id	ui.very_large_squares	بہت بڑے چوکور
 @id	ui.view	دیکھیں

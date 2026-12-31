@@ -747,7 +747,7 @@
 @id	ui.updated_the_welcome_notebook	환영 노트북 업데이트됨
 @id	ui.use_nocturne_s_own_title_bar	Nocturne 자체 제목 표시줄 사용
 @id	ui.use_the_system_title_bar	시스템 제목 표시줄 사용
-@id	ui.version_version_alpha	버전 {version} (알파)
+@id	ui.version_version_alpha	버전 {version} (beta)
 @id	ui.very_large	매우 큼
 @id	ui.very_large_squares	매우 큰 사각형
 @id	ui.view	보기

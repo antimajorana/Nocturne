@@ -62,6 +62,8 @@ enum Action {
     Save,
     New,
     Import,
+    #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
+    ImportFile,
     Edit(String),
     Remove(String),
     ConfirmRemove,
@@ -153,6 +155,126 @@ fn safe_url(value: &str) -> Option<&str> {
     }
     let host = rest.split(['/', '?', '#']).next()?;
     (!host.is_empty() && !host.contains('@') && !host.starts_with(':')).then_some(value)
+}
+
+/// Zotero exports CSL JSON as an array. Map bibliographic fields to the existing
+/// reference representation, using Zotero's stable item key where possible.
+fn parse_csl_json(raw: &str) -> Result<Vec<Reference>, Error> {
+    use serde_json::Value;
+    if raw.len() > MAX_BYTES {
+        return Err(Error::Limit);
+    }
+    let input: Vec<Value> = serde_json::from_str(raw).map_err(|error| Error::Syntax(error.column()))?;
+    if input.len() > MAX_REFERENCES {
+        return Err(Error::Limit);
+    }
+    let mut references = BTreeMap::new();
+    for item in input {
+        let title = item["title"].as_str().ok_or(Error::Invalid)?.trim();
+        let raw_id = &item["id"];
+        let key = match raw_id.as_str() {
+            Some(id) => id.rsplit_once("/items/").map_or(id, |(_, key)| key).to_owned(),
+            None => raw_id.as_i64().map(|value| value.to_string()).ok_or(Error::Invalid)?,
+        };
+        let kind = match item["type"].as_str() {
+            Some("article-journal" | "article-magazine" | "article-newspaper") => "article",
+            Some("book") => "book",
+            Some("chapter") => "incollection",
+            Some("paper-conference") => "inproceedings",
+            Some("thesis") => "phdthesis",
+            Some("report") => "techreport",
+            _ => "misc",
+        };
+        let mut reference = Reference { kind: kind.into(), key, fields: BTreeMap::new() };
+        reference.fields.insert("title".into(), title.into());
+        for (csl, bibtex) in [
+            ("DOI", "doi"),
+            ("URL", "url"),
+            ("volume", "volume"),
+            ("issue", "number"),
+            ("page", "pages"),
+            ("publisher", "publisher"),
+            ("publisher-place", "address"),
+            ("abstract", "abstract"),
+            ("ISBN", "isbn"),
+            ("ISSN", "issn"),
+            ("edition", "edition"),
+            ("keyword", "keywords"),
+            ("container-title", if kind == "article" { "journal" } else { "booktitle" }),
+        ] {
+            if let Some(value) = item[csl].as_str().filter(|value| !value.trim().is_empty()) {
+                reference.fields.insert(bibtex.into(), value.trim().into());
+            } else if let Some(value) = item[csl].as_i64() {
+                reference.fields.insert(bibtex.into(), value.to_string());
+            }
+        }
+        if let Some(year) = item["issued"]["date-parts"][0][0]
+            .as_i64()
+            .map(|value| value.to_string())
+            .or_else(|| item["issued"]["date-parts"][0][0].as_str().map(str::to_owned))
+        {
+            reference.fields.insert("year".into(), year);
+        }
+        for role in ["author", "editor", "translator"] {
+            if let Some(names) = item[role].as_array() {
+                let people = names
+                    .iter()
+                    .map(|name| {
+                        if let Some(literal) = name["literal"].as_str() {
+                            return format!("{{{literal}}}");
+                        }
+                        ["given", "non-dropping-particle", "family", "suffix"]
+                            .into_iter()
+                            .filter_map(|part| name[part].as_str())
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    })
+                    .filter(|name| !name.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" and ");
+                if !people.is_empty() {
+                    reference.fields.insert(role.into(), people);
+                }
+            }
+        }
+        if !reference.valid() {
+            return Err(Error::Invalid);
+        }
+        references.insert(reference.key.clone(), reference);
+    }
+    if references.is_empty() {
+        return Err(Error::Invalid);
+    }
+    Ok(references.into_values().collect())
+}
+
+fn parse_import(raw: &str) -> Result<Vec<Reference>, Error> {
+    let raw = raw.trim_start_matches('\u{feff}').trim_start();
+    if raw.starts_with('[') { parse_csl_json(raw) } else { Bibtex::parse(raw) }
+}
+
+pub(super) struct Paper {
+    pub key: String,
+    pub title: String,
+    pub details: String,
+}
+
+fn reference_settings(settings: &Settings) -> Settings {
+    Settings::at(settings.path().with_file_name("references.toml"))
+}
+
+pub(super) fn papers(settings: &Settings) -> Vec<Paper> {
+    reference_settings(settings)
+        .get(SETTINGS_KEY)
+        .and_then(|raw| decode(&raw).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|reference| Paper {
+            key: reference.key.clone(),
+            title: reference.field("title").into(),
+            details: ["author", "year", "journal", "abstract", "keywords"].map(|field| reference.field(field)).join(" "),
+        })
+        .collect()
 }
 
 fn export_bibtex(references: &[Reference]) -> String {
@@ -503,6 +625,10 @@ fn notice_text(notice: Notice) -> String {
 }
 
 impl Citations {
+    pub(super) fn focus_key(&mut self, key: String) {
+        self.query = key;
+    }
+
     pub(super) fn focused_text(&self, id: Id) -> Option<&str> {
         for (field, text) in [("citation-query", &self.query), ("citation-key", &self.draft.key), ("citation-bibtex", &self.import)] {
             if id == Id::new(field) {
@@ -515,7 +641,7 @@ impl Citations {
 
 impl NocturneApp {
     fn reference_settings(&self) -> Settings {
-        Settings::at(self.session.settings.path().with_file_name("references.toml"))
+        reference_settings(&self.session.settings)
     }
 
     pub(super) fn open_citations(&mut self) {
@@ -626,8 +752,8 @@ impl NocturneApp {
                 if let Some(notice) = state.notice {
                     ui.label(notice_text(notice));
                 }
-                ui.collapsing(crate::tl_id!("ui.citation.import_title"), |ui| {
-                    ui.label(crate::tl_id!("ui.citation.import_hint"));
+                ui.collapsing(crate::tl_id!("ui.citation.import_zotero_title"), |ui| {
+                    ui.label(crate::tl_id!("ui.citation.import_zotero_hint"));
                     ui.add(
                         egui::TextEdit::multiline(&mut state.import)
                             .id(Id::new("citation-bibtex"))
@@ -636,10 +762,14 @@ impl NocturneApp {
                             .desired_width(f32::INFINITY)
                             .char_limit(MAX_BYTES),
                     );
-                    if touch_button(ui, crate::tl_id!("ui.citation.import"), ButtonKind::Secondary, !state.import.trim().is_empty(), &tokens)
+                    if touch_button(ui, crate::tl_id!("ui.citation.import_paste"), ButtonKind::Secondary, !state.import.trim().is_empty(), &tokens)
                         .clicked()
                     {
                         action = Some(Action::Import);
+                    }
+                    #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
+                    if touch_button(ui, crate::tl_id!("ui.citation.import_file"), ButtonKind::Secondary, true, &tokens).clicked() {
+                        action = Some(Action::ImportFile);
                     }
                 });
                 let reveal_editor = state.reveal_editor;
@@ -767,18 +897,19 @@ impl NocturneApp {
                     self.workspace.citations.reveal_editor = true;
                     self.workspace.citations.pending_remove = None;
                 }
-                Action::Import => match Bibtex::parse(&self.workspace.citations.import) {
-                    Ok(imported) => {
-                        let mut references = self.workspace.citations.references.clone();
-                        for reference in imported {
-                            references.retain(|r| r.key != reference.key);
-                            references.push(reference);
-                        }
-                        references.sort_by(|a, b| a.key.cmp(&b.key));
-                        self.save_citations(references, Notice::Imported);
+                Action::Import => self.import_citation_batch(parse_import(&self.workspace.citations.import)),
+                #[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
+                Action::ImportFile => {
+                    if let Some(path) = rfd::FileDialog::new()
+                        .set_title(crate::tl_id!("ui.citation.import_file"))
+                        .add_filter(crate::tl_id!("ui.citation.import_zotero_title"), &["json", "bib", "bibtex"])
+                        .pick_file()
+                    {
+                        self.import_citation_path(&path);
                     }
-                    Err(error) => self.workspace.citations.notice = Some(Notice::Error(error)),
-                },
+                }
+                #[cfg(target_os = "ios")]
+                Action::ImportFile => crate::filepicker::request(crate::filepicker::PickerKind::File, crate::filepicker::Destination::Citations),
                 Action::Edit(key) => {
                     if let Some(reference) = self.workspace.citations.references.iter().find(|r| r.key == key).cloned() {
                         self.workspace.citations.draft = reference;
@@ -816,6 +947,31 @@ impl NocturneApp {
             self.workspace.citations.pending_remove = None;
         }
         keep_open
+    }
+
+    #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
+    pub(in crate::app) fn import_citation_path(&mut self, path: &std::path::Path) {
+        use std::io::Read;
+        let result = std::fs::File::open(path).map_err(|_| Error::Storage).and_then(|file| {
+            let mut raw = Vec::new();
+            file.take(MAX_BYTES as u64 + 1).read_to_end(&mut raw).map_err(|_| Error::Storage)?;
+            if raw.len() > MAX_BYTES {
+                return Err(Error::Limit);
+            }
+            parse_import(std::str::from_utf8(&raw).map_err(|_| Error::Invalid)?)
+        });
+        self.import_citation_batch(result);
+    }
+
+    fn import_citation_batch(&mut self, imported: Result<Vec<Reference>, Error>) {
+        match imported {
+            Ok(imported) => {
+                let mut references = self.workspace.citations.references.iter().cloned().map(|r| (r.key.clone(), r)).collect::<BTreeMap<_, _>>();
+                references.extend(imported.into_iter().map(|r| (r.key.clone(), r)));
+                self.save_citations(references.into_values().collect(), Notice::Imported);
+            }
+            Err(error) => self.workspace.citations.notice = Some(Notice::Error(error)),
+        }
     }
 
     fn insert_citation_blocks(&mut self, blocks: &[Block]) {
@@ -866,6 +1022,32 @@ mod tests {
     }
 
     #[test]
+    fn zotero_csl_import_preserves_bibliography_and_research_graph_reads_saved_papers() {
+        let raw = r#"[{"id":"http://zotero.org/users/local/sample/items/ALPHA123","type":"article-journal",
+            "title":"Local models of curved space", "abstract":"Differential geometry methods",
+            "author":[{"given":"Ada", "family":"Example"},{"literal":"Study Group"}],
+            "issued":{"date-parts":[[2025,2,18]]},"container-title":"Sample Journal",
+            "page":"1–14","DOI":"10.0000/example"}]"#;
+        let entries = parse_import(raw).expect("Zotero CSL JSON");
+        let entry = &entries[0];
+        assert_eq!(entry.key, "ALPHA123");
+        assert_eq!(entry.field("author"), "Ada Example and {Study Group}");
+        assert_eq!(entry.field("year"), "2025");
+        assert_eq!(entry.field("journal"), "Sample Journal");
+        assert_eq!(entry.field("pages"), "1–14");
+        assert_eq!(entry.link().as_deref(), Some("https://doi.org/10.0000/example"));
+        assert_eq!(Bibtex::parse(&export_bibtex(&entries)).expect("BibTeX export"), entries);
+        assert!(parse_import(r#"[{"type":"book","id":"missing-title"}]"#).is_err());
+
+        let temp = TempDir::new("research-zotero-csl");
+        let settings = Settings::at(temp.path().join("settings.toml"));
+        reference_settings(&settings).set(SETTINGS_KEY, &encode(&entries).expect("encoded entries")).expect("save references");
+        let papers = papers(&settings);
+        assert_eq!(papers[0].key, entry.key);
+        assert!(papers[0].details.contains("Differential geometry"));
+    }
+
+    #[test]
     fn malformed_and_oversized_imports_fail_without_partial_results() {
         assert!(Bibtex::parse("@book{x,title={broken}").is_err());
         assert!(Bibtex::parse("@book{bad[key],title={title}}").is_err());
@@ -904,6 +1086,28 @@ mod tests {
         }
         let Block::Paragraph(spans) = &blocks[1] else { panic!("bibliography paragraph") };
         assert_eq!(spans[1].link.as_deref(), Some("https://doi.org/10.1007/BF01456932"));
+    }
+
+    #[test]
+    #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
+    fn import_zotero_files_keeps_existing_library_on_invalid_batch() {
+        let temp = TempDir::new("citation-import");
+        let session = super::super::Session::new(&temp.path().join("notebooks"), Settings::at(temp.path().join("settings.toml"))).expect("session");
+        let mut app = NocturneApp::new(session);
+        app.open_citations();
+        let path = temp.path().join("zotero.json");
+        std::fs::write(&path, r#"[{"id":"http://zotero.org/users/local/example/items/ABC123","title":"Symmetry","issued":{"date-parts":[[1918]]},"author":[{"given":"Emmy","family":"Noether"}]}]"#).expect("write CSL");
+        app.import_citation_path(&path);
+        let saved = decode(&app.reference_settings().get(SETTINGS_KEY).expect("library")).expect("parse");
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].key, "ABC123");
+        assert_eq!(saved[0].fields["author"], "Emmy Noether");
+        assert_eq!(saved[0].fields["year"], "1918");
+        std::fs::write(&path, r#"[{"id":2,"title":"Other"},{}]"#).expect("write invalid batch");
+        app.import_citation_path(&path);
+        assert!(matches!(app.workspace.citations.notice, Some(Notice::Error(_))));
+        assert_eq!(decode(&app.reference_settings().get(SETTINGS_KEY).expect("library")).expect("parse"), saved);
+        assert_eq!(app.workspace.citations.references, saved);
     }
 
     #[test]

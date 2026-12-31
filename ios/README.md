@@ -75,6 +75,64 @@ Get-Content .\nocturne-0.0.10-ios-arm64.ipa.sha256
 
 ---
 
+### TestFlight delivery
+
+The [iOS TestFlight workflow](../.github/workflows/testflight.yml) builds and uploads the App
+Store IPA after a maintainer manually dispatches it from `main`. Use a published GitHub release
+such as `v0.1.0` and enter its numeric version `0.1.0`. The workflow resolves the tag to a commit on
+`main` or a nightly release commit based on `main`, checks the tagged Cargo version and builds the
+exact commit with the iOS 26 SDK or newer. The tag must contain the App Store packaging scripts.
+
+1. Register the explicit iOS bundle IDs `io.github.antimajorana.nocturne` and
+   `io.github.antimajorana.nocturne.QuickNoteWidget` with the same Apple Developer team. Create the
+   Nocturne iOS app record in App Store Connect and select the main app ID.
+2. Export an **Apple Distribution** signing identity and its private key as a password-protected
+   `.p12`. Create separate **App Store Connect** distribution provisioning profiles for the app and
+   the widget, both authorizing that certificate.
+3. Create an App Store Connect **team** API key with upload access, and save the `.p8`, key ID and
+   issuer ID. In GitHub, create the `ios-testflight` Actions environment, restrict deployments to
+   `main` and add a required reviewer. Put these values in that environment's secrets.
+
+| Secret | Value |
+| --- | --- |
+| `IOS_TEAM_ID` | Apple Developer team ID |
+| `IOS_DISTRIBUTION_P12_BASE64` | Base64-encoded Apple Distribution `.p12` |
+| `IOS_DISTRIBUTION_P12_PASSWORD` | Password for the `.p12` export |
+| `IOS_APP_PROFILE_BASE64` | Base64-encoded App Store `.mobileprovision` for Nocturne |
+| `IOS_WIDGET_PROFILE_BASE64` | Base64-encoded App Store `.mobileprovision` for Quick Note |
+| `ASC_KEY_ID` | App Store Connect API key ID |
+| `ASC_ISSUER_ID` | App Store Connect team API issuer ID |
+| `ASC_PRIVATE_KEY_BASE64` | Base64-encoded App Store Connect `.p8` |
+
+Use `base64 < path/to/file | tr -d '\n'` when placing binary files or the `.p8` in GitHub secrets.
+Keep the original credentials in secure storage. Dispatch explicitly with `gh workflow run
+testflight.yml --ref main -f version=0.1.0`, or choose **Actions > iOS TestFlight > Run workflow**.
+The workflow verifies the Welcome notebook, IPA checksum and contents, both distribution signatures
+and both embedded provisioning profiles. It runs Apple's validation before uploading only to App
+Store Connect. The run summary records the release, commit, and transmitted IPA checksum.
+
+The App Store build includes the app's [`PrivacyInfo.xcprivacy`](PrivacyInfo.xcprivacy) at the root
+of `Nocturne.app`. `ios/test.sh --app-store` checks the packaged file against the audited declarations.
+
+| Required-reason API category | Reason | Audited use |
+| --- | --- | --- |
+| File timestamps | `DDA9.1` | Invalidate picture and page thumbnail caches when files in the Nocturne container change. |
+| System boot time | `35F9.1` | Measure elapsed intervals for autosave, sync scheduling and iOS network timeouts. |
+| User defaults | `CA92.1` | Save and resolve security-scoped Drive bookmarks in Nocturne's own defaults. |
+
+Quick Note uses the current wall-clock date for its WidgetKit timeline and opens a Nocturne URL.
+Its source audit found no required-reason API calls. The account owner should review the final linked
+app and widget, any required third-party SDK manifests, and the App Store Connect privacy answers
+for data collection and tracking, including the feedback and sync flows. Confirm the privacy policy
+and export-compliance answers for the App Store Connect record before submitting.
+[Apple's required-reason API reference](https://developer.apple.com/documentation/bundleresources/privacy_manifest_files/describing_use_of_required_reason_api)
+
+The bundle build number comes from the release version (`0.1.0` gives `1000`). Before rerunning an
+upload, check whether App Store Connect already received that build. Confirm processing, handle any
+App Store Connect compliance questions, select the internal tester group and perform a clean
+TestFlight install on an iPad before recording beta availability. External testers require Apple's
+Beta App Review. The regular iOS IPA workflow continues to produce the SideStore/AltStore download.
+
 ## 2. Sideloading onto an iPad via Sideloadly, SideStore, or AltStore
 
 ### Option A: Sideloadly (Windows or macOS over USB-C, 7-day refresh)

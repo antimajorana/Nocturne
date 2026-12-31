@@ -747,7 +747,7 @@
 @id	ui.updated_the_welcome_notebook	تم تحديث دفتر الترحيب
 @id	ui.use_nocturne_s_own_title_bar	استخدم شريط العنوان الخاص بـ Nocturne
 @id	ui.use_the_system_title_bar	استخدم شريط عنوان النظام
-@id	ui.version_version_alpha	الإصدار {version} (ألفا)
+@id	ui.version_version_alpha	الإصدار {version} (beta)
 @id	ui.very_large	كبير جداً
 @id	ui.very_large_squares	مربعات كبيرة جداً
 @id	ui.view	عرض

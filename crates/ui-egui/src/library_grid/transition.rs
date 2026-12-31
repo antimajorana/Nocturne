@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 const DURATION: f64 = 0.22;
 const KEY: &str = "folio-thumbnail-transition";
+const PAGE_FADE: &str = "folio-page-fade";
 
 #[derive(Clone)]
 struct Transition {
@@ -51,6 +52,24 @@ pub(crate) fn paint(ctx: &Context, page: Option<&Path>, page_rect: Option<Rect>,
         old
     });
     let mut state = ctx.data(|d| d.get_temp::<Transition>(Id::new(KEY)));
+    if options.reduce_motion || options.low_power || page.is_none() {
+        ctx.data_mut(|d| d.remove::<f64>(Id::new(PAGE_FADE)));
+    } else if previous.as_deref() != page && !state.as_ref().is_some_and(|s| s.active && Some(s.path.as_path()) == page) {
+        ctx.data_mut(|d| d.insert_temp(Id::new(PAGE_FADE), now));
+    }
+    if let Some(frame) = page_rect
+        && let Some(since) = ctx.data(|d| d.get_temp::<f64>(Id::new(PAGE_FADE)))
+    {
+        let remaining = (1.0 - (now - since) / 0.16).clamp(0.0, 1.0) as f32;
+        if remaining > 0.0 {
+            ctx.layer_painter(LayerId::new(Order::Middle, Id::new(PAGE_FADE))).rect_filled(
+                frame.intersect(ctx.content_rect()),
+                0,
+                tokens.editor.gamma_multiply(0.16 * remaining * remaining),
+            );
+            ctx.request_repaint_after(std::time::Duration::from_millis(16));
+        }
+    }
     if let Some(s) = &mut state {
         if previous.as_deref() == Some(s.path.as_path()) && page.is_none() {
             s.opening = false;

@@ -224,12 +224,14 @@ pub struct Stroke {
     pub gain: f32,
     /// Monotonic pressure-response curve applied before gain.
     pub curve: PressureCurve,
+    /// Multiplier applied to the tool's normal opacity.
+    pub opacity: f32,
     pub dabs: Dabs,
 }
 
 impl Default for Stroke {
     fn default() -> Self {
-        Self { tool: Tool::Pen, colour: Rgb::BLACK, width: 3.0, gain: 1.0, curve: PressureCurve::Linear, dabs: Dabs::default() }
+        Self { tool: Tool::Pen, colour: Rgb::BLACK, width: 3.0, gain: 1.0, curve: PressureCurve::Linear, opacity: 1.0, dabs: Dabs::default() }
     }
 }
 
@@ -251,7 +253,7 @@ pub const MAX_STROKES: usize = 20_000;
 
 impl Stroke {
     pub fn new(tool: Tool, colour: Rgb, width: f32) -> Self {
-        Self { tool, colour, width: Self::sane_width(width), gain: 1.0, curve: PressureCurve::Linear, dabs: Dabs::default() }
+        Self { tool, colour, width: Self::sane_width(width), gain: 1.0, curve: PressureCurve::Linear, opacity: 1.0, dabs: Dabs::default() }
     }
 
     /// The same, drawn with a pen set to answer pressure more or less readily.
@@ -295,6 +297,7 @@ impl Stroke {
     /// Puts a stroke read from a file back in its senses: a sane width, no silly readings,
     /// and not more of them than anything will draw.
     pub fn sane(mut self) -> Self {
+        self.opacity = if self.opacity.is_finite() { self.opacity.clamp(0.0, 1.0) } else { 1.0 };
         self.width = Self::sane_width(self.width);
         self.gain = Self::sane_gain(self.gain);
         self.curve = self.curve.sane();

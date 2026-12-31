@@ -11,6 +11,7 @@ enum Panel {
     Template,
     Recents,
     Layout,
+    Safety,
 }
 
 pub(super) fn popup(ui: &Ui, more: &egui::Response, left: f32, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, t: &Tokens) {
@@ -61,6 +62,7 @@ pub(super) fn popup(ui: &Ui, more: &egui::Response, left: f32, input: &StudioTop
                 }
                 match previous {
                     Panel::Template => paper(ui, input, out, t),
+                    Panel::Safety => safety(ui, input, out, t),
                     Panel::Recents => recents(ui, input, out, t),
                     Panel::Layout => crate::ribbon::canvas_layout_choices(ui, input.view.canvas_layout, &mut out.acts),
                     Panel::Page => page(ui, input, out, &mut panel, t),
@@ -125,6 +127,7 @@ fn section_header(ui: &mut Ui, panel: &mut Panel, t: &Tokens) {
     let (parent, title) = match panel {
         Panel::Layout => (Panel::View, crate::tl_id!("ui.canvas_layout")),
         Panel::Template => (Panel::Page, crate::tl_id!("ui.paper_title")),
+        Panel::Safety => (Panel::Page, crate::tl_id!("ui.folio.notebook_safety")),
         _ => (Panel::Page, crate::tl_id!("ui.recent_pages")),
     };
     ui.horizontal(|ui| {
@@ -141,7 +144,7 @@ fn page(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, pane
     if !input.view.has_page || input.show_source {
         library_choice(ui, input, out, t);
     }
-    if !history_in_header(ui.ctx().content_rect()) || input.show_source {
+    if !history_in_header(ui.ctx(), ui.ctx().content_rect()) || input.show_source {
         ui.horizontal(|ui| {
             let width = ui.available_width() / 2.0;
             for (enabled, label, act) in [
@@ -190,17 +193,9 @@ fn page(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, pane
                 ui.close();
             }
         }
-        ui.separator();
-        if row(ui, Icon::Replay, crate::tl_id!("ui.page_versions_2"), t) {
-            out.acts.push(Act::PageVersions);
-            ui.close();
-        }
     }
-    if !ui.ctx().data(|d| d.get_temp::<bool>(Id::new("folio-status-visible"))).unwrap_or(false)
-        && row(ui, Icon::Notebook, crate::tl_id!("ui.recovery.title"), t)
-    {
-        out.acts.push(Act::Recovery);
-        ui.close();
+    if button_row(ui, Icon::Notebook, crate::tl_id!("ui.folio.notebook_safety"), t, true) {
+        *panel = Panel::Safety;
     }
     if row(ui, Icon::RecycleBin, crate::tl_id!("ui.deleted_pages"), t) {
         out.acts.push(Act::RecycleBin);
@@ -236,6 +231,17 @@ fn page(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, pane
             }
         }
     });
+}
+
+fn safety(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, t: &Tokens) {
+    if row(ui, Icon::Notebook, crate::tl_id!("ui.recovery.title"), t) {
+        out.acts.push(Act::Recovery);
+        ui.close();
+    }
+    if input.view.has_page && row(ui, Icon::Replay, crate::tl_id!("ui.page_versions_2"), t) {
+        out.acts.push(Act::PageVersions);
+        ui.close();
+    }
 }
 
 fn view(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, panel: &mut Panel, t: &Tokens) {

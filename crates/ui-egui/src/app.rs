@@ -3,6 +3,9 @@
 //! Every action goes through `Session::run`, so the window, the command line and any
 //! later control channel share one code path.
 
+#[path = "beta.rs"]
+mod beta;
+
 #[path = "canvas_gestures.rs"]
 mod canvas_gestures;
 
@@ -30,6 +33,10 @@ mod smart_zoom;
 
 #[path = "folio.rs"]
 pub(crate) mod folio;
+#[path = "folio_commands.rs"]
+mod folio_commands;
+#[path = "folio_selection.rs"]
+mod folio_selection;
 #[path = "recovery.rs"]
 mod recovery;
 #[path = "study.rs"]
@@ -897,6 +904,7 @@ struct RecycledNotebook {
 }
 
 enum Dialog {
+    Beta(beta::Panel),
     PencilWheel,
     UndoPageCollision(PathBuf),
     NotebookTools(workspace::Panel),
@@ -1206,6 +1214,7 @@ pub struct NocturneApp {
     /// What File > Check for updates is doing. The update runs on a thread of its own and
     /// writes here; the window reads it each frame and closes when the update is ready to
     /// be put in place.
+    beta: beta::State,
     update: std::sync::Arc<std::sync::Mutex<crate::update::Status>>,
     update_closing: bool,
     effective_mode: Mode,
@@ -1476,6 +1485,7 @@ impl NocturneApp {
         let eraser_auto_return = session.settings.get("eraser_auto_return").is_some_and(|v| v.trim().eq_ignore_ascii_case("true"));
         let library_grid = crate::library_grid::LibraryGrid::load(&session.settings);
         let mut app = NocturneApp {
+            beta: beta::State::load(&session.settings),
             workspace: workspace::Workspace::load(&session),
             session,
             saver: crate::saver::Saver::default(),
@@ -2362,7 +2372,9 @@ impl NocturneApp {
     }
 
     fn tools_minimized(&self) -> bool {
-        self.tablet_tools_minimized.unwrap_or_else(|| !self.session.has_docked_tools())
+        self.tablet_tools_minimized.unwrap_or_else(|| {
+            !self.session.has_docked_tools() && self.folio.active_layout.is_none_or(|profile| self.folio.options.placement(profile).pens.is_none())
+        })
     }
 
     fn set_tools_minimized(&mut self, folded: bool) {
@@ -2433,7 +2445,16 @@ impl NocturneApp {
         if self.tablet_tools_minimized.is_none() {
             self.set_tools_minimized(self.tools_minimized());
         }
-        self.run("ui.toolbar_dock", &params(&[("edge", edge)]));
+        if self.run("ui.toolbar_dock", &params(&[("edge", edge)])).is_some()
+            && let Some(profile) = self.folio.active_layout
+            && let Some(dock) = nocturne_engine::ToolbarDock::parse(edge)
+        {
+            let mut draft = self.folio.options;
+            draft.placement_mut(profile).pens = Some(dock.into());
+            if self.run("ui.folio", &draft.params()).is_some() {
+                self.folio.options = draft;
+            }
+        }
     }
 
     fn set_minimap_mode(&mut self, mode: &str) {
@@ -2639,6 +2660,7 @@ impl NocturneApp {
         if self.zoom_locked || !scale_factor.is_finite() || scale_factor <= 0.0 || self.external_gesture_blocked() {
             return;
         }
+        self.folio.stop_zoom();
         let old_zoom = self.zoom_percent;
         let min_zoom = f64::from(crate::touch_ux::MIN_ZOOM_PERCENT);
         let max_zoom = f64::from(crate::touch_ux::MAX_ZOOM_PERCENT);
@@ -4083,6 +4105,7 @@ impl NocturneApp {
         let source = pdf_import::Source { path, picked: true };
         let printout = matches!(&destination, Destination::Printout(_));
         match destination {
+            Destination::Citations => self.import_citation_path(&source.path),
             Destination::Attach(dir) | Destination::Printout(dir) => {
                 if self.editor.as_ref().is_none_or(|ed| ed.dir != dir) {
                     self.open_path(&path_str(&dir));
@@ -4578,7 +4601,7 @@ impl NocturneApp {
             eraser_pixel: self.session.ink_options().eraser_kind == nocturne_engine::EraserKind::Pixel,
             eraser_width: self.session.ink_options().eraser_width,
             show_minimap: self.minimap_visible_now(),
-            docked: self.session.has_docked_tools(),
+            docked: self.session.has_docked_tools() || folio::options(ctx).placement(folio::layout(ctx)).pens.is_some(),
             zoom_locked: self.zoom_locked,
             tablet_tools_minimized: self.tools_minimized(),
             canvas_layout: self.editor.as_ref().map(|ed| ed.canvas_layout).unwrap_or_default(),
@@ -4658,6 +4681,11 @@ impl NocturneApp {
             let font_sel = self.font_selection(&ctx);
             let mut search_buf = std::mem::take(&mut self.search);
             let mut focus_search = self.focus_search;
+            let reading_or_writing = ctx.input(|i| {
+                i.smooth_scroll_delta.length_sq() > 0.1
+                    || i.events.iter().any(|e| matches!(e, egui::Event::Text(_) | egui::Event::Ime(egui::ImeEvent::Commit(_))))
+            }) || self.pad.as_ref().is_some_and(crate::inkpad::Pad::gesture_active);
+            let active = self.folio.quiet_header(&ctx, reading_or_writing);
             let view = self.current_view_state(&ctx, None, None, font_sel.marks);
             let input = crate::tablet_chrome::StudioTopBarIn {
                 drawer_open,
@@ -4678,7 +4706,8 @@ impl NocturneApp {
                 show_source,
                 view,
             };
-            let (pill_out, rect) = crate::tablet_chrome::show_header_pill(&ctx, view_rect, &input, &mut search_buf, &mut focus_search, &tokens);
+            let (pill_out, rect) =
+                crate::tablet_chrome::show_header_pill(&ctx, view_rect, &input, &mut search_buf, &mut focus_search, active, &tokens);
             out = pill_out;
             self.search = search_buf;
             self.focus_search = focus_search;
@@ -5222,7 +5251,11 @@ impl NocturneApp {
                     }
                 }
                 backstage::Act::ClearTelemetry(path) => self.dialog = Some(Dialog::ClearTelemetry { path }),
-                backstage::Act::CheckForUpdates => crate::update::start(ui.ctx().clone(), self.update.clone()),
+                backstage::Act::CheckForUpdates => {
+                    self.dialog = Some(Dialog::Beta(beta::Panel::Updates));
+                    self.check_release(ui.ctx(), true);
+                }
+                backstage::Act::Help => self.dialog = Some(Dialog::Beta(beta::Panel::Guide)),
                 backstage::Act::OpenReleases => ui.ctx().open_url(egui::OpenUrl::new_tab(backstage::LATEST_RELEASE)),
                 backstage::Act::OpenCloudSync => {
                     self.backstage = None;
@@ -5663,13 +5696,16 @@ impl NocturneApp {
         let format = self.editor.as_ref().map(|e| e.format);
         let mut acts = Vec::new();
         let mut close = false;
+        let search_id = egui::Id::new("folio-command-query");
+        let mut query = ui.ctx().data(|d| d.get_temp::<String>(search_id));
+        let height = if query.is_some() { (ui.available_height() * 0.48).clamp(138.0, 315.0) } else { ribbon::GROUP_H + 60.0 };
         if self.qat.below {
             egui::Panel::bottom("quick-access").show(ui, |ui| {
                 ui.horizontal(|ui| self.quick_access(ui, tokens));
             });
         }
         egui::Panel::bottom("studio-commands")
-            .exact_size(ribbon::GROUP_H + 60.0)
+            .exact_size(height)
             .frame(egui::Frame::new().fill(tokens.panel).inner_margin(egui::Margin::symmetric(4, 2)))
             .show_separator_line(true)
             .show(ui, |ui| {
@@ -5682,6 +5718,25 @@ impl NocturneApp {
                     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
                     close = response.on_hover_text(label).clicked();
                     ui.separator();
+                    let hint = crate::tl_id!("ui.folio.search_commands");
+                    let toggle = crate::tablet_chrome::studio_icon_btn(ui, crate::icons::Icon::Search, query.is_some(), true, hint, &tokens);
+                    let opening = toggle.clicked() && query.is_none();
+                    if toggle.clicked() {
+                        query = opening.then(String::new);
+                    }
+                    if let Some(text) = query.as_mut() {
+                        let search = ui.add_sized(vec2(ui.available_width(), 40.), egui::TextEdit::singleline(text).id(search_id).hint_text(hint));
+                        if opening {
+                            search.request_focus();
+                        }
+                        if ui.memory(|m| m.has_focus(search_id) || m.had_focus_last_frame(search_id))
+                            && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
+                        {
+                            query = None;
+                            search.surrender_focus();
+                        }
+                        return;
+                    }
                     egui::ScrollArea::horizontal().id_salt("command-categories").max_height(44.0).auto_shrink([false, false]).show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.set_height(44.0);
@@ -5716,12 +5771,29 @@ impl NocturneApp {
                         });
                     });
                 });
+                if let Some(text) = query.as_ref() {
+                    let editable = self.editor.as_ref().is_some_and(|editor| editor.writable) && !source;
+                    egui::ScrollArea::vertical().id_salt("folio-command-results").max_height(ui.available_height()).show(ui, |ui| {
+                        if let Some(action) = folio_commands::catalogue(ui, text, self.editor.is_some(), editable, source, &tokens) {
+                            acts.push(action);
+                            close = true;
+                        }
+                    });
+                    return;
+                }
                 let view = self.current_view_state(ui.ctx(), family.as_deref(), size.as_deref(), font_selection.marks);
                 let shown = ribbon::show_with_scroll(ui, &tab, source, &view, format, &tokens);
                 acts.extend(shown.acts);
                 self.ribbon_scroll_x = shown.scroll_x;
                 self.ribbon_max_scroll_x = shown.max_scroll_x;
             });
+        ui.ctx().data_mut(|d| {
+            if let Some(text) = query.filter(|_| !close) {
+                d.insert_temp(search_id, text);
+            } else {
+                d.remove::<String>(search_id);
+            }
+        });
         if close {
             self.set_commands_open(false);
         }
@@ -5945,7 +6017,9 @@ impl NocturneApp {
     fn ribbon_act(&mut self, act: ribbon::Act) {
         match act {
             ribbon::Act::File => self.backstage = Some("Info"),
-            ribbon::Act::Options => self.backstage = Some("Options"),
+            ribbon::Act::Options => self.open_canvas_settings(),
+            ribbon::Act::BetaHelp => self.dialog = Some(Dialog::Beta(beta::Panel::Guide)),
+            ribbon::Act::BetaUpdates => self.dialog = Some(Dialog::Beta(beta::Panel::Updates)),
             ribbon::Act::Recovery => self.open_recovery(false),
             ribbon::Act::CanvasSettings => self.open_canvas_settings(),
             ribbon::Act::Study => {
@@ -5961,6 +6035,7 @@ impl NocturneApp {
             }
             ribbon::Act::Symbols => self.dialog = Some(Dialog::Symbols),
             ribbon::Act::Equation(tex) => self.insert_in_page(&format!("${tex}$")),
+            ribbon::Act::MathSymbols => self.open_math_symbols(),
             ribbon::Act::Tab(name) => {
                 self.ribbon_tab = name;
                 self.set_commands_open(true);
@@ -6105,11 +6180,15 @@ impl NocturneApp {
                     -1 => self.zoom_percent.saturating_sub(10),
                     _ => 100,
                 };
+                let previous = self.zoom_percent;
                 self.set_zoom_percent(next);
+                self.folio.animate_zoom(previous, self.zoom_percent);
                 self.fit_page_width = false;
             }
             ribbon::Act::ZoomTo(percent) => {
+                let previous = self.zoom_percent;
                 self.set_zoom_percent(percent);
+                self.folio.animate_zoom(previous, self.zoom_percent);
                 self.fit_page_width = false;
             }
             ribbon::Act::SmartZoom => {
@@ -6867,6 +6946,9 @@ impl NocturneApp {
             // control reach the same four-times full-width range as the pressure canvas.
             width: nib.width() * Self::sensitivity_width(self.pen_sensitivity()),
             gain: self.gain(),
+            stabilization: nib.stabilization,
+            opacity: nib.opacity,
+            beautify: nib.beautify,
             curve: self.pressure_curve,
             pixel_eraser: self.session.ink_options().eraser_kind == nocturne_engine::EraserKind::Pixel,
             eraser_width: self.session.ink_options().eraser_width,
@@ -7636,6 +7718,7 @@ impl NocturneApp {
         let focused = ctx.memory(|m| m.focused())?;
         let is = |id: &str| focused == egui::Id::unique(id);
         let (text, selection) = match &self.dialog {
+            Some(Dialog::Beta(beta::Panel::Feedback)) if is("beta-feedback") => (self.beta.draft.as_str(), None),
             Some(Dialog::Rename { title, .. }) if is(RENAME_FIELD) => (title.as_str(), None),
             Some(Dialog::Add { title, .. }) if is(ADD_FIELD) => (title.as_str(), None),
             Some(Dialog::NewNotebook { name, .. }) if is(NEW_NOTEBOOK_FIELD) => (name.as_str(), None),
@@ -9025,6 +9108,30 @@ impl NocturneApp {
         Self::remember_edit(ed);
     }
 
+    fn align_current_equation(&mut self) -> bool {
+        let Some(ed) = self.editor.as_mut().filter(|ed| ed.writable && !self.show_source) else { return false };
+        let Some(caret) = ed.caret.as_mut().filter(|caret| matches!(ed.blocks.get(caret.block), Some(nocturne_formats::Block::MathBlock(_)))) else {
+            return false;
+        };
+        let Some(aligned) = crate::research_math::align_equation(&caret.text) else { return false };
+        caret.selection = (0, caret.text.chars().count());
+        ed.across = None;
+        self.insert_in_page(&aligned);
+        true
+    }
+
+    fn fold_current_proof(&mut self, ctx: &Context, block: Option<usize>) -> bool {
+        let Some(ed) = self.editor.as_mut().filter(|_| !self.show_source) else { return false };
+        let Some(block) = block.or_else(|| ed.caret.as_ref().map(|caret| caret.block)) else { return false };
+        let Some(heading) = ed.blocks.get(block) else { return false };
+        if crate::research_math::toggle_proof(ctx, &ed.dir, block, heading) {
+            ed.caret = None;
+            ed.across = None;
+            return true;
+        }
+        false
+    }
+
     fn insert_in_page(&mut self, text: &str) {
         let Some(ed) = self.editor.as_mut().filter(|ed| ed.writable) else { return };
         // An insert is an edit: it is recorded for undo before the page changes.
@@ -10365,8 +10472,7 @@ impl NocturneApp {
             self.set_zoom_percent(percent);
             self.fit_page_width = false;
         }
-        #[allow(clippy::cast_precision_loss)]
-        let zoom_scale = self.zoom_percent as f32 / 100.0;
+        let zoom_scale = self.folio.render_zoom(ui.ctx(), self.zoom_percent, ui.input(|i| i.pointer.any_down()));
         let tokens = self.tokens;
         let mut rename: Option<String> = None;
         let cursor = self.cursor;
@@ -10412,10 +10518,14 @@ impl NocturneApp {
         let current_zoom_pct = self.zoom_percent;
         let show_minimap = self.minimap_visible_now() && !self.workspace.focused();
         let pane = self.page_view_rect.unwrap_or_else(|| ui.available_rect_before_wrap());
-        let studio = self.session.studio_options_for(pane.width() >= 980.0 && pane.width() > pane.height());
-        let docked = self.session.has_docked_tools();
-        let tablet_tools_minimized = self.tools_minimized();
-        let folio_history = crate::tablet_chrome::history_in_header(pane) && !self.commands_open && !self.workspace.focused();
+        let mut studio = self.session.studio_options_for(pane.width() >= 980.0 && pane.width() > pane.height());
+        let placement = folio::options(ui.ctx()).placement(folio::layout(ui.ctx()));
+        if let Some(edge) = placement.pens {
+            studio.toolbar_dock = edge.into();
+        }
+        let docked = self.session.has_docked_tools() || placement.pens.is_some();
+        let tablet_tools_minimized = self.tablet_tools_minimized.unwrap_or(!docked);
+        let folio_history = crate::tablet_chrome::history_in_header(ui.ctx(), pane) && !self.commands_open && !self.workspace.focused();
         let hide_canvas_chrome = in_scratchpad
             || study_active
             || self.workspace.hidden
@@ -11126,7 +11236,7 @@ impl NocturneApp {
                                 handwriting_ocr_enabled: ocr_cfg.handwriting_enabled,
                                 library_view: studio.library_view,
                                 studio,
-                                docked: self.session.has_docked_tools(),
+                                docked,
                                 rack: &self.rack,
                                 nib: self.nib,
                             };
@@ -11142,6 +11252,26 @@ impl NocturneApp {
                                     _ => {}
                                 }
                             }
+                        }
+                    }
+                    if self.pointer == ribbon::Pointer::Write
+                        && !self.commands_open
+                        && !canvas_overlay_open
+                        && (!ui.input(|i| i.pointer.any_down())
+                            || ui
+                                .ctx()
+                                .pointer_interact_pos()
+                                .is_some_and(|at| ui.ctx().layer_id_at(at).is_some_and(|layer| layer.id == egui::Id::new("folio-text-selection"))))
+                        && !ed.title_focused
+                        && crate::containers::selected(ui.ctx(), &ed.dir).is_none()
+                        && (ed.across.is_some_and(|span| !span.inside_one_block())
+                            || ed.caret.as_ref().is_some_and(|caret| caret.selection.0 != caret.selection.1))
+                        && let Some(anchor) = ed.caret_screen_rect.filter(|rect| rect.is_finite())
+                    {
+                        let occupied: Vec<_> =
+                            [self.header_pill_rect, self.pencil_pill_rect, self.pencil_popover_rect].into_iter().flatten().collect();
+                        if let Some(action) = folio_selection::show(ui.ctx(), anchor, view, &occupied, ed.writable, &tokens) {
+                            pill_acts.push(action);
                         }
                     }
                     let mut selection_pill_rect: Option<egui::Rect> = None;
@@ -11204,12 +11334,10 @@ impl NocturneApp {
                             egui::Rect::from_min_max(view.min + vec2(0.0, map_top_clearance), view.max - vec2(map_right_clearance, 0.0)),
                             self.header_pill_rect,
                             self.pencil_pill_rect,
-                            folio_history,
                             self.folio.options.map,
                         );
 
-                        let stroke_bounds =
-                            if self.minimap_collapsed { Vec::new() } else { pad.as_ref().map(crate::inkpad::Pad::stroke_bounds).unwrap_or_default() };
+                        let stroke_bounds = if self.minimap_collapsed { None } else { pad.as_ref().map(crate::inkpad::Pad::map_bounds) };
                         minimap_out = crate::minimap::show_in(
                             ui.ctx(),
                             view,
@@ -11218,7 +11346,7 @@ impl NocturneApp {
                             current_zoom_pct,
                             self.minimap_collapsed,
                             if ed.blocks.is_empty() { &[] } else { &ed.last_frames },
-                            &stroke_bounds,
+                            stroke_bounds.as_deref().unwrap_or_default(),
                             &tokens,
                         );
                         if let Some(target_center) = minimap_out.pan_to_page_center {
@@ -11558,6 +11686,7 @@ impl NocturneApp {
         let mut keep = true;
         let mut next = dialog;
         match &mut next {
+            Dialog::Beta(panel) => keep = self.beta_dialog(ctx, panel),
             Dialog::PageLinks(picker) => keep = self.show_page_links(ctx, picker),
             Dialog::NotebookTools(panel) => keep = self.notebook_tools(ctx, *panel),
             Dialog::ClearTelemetry { path } => {
@@ -11659,6 +11788,7 @@ impl NocturneApp {
                                 }
                                 _ => {
                                     ui.label(crate::tl_id!("ui.welcome_wizard_done_body"));
+                                    self.beta.guide.show(ui, &tokens);
                                 }
                             }
                             if let Some(message) = error {
@@ -11770,6 +11900,8 @@ impl NocturneApp {
                             self.session.reset_studio_options();
                             self.folio = folio::State::default();
                             let _ = self.session.settings.reset();
+                            self.beta = beta::State::default();
+                            let _ = crate::feedback::forget(&self.session.settings);
                             self.mode_pref = ModePref::System;
                             self.accent = Accent::Default;
                             self.applied_theme = None;
@@ -13373,10 +13505,28 @@ impl NocturneApp {
                     if !self.toggle_smart_zoom(ctx, None) {
                         return Err(crate::tl_id!("ui.smart_zoom.action").into());
                     }
+                } else if id == "ui.beta_help" {
+                    self.ribbon_act(ribbon::Act::BetaHelp);
+                } else if id == "ui.beta_updates" {
+                    self.ribbon_act(ribbon::Act::BetaUpdates);
                 } else if id == "ui.recovery" {
                     self.open_recovery(false);
+                } else if id == "ui.math_symbols" {
+                    self.open_math_symbols();
+                } else if id == "ui.align_equation" {
+                    if !self.align_current_equation() {
+                        return Err(crate::tl_id!("ui.research.align_hint").into());
+                    }
+                } else if id == "ui.proof_fold" {
+                    if !self.fold_current_proof(ctx, params.get("block").and_then(|block| block.parse().ok())) {
+                        return Err(crate::tl_id!("ui.research.proof_hint").into());
+                    }
                 } else if matches!(id, "ui.research" | "ui.citations") {
-                    self.open_research_tools(id == "ui.citations");
+                    if let Some(view) = params.get("view").filter(|_| id == "ui.research") {
+                        self.open_research_view(view);
+                    } else {
+                        self.open_research_tools(id == "ui.citations");
+                    }
                 } else if matches!(id, "backup.restore" | "sync.conflict.recover") {
                     self.library_grid.invalidate_all();
                     self.sync_dirty_since_last = true;
@@ -13846,8 +13996,14 @@ impl NocturneApp {
                 .editor
                 .as_ref()
                 .is_some_and(|ed| ed.blocks.len() > 8 || ed.blocks.iter().any(|b| matches!(b, nocturne_formats::markdown::Block::Image { .. })));
+        let profile = folio::layout(ui.ctx());
+        self.folio.active_layout = Some(profile);
         ui.ctx().data_mut(|d| {
-            d.insert_temp(egui::Id::new("folio-options"), self.folio.options);
+            let options = match &self.dialog {
+                Some(Dialog::CanvasSettings(draft)) => *draft,
+                _ => self.folio.options,
+            };
+            d.insert_temp(egui::Id::new("folio-options"), options.resolved(profile));
             d.insert_temp(egui::Id::new("folio-busy-paper"), busy);
         });
         // egui's root `Ui` covers the whole window, the parts under a phone's status and
@@ -13920,6 +14076,7 @@ impl NocturneApp {
         self.poll_control(ctx);
         self.poll_import(ctx);
         self.poll_shared_pdf_queue(ctx);
+        self.poll_beta(ctx);
         self.poll_ink_save(ctx);
         self.poll_sync(ctx);
         self.poll_recovery(ctx);
@@ -14025,7 +14182,11 @@ impl NocturneApp {
         {
             self.open_from_workspace(&page);
         }
-        self.nav_keys(ctx);
+        if page_keys && ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::F1)) {
+            self.ribbon_act(ribbon::Act::BetaHelp);
+        } else if page_keys {
+            self.nav_keys(ctx);
+        }
         self.replay_typing(ctx);
         self.switch_by_device(ctx);
         self.pen_keys(ctx);
@@ -16628,6 +16789,22 @@ mod m2_regression_tests {
                 "Android finger must still draw ink when finger_drawing is enabled"
             );
         }
+    }
+
+    #[test]
+    fn align_equation_command_persists_editable_source_and_keeps_reference_label() {
+        let (_temp, mut app, sample) = setup_app("aligned-working-equation", "$$\nx = y\nxx = yy \\label{system}\n$$\n");
+        focus_block(&mut app, 0, (0, 0));
+        let ctx = Context::default();
+        app.control_method(&ctx, "engine.execute", &json!({"command":"ui.align_equation"})).expect("align equation");
+        assert_eq!(
+            app.editor.as_ref().and_then(|ed| ed.caret.as_ref()).map(|caret| caret.text.as_str()),
+            Some(concat!("\\begin{aligned}\nx &= y ", r"\\", "\nxx &= yy\n\\end{aligned}"))
+        );
+        app.save_now();
+        let stored = nocturne_store::page::load_page(&sample.md_page).expect("saved page");
+        let blocks = nocturne_formats::boxes::read(stored.format, &stored.body).0;
+        assert_eq!(nocturne_formats::equations::locate(&blocks, "system"), Some(0));
     }
 
     #[test]

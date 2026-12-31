@@ -371,7 +371,7 @@ pub(crate) fn paint_thumb_strokes(painter: &egui::Painter, clip: Rect, thumb: &C
     let canvas = Rect::from_center_size(clip.center(), vec2(fit_w.max(1.0), (fit_w / thumb.aspect).min(clip.height()).max(1.0)));
     for stroke in &thumb.strokes {
         let Rgb(r, g, b) = crate::inkpad::shown_colour(stroke.colour, dark_page);
-        let col = Color32::from_rgb(r, g, b).gamma_multiply(if stroke.highlighter { 0.42 } else { 1.0 });
+        let col = Color32::from_rgb(r, g, b).gamma_multiply((if stroke.highlighter { 0.42 } else { 1.0 }) * stroke.opacity);
         let w = (stroke.width * (canvas.width() / 620.0)).clamp(1.1, if stroke.highlighter { 4.8 } else { 2.6 });
         let pts: Vec<Pos2> =
             stroke.pts.iter().map(|&[nx, ny]| pos2(canvas.min.x + nx * canvas.width(), canvas.min.y + ny * canvas.height())).collect();

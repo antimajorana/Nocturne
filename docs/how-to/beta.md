@@ -7,8 +7,8 @@
 | Device | Package | Before installing |
 |---|---|---|
 | iPad or iPhone | iOS arm64 IPA | Use SideStore, AltStore or Sideloadly to sign and install the app. A free Apple ID normally requires refreshing the signature every seven days. |
-| Windows x64 | MSI or portable ZIP | The desktop app is unsigned. Check the publisher and checksum before opening it. |
-| macOS | DMG for Apple Silicon or Intel | Check the architecture and checksum. The app is unsigned. |
+| Windows x64 | MSI or portable ZIP | Read the signing notice and check the publisher and checksum before opening it. |
+| macOS | DMG for Apple Silicon or Intel | Check the architecture, signing notice and checksum. |
 | Linux | AppImage, DEB, RPM or archive | Choose x86_64 or aarch64 to match your device. |
 | Android | arm64 APK | Check the signing notice for this build. If Android asks you to uninstall a previous build, copy the notebooks off your device first. Uninstalling can delete them. |
 
@@ -22,8 +22,29 @@ Each release includes SHA256SUMS.txt. If a checksum differs, discard the downloa
 4. Try [writing, reading and study tools](ipad.md). With a sample PDF, compare an annotated export against the original.
 5. If you use [Google Drive](google-drive.md), start with a test notebook and a separate sync file. Finish syncing one device before editing on another. Sync can propagate changes and deletions. Keep independent backups.
 
+## Help, updates and compatibility
+
+Open the library menu and choose **Help & feedback**, or press **F1** on the canvas.
+You can try a stroke and undo it in the guide without writing to a page. The same practice
+area is available at the end of first-time setup.
+
+In **Updates**, choose **Check notebooks** before installing a newer build. The scan covers
+open notebooks, including those outside the default folder. It flags missing or ambiguous
+page files, unsupported metadata and unreadable text. It never rewrites your notes. A clean
+scan cannot guarantee compatibility with future file formats, so keep a separate backup.
+
+On desktop and iPad you can opt in to a daily check for new GitHub releases while the app
+is running. The check sends no notebook data. Review the highlights and decide when to
+install. On iPad continue to use the same installation channel as your current build.
+
 ## Limits and feedback
 
 Pencil hover, squeeze, touch gestures and screen readers depend on the device and operating system. Android has limitations with external files, system clipboard and accessibility. The browser demo can lose its data when the tab closes. Read the [known gaps](../gaps.md) before relying on a device for important notes.
+
+Use **Help & feedback > Feedback** to write a report. You can opt in to remembering the app
+version on a Rust panic and erase that record later. Some failures, including the operating
+system closing an app, leave no record. The preview includes your message, the app version,
+operating system and processor architecture. It excludes logs and notebook contents. Copy
+the preview, open the public GitHub form, then paste only what you want to share.
 
 [Send beta feedback](https://github.com/antimajorana/Nocturne/issues/new?template=beta.yml) with the version, device, steps and expected result. The issue tracker is public. Reproduce the problem with sample content and remove personal information. If a page seems missing, pause sync and keep both copies. Check **Deleted pages**, **Page versions** and [Backups and recovery](recovery.md) before changing files.

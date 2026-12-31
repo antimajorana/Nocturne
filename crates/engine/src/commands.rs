@@ -479,12 +479,44 @@ fn ui_pdf_excerpt(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
     Ok(Output::Json(serde_json::json!({"action":"open","panel":"pdf_excerpt","kind":kind})))
 }
 
+fn ui_beta_help(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    open_window_panel(p, "beta_help")
+}
+
+fn ui_beta_updates(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    open_window_panel(p, "beta_updates")
+}
+
 fn ui_recovery(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
     open_window_panel(p, "recovery")
 }
 
 fn ui_research(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
-    open_window_panel(p, "research")
+    if p.is_empty() {
+        return open_window_panel(p, "research");
+    }
+    recovery_params(p, &["view"])?;
+    let view = req(p, "view")?;
+    if !matches!(view, "concepts" | "dependencies" | "annotations" | "graph") {
+        return Err(EngineError::BadParam("unknown research view".into()));
+    }
+    Ok(Output::Json(serde_json::json!({"action":"open","panel":"research","view":view})))
+}
+
+fn ui_math_symbols(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    open_window_panel(p, "math_symbols")
+}
+
+fn ui_align_equation(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    recovery_params(p, &[])?;
+    Ok(Output::Json(serde_json::json!({"action":"align","panel":"equation"})))
+}
+
+fn ui_proof_fold(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    recovery_params(p, &["block"])?;
+    let block =
+        p.get("block").map(|raw| raw.parse::<usize>().map_err(|_| EngineError::BadParam("invalid proof heading block index".into()))).transpose()?;
+    Ok(Output::Json(serde_json::json!({"action":"toggle","panel":"proof","block":block})))
 }
 
 fn ui_citations(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
@@ -1515,9 +1547,23 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
     CommandSpec {
         id: "ui.folio",
         label: "Read or update device canvas and reading preferences",
-        params: "header, map (optional): top_left, top_right, bottom_left or bottom_right\npaper (optional): auto, original, warm or night\nsmart_zoom, low_power, reduce_motion, opaque, peek_links (optional): true or false\nreset (optional): true alone to restore defaults",
+        params: "header, map (optional): top_left, top_right, bottom_left or bottom_right\npaper (optional): auto, original, warm or night\nsmart_zoom, low_power, reduce_motion, opaque, peek_links, adaptive, quick_undo, quick_redo, quick_fit, quick_settings (optional): true or false\nlayouts (optional): JSON array of three placements for portrait, landscape and split view, with optional header, map and pens keys. Pens: top, bottom, left or right\nreset (optional): true alone to restore defaults",
         changes_tree: false,
         run: crate::folio::configure,
+    },
+    CommandSpec {
+        id: "ui.beta_help",
+        label: "Open the interactive guide and feedback panel",
+        params: "",
+        changes_tree: false,
+        run: ui_beta_help,
+    },
+    CommandSpec {
+        id: "ui.beta_updates",
+        label: "Review update notices and notebook compatibility",
+        params: "",
+        changes_tree: false,
+        run: ui_beta_updates,
     },
     CommandSpec {
         id: "ui.recovery",
@@ -1529,9 +1575,30 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
     CommandSpec {
         id: "ui.research",
         label: "Open the research navigator in the active window",
-        params: "",
+        params: "view (optional): concepts, dependencies, annotations, or graph",
         changes_tree: false,
         run: ui_research,
+    },
+    CommandSpec {
+        id: "ui.math_symbols",
+        label: "Open the math symbol palette",
+        params: "",
+        changes_tree: false,
+        run: ui_math_symbols,
+    },
+    CommandSpec {
+        id: "ui.align_equation",
+        label: "Align the active display equation at its equals signs",
+        params: "",
+        changes_tree: false,
+        run: ui_align_equation,
+    },
+    CommandSpec {
+        id: "ui.proof_fold",
+        label: "Collapse or expand a proof under its heading",
+        params: "block (optional): zero-based proof heading block index (defaults to the caret's block)",
+        changes_tree: false,
+        run: ui_proof_fold,
     },
     CommandSpec {
         id: "ui.citations",
@@ -1934,6 +2001,16 @@ mod tests {
                 assert!(s.run("ui.folio", &p(&[(key, value), ("header", "bottom_left")])).is_err());
                 assert_eq!(json_run(&mut s, "ui.folio", &[]), new);
             }
+            let profiles = r#"[{"header":"bottom_right","pens":"left"},{"map":"bottom_left"},{"pens":"right"}]"#;
+            let with_layouts = json_run(&mut s, "ui.folio", &[("layouts", profiles), ("quick_fit", "true")]);
+            assert_eq!(with_layouts["quick_fit"], true);
+            let options = crate::folio::FolioOptions::load(&s.settings);
+            use crate::folio::{Corner, DockEdge, WorkspaceLayout};
+            assert_eq!(options.resolved(WorkspaceLayout::Portrait).header, Corner::BottomRight);
+            assert_eq!(options.resolved(WorkspaceLayout::Landscape).map, Corner::BottomLeft);
+            assert_eq!(options.placement(WorkspaceLayout::Split).pens, Some(DockEdge::Right));
+            assert!(s.run("ui.folio", &p(&[("layouts", "[{}]")])).is_err());
+            assert_eq!(json_run(&mut s, "ui.folio", &[]), with_layouts);
             assert_eq!(json_run(&mut s, "ui.folio", &[("reset", "true")]), default);
             assert_eq!(json_run(&mut s, "ui.pdf_excerpt", &[("kind", "figure")])["kind"], "figure");
             assert!(s.run("ui.pdf_excerpt", &p(&[("kind", "other")])).is_err());
@@ -1951,14 +2028,22 @@ mod tests {
                 ("ui.smart_zoom", "smart_zoom"),
                 ("ui.study", "study"),
                 ("ui.cover", "cover"),
+                ("ui.beta_help", "beta_help"),
+                ("ui.beta_updates", "beta_updates"),
                 ("ui.recovery", "recovery"),
                 ("ui.research", "research"),
                 ("ui.citations", "citations"),
+                ("ui.math_symbols", "math_symbols"),
             ] {
                 assert_eq!(json_run(&mut session, id, &[]), json!({"action": "open", "panel": panel}));
                 assert!(!registry().iter().find(|spec| spec.id == id).expect("registered panel command").changes_tree);
                 assert!(session.run(id, &p(&[("path", "arbitrary-file")])).is_err());
             }
+            assert_eq!(json_run(&mut session, "ui.research", &[("view", "graph")])["view"], "graph");
+            assert!(session.run("ui.research", &p(&[("view", "typo")])).is_err());
+            assert_eq!(json_run(&mut session, "ui.align_equation", &[])["action"], "align");
+            assert_eq!(json_run(&mut session, "ui.proof_fold", &[("block", "2")])["block"], 2);
+            assert!(session.run("ui.proof_fold", &p(&[("block", "-1")])).is_err());
             assert_eq!(file_tree(temp.path()), before);
         }
     }

@@ -13,14 +13,17 @@ const MAP: &str = "Canvas minimap: tap or drag to move the view across the page"
 struct MapState {
     collapsed: bool,
     output: MinimapOut,
+    ink: Vec<[f32; 4]>,
+    jumps: usize,
 }
 
 fn harness(size: Vec2, theme: Theme) -> Harness<'static, MapState> {
     let tokens = theme.tokens();
-    Harness::builder().with_size(size).build_ui_state(
+    Harness::builder().with_step_dt(1.0 / 60.0).with_size(size).build_ui_state(
         move |ui, state: &mut MapState| {
             let view = ui.ctx().content_rect();
-            state.output = minimap::show(ui.ctx(), view, view.min, 100, state.collapsed, 28.0, 52.0, &[], &[], &tokens);
+            state.output = minimap::show(ui.ctx(), view, view.min, 100, state.collapsed, 28.0, 52.0, &[], &state.ink, &tokens);
+            state.jumps += usize::from(state.output.last_stroke);
             state.collapsed ^= state.output.toggle_collapsed;
         },
         MapState::default(),
@@ -119,4 +122,26 @@ fn keyboard_focus_stays_with_the_minimap_toggle() {
     h.run_steps(3);
     assert!(!h.state().collapsed);
     assert!(h.query_by_label(FOLD).is_some());
+}
+
+#[test]
+fn touch_and_screen_reader_activation_find_the_last_ink() {
+    let mut h = harness(vec2(1024., 768.), Theme::DEFAULT);
+    h.state_mut().ink.push([12., 120., 160., 170.]);
+    h.run_steps(4);
+    let at = h.get_by_label(MAP).rect().center();
+    for _ in 0..2 {
+        touch(&mut h, TouchPhase::Start, at);
+        touch(&mut h, TouchPhase::End, at);
+    }
+    assert_eq!(h.state().jumps, 1);
+    assert_no_pan(&h);
+    h.get_by_label(MAP).click_accesskit();
+    h.run_steps(3);
+    assert_eq!(h.state().jumps, 2);
+    h.get_by_label(MAP).focus();
+    h.step();
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+    assert_eq!(h.state().jumps, 3);
 }

@@ -620,6 +620,12 @@ pub fn clean_latex(raw: &str) -> String {
             None => break,
         }
     }
+    // Providers sometimes return Unicode math instead of TeX. Normalize
+    // plain expressions just like on-device Vision, but leave existing LaTeX
+    // commands (especially text arguments) and their grouping alone.
+    if !text.is_ascii() && !text.contains('\\') {
+        return vision_post::normalize_math_text(text);
+    }
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 

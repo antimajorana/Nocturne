@@ -12,12 +12,19 @@ use nocturne_store::{links, page, tree};
 use super::{Dialog, NocturneApp, Session, pageedit, path_str};
 use crate::modal::{ButtonKind, Modal, touch_button};
 
+#[path = "research_explore.rs"]
+mod explore;
+
 #[derive(Default)]
 pub(super) struct Research {
     pub(super) query: String,
     scope: Scope,
     tab: Tab,
     pages: Vec<ResearchPage>,
+    papers: Vec<super::citations::Paper>,
+    graph: Option<explore::Node>,
+    equation: Option<explore::Node>,
+    cache: explore::Cache,
     initialized: bool,
     unreadable: usize,
     index: Option<std::sync::mpsc::Receiver<Option<ResearchPage>>>,
@@ -39,6 +46,10 @@ enum Tab {
     Statements,
     Outline,
     Links,
+    Concepts,
+    Dependencies,
+    Annotations,
+    Graph,
 }
 
 struct ResearchPage {
@@ -46,6 +57,8 @@ struct ResearchPage {
     notebook: PathBuf,
     title: String,
     entries: Vec<Entry>,
+    prose: Vec<(usize, String)>,
+    citations: Vec<(usize, String)>,
     links: Vec<PageLink>,
 }
 
@@ -79,6 +92,9 @@ enum Kind {
 enum Action {
     Jump(PathBuf, usize),
     Follow(String),
+    Pdf(PathBuf, String),
+    Dependencies(PathBuf, usize),
+    Paper(String),
     Reference(PathBuf, String),
     Copy(String),
     Insert(Kind),
@@ -123,7 +139,7 @@ impl Kind {
 }
 
 fn index_blocks(blocks: &[Block]) -> Vec<Entry> {
-    let formulas = equations::list(blocks);
+    let mut formulas = equations::list(blocks).into_iter().peekable();
     blocks
         .iter()
         .enumerate()
@@ -132,7 +148,7 @@ fn index_blocks(blocks: &[Block]) -> Vec<Entry> {
                 Block::Heading { level, .. } => Some(*level),
                 _ => None,
             };
-            if let Some(eq) = formulas.iter().find(|eq| eq.block == block) {
+            if let Some(eq) = formulas.next_if(|eq| eq.block == block) {
                 return Some(Entry {
                     block,
                     kind: Kind::Equation,
@@ -174,7 +190,7 @@ fn index_links(blocks: &[Block], roots: &[PathBuf], source: &Path) -> Vec<PageLi
             _ => pageedit::spans_of(value).map_or_else(Vec::new, |spans| spans.iter().collect()),
         };
         for span in spans {
-            let Some(href) = span.link.as_ref().filter(|href| seen.insert((*href).clone())) else { continue };
+            let Some(href) = span.link.as_ref().filter(|href| seen.insert((block, (*href).clone()))) else { continue };
             let target = match links::resolve_in(roots, source, href) {
                 links::Link::Node(path) => Some(path),
                 links::Link::File(path) if path.file_name().is_some_and(|name| name == "index.html" || name == "index.md") => {
@@ -186,6 +202,31 @@ fn index_links(blocks: &[Block], roots: &[PathBuf], source: &Path) -> Vec<PageLi
         }
     }
     found
+}
+
+impl ResearchPage {
+    fn index(path: PathBuf, notebook: PathBuf, title: String, blocks: &[Block], roots: &[PathBuf]) -> Self {
+        let prose = blocks
+            .iter()
+            .enumerate()
+            .filter_map(|(index, block)| {
+                let text = match block {
+                    Block::MathBlock(tex) => equations::split_label(tex).0.chars().take(4000).collect(),
+                    Block::Image { alt, .. } => alt.chars().take(4000).collect(),
+                    Block::Table { head, rows } => head
+                        .iter()
+                        .chain(rows.iter().flatten())
+                        .flat_map(|cell| cell.iter().flat_map(|span| span.text.chars()).chain(std::iter::once(' ')))
+                        .take(4000)
+                        .collect(),
+                    _ => pageedit::spans_of(block)?.iter().flat_map(|span| span.text.chars()).take(4000).collect::<String>(),
+                };
+                (!text.trim().is_empty()).then_some((index, text))
+            })
+            .collect::<Vec<_>>();
+        let citations = explore::citations_from_text(&prose);
+        Self { entries: index_blocks(blocks), links: index_links(blocks, roots, &path), path, notebook, title, prose, citations }
+    }
 }
 
 fn collect_pages(nodes: &[tree::Node], notebook: Option<&Path>, trail: &mut Vec<String>, found: &mut Vec<(PathBuf, PathBuf, String)>) {
@@ -223,6 +264,8 @@ impl NocturneApp {
         let roots: Vec<_> = std::iter::once(self.session.root().to_path_buf()).chain(self.session.opened_elsewhere().iter().cloned()).collect();
         let state = &mut self.workspace.research;
         state.pages.clear();
+        state.cache = explore::Cache::default();
+        state.papers = super::citations::papers(&self.session.settings);
         state.index = None;
         state.unreadable = 0;
         state.initialized = true;
@@ -233,13 +276,7 @@ impl NocturneApp {
             && let Some(i) = paths.iter().position(|(path, _, _)| path == &ed.dir)
         {
             let (path, notebook, title) = paths.remove(i);
-            state.pages.push(ResearchPage {
-                entries: index_blocks(&ed.blocks),
-                links: index_links(&ed.blocks, &roots, &path),
-                path,
-                notebook,
-                title,
-            });
+            state.pages.push(ResearchPage::index(path, notebook, title, &ed.blocks, &roots));
         }
         if paths.is_empty() {
             return;
@@ -250,7 +287,7 @@ impl NocturneApp {
             for (path, notebook, title) in paths {
                 let page = page::load_page(&path).ok().map(|page| {
                     let blocks = boxes::read(page.format, &page.body).0;
-                    ResearchPage { entries: index_blocks(&blocks), links: index_links(&blocks, &roots, &path), path, notebook, title }
+                    ResearchPage::index(path, notebook, title, &blocks, &roots)
                 });
                 if tx.send(page).is_err() {
                     break;
@@ -266,6 +303,16 @@ impl NocturneApp {
         work();
     }
 
+    pub(in crate::app) fn open_research_view(&mut self, view: &str) {
+        self.open_research_tools(false);
+        self.workspace.research.tab = match view {
+            "concepts" => Tab::Concepts,
+            "dependencies" => Tab::Dependencies,
+            "annotations" => Tab::Annotations,
+            _ => Tab::Graph,
+        };
+    }
+
     pub(super) fn research_panel(&mut self, ctx: &Context) -> bool {
         if !self.workspace.research.initialized {
             self.prepare_research();
@@ -275,7 +322,10 @@ impl NocturneApp {
             let mut finished = false;
             for _ in 0..128 {
                 match index.try_recv() {
-                    Ok(Some(page)) => state.pages.push(page),
+                    Ok(Some(page)) => {
+                        state.pages.push(page);
+                        state.cache = explore::Cache::default();
+                    }
                     Ok(None) => state.unreadable += 1,
                     Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                         finished = true;
@@ -304,12 +354,18 @@ impl NocturneApp {
             Modal::new("research-navigator", crate::tl_id!("ui.research.title")).width(680.0).max_height_fraction(0.94).show(ctx, &tokens, |ui| {
                 ui.spacing_mut().interact_size.y = 44.0;
                 ui.spacing_mut().item_spacing = vec2(8.0, 7.0);
-                ui.add(
-                    egui::TextEdit::singleline(&mut state.query)
-                        .id(Id::new("research-query"))
-                        .hint_text(crate::tl_id!("ui.research.search"))
-                        .desired_width(f32::INFINITY),
-                );
+                if ui
+                    .add(
+                        egui::TextEdit::singleline(&mut state.query)
+                            .id(Id::new("research-query"))
+                            .hint_text(crate::tl_id!("ui.research.search"))
+                            .desired_width(f32::INFINITY),
+                    )
+                    .changed()
+                {
+                    state.graph = None;
+                    state.equation = None;
+                }
                 ui.horizontal_wrapped(|ui| {
                     ui.add_enabled_ui(current.is_some(), |ui| {
                         ui.selectable_value(&mut state.scope, Scope::Page, crate::tl_id!("ui.research.current_page"));
@@ -326,6 +382,10 @@ impl NocturneApp {
                         (Tab::Statements, crate::tl_id!("ui.research.statements")),
                         (Tab::Outline, crate::tl_id!("ui.research.outline")),
                         (Tab::Links, crate::tl_id!("ui.research.related")),
+                        (Tab::Concepts, crate::tl_id!("ui.research.concepts")),
+                        (Tab::Dependencies, crate::tl_id!("ui.research.dependencies")),
+                        (Tab::Annotations, crate::tl_id!("ui.research.annotations")),
+                        (Tab::Graph, crate::tl_id!("ui.research.graph")),
                     ] {
                         ui.selectable_value(&mut state.tab, tab, label);
                     }
@@ -356,6 +416,16 @@ impl NocturneApp {
                     });
                 });
                 ui.separator();
+                if matches!(state.tab, Tab::Concepts | Tab::Dependencies | Tab::Annotations | Tab::Graph) {
+                    let (shown, chosen) = explore::show(ui, state, current.as_deref(), notebook.as_deref(), &tokens);
+                    if chosen.is_some() {
+                        action = chosen;
+                    }
+                    if shown == 0 && state.index.is_none() {
+                        ui.label(crate::tl_id!("ui.research.empty"));
+                    }
+                    return;
+                }
                 if state.tab == Tab::Statements {
                     ui.colored_label(tokens.muted, crate::tl_id!("ui.research.statement_hint"));
                 }
@@ -411,7 +481,7 @@ impl NocturneApp {
                             Tab::Equations => entry.equation.is_some(),
                             Tab::Statements => !matches!(entry.kind, Kind::Equation | Kind::Heading),
                             Tab::Outline => entry.heading.is_some(),
-                            Tab::Links => false,
+                            _ => false,
                         };
                         if !visible || !matches_query(&state.query, &[&research_page.title, &entry.text, entry.kind.label()]) {
                             continue;
@@ -445,6 +515,10 @@ impl NocturneApp {
                                         }
                                         if touch_button(ui, crate::tl_id!("ui.research.copy_latex"), ButtonKind::Secondary, true, &tokens).clicked() {
                                             action = Some(Action::Copy(entry.text.clone()));
+                                        }
+                                        if touch_button(ui, crate::tl_id!("ui.research.dependencies"), ButtonKind::Secondary, true, &tokens).clicked()
+                                        {
+                                            action = Some(Action::Dependencies(research_page.path.clone(), entry.block));
                                         }
                                     });
                                 }
@@ -488,6 +562,23 @@ impl NocturneApp {
                 }
                 Action::Jump(path, block) => self.jump_research_target(ctx, &path, block),
                 Action::Follow(href) => self.follow_link(ctx, &href),
+                Action::Pdf(path, href) => {
+                    if !self.go_to_pdf_excerpt(&path, &href) {
+                        self.complain(crate::tl_id!("ui.research.annotation_missing"));
+                        return true;
+                    }
+                }
+                Action::Dependencies(path, block) => {
+                    state.tab = Tab::Dependencies;
+                    state.equation = Some(explore::Node::Block(path, block));
+                    ctx.request_repaint();
+                    return true;
+                }
+                Action::Paper(key) => {
+                    self.open_citations();
+                    self.workspace.citations.focus_key(key);
+                }
+
                 Action::Reference(path, key) => {
                     self.open_equation_references();
                     if let Some(Dialog::PageLinks(super::super::page_links::Picker::Equations { source, insert, .. })) = self.dialog.take() {

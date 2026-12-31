@@ -457,9 +457,31 @@ fn pens(ui: &mut Ui, input: &ToolSettingsIn<'_>, acts: &mut Vec<Act>, t: &Tokens
                     }
                 }
             });
+            nib_adjustments(ui, input.nib, nib, acts);
             pressure_slider(ui, input.nib, nib, acts);
             ui.ctx().data_mut(|d| d.insert_temp(rgb_open_id, rgb_open.then_some(input.nib)));
         }
+    }
+}
+
+pub(crate) fn nib_adjustments(ui: &mut Ui, index: usize, nib: Nib, acts: &mut Vec<Act>) {
+    let mut stabilization = nib.stabilization;
+    let caption = ui.label(crate::tl_id!("ui.pen_stabilization"));
+    let response = ui.add(egui::Slider::new(&mut stabilization, 0..=100)).labelled_by(caption.id);
+    follow_focus(&response);
+    if response.changed() {
+        acts.push(Act::InkRack(RackEdit::Set(index, Nib { stabilization, ..nib })));
+    }
+    let mut beautify = nib.beautify;
+    if ui.checkbox(&mut beautify, crate::tl_id!("ui.pen_beautify")).changed() {
+        acts.push(Act::InkRack(RackEdit::Set(index, Nib { beautify, ..nib })));
+    }
+    let mut opacity = nib.opacity;
+    let caption = ui.label(crate::tl_id!("ui.pen_opacity"));
+    let response = ui.add(egui::Slider::new(&mut opacity, 0..=100)).labelled_by(caption.id);
+    follow_focus(&response);
+    if response.changed() {
+        acts.push(Act::InkRack(RackEdit::Set(index, Nib { opacity, ..nib })));
     }
 }
 

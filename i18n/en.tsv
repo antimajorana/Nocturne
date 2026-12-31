@@ -814,7 +814,7 @@
 @id	ui.updated_the_welcome_notebook	Updated the welcome notebook
 @id	ui.use_nocturne_s_own_title_bar	Use Nocturne's own title bar
 @id	ui.use_the_system_title_bar	Use the system title bar
-@id	ui.version_version_alpha	Version {version} (alpha)
+@id	ui.version_version_alpha	Version {version} (beta)
 @id	ui.very_large	Very large
 @id	ui.very_large_squares	Very large squares
 @id	ui.view	View
@@ -917,7 +917,6 @@
 @id	ui.version_and_updates	Version and updates
 @id	ui.you_are_running_version	You are running Nocturne {version}.
 @id	ui.check_for_updates	Check for updates
-@id	ui.check_for_updates_hint	Asks GitHub for the newest release and, if it is newer, downloads it, checks it and installs it. Nothing is sent until you press the button.
 @id	ui.open_the_releases_page	Open the releases page
 @id	ui.update_checking	Looking for a newer version…
 @id	ui.update_up_to_date	Nocturne is up to date. The newest release is {version}.
@@ -1504,3 +1503,101 @@
 @id	ui.undo_page.already_active	This page is already in the library. Undo would create another copy.
 @id	ui.folio.replaced	Save paused. The original page moved or was replaced. Keep this window open and restore the original folder before retrying.
 @id	ui.paper.pdf_import_cancelling	The previous PDF import is still stopping. Try again shortly.
+@id	ui.beta.help	Help & feedback
+@id	ui.beta.write	Write
+@id	ui.beta.navigate	Navigate
+@id	ui.beta.organize	Organize
+@id	ui.beta.navigation	Drag with two fingers to move around your page. Pinch to zoom. Double-tap the minimap to return to your last stroke. Open the canvas menu for recent pages.
+@id	ui.beta.organization	In the library, open the menu on a page and choose Move. Pick a notebook and section. To restore a page, open Deleted pages in the library menu.
+@id	ui.beta.practice	Draw here or try a sample stroke, then undo it. This practice area is never saved.
+@id	ui.beta.try	Try a stroke
+@id	ui.beta.undo	Undo stroke
+@id	ui.beta.panic	Last unexpected error in version
+@id	ui.beta.privacy	Your draft stays here until you close this window. Review it before pasting it into a public issue. Logs and notebooks are excluded.
+@id	ui.beta.consent	Remember the app version after unexpected errors
+@id	ui.beta.describe	What happened? Leave out private details.
+@id	ui.beta.preview	Report preview
+@id	ui.beta.copy	Copy report
+@id	ui.beta.github	Open a public issue on GitHub
+@id	ui.beta.paste	Paste the report into GitHub if you want to share it.
+@id	ui.beta.forget	Clear crash record
+@id	ui.beta.notice	Checks the public release on GitHub. No notebook data is sent. Downloads require your approval.
+@id	ui.beta.notify	Notify me of updates once a day
+@id	ui.beta.available	Nocturne {version} is available
+@id	ui.beta.current	Up to date · Latest release {version}
+@id	ui.beta.offline	Could not reach GitHub. Try again when online.
+@id	ui.beta.manual	Automatic checks are unavailable here. See the latest release on GitHub.
+@id	ui.beta.compatibility	Before you update
+@id	ui.beta.review	Check the formats of all open notebooks on this device. This reads files without changing them. Keep a backup before updating.
+@id	ui.beta.native	Open your notebooks in the installed app to run this check.
+@id	ui.beta.scan	Check notebooks
+@id	ui.beta.scan_failed	Check interrupted. Try again.
+@id	ui.beta.incompatible	Items to review before updating · {count}
+@id	ui.beta.ready	No format conflicts found · {count} folders checked
+@id	ui.beta.install	Download and install
+@id	ui.beta.guide	Guide
+@id	ui.beta.feedback	Feedback
+@id	ui.beta.updates	Updates
+@id	ui.beta.warning	Could not save your changes. Check storage and try again.
+@id	ui.check_for_updates_hint	Review the latest release on GitHub and check your notebooks before downloading. Automatic notices are off by default.
+@id	ui.pen_stabilization	Stroke stabilization
+@id	ui.pen_opacity	Opacity
+@id	ui.pen_beautify	Smooth handwriting
+@id	ui.beta.github_info	Find documentation, report issues and follow development on GitHub.
+@id	ui.beta.copy_manual	Clipboard unavailable. Select the preview to copy it manually.
+@id	ui.beta.changed	A different release is now available. Review it before installing.
+@id	ui.research.math_symbols	Math symbol palette
+@id	ui.research.symbol_favourites	Favourites
+@id	ui.research.symbol_recent	Recently used
+@id	ui.research.symbol_available	Built-in symbols
+@id	ui.research.symbol_custom	Custom LaTeX symbol or expression
+@id	ui.research.symbol_use_custom	Preview custom symbol
+@id	ui.research.symbol_unfavourite	Remove from favourites
+@id	ui.research.symbol_favourite	Add to favourites
+@id	ui.research.symbol_insert	Insert symbol
+@id	ui.research.symbol_storage_error	The symbol palette could not be saved.
+@id	ui.research.align_equation	Align at equals signs
+@id	ui.research.align_hint	Place the caret in a display equation with at least two lines containing equals signs.
+@id	ui.research.fold_proof	Collapse proof
+@id	ui.research.expand_proof	Expand proof
+@id	ui.research.proof_hint	Select a proof heading.
+@id	ui.research.concepts	Concepts
+@id	ui.research.dependencies	Equation dependencies
+@id	ui.research.annotations	PDF annotations
+@id	ui.research.graph	Research graph
+@id	ui.research.graph_contains	Contains
+@id	ui.research.graph_links	Links to
+@id	ui.research.graph_cites	Cites
+@id	ui.research.graph_depends	Depends on
+@id	ui.research.dependencies_hint	A dependency comes from a LaTeX reference or an equation link in the block immediately above a display equation.
+@id	ui.research.graph_incoming	Incoming connections
+@id	ui.research.graph_outgoing	Outgoing connections
+@id	ui.research.graph_open_node	Open selected item
+@id	ui.research.graph_no_edges	This item has no connections in the selected scope.
+@id	ui.research.concepts_hint	Search for a mathematical or physics concept to find related notes and papers.
+@id	ui.research.concept_match	Related concept
+@id	ui.research.concept_limit	Showing the first 100 matches. Refine the query to narrow the results.
+@id	ui.research.annotation_note	Open note
+@id	ui.research.annotation_pdf	Go to PDF source
+@id	ui.research.annotation_missing	The linked PDF excerpt has changed or is unavailable.
+@id	ui.citation.import_zotero_title	Import Zotero, CSL JSON or BibTeX
+@id	ui.citation.import_zotero_hint	Export from Zotero as CSL JSON or BibTeX. Importing replaces records with the same key.
+@id	ui.citation.import_paste	Import pasted references
+@id	ui.citation.import_file	Import reference file
+@id	ui.folio.adaptive	Quiet the header while reading or writing
+@id	ui.folio.edge_top	Top
+@id	ui.folio.edge_bottom	Bottom
+@id	ui.folio.edge_left	Left
+@id	ui.folio.edge_right	Right
+@id	ui.folio.general_settings	General settings
+@id	ui.folio.landscape	Landscape
+@id	ui.folio.language	Language
+@id	ui.folio.no_matches	No matches
+@id	ui.folio.notebook_safety	Notebook Safety
+@id	ui.folio.pen_dock	Pen dock
+@id	ui.folio.portrait	Portrait
+@id	ui.folio.quick_actions	Header quick actions
+@id	ui.folio.search_commands	Search commands
+@id	ui.folio.search_settings	Search settings
+@id	ui.folio.split_view	Split View / narrow window
+@id	ui.folio.workspace_layout	Workspace layout

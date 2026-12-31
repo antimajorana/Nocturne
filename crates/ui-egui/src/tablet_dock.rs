@@ -394,6 +394,7 @@ fn draw_tool_popovers(
                     acts.push(Act::InkRack(RackEdit::Set(nib_idx, Nib { colour: rgb, ..nib })));
                 }
             }
+            crate::tool_settings::nib_adjustments(ui, nib_idx, nib, acts);
             crate::tool_settings::pressure_slider(ui, nib_idx, nib, acts);
             ui.ctx().data_mut(|d| d.insert_temp(rgb_open_id, rgb_open.then_some(nib_idx)));
             ui.separator();

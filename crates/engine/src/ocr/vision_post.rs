@@ -294,7 +294,7 @@ fn is_bar_text(raw: &str) -> bool {
 }
 
 fn is_big_operator(latex: &str) -> bool {
-    matches!(latex.trim(), "\\sum" | "\\prod" | "\\int" | "\\oint")
+    matches!(latex.trim(), "\\sum" | "\\prod" | "\\int" | "\\oint" | "\\iint" | "\\iiint")
 }
 
 fn is_plain_operator(latex: &str) -> bool {
@@ -721,6 +721,9 @@ fn unicode_sup_char(c: char) -> Option<char> {
         '⁻' => Some('-'),
         'ⁿ' => Some('n'),
         'ⁱ' => Some('i'),
+        '⁽' => Some('('),
+        '⁾' => Some(')'),
+        '⁼' => Some('='),
         _ => None,
     }
 }
@@ -739,6 +742,26 @@ fn unicode_sub_char(c: char) -> Option<char> {
         '₉' => Some('9'),
         '₊' => Some('+'),
         '₋' => Some('-'),
+        'ₐ' => Some('a'),
+        'ₑ' => Some('e'),
+        'ₕ' => Some('h'),
+        'ᵢ' => Some('i'),
+        'ⱼ' => Some('j'),
+        'ₖ' => Some('k'),
+        'ₗ' => Some('l'),
+        'ₘ' => Some('m'),
+        'ₙ' => Some('n'),
+        'ₒ' => Some('o'),
+        'ₚ' => Some('p'),
+        'ᵣ' => Some('r'),
+        'ₛ' => Some('s'),
+        'ₜ' => Some('t'),
+        'ᵤ' => Some('u'),
+        'ᵥ' => Some('v'),
+        'ₓ' => Some('x'),
+        '₌' => Some('='),
+        '₍' => Some('('),
+        '₎' => Some(')'),
         _ => None,
     }
 }
@@ -798,6 +821,23 @@ fn unicode_symbol_to_latex(c: char) -> Option<&'static str> {
         '∥' => "\\parallel",
         '∠' => "\\angle",
         '△' => "\\triangle",
+        'ℝ' => "\\mathbb{R}",
+        'ℕ' => "\\mathbb{N}",
+        'ℂ' => "\\mathbb{C}",
+        'ℤ' => "\\mathbb{Z}",
+        'ℚ' => "\\mathbb{Q}",
+        'ℏ' => "\\hbar",
+        '∬' => "\\iint",
+        '∭' => "\\iiint",
+        '↦' => "\\mapsto",
+        '⊕' => "\\oplus",
+        '⊗' => "\\otimes",
+        '″' => "''",
+        '½' => "\\frac{1}{2}",
+        '¼' => "\\frac{1}{4}",
+        '¾' => "\\frac{3}{4}",
+        '⅓' => "\\frac{1}{3}",
+        '⅔' => "\\frac{2}{3}",
         // Lowercase Greek
         'α' => "\\alpha",
         'β' => "\\beta",
@@ -842,12 +882,35 @@ fn unicode_symbol_to_latex(c: char) -> Option<&'static str> {
 /// characters into clean LaTeX.
 #[must_use]
 pub fn normalize_math_text(input: &str) -> String {
+    normalized(input, 0)
+}
+
+fn normalized(input: &str, nesting: usize) -> String {
+    // Limit recursive radical parsing even for malformed service replies.
+    if nesting > 16 {
+        return input.to_owned();
+    }
     let chars: Vec<char> = input.chars().collect();
     let mut out = String::with_capacity(input.len() + 16);
     let mut i = 0;
 
     while i < chars.len() {
         let c = chars[i];
+
+        // A handwritten slash between elevated and lowered digits forms
+        // a fraction, not an exponent attached to the preceding variable.
+        if unicode_sup_char(c).is_some_and(|d| d.is_ascii_digit()) {
+            let end = chars[i..].iter().take_while(|&&ch| unicode_sup_char(ch).is_some_and(|d| d.is_ascii_digit())).count() + i;
+            if matches!(chars.get(end), Some('⁄' | '/')) {
+                let below: String = chars[end + 1..].iter().map_while(|ch| unicode_sub_char(*ch).filter(char::is_ascii_digit)).collect();
+                if !below.is_empty() {
+                    let above: String = chars[i..end].iter().filter_map(|ch| unicode_sup_char(*ch)).collect();
+                    out.push_str(&format!("\\frac{{{above}}}{{{below}}}"));
+                    i = end + 1 + below.len();
+                    continue;
+                }
+            }
+        }
 
         // Unicode superscript runs (e.g. `²` -> `^2`, `²³` -> `^{23}`).
         if let Some(first_sup) = unicode_sup_char(c) {
@@ -895,8 +958,16 @@ pub fn normalize_math_text(input: &str) -> String {
 
         // Radical sign `√`: wrap a parenthesized argument `√(a+b)` -> `\sqrt{a+b}` or a single
         // immediately following token `√x` -> `\sqrt{x}` / `√2` -> `\sqrt{2}`.
-        if c == '√' {
+        if matches!(c, '√' | '∛' | '∜') {
+            let radical = match c {
+                '∛' => "\\sqrt[3]",
+                '∜' => "\\sqrt[4]",
+                _ => "\\sqrt",
+            };
             i += 1;
+            while chars.get(i).is_some_and(|c| c.is_whitespace()) {
+                i += 1;
+            }
             if i < chars.len() && chars[i] == '(' {
                 let mut depth = 0usize;
                 let start = i + 1;
@@ -916,11 +987,11 @@ pub fn normalize_math_text(input: &str) -> String {
                 }
                 if let Some(close) = end {
                     let inner: String = chars[start..close].iter().collect();
-                    out.push_str(&format!("\\sqrt{{{}}}", normalize_math_text(&inner)));
+                    out.push_str(&format!("{radical}{{{}}}", normalized(&inner, nesting + 1)));
                     i = close + 1;
                     continue;
                 }
-            } else if i < chars.len() && !chars[i].is_whitespace() {
+            } else if i < chars.len() && chars[i].is_alphanumeric() {
                 let start = i;
                 if chars[i].is_ascii_digit() {
                     while i < chars.len() && (chars[i].is_ascii_digit() || chars[i] == '.') {
@@ -930,17 +1001,20 @@ pub fn normalize_math_text(input: &str) -> String {
                     i += 1;
                 }
                 let inner: String = chars[start..i].iter().collect();
-                out.push_str(&format!("\\sqrt{{{}}}", normalize_math_text(&inner)));
+                out.push_str(&format!("{radical}{{{}}}", normalized(&inner, nesting + 1)));
                 continue;
             }
-            out.push_str("\\sqrt");
+            out.push_str(radical);
             continue;
         }
 
         if let Some(macro_str) = unicode_symbol_to_latex(c) {
             out.push_str(macro_str);
             // Prevent a LaTeX macro like `\alpha` from fusing with a following ASCII letter.
-            if macro_str.starts_with('\\') && chars.get(i + 1).is_some_and(char::is_ascii_alphabetic) {
+            if macro_str.contains('\\')
+                && macro_str.ends_with(|ch: char| ch.is_ascii_alphabetic())
+                && chars.get(i + 1).is_some_and(char::is_ascii_alphabetic)
+            {
                 out.push(' ');
             }
             i += 1;
@@ -977,6 +1051,23 @@ mod tests {
         assert_eq!(converted.x, 0.2);
         assert_eq!(converted.width, 0.1);
         assert_eq!(converted.height, 0.1);
+    }
+
+    #[test]
+    fn handwritten_indices_roots_and_fractions_keep_their_grouping() {
+        for (ink, want) in [
+            ("aₙ₊₁ ∈ ℝ", r"a_{n+1} \in \mathbb{R}"),
+            ("x⁽ⁿ⁺¹⁾", "x^{(n+1)}"),
+            ("∛ (α+∜16)", r"\sqrt[3]{\alpha+\sqrt[4]{16}}"),
+            ("¹²⁄₃₁ + ½", r"\frac{12}{31} + \frac{1}{2}"),
+            ("x²/3", "x^2/3"),
+            ("√ + x", r"\sqrt+ x"),
+            ("ℏx", r"\hbar x"),
+        ] {
+            assert_eq!(normalize_math_text(ink), want, "{ink}");
+        }
+        let nested = format!("{}x{}", "√(".repeat(200), ")".repeat(200));
+        assert!(normalize_math_text(&nested).contains('x'));
     }
 
     #[test]

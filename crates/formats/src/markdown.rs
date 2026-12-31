@@ -738,7 +738,8 @@ pub fn parse(src: &str) -> Vec<Block> {
                 i += 1;
             }
             i += 1;
-            out.push(Block::MathBlock(body.join(" ").trim().to_string()));
+            // The editor uses source lines for alignment, so keep them across both formats.
+            out.push(Block::MathBlock(body.join("\n").trim().to_owned()));
         } else if let Some(img_block) = try_parse_img_block(line) {
             out.push(img_block);
             i += 1;

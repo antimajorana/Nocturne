@@ -19,6 +19,11 @@ pub struct Nib {
     /// Pressure sensitivity from 0 to 100. Older nibs inherit the app's original
     /// sensitivity preference until changed.
     pub sensitivity: Option<u8>,
+    /// Per-pen smoothing strength, from 0 (off) to 100.
+    pub stabilization: u8,
+    /// Opacity as a percentage of the tool's normal opacity.
+    pub opacity: u8,
+    pub beautify: bool,
 }
 
 /// The thinnest and thickest a nib may be, in tenths of a point.
@@ -32,7 +37,7 @@ pub const MAX_NIBS: usize = 24;
 
 impl Nib {
     pub fn new(tool: Tool, colour: Rgb, tenths: u16) -> Nib {
-        Nib { tool, colour, tenths: tenths.clamp(MIN_TENTHS, MAX_TENTHS), sensitivity: None }
+        Nib { tool, colour, tenths: tenths.clamp(MIN_TENTHS, MAX_TENTHS), sensitivity: None, stabilization: 0, opacity: 100, beautify: false }
     }
 
     /// Width in points, which is what a stroke is drawn with.
@@ -47,8 +52,20 @@ impl Nib {
     /// `kind:#rrggbb:tenths`, with an optional `:sensitivity` suffix.
     pub fn write(self) -> String {
         let mut line = format!("{}:{}:{}", self.tool.id(), self.colour.hex(), self.tenths);
-        if let Some(value) = self.sensitivity {
-            line.push_str(&format!(":{}", value.min(100)));
+        if self.sensitivity.is_some() || self.stabilization > 0 || self.opacity < 100 || self.beautify {
+            line.push(':');
+            if let Some(value) = self.sensitivity {
+                line.push_str(&value.min(100).to_string());
+            }
+        }
+        if self.stabilization > 0 || self.opacity < 100 || self.beautify {
+            line.push_str(&format!(":{}", self.stabilization.min(100)));
+        }
+        if self.opacity < 100 || self.beautify {
+            line.push_str(&format!(":{}", self.opacity));
+        }
+        if self.beautify {
+            line.push_str(":1");
         }
         line
     }
@@ -61,13 +78,26 @@ impl Nib {
         let colour = Rgb::parse(parts.next()?)?;
         let tenths: u16 = parts.next()?.trim().parse().ok()?;
         let sensitivity = match parts.next() {
+            Some("") | None => None,
             Some(value) => Some(value.trim().parse::<u8>().ok()?.min(100)),
-            None => None,
+        };
+        let stabilization = match parts.next() {
+            Some(value) => value.trim().parse::<u8>().ok()?.min(100),
+            None => 0,
+        };
+        let opacity = match parts.next() {
+            Some(value) => value.trim().parse::<u8>().ok()?.min(100),
+            None => 100,
+        };
+        let beautify = match parts.next() {
+            Some("1") => true,
+            Some("0") | None => false,
+            Some(_) => return None,
         };
         if parts.next().is_some() {
             return None;
         }
-        Some(Nib { sensitivity, ..Nib::new(tool, colour, tenths) })
+        Some(Nib { sensitivity, stabilization, opacity, beautify, ..Nib::new(tool, colour, tenths) })
     }
 }
 
@@ -183,6 +213,17 @@ mod tests {
         // And a file that tries to fill the ribbon is cut short.
         let many = vec!["pen:#202020:30"; MAX_NIBS + 20].join("|");
         assert_eq!(parse(&many).len(), MAX_NIBS);
+    }
+
+    #[test]
+    fn stabilization_round_trips_without_changing_inherited_pressure() {
+        let mut nib = new_nib(Tool::Pen);
+        nib.stabilization = 65;
+        assert_eq!(Nib::parse(&nib.write()), Some(nib));
+        nib.opacity = 37;
+        nib.beautify = true;
+        nib.sensitivity = Some(30);
+        assert_eq!(Nib::parse(&nib.write()), Some(nib));
     }
 
     #[test]

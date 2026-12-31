@@ -750,7 +750,7 @@
 @id	ui.updated_the_welcome_notebook	已更新欢迎笔记本
 @id	ui.use_nocturne_s_own_title_bar	使用 Nocturne 自带的标题栏
 @id	ui.use_the_system_title_bar	使用系统标题栏
-@id	ui.version_version_alpha	版本 {version} (alpha)
+@id	ui.version_version_alpha	版本 {version} (beta)
 @id	ui.very_large	非常大
 @id	ui.very_large_squares	非常大的方格
 @id	ui.view	视图
