@@ -98,8 +98,7 @@ for key in (
         sys.exit(f"Signed entitlement {key} disagrees with the embedded provisioning profile.")
 PYENTITLEMENTS
 }
-IFS=. read -r major minor patch <<< "$VERSION"
-build_number=$((10#$major * 1000000 + 10#$minor * 1000 + 10#$patch))
+build_number="$(python3 "$TOOLS/../packaging/ios_bundle_version.py" "$VERSION")"
 check_bundle "$app" "$app_id" app
 check_bundle "$widget" "$widget_id" widget
 lipo -verify_arch arm64 "$widget/NocturneQuickNote"

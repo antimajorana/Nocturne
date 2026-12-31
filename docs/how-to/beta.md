@@ -1,6 +1,6 @@
-# Try the Nocturne public beta
+# Install and try Nocturne
 
-[Download the latest build](https://github.com/antimajorana/Nocturne/releases/latest) and check its installation notes before opening it. Anyone can download the beta. There is no Nocturne account or invitation code.
+[Download the latest build](https://github.com/antimajorana/Nocturne/releases/latest) and check its installation notes before opening it. Anyone can download Nocturne. Releases numbered 0.x are public beta builds. There is no Nocturne account or invitation code.
 
 ## Choose a download
 
@@ -47,4 +47,4 @@ system closing an app, leave no record. The preview includes your message, the a
 operating system and processor architecture. It excludes logs and notebook contents. Copy
 the preview, open the public GitHub form, then paste only what you want to share.
 
-[Send beta feedback](https://github.com/antimajorana/Nocturne/issues/new?template=beta.yml) with the version, device, steps and expected result. The issue tracker is public. Reproduce the problem with sample content and remove personal information. If a page seems missing, pause sync and keep both copies. Check **Deleted pages**, **Page versions** and [Backups and recovery](recovery.md) before changing files.
+[Send feedback](https://github.com/antimajorana/Nocturne/issues/new?template=beta.yml) with the version, device, steps and expected result. The issue tracker is public. Reproduce the problem with sample content and remove personal information. If a page seems missing, pause sync and keep both copies. Check **Deleted pages**, **Page versions** and [Backups and recovery](recovery.md) before changing files.

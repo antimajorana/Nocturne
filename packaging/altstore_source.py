@@ -12,18 +12,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-
-def compute_bundle_version_from_semver(version: str) -> str:
-    """Match ios/build.sh: MAJOR * 1_000_000 + MINOR * 1_000 + PATCH."""
-    short = version.split("-", 1)[0].split("+", 1)[0]
-    parts = short.split(".")
-    if len(parts) != 3 or not all(p.isdigit() for p in parts):
-        raise ValueError(f"invalid semver version: {version!r}")
-    major, minor, patch = (int(p, 10) for p in parts)
-    bundle = major * 1_000_000 + minor * 1_000 + patch
-    if bundle <= 0:
-        raise ValueError(f"bundle version must be positive for {version!r}")
-    return str(bundle)
+from ios_bundle_version import compute_bundle_version_from_semver
 
 
 def read_ipa_bundle_version(ipa_path: Path, fallback_version: str) -> str:

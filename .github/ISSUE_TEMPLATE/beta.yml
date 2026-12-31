@@ -1,6 +1,5 @@
-name: Beta feedback
+name: Nocturne feedback
 description: Report a problem or confusing step in Nocturne.
-title: "[Beta] "
 body:
   - type: markdown
     attributes:

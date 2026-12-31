@@ -20,7 +20,8 @@ IPA="$DIST/nocturne-$VERSION-ios-arm64.ipa"
 [[ -s "$IPA" ]] || { echo "missing package: $IPA" >&2; exit 1; }
 [[ -s "$IPA.sha256" ]] || { echo "missing checksum: $IPA.sha256" >&2; exit 1; }
 
-python3 - "$IPA" "$VERSION" "$ROOT/ios/PrivacyInfo.xcprivacy" "${1:-}" <<'PY'
+expected_build="$(python3 "$ROOT/packaging/ios_bundle_version.py" "$VERSION")"
+python3 - "$IPA" "$VERSION" "$expected_build" "$ROOT/ios/PrivacyInfo.xcprivacy" "${1:-}" <<'PY'
 import hashlib
 import io
 import os
@@ -36,10 +37,9 @@ try:
 except ImportError:
     Image = None
 
-ipa_path, version, privacy_path, store_flag = sys.argv[1:]
+ipa_path, version, expected_bundle_version, privacy_path, store_flag = sys.argv[1:]
 short_version = version.split("-", 1)[0].split("+", 1)[0]
-major, minor, patch = (int(x) for x in short_version.split("."))
-expected_bundle_version = str(major * 1_000_000 + minor * 1_000 + patch)
+assert re.fullmatch(r"[1-9][0-9]{0,3}(?:[.][0-9]{1,2}){0,2}", expected_bundle_version)
 
 # 1. Verify SHA-256 sidecar.
 sha_line = open(ipa_path + ".sha256", "r", encoding="utf-8").read().strip()

@@ -9,7 +9,7 @@ fn main() {
     let mut res = winresource::WindowsResource::new();
     res.set_icon("../../assets/app-icon/nocturne.ico");
     res.set("ProductName", "Nocturne");
-    res.set("FileDescription", "Nocturne (alpha)");
+    res.set("FileDescription", if env!("CARGO_PKG_VERSION_MAJOR") == "0" { "Nocturne (public beta)" } else { "Nocturne" });
     res.set("LegalCopyright", "AGPL-3.0-only");
     if let Err(e) = res.compile() {
         // Without the resource the program still works, only with the default file icon.

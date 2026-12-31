@@ -186,9 +186,10 @@ jobs:
           repo = os.environ["GITHUB_REPOSITORY"]
           version = os.environ["VERSION"]
           android_note = os.environ["ANDROID_NOTE"]
+          maturity = "**Public beta.**" if version.split(".", 1)[0] == "0" else "**Nocturne release.**"
 
           body = textwrap.dedent(f"""\
-          **Public beta.** Keep independent backups of notebooks you care about. Your notebooks live as plain files and folders under `Documents/Nocturne`. See `docs/gaps.md` for known platform gaps.
+          {maturity} Keep independent backups of notebooks you care about. Desktop builds store notebooks as plain files under `Documents/Nocturne` by default. On mobile, copy important notebooks outside app storage before reinstalling. See `docs/gaps.md` for known platform gaps.
 
           ### Quick Terminal Installers (SHA-256 verified)
           - **Windows (PowerShell):** `irm https://raw.githubusercontent.com/{repo}/main/packaging/install.ps1 | iex`
