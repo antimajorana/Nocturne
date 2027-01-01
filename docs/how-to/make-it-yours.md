@@ -2,7 +2,7 @@
 
 ## Themes
 
-Open **… > View > Theme**. In the first row, try **Notion** for a quiet white workspace with compact controls, or **Obsidian** for dark graphite panels with violet highlights and rounder controls. These are independent Nocturne designs inspired by the two apps. The floating tools stay in place as you switch.
+Open **… > Settings > Theme**. In the first row, try **Notion** for a quiet white workspace with compact controls, or **Obsidian** for dark graphite panels with violet highlights and rounder controls. These are independent Nocturne designs inspired by the two apps. The floating tools stay in place as you switch.
 
 All 13 palettes have light and dark versions. Choosing a swatch sets that mode. Turn on **Follow the system light or dark setting** to switch modes automatically. See [theme contrast checks](../themes.md).
 
@@ -10,9 +10,9 @@ All 13 palettes have light and dark versions. Choosing a swatch sets that mode. 
 
 Open **… > Page colour and template**. Try **White** with a dark interface, or choose **Custom colour** and enter `#FEF8E8` for warm paper. You can also use the colour field and the RGB sliders. Tap **Apply colour**. Tap **Default paper** to follow the current theme again.
 
-Change the pattern or select **Canvas layout** in the same panel. US Letter and A3 each have portrait and landscape options. Square sheets suit sketches and widescreen sheets suit presentation planning. **Infinite canvas** removes the sheet outlines. Changing guides preserves the positions of text, images and handwriting.
+Change the pattern or select **… > Page colour and template > Canvas layout**. US Letter and A3 each have portrait and landscape options. Square sheets suit sketches and widescreen sheets suit presentation planning. **Infinite canvas** removes the sheet outlines. Changing guides preserves the positions of text, images and handwriting.
 
-A page's colour, ruling and layout travel with its file. The interface theme stays on your device. Use **… > Settings** to choose separate tool positions for portrait, landscape and Split View.
+A page's colour, ruling and layout travel with its file. The interface theme stays on your device. Use **… > Settings > Workspace layout** to choose header and map positions for portrait, landscape and Split View. Set the pen dock and floating position in **… > Settings > Tool settings**.
 
 ## Controls around the page
 
@@ -21,9 +21,15 @@ pages icon to open **Notebook tools**.
 Open **… > All commands** to show the full command panel at the bottom of the window.
 **Ctrl+F1** on Windows and Linux or **Cmd+F1** on Mac toggles that panel.
 
-Drag the round pen or the open case's handle to any edge. Use the chevron to fold the case and tap the pen to reopen it.
-Tap the handle to open **Tool settings**. Choose **Floating** to return to the bottom right.
+The pencil case floats by default. Drag the round pen or the open case's handle to any edge. Use the chevron to fold the case and tap the pen to reopen it.
+Tap the handle or open **… > Settings > Tool settings**. Choose **Floating** to use a bottom corner across portrait, landscape and split view. Existing dock positions stay in effect until you choose a new position.
 Expand **Tools on the bar** to show, hide or reorder tools. Choose **Pens and colours** to edit your pens.
+
+## Settings hub
+
+Open **… > Settings** to find **Theme**, **Workspace layout** and **Tool settings**.
+The hub also links **Header quick actions**, **Reading and accessibility**, **PDF appearance**,
+**General settings**, and **Help & feedback**. Search in the hub to find a setting by name.
 
 ## Colours for notebooks and sections
 
@@ -46,8 +52,8 @@ the title. Zoom scales the page while keeping the controls at their usual size.
 
 ## Browse the library as a grid or a tree
 
-The library opens as a grid. To change it, open **Tool settings > Library view** and choose
-**Notebook tree** or **Library grid**. Nocturne remembers your choice.
+The library opens as a grid. On the canvas, choose **… > View > Use notebook tree**.
+Choose **… > View > Use library grid** to switch back. Nocturne remembers your choice.
 
 ## Opening where you left off
 

@@ -10,9 +10,9 @@ tags: []
 
 ## Themes
 
-Open **… > View > Theme**. Choose a swatch from 13 palettes, each with light and dark versions, for 26 combinations. Turn on **Follow the system light or dark setting** to switch modes automatically.
+Open **… > Settings > Theme**. Choose a swatch from 13 palettes, each with light and dark versions, for 26 combinations. Turn on **Follow the system light or dark setting** to switch modes automatically.
 
-Open **… > Page colour and template** to choose an independent paper colour, including a custom RGB colour, and one of nine canvas layouts. Use **Apply colour** to save the colour or **Default paper** to follow the theme.
+Open **… > Page colour and template** to choose an independent paper colour, including a custom RGB colour, and use **Canvas layout** in the same panel to choose one of nine layouts. Use **Apply colour** to save the colour or **Default paper** to follow the theme.
 
 ## Colours for notebooks and sections
 
