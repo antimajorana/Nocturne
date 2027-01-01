@@ -4,7 +4,7 @@ use nocturne_store::Settings;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-const KEY: &str = "ui.folio";
+pub(crate) const KEY: &str = "ui.folio";
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Corner {

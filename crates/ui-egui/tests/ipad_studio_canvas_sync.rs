@@ -1026,6 +1026,13 @@ fn page_menu_keeps_everyday_actions_in_view_and_separates_layout_controls() {
         assert!(h.query_by_label("Canvas layout").is_none());
         click_label(&mut h, "View");
         assert!(h.query_by_label("Move page").is_none());
+        for label in ["Canvas layout", "Theme", "Tool settings"] {
+            assert!(h.query_by_label(label).is_none(), "{label} has one home in the menu");
+        }
+        click_label(&mut h, "Page");
+        click_label(&mut h, "Page colour and template");
+        click_label(&mut h, "Canvas layout");
+        click_label(&mut h, "Back");
         click_label(&mut h, "Canvas layout");
         click_label(&mut h, "Portrait pages");
         assert_eq!(nocturne_store::page::canvas_layout(&page).expect("stored layout"), nocturne_store::page::CanvasLayout::Portrait);

@@ -842,3 +842,46 @@
 @id	ui.library.page_actions	{title} पेज की कार्रवाइयाँ
 @id	ui.deleted_pages	हटाए गए पेज
 @id	ui.no_deleted_pages	कोई पेज हटाया नहीं गया है।
+@id	ui.settings	सेटिंग्स
+@id	ui.folio.reading	पठन और सुलभता
+@id	ui.folio.workspace_layout	कार्यस्थान लेआउट
+@id	ui.folio.quick_actions	हेडर की त्वरित कार्रवाइयाँ
+@id	ui.folio.paper	PDF का रूप
+@id	ui.tool_settings	टूल सेटिंग्स
+@id	ui.folio.general_settings	सामान्य सेटिंग्स
+@id	ui.beta.help	मदद और फ़ीडबैक
+@id	ui.folio.search_settings	सेटिंग्स खोजें
+@id	ui.folio.no_matches	कोई परिणाम नहीं
+@id	ui.library_clear_search	खोज साफ़ करें
+@id	ui.save	सहेजें
+@id	ui.beta.updates	अपडेट
+@id	ui.draw_with_finger	उंगली से ड्रॉ करें
+@id	ui.fit_all_content	सारी सामग्री फ़िट करें
+@id	ui.folio.adaptive	पढ़ते या लिखते समय हेडर शांत रखें
+@id	ui.folio.auto	स्वचालित
+@id	ui.folio.energy	बैटरी बचाएँ
+@id	ui.folio.header	पेज नियंत्रण
+@id	ui.folio.landscape	लैंडस्केप
+@id	ui.folio.language	भाषा
+@id	ui.folio.links	लिंक खोलने से पहले पूर्वावलोकन
+@id	ui.folio.motion	गति कम करें
+@id	ui.folio.night	रात
+@id	ui.folio.notebook_safety	नोटबुक सुरक्षा
+@id	ui.folio.opaque	पारदर्शिता कम करें
+@id	ui.folio.original	मूल
+@id	ui.folio.pen_dock	पेन डॉक
+@id	ui.folio.portrait	पोर्ट्रेट
+@id	ui.folio.reset	लेआउट रीसेट करें
+@id	ui.folio.split_view	स्प्लिट व्यू / संकरी विंडो
+@id	ui.folio.warm	गर्म
+@id	ui.folio.zoom	ज़ूम करने के लिए खाली कागज़ पर दो बार टैप करें
+@id	ui.hold_to_straighten	रेखा या वर्ग सीधा करने के लिए 2 सेकंड रोकें
+@id	ui.minimap	मानचित्र
+@id	ui.ocr_recognition_heading	हस्तलेखन और समीकरण पहचान
+@id	ui.pens_and_colours	पेन और रंग
+@id	ui.writing_gestures	लेखन और जेस्चर
+@id	ui.folio.tl	ऊपर बाएँ
+@id	ui.folio.tr	ऊपर दाएँ
+@id	ui.folio.bl	नीचे बाएँ
+@id	ui.folio.br	नीचे दाएँ
+@id	ui.folio.backup	अंतिम सत्यापित बैकअप

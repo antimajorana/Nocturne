@@ -469,16 +469,34 @@ impl Session {
     }
 
     pub fn use_floating_pencils(&mut self) {
-        self.dock_chosen = false;
-        self.studio_options.toolbar_dock = ToolbarDock::default();
-        let _ = self.settings.set(StudioOptions::TOOLBAR_DOCK_KEY, "floating");
+        let _ = self.save_pencil_placement(None);
     }
 
     /// Moves the Tablet Studio tool bar to an edge of the page view, and remembers it.
     pub fn set_toolbar_dock(&mut self, dock: ToolbarDock) {
-        self.dock_chosen = true;
-        self.studio_options.toolbar_dock = dock;
-        let _ = self.settings.set(StudioOptions::TOOLBAR_DOCK_KEY, dock.id());
+        let _ = self.save_pencil_placement(Some(dock));
+    }
+
+    /// Save a global placement and discard obsolete per-layout pen overrides together.
+    pub(crate) fn save_pencil_placement(&mut self, dock: Option<ToolbarDock>) -> Result<(), StoreError> {
+        let edge = dock.map_or("floating", ToolbarDock::id);
+        if let Some(raw) = self.settings.get(crate::folio::KEY) {
+            let mut value: serde_json::Value = serde_json::from_str(&raw).map_err(|error| StoreError::invalid(error.to_string()))?;
+            let object = value.as_object_mut().ok_or_else(|| StoreError::invalid("invalid Folio preferences"))?;
+            if let Some(layouts) = object.get_mut("layouts") {
+                let layouts = layouts.as_array_mut().ok_or_else(|| StoreError::invalid("invalid Folio layout profiles"))?;
+                for layout in layouts {
+                    layout.as_object_mut().ok_or_else(|| StoreError::invalid("invalid Folio layout profile"))?.remove("pens");
+                }
+            }
+            let folio_json = value.to_string();
+            self.settings.set_many(&[(StudioOptions::TOOLBAR_DOCK_KEY, edge), (crate::folio::KEY, &folio_json)])?;
+        } else {
+            self.settings.set(StudioOptions::TOOLBAR_DOCK_KEY, edge)?;
+        }
+        self.dock_chosen = dock.is_some();
+        self.studio_options.toolbar_dock = dock.unwrap_or_default();
+        Ok(())
     }
 
     /// Sets which tools the Tablet Studio tool bar shows and in what order, and remembers it.

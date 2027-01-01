@@ -135,12 +135,12 @@ pub fn header(ui: &mut Ui, title: &str, closable: bool, t: &Tokens) -> bool {
     ui.horizontal(|ui| {
         let close_reserve = if closable { 44.0 + ui.spacing().item_spacing.x } else { 0.0 };
         let title_w = (ui.available_width() - close_reserve).max(80.0);
-        ui.allocate_ui_with_layout(vec2(title_w, 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        ui.allocate_ui_with_layout(vec2(title_w, if closable { 44. } else { 28. }), egui::Layout::left_to_right(egui::Align::Center), |ui| {
             ui.add(egui::Label::new(RichText::new(title).strong().size(17.0).color(t.strong)).wrap());
         });
         if closable {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if close_button(ui, t).clicked() {
+                if dismiss_button(ui, crate::tl_id!("ui.close"), t).clicked() {
                     close_clicked = true;
                 }
             });
@@ -160,7 +160,8 @@ pub fn hairline(ui: &mut Ui, t: &Tokens) {
     ui.painter().hline(rect.min.x..=rect.max.x, y, Stroke::new(1.0, t.border_subtle));
 }
 
-fn close_button(ui: &mut Ui, t: &Tokens) -> Response {
+// i18n-ui-text: label
+pub(crate) fn dismiss_button(ui: &mut Ui, label: &str, t: &Tokens) -> Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(44.0, 44.0), Sense::click());
     let hovered = resp.hovered() || resp.is_pointer_button_down_on();
     let painter = ui.painter();
@@ -177,10 +178,8 @@ fn close_button(ui: &mut Ui, t: &Tokens) -> Response {
     let stroke = Stroke::new(1.6, glyph_color);
     painter.line_segment([pos2(c.x - r, c.y - r), pos2(c.x + r, c.y + r)], stroke);
     painter.line_segment([pos2(c.x + r, c.y - r), pos2(c.x - r, c.y + r)], stroke);
-    let close_label = crate::tl_id!("ui.close").to_string();
-    let label_for_info = close_label.clone();
-    resp.widget_info(move || egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label_for_info.clone()));
-    resp.on_hover_text(close_label)
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(label)
 }
 
 /// Styled modal button with normal, hover, pressed, disabled, and keyboard-focus ring states.

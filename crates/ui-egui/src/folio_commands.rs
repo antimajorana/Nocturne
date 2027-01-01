@@ -3,8 +3,9 @@ use super::{folio::search_matches, ribbon::Act};
 use crate::{ribbon::Pointer, theme::Tokens, tl_id};
 use egui::{Ui, vec2};
 
-pub(super) fn catalogue(ui: &mut Ui, query: &str, page: bool, editable: bool, source: bool, tokens: &Tokens) -> Option<Act> {
+pub(super) fn catalogue(ui: &mut Ui, query: &str, page: bool, editable: bool, source: bool, map_visible: bool, tokens: &Tokens) -> Option<Act> {
     let source_label = if source { tl_id!("ui.hide_the_page_source") } else { tl_id!("ui.show_the_page_source") };
+    let map_label = if map_visible { tl_id!("ui.canvas_hide_map") } else { tl_id!("ui.show_minimap") };
     let actions = [
         (tl_id!("ui.settings"), "View", Act::Options, true),
         (tl_id!("ui.research.math_symbols"), "Insert", Act::MathSymbols, editable),
@@ -37,14 +38,19 @@ pub(super) fn catalogue(ui: &mut Ui, query: &str, page: bool, editable: bool, so
         (tl_id!("ui.page_width"), "View", Act::PageWidth, page && !source),
         (tl_id!("ui.zoom_in"), "View", Act::Zoom(1), page && !source),
         (tl_id!("ui.zoom_out"), "View", Act::Zoom(-1), page && !source),
-        (tl_id!("ui.show_minimap"), "View", Act::ToggleMinimap, page && !source),
+        (map_label, "View", Act::ToggleMinimap, page && !source),
         (source_label, "View", Act::ToggleSource, page),
     ];
     let mut result = None;
     let mut matched = false;
     for (label, category, action, available) in actions {
         let translated = crate::tl!(category);
-        let alias = if matches!(action, Act::Options) { tl_id!("ui.folio.settings") } else { "" };
+        let alias = match action {
+            Act::Options => tl_id!("ui.folio.settings"),
+            Act::ToggleMinimap => tl_id!("ui.toggle_minimap"),
+            Act::ToggleToolSettings => tl_id!("ui.floating_pencils"),
+            _ => "",
+        };
         if available && search_matches(query, &[label, translated, alias]) {
             matched = true;
             let title = label.replace('\n', " ");

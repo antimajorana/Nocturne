@@ -125,7 +125,7 @@ pub struct StudioTopBarOut {
 pub(crate) fn paint_studio_btn_chrome(ui: &Ui, rect: Rect, resp: &egui::Response, active: bool, enabled: bool, t: &Tokens) {
     let pressed = enabled && resp.is_pointer_button_down_on();
     let hovered = enabled && resp.hovered();
-    let r = CornerRadius::same(if rect.width() <= STUDIO_TARGET { 22 } else { RADIUS_POPUP });
+    let r = CornerRadius::same(t.radius(if rect.width() <= STUDIO_TARGET { 22 } else { RADIUS_POPUP }));
     if pressed {
         ui.painter().rect_filled(rect, r, t.row_selected);
         ui.painter().rect_stroke(rect, r, Stroke::new(1.5, t.accent), StrokeKind::Inside);
@@ -137,7 +137,7 @@ pub(crate) fn paint_studio_btn_chrome(ui: &Ui, rect: Rect, resp: &egui::Response
         ui.painter().rect_stroke(rect, r, Stroke::new(1.0, t.border_subtle), StrokeKind::Inside);
     }
     if enabled && resp.has_focus() {
-        ui.painter().rect_stroke(rect.expand(1.5), CornerRadius::same(RADIUS_POPUP + 2), Stroke::new(2.0, t.accent), StrokeKind::Outside);
+        ui.painter().rect_stroke(rect.shrink(1.0), r, Stroke::new(2.0, t.accent_text), StrokeKind::Inside);
     }
 }
 
@@ -256,7 +256,7 @@ fn row(ui: &mut Ui, icon: Icon, label: &str, t: &Tokens) -> bool {
 }
 
 // i18n-ui-text: label
-fn button_row(ui: &mut Ui, icon: Icon, label: &str, t: &Tokens, more: bool) -> bool {
+pub(crate) fn button_row(ui: &mut Ui, icon: Icon, label: &str, t: &Tokens, more: bool) -> bool {
     let width = ui.available_width();
     let text = ui.painter().layout(label.to_owned(), egui::FontId::proportional(16.0), t.text, width - if more { 69.0 } else { 49.0 });
     let (rect, r) = ui.allocate_exact_size(vec2(width, STUDIO_TARGET.max(text.size().y + 10.0)), Sense::click());

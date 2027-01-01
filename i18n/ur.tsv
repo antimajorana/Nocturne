@@ -842,3 +842,46 @@
 @id	ui.library.page_actions	{title} کے لیے صفحے کے اختیارات
 @id	ui.deleted_pages	حذف شدہ صفحات
 @id	ui.no_deleted_pages	کوئی صفحہ حذف نہیں ہوا۔
+@id	ui.settings	ترتیبات
+@id	ui.folio.reading	مطالعہ اور رسائی
+@id	ui.folio.workspace_layout	کام کی جگہ کی ترتیب
+@id	ui.folio.quick_actions	سرخی کے فوری اعمال
+@id	ui.folio.paper	PDF کی ظاہری شکل
+@id	ui.tool_settings	آلات کی ترتیبات
+@id	ui.folio.general_settings	عمومی ترتیبات
+@id	ui.beta.help	مدد اور رائے
+@id	ui.folio.search_settings	ترتیبات تلاش کریں
+@id	ui.folio.no_matches	کوئی نتیجہ نہیں ملا
+@id	ui.library_clear_search	تلاش صاف کریں
+@id	ui.save	محفوظ کریں
+@id	ui.beta.updates	اپ ڈیٹس
+@id	ui.draw_with_finger	انگلی سے ڈرائنگ
+@id	ui.fit_all_content	تمام مواد فٹ کریں
+@id	ui.folio.adaptive	پڑھتے یا لکھتے وقت سرخی مدھم رکھیں
+@id	ui.folio.auto	خودکار
+@id	ui.folio.energy	بیٹری بچائیں
+@id	ui.folio.header	صفحے کے کنٹرول
+@id	ui.folio.landscape	افقی
+@id	ui.folio.language	زبان
+@id	ui.folio.links	کھولنے سے پہلے روابط کا پیش نظارہ
+@id	ui.folio.motion	حرکت کم کریں
+@id	ui.folio.night	رات
+@id	ui.folio.notebook_safety	نوٹ بک کی حفاظت
+@id	ui.folio.opaque	شفافیت کم کریں
+@id	ui.folio.original	اصل
+@id	ui.folio.pen_dock	قلموں کی پٹی
+@id	ui.folio.portrait	عمودی
+@id	ui.folio.reset	ترتیب دوبارہ مقرر کریں
+@id	ui.folio.split_view	تقسیم شدہ منظر / تنگ ونڈو
+@id	ui.folio.warm	گرم
+@id	ui.folio.zoom	زوم کے لیے خالی کاغذ پر دو بار ٹیپ کریں
+@id	ui.hold_to_straighten	لکیر یا مربع درست کرنے کے لیے 2 سیکنڈ تھامیں
+@id	ui.minimap	نقشہ
+@id	ui.ocr_recognition_heading	دستخطی تحریر اور مساوات کی شناخت
+@id	ui.pens_and_colours	قلم اور رنگ
+@id	ui.writing_gestures	تحریر اور اشارے
+@id	ui.folio.tl	اوپر بائیں
+@id	ui.folio.tr	اوپر دائیں
+@id	ui.folio.bl	نیچے بائیں
+@id	ui.folio.br	نیچے دائیں
+@id	ui.folio.backup	آخری تصدیق شدہ بیک اپ

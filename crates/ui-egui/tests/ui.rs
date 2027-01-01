@@ -2381,10 +2381,17 @@ fn picking_a_swatch_changes_the_theme_and_is_remembered() {
     h.run();
     h.get_by_label("Theme: Light Default").click();
     h.run();
+    h.get_by_label("Theme Light Green").click();
+    h.run();
+    assert_eq!(h.state().theme(), Theme { mode: Mode::Light, accent: Accent::Green });
     h.get_by_label("Theme Dark Purple").click();
     h.run();
     assert_eq!(h.state().theme(), Theme { mode: Mode::Dark, accent: Accent::Purple });
     assert_eq!(h.state().mode_pref(), ModePref::Dark);
+    assert!(h.query_by_label("Theme Dark Purple").is_some(), "the popup stays open for comparison");
+    h.key_press(egui::Key::Escape);
+    settle(&mut h);
+    assert!(h.query_by_label("Theme Dark Purple").is_none(), "Escape closes the popup");
     drop(h);
     let again = NocturneApp::new(session(&t));
     assert_eq!(again.mode_pref(), ModePref::Dark, "a new window starts in the saved theme");
@@ -2435,7 +2442,7 @@ fn a_swatch_overrides_the_system_mode() {
 /// swatch there changes the theme.
 #[test]
 fn the_ribbon_theme_button_opens_the_chooser() {
-    let (_t, app, _s) = sample_app("ui-ribbon-theme");
+    let (t, app, _s) = sample_app("ui-ribbon-theme");
     let mut h = harness(app, LIGHT);
     h.run();
     // Appearance is the last group of the View tab, so in a narrow window it is past the
@@ -2452,7 +2459,42 @@ fn the_ribbon_theme_button_opens_the_chooser() {
     h.get_by_label("Theme Dark Green").click();
     h.run();
     assert_eq!(h.state().theme(), Theme { mode: Mode::Dark, accent: Accent::Green });
+    h.get_by_label("Theme Light Notion").click();
+    h.run();
+    assert_eq!(h.state().theme(), Theme { mode: Mode::Light, accent: Accent::Notion });
+    let label = "Follow the system light or dark setting";
+    let switch = h.get_by_role_and_label(egui::accesskit::Role::Switch, label);
+    assert!(switch.rect().height() >= 44.0);
+    switch.click();
+    h.run();
+    h.step();
+    assert_eq!(h.state().mode_pref(), ModePref::System);
+    assert_eq!(h.state().theme().accent, Accent::Notion);
+    let settings = Settings::at(t.path().join("settings.toml"));
+    assert_eq!(settings.get("theme_mode").as_deref(), Some("system"));
+    assert_eq!(settings.get("theme_accent").as_deref(), Some("notion"));
+    let followed = h.state().theme();
+    h.get_by_role_and_label(egui::accesskit::Role::Switch, label).click();
+    h.run();
+    assert_eq!(h.state().theme(), followed);
+    assert_eq!(settings.get("theme_mode").as_deref(), Some(followed.mode.id()));
     review(&mut h, "ribbon_theme");
+    assert_eq!(h.query_all_by_label("Close").count(), 1, "the chooser only has its header close button");
+    h.get_by_label("Close").click();
+    settle(&mut h);
+    assert!(h.query_by_label("Theme Dark Green").is_none(), "the header button closes the chooser");
+    h.get_by_label("Theme").click();
+    h.run();
+    assert!(h.query_by_label("Theme Dark Green").is_some(), "the chooser reopened");
+    h.key_press(egui::Key::Escape);
+    settle(&mut h);
+    assert!(h.query_by_label("Theme Dark Green").is_none(), "Escape closes the chooser");
+    h.get_by_label("Theme").click();
+    h.run();
+    assert!(h.state_mut().system_back(), "Android Back dismisses the chooser first");
+    settle(&mut h);
+    assert!(h.query_by_label("Theme Dark Green").is_none());
+    assert!(h.query_by_label("Theme").is_some(), "the underlying commands stay open");
 }
 
 /// The Draw tab end to end: pick a pen off the rack, write on the page itself, and the

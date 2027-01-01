@@ -842,3 +842,46 @@
 @id	ui.library.page_actions	Действия для {title}
 @id	ui.deleted_pages	Удалённые страницы
 @id	ui.no_deleted_pages	Нет удалённых страниц.
+@id	ui.settings	Настройки
+@id	ui.folio.reading	Чтение и специальные возможности
+@id	ui.folio.workspace_layout	Расположение рабочего пространства
+@id	ui.folio.quick_actions	Быстрые действия в заголовке
+@id	ui.folio.paper	Внешний вид PDF
+@id	ui.tool_settings	Настройки инструментов
+@id	ui.folio.general_settings	Общие настройки
+@id	ui.beta.help	Помощь и обратная связь
+@id	ui.folio.search_settings	Поиск настроек
+@id	ui.folio.no_matches	Ничего не найдено
+@id	ui.library_clear_search	Очистить поиск
+@id	ui.save	Сохранить
+@id	ui.beta.updates	Обновления
+@id	ui.draw_with_finger	Рисовать пальцем
+@id	ui.fit_all_content	Уместить всё содержимое
+@id	ui.folio.adaptive	Приглушать заголовок при чтении или письме
+@id	ui.folio.auto	Автоматически
+@id	ui.folio.energy	Экономить заряд
+@id	ui.folio.header	Элементы управления страницей
+@id	ui.folio.landscape	Альбомная
+@id	ui.folio.language	Язык
+@id	ui.folio.links	Предпросмотр ссылок перед открытием
+@id	ui.folio.motion	Уменьшить движение
+@id	ui.folio.night	Ночь
+@id	ui.folio.notebook_safety	Безопасность блокнота
+@id	ui.folio.opaque	Уменьшить прозрачность
+@id	ui.folio.original	Оригинал
+@id	ui.folio.pen_dock	Панель перьев
+@id	ui.folio.portrait	Книжная
+@id	ui.folio.reset	Сбросить расположение
+@id	ui.folio.split_view	Разделённый вид / узкое окно
+@id	ui.folio.warm	Тёплый
+@id	ui.folio.zoom	Дважды коснитесь пустой страницы для масштабирования
+@id	ui.hold_to_straighten	Удерживайте 2 секунды, чтобы выровнять линию или квадрат
+@id	ui.minimap	Карта
+@id	ui.ocr_recognition_heading	Распознавание рукописного текста и уравнений
+@id	ui.pens_and_colours	Перо и цвета
+@id	ui.writing_gestures	Письмо и жесты
+@id	ui.folio.tl	Сверху слева
+@id	ui.folio.tr	Сверху справа
+@id	ui.folio.bl	Снизу слева
+@id	ui.folio.br	Снизу справа
+@id	ui.folio.backup	Последняя проверенная резервная копия

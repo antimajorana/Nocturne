@@ -796,12 +796,12 @@ fn ui_writing_options(s: &mut Session, p: &Params) -> Result<Output, EngineError
 
 fn ui_toolbar_dock(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
     if p.get("edge").map(String::as_str) == Some("floating") {
-        s.use_floating_pencils();
+        s.save_pencil_placement(None)?;
         return Ok(Output::Json(serde_json::json!({ "toolbar_dock": "floating" })));
     }
     let bad = || EngineError::BadParam("edge must be floating, bottom, top, left, or right".into());
     let dock = p.get("edge").and_then(|raw| crate::ToolbarDock::parse(raw)).ok_or_else(bad)?;
-    s.set_toolbar_dock(dock);
+    s.save_pencil_placement(Some(dock))?;
     Ok(Output::Json(serde_json::json!({ "toolbar_dock": dock.id() })))
 }
 
@@ -1612,7 +1612,7 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
     },
     CommandSpec {
         id: "ui.toolbar_dock",
-        label: "Move the Tablet Studio tool bar to an edge",
+        label: "Use the floating pencil case or dock it to one edge across all window layouts",
         params: "edge: floating, bottom, top, left, or right",
         changes_tree: false,
         run: ui_toolbar_dock,
@@ -2148,6 +2148,44 @@ mod tests {
         assert!(s.run("page.paper", &p(&[("path", page), ("color", "#AABBCC"), ("rules", "invalid")])).is_err());
         assert_eq!(text_of(s.run("page.paper", &get).expect("loaded")), "dots #02F0AB gray");
         assert_eq!(text_of(s.run("page.paper", &p(&[("path", page), ("color", "none")])).expect("reset")), "dots none gray");
+    }
+
+    #[test]
+    fn pencil_placement_clears_legacy_edges_atomically_and_preserves_other_options() {
+        use crate::folio::{Corner, DockEdge, FolioOptions};
+        let temp = TempDir::new("pencil-placement-profiles");
+        let mut s = session(&temp);
+        let mut folio = FolioOptions::default();
+        folio.layouts[0].pens = Some(DockEdge::Left);
+        folio.layouts[1].pens = Some(DockEdge::Right);
+        folio.layouts[2].pens = Some(DockEdge::Top);
+        folio.layouts[1].header = Some(Corner::BottomLeft);
+        s.run("ui.folio", &folio.params()).expect("legacy layout");
+        s.settings.set("left_handed", "true").expect("handedness");
+        s.settings.set("tablet_tools_minimized", "false").expect("expanded");
+        s.run("ui.toolbar_dock", &p(&[("edge", "floating")])).expect("floating");
+        assert!(!s.has_docked_tools());
+        let loaded = FolioOptions::load(&s.settings);
+        assert!(loaded.layouts.iter().all(|layout| layout.pens.is_none()));
+        assert_eq!(loaded.layouts[1].header, Some(Corner::BottomLeft));
+        let reopened = session(&temp);
+        assert!(!reopened.has_docked_tools());
+        assert!(reopened.studio_options().left_handed);
+        assert_eq!(reopened.settings.get("tablet_tools_minimized").as_deref(), Some("false"));
+        s.run("ui.toolbar_dock", &p(&[("edge", "left")])).expect("dock");
+        let reopened = session(&temp);
+        assert!(reopened.has_docked_tools());
+        assert_eq!(reopened.studio_options().toolbar_dock, crate::ToolbarDock::Left);
+    }
+
+    #[test]
+    fn pencil_placement_write_failure_keeps_live_state_unchanged() {
+        let temp = TempDir::new("pencil-placement-write-failure");
+        let settings_path = temp.path().join("unwritable-settings");
+        std::fs::create_dir(&settings_path).expect("directory in place of settings file");
+        let mut s = Session::new(&temp.path().join("notebooks"), Settings::at(settings_path)).expect("session");
+        assert!(s.run("ui.toolbar_dock", &p(&[("edge", "left")])).is_err());
+        assert!(!s.has_docked_tools());
     }
 
     #[test]

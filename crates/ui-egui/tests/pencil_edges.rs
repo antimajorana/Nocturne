@@ -193,3 +193,45 @@ fn pencil_case_moves_folds_and_relaunches_on_ipad() {
 fn pencil_case_moves_folds_and_relaunches_at_phone_width() {
     round_trip(vec2(390.0, 844.0));
 }
+
+#[test]
+fn choosing_floating_in_tool_settings_clears_legacy_edges_and_survives_relaunch() {
+    use nocturne_engine::folio::{Corner, DockEdge, FolioOptions};
+    let tmp = TempDir::new("pencil-floating-after-docked");
+    let page = make_page(&tmp);
+    let mut setup = session(&tmp);
+    let mut options = FolioOptions::default();
+    options.layouts[0].pens = Some(DockEdge::Left);
+    options.layouts[1].pens = Some(DockEdge::Right);
+    options.layouts[2].pens = Some(DockEdge::Top);
+    options.layouts[1].header = Some(Corner::BottomLeft);
+    setup.run("ui.folio", &options.params()).expect("legacy layout profiles");
+    setup.run("ui.toolbar_dock", &[("edge".into(), "right".into())].into_iter().collect()).expect("dock");
+    // Simulate older installations with saved profile-specific edges.
+    setup.run("ui.folio", &options.params()).expect("restore legacy overrides");
+    settings(&tmp).set("left_handed", "true").expect("left handed");
+    settings(&tmp).set("tablet_tools_minimized", "false").expect("expanded");
+    drop(setup);
+
+    let mut h = launch(&tmp, &page, vec2(1180.0, 820.0));
+    assert!(h.state().session().has_docked_tools());
+    tap(&mut h, "Tool settings");
+    tap(&mut h, "Floating");
+    assert!(!h.state().session().has_docked_tools());
+    let saved = FolioOptions::load(&settings(&tmp));
+    assert!(saved.layouts.iter().all(|layout| layout.pens.is_none()));
+    assert_eq!(saved.layouts[1].header, Some(Corner::BottomLeft));
+    assert!(h.state().session().studio_options().left_handed);
+    assert_eq!(settings(&tmp).get("tablet_tools_minimized").as_deref(), Some("false"));
+    tap(&mut h, "Close");
+    assert!(h.query_by_label("More drawing tools").is_some(), "expanded floating case is visible");
+    h.set_size(vec2(820.0, 1180.0));
+    h.run_steps(5);
+    assert!(h.query_by_label("More drawing tools").is_some(), "the portrait profile remains floating");
+    drop(h);
+
+    let h = launch(&tmp, &page, vec2(1180.0, 820.0));
+    assert!(!h.state().session().has_docked_tools());
+    assert!(h.state().session().studio_options().left_handed);
+    assert!(h.query_by_label("More drawing tools").is_some(), "the expanded floating case survives restart");
+}

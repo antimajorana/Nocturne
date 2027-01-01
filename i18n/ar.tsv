@@ -842,3 +842,46 @@
 @id	ui.library.page_actions	إجراءات الصفحة {title}
 @id	ui.deleted_pages	الصفحات المحذوفة
 @id	ui.no_deleted_pages	لا توجد صفحات محذوفة.
+@id	ui.settings	الإعدادات
+@id	ui.folio.reading	القراءة وإمكانية الوصول
+@id	ui.folio.workspace_layout	تخطيط مساحة العمل
+@id	ui.folio.quick_actions	إجراءات الرأس السريعة
+@id	ui.folio.paper	مظهر PDF
+@id	ui.tool_settings	إعدادات الأدوات
+@id	ui.folio.general_settings	الإعدادات العامة
+@id	ui.beta.help	المساعدة والملاحظات
+@id	ui.folio.search_settings	البحث في الإعدادات
+@id	ui.folio.no_matches	لا توجد نتائج
+@id	ui.library_clear_search	مسح البحث
+@id	ui.save	حفظ
+@id	ui.beta.updates	التحديثات
+@id	ui.draw_with_finger	الرسم بالإصبع
+@id	ui.fit_all_content	ملاءمة كل المحتوى
+@id	ui.folio.adaptive	تهدئة الرأس أثناء القراءة أو الكتابة
+@id	ui.folio.auto	تلقائي
+@id	ui.folio.energy	توفير البطارية
+@id	ui.folio.header	عناصر التحكم بالصفحة
+@id	ui.folio.landscape	أفقي
+@id	ui.folio.language	اللغة
+@id	ui.folio.links	معاينة الروابط قبل فتحها
+@id	ui.folio.motion	تقليل الحركة
+@id	ui.folio.night	ليلي
+@id	ui.folio.notebook_safety	أمان دفتر الملاحظات
+@id	ui.folio.opaque	تقليل الشفافية
+@id	ui.folio.original	الأصلي
+@id	ui.folio.pen_dock	شريط الأقلام
+@id	ui.folio.portrait	عمودي
+@id	ui.folio.reset	إعادة تعيين التخطيط
+@id	ui.folio.split_view	العرض المنقسم / نافذة ضيقة
+@id	ui.folio.warm	دافئ
+@id	ui.folio.zoom	انقر مرتين على مساحة فارغة للتكبير
+@id	ui.hold_to_straighten	استمر ثانيتين لتسوية خط أو مربع
+@id	ui.minimap	الخريطة
+@id	ui.ocr_recognition_heading	التعرف على الكتابة اليدوية والمعادلات
+@id	ui.pens_and_colours	الأقلام والألوان
+@id	ui.writing_gestures	الكتابة والإيماءات
+@id	ui.folio.tl	أعلى اليسار
+@id	ui.folio.tr	أعلى اليمين
+@id	ui.folio.bl	أسفل اليسار
+@id	ui.folio.br	أسفل اليمين
+@id	ui.folio.backup	آخر نسخة احتياطية تم التحقق منها

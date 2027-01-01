@@ -29,7 +29,7 @@ pub(super) fn popup(ui: &Ui, more: &egui::Response, left: f32, input: &StudioTop
         .fill(if panel == Panel::Template { t.panel } else { t.surface_elevated })
         .inner_margin(10)
         .stroke((1.0, crate::theme::mix(t.surface_elevated, t.border_subtle, 0.7)))
-        .corner_radius(22)
+        .corner_radius(t.radius(20))
         .shadow(t.shadow_floating());
     egui::Popup::from_toggle_button_response(more)
         .at_position(pos2(
@@ -68,7 +68,7 @@ pub(super) fn popup(ui: &Ui, more: &egui::Response, left: f32, input: &StudioTop
                     Panel::Recents => recents(ui, input, out, t),
                     Panel::Layout => crate::ribbon::canvas_layout_choices(ui, input.view.canvas_layout, &mut out.acts),
                     Panel::Page => page(ui, input, out, &mut panel, t),
-                    Panel::View => view(ui, input, out, &mut panel, t),
+                    Panel::View => view(ui, input, out, t),
                 }
                 if !fixed && root {
                     menu_footer(ui, out, t);
@@ -88,7 +88,7 @@ fn section_header(ui: &mut Ui, panel: &mut Panel, t: &Tokens) {
     let width = ui.available_width();
     if matches!(panel, Panel::Page | Panel::View) {
         let tray = Rect::from_min_size(ui.cursor().min, vec2(width, STUDIO_TARGET));
-        ui.painter().rect_filled(tray, 14, t.faint);
+        ui.painter().rect_filled(tray, t.radius(14), t.faint);
         ui.horizontal(|ui| {
             for (target, label) in [(Panel::Page, crate::tl_id!("ui.page")), (Panel::View, crate::tl_id!("ui.view"))] {
                 let active = *panel == target;
@@ -110,7 +110,7 @@ fn section_header(ui: &mut Ui, panel: &mut Panel, t: &Tokens) {
                 } else {
                     t.faint
                 };
-                ui.painter().rect(r.shrink(3.0), 11, fill, edge, StrokeKind::Inside);
+                ui.painter().rect(r.shrink(3.0), t.radius(11), fill, edge, StrokeKind::Inside);
                 ui.painter_at(r).text(
                     r.center(),
                     Align2::CENTER_CENTER,
@@ -127,16 +127,14 @@ fn section_header(ui: &mut Ui, panel: &mut Panel, t: &Tokens) {
         return;
     }
     let (parent, title) = match panel {
-        Panel::Layout => {
-            (ui.ctx().data(|d| d.get_temp::<Panel>(Id::new("canvas-layout-parent"))).unwrap_or(Panel::View), crate::tl_id!("ui.canvas_layout"))
-        }
+        Panel::Layout => (Panel::Template, crate::tl_id!("ui.canvas_layout")),
         Panel::CustomColour => (Panel::Template, crate::tl_id!("ui.paper_custom_colour")),
         Panel::Template => (Panel::Page, crate::tl_id!("ui.paper_title")),
         Panel::Safety => (Panel::Page, crate::tl_id!("ui.folio.notebook_safety")),
         _ => (Panel::Page, crate::tl_id!("ui.recent_pages")),
     };
     ui.horizontal(|ui| {
-        let back = if parent == Panel::View { crate::tl_id!("ui.view") } else { crate::tl_id!("ui.canvas_back") };
+        let back = if parent == Panel::Template { crate::tl_id!("ui.back") } else { crate::tl_id!("ui.canvas_back") };
         if studio_navigation_btn(ui, false, false, true, back, t).clicked() {
             *panel = parent;
         }
@@ -171,7 +169,7 @@ fn page(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, pane
         *panel = Panel::Recents;
     }
     if input.view.has_page {
-        if row(ui, Icon::PageStack, crate::tl_id!("ui.page_move.title"), t) {
+        if row(ui, Icon::MovePage, crate::tl_id!("ui.page_move.title"), t) {
             out.move_page = true;
             ui.close();
         }
@@ -189,7 +187,7 @@ fn page(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, pane
                 out.bookmarks = true;
                 ui.close();
             }
-            if row(ui, Icon::PageStack, crate::tl_id!("ui.paper.study_mode"), t) {
+            if row(ui, Icon::Study, crate::tl_id!("ui.paper.study_mode"), t) {
                 out.acts.push(Act::Study);
                 ui.close();
             }
@@ -199,7 +197,7 @@ fn page(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, pane
             }
         }
     }
-    if button_row(ui, Icon::Notebook, crate::tl_id!("ui.folio.notebook_safety"), t, true) {
+    if button_row(ui, Icon::Safety, crate::tl_id!("ui.folio.notebook_safety"), t, true) {
         *panel = Panel::Safety;
     }
     if row(ui, Icon::RecycleBin, crate::tl_id!("ui.deleted_pages"), t) {
@@ -249,7 +247,7 @@ fn safety(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, t:
     }
 }
 
-fn view(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, panel: &mut Panel, t: &Tokens) {
+fn view(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, t: &Tokens) {
     if input.view.has_page && !input.show_source {
         ui.horizontal(|ui| {
             if studio_icon_btn(ui, Icon::Minus, false, true, crate::tl_id!("ui.zoom_out"), t).clicked() {
@@ -294,15 +292,7 @@ fn view(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, pane
             out.acts.push(Act::PageWidth);
             ui.close();
         }
-        if button_row(ui, Icon::Page, crate::tl_id!("ui.canvas_layout"), t, true) {
-            ui.ctx().data_mut(|d| d.insert_temp(Id::new("canvas-layout-parent"), Panel::View));
-            *panel = Panel::Layout;
-        }
         ui.separator();
-        if row(ui, Icon::Ruler, crate::tl_id!("ui.tool_settings"), t) {
-            out.acts.push(Act::ToggleToolSettings);
-            ui.close();
-        }
         if row(ui, Icon::Code, crate::tl_id!("ui.show_the_page_source"), t) {
             out.acts.push(Act::ToggleSource);
             ui.close();
@@ -312,10 +302,6 @@ fn view(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, pane
             out.acts.push(Act::ToggleTabletTools);
             ui.close();
         }
-    }
-    if row(ui, Icon::Sun, crate::tl_id!("ui.theme"), t) {
-        out.acts.push(Act::OpenThemes);
-        ui.close();
     }
     if input.view.has_page && !input.show_source {
         library_choice(ui, input, out, t);
@@ -483,7 +469,6 @@ fn paper(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, pan
         *panel = Panel::CustomColour;
     }
     if button_row(ui, Icon::Page, crate::tl_id!("ui.canvas_layout"), t, true) {
-        ui.ctx().data_mut(|d| d.insert_temp(Id::new("canvas-layout-parent"), Panel::Template));
         *panel = Panel::Layout;
     }
     heading(ui, crate::tl_id!("ui.paper_lines"), t);

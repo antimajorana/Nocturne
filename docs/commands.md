@@ -714,7 +714,7 @@ Parameters:
 
 ## `ui.toolbar_dock`
 
-Move the Tablet Studio tool bar to an edge.
+Use the floating pencil case or dock it to one edge across all window layouts.
 
 Parameters:
 

@@ -1589,6 +1589,7 @@
 @id	ui.folio.edge_bottom	[[RLI]]$$$Bottom@@@[[PDI]]
 @id	ui.folio.edge_left	[[RLI]]$$$Left@@@[[PDI]]
 @id	ui.folio.edge_right	[[RLI]]$$$Right@@@[[PDI]]
+@id	ui.folio.reading	[[RLI]]$$$Reading and accessibility@@@[[PDI]]
 @id	ui.folio.general_settings	[[RLI]]$$$General settings@@@[[PDI]]
 @id	ui.folio.landscape	[[RLI]]$$$Landscape@@@[[PDI]]
 @id	ui.folio.language	[[RLI]]$$$Language@@@[[PDI]]

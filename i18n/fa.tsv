@@ -842,3 +842,46 @@
 @id	ui.library.page_actions	عملیات صفحهٔ {title}
 @id	ui.deleted_pages	صفحه‌های حذف‌شده
 @id	ui.no_deleted_pages	هیچ صفحهٔ حذف‌شده‌ای وجود ندارد.
+@id	ui.settings	تنظیمات
+@id	ui.folio.reading	خواندن و دسترس‌پذیری
+@id	ui.folio.workspace_layout	چیدمان فضای کار
+@id	ui.folio.quick_actions	عمل‌های سریع سربرگ
+@id	ui.folio.paper	ظاهر PDF
+@id	ui.tool_settings	تنظیمات ابزار
+@id	ui.folio.general_settings	تنظیمات عمومی
+@id	ui.beta.help	راهنما و بازخورد
+@id	ui.folio.search_settings	جستجوی تنظیمات
+@id	ui.folio.no_matches	نتیجه‌ای یافت نشد
+@id	ui.library_clear_search	پاک کردن جستجو
+@id	ui.save	ذخیره
+@id	ui.beta.updates	به‌روزرسانی‌ها
+@id	ui.draw_with_finger	رسم با انگشت
+@id	ui.fit_all_content	جا دادن همه محتوا
+@id	ui.folio.adaptive	کم‌رنگ کردن سربرگ هنگام خواندن یا نوشتن
+@id	ui.folio.auto	خودکار
+@id	ui.folio.energy	صرفه‌جویی در باتری
+@id	ui.folio.header	کنترل‌های صفحه
+@id	ui.folio.landscape	افقی
+@id	ui.folio.language	زبان
+@id	ui.folio.links	پیش‌نمایش پیوندها پیش از باز کردن
+@id	ui.folio.motion	کاهش حرکت
+@id	ui.folio.night	شب
+@id	ui.folio.notebook_safety	امنیت دفترچه
+@id	ui.folio.opaque	کاهش شفافیت
+@id	ui.folio.original	اصلی
+@id	ui.folio.pen_dock	نوار قلم‌ها
+@id	ui.folio.portrait	عمودی
+@id	ui.folio.reset	بازنشانی چیدمان
+@id	ui.folio.split_view	نمای تقسیم‌شده / پنجره باریک
+@id	ui.folio.warm	گرم
+@id	ui.folio.zoom	برای بزرگ‌نمایی دوبار روی کاغذ خالی بزنید
+@id	ui.hold_to_straighten	برای صاف کردن خط یا مربع ۲ ثانیه نگه دارید
+@id	ui.minimap	نقشه
+@id	ui.ocr_recognition_heading	تشخیص دست‌خط و معادله
+@id	ui.pens_and_colours	قلم‌ها و رنگ‌ها
+@id	ui.writing_gestures	نوشتن و حرکت‌ها
+@id	ui.folio.tl	بالا چپ
+@id	ui.folio.tr	بالا راست
+@id	ui.folio.bl	پایین چپ
+@id	ui.folio.br	پایین راست
+@id	ui.folio.backup	آخرین نسخه پشتیبان تأییدشده

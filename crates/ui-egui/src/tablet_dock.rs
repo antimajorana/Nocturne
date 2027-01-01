@@ -141,7 +141,7 @@ pub fn show_pencil_pill_with_history(
                                             "ui.dock_pen_slot",
                                             &[("tool", tool_label), ("colour", &colour), ("slot", &(i + 1).to_string())],
                                         );
-                                        slot.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, active, tool_label));
+                                        slot.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, active, &label));
                                         if slot.gained_focus() {
                                             slot.scroll_to_me(None);
                                         }
@@ -360,16 +360,7 @@ fn draw_tool_popovers(
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(5.0, 4.0);
                 for rgb in NIB_COLOURS {
-                    let c = shown_nib_color(rgb, t.surface_elevated);
-                    let (sw, sr) = ui.allocate_exact_size(vec2(STUDIO_TARGET, STUDIO_TARGET), Sense::click());
-                    sr.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, crate::tl_id!("ui.pen_colour")));
-                    paint_studio_btn_chrome(ui, sw, &sr, nib.colour == rgb, true, t);
-                    ui.painter().circle_filled(sw.center(), 11.0, c);
-                    ui.painter().circle_stroke(sw.center(), 11.0, Stroke::new(1.0, t.border));
-                    if nib.colour == rgb {
-                        ui.painter().circle_stroke(sw.center(), 13.5, Stroke::new(2.0, t.accent));
-                    }
-                    if sr.clicked() {
+                    if pen_colour_swatch(ui, rgb, nib.colour == rgb, t) {
                         acts.push(Act::InkRack(RackEdit::Set(nib_idx, Nib { colour: rgb, ..nib })));
                     }
                 }
@@ -468,6 +459,22 @@ fn draw_tool_popovers(
     });
 }
 
+fn pen_colour_swatch(ui: &mut Ui, rgb: nocturne_ink::Rgb, selected: bool, t: &Tokens) -> bool {
+    let (rect, response) = ui.allocate_exact_size(vec2(STUDIO_TARGET, STUDIO_TARGET), Sense::click());
+    let label = format!("{} {}", crate::tl_id!("ui.pen_colour"), rgb.hex());
+    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, response.enabled(), selected, &label));
+    if response.gained_focus() {
+        response.scroll_to_me(None);
+    }
+    paint_studio_btn_chrome(ui, rect, &response, selected, true, t);
+    ui.painter().circle_filled(rect.center(), 11.0, shown_nib_color(rgb, t.surface_elevated));
+    ui.painter().circle_stroke(rect.center(), 11.0, Stroke::new(1.0, t.border));
+    if selected {
+        ui.painter().circle_stroke(rect.center(), 13.5, Stroke::new(2.0, t.accent));
+    }
+    response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(label).clicked()
+}
+
 /// Lays the tool bar out along its length, across the page or down it: the grip it is dragged
 /// by, then its tools, then the plus for Tool settings.
 #[allow(clippy::too_many_arguments)]
@@ -535,4 +542,43 @@ fn dock_row(
         ui.horizontal_top(row);
     }
     ends
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui_kittest::{
+        Harness,
+        kittest::{NodeT, Queryable},
+    };
+
+    #[test]
+    fn colour_swatches_have_distinct_names_selected_state_and_touch_targets() {
+        let tokens = crate::theme::Theme::DEFAULT.tokens();
+        let colours = [nocturne_ink::Rgb(0x20, 0x20, 0x20), nocturne_ink::Rgb(0xd0, 0x21, 0x21)];
+        let mut h = Harness::new_ui_state(
+            move |ui, selected: &mut usize| {
+                ui.horizontal(|ui| {
+                    for (i, colour) in colours.into_iter().enumerate() {
+                        if pen_colour_swatch(ui, colour, *selected == i, &tokens) {
+                            *selected = i;
+                        }
+                    }
+                });
+            },
+            0_usize,
+        );
+        h.run();
+        let first = h.get_by_label("Pen colour #202020");
+        let second = h.get_by_label("Pen colour #d02121");
+        assert_eq!(first.accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
+        assert_eq!(second.accesskit_node().toggled(), Some(egui::accesskit::Toggled::False));
+        assert!(first.rect().width() >= 44.0 && first.rect().height() >= 44.0);
+        assert!(second.rect().width() >= 44.0 && second.rect().height() >= 44.0);
+        assert!(first.rect().max.x <= second.rect().min.x);
+        second.click();
+        h.run();
+        assert_eq!(*h.state(), 1);
+        assert_eq!(h.get_by_label("Pen colour #d02121").accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
+    }
 }

@@ -842,3 +842,46 @@
 @id	ui.library.page_actions	פעולות בעמוד {title}
 @id	ui.deleted_pages	דפים שנמחקו
 @id	ui.no_deleted_pages	אין דפים שנמחקו.
+@id	ui.settings	הגדרות
+@id	ui.folio.reading	קריאה ונגישות
+@id	ui.folio.workspace_layout	פריסת סביבת העבודה
+@id	ui.folio.quick_actions	פעולות מהירות בכותרת
+@id	ui.folio.paper	מראה PDF
+@id	ui.tool_settings	הגדרות כלים
+@id	ui.folio.general_settings	הגדרות כלליות
+@id	ui.beta.help	עזרה ומשוב
+@id	ui.folio.search_settings	חיפוש בהגדרות
+@id	ui.folio.no_matches	אין תוצאות
+@id	ui.library_clear_search	ניקוי החיפוש
+@id	ui.save	שמירה
+@id	ui.beta.updates	עדכונים
+@id	ui.draw_with_finger	ציור באצבע
+@id	ui.fit_all_content	התאמת כל התוכן
+@id	ui.folio.adaptive	עמעום הכותרת בזמן קריאה או כתיבה
+@id	ui.folio.auto	אוטומטי
+@id	ui.folio.energy	חיסכון בסוללה
+@id	ui.folio.header	פקדי עמוד
+@id	ui.folio.landscape	לרוחב
+@id	ui.folio.language	שפה
+@id	ui.folio.links	תצוגה מקדימה של קישורים לפני פתיחתם
+@id	ui.folio.motion	הפחתת תנועה
+@id	ui.folio.night	לילה
+@id	ui.folio.notebook_safety	בטיחות המחברת
+@id	ui.folio.opaque	הפחתת שקיפות
+@id	ui.folio.original	מקורי
+@id	ui.folio.pen_dock	סרגל העטים
+@id	ui.folio.portrait	לאורך
+@id	ui.folio.reset	איפוס הפריסה
+@id	ui.folio.split_view	תצוגה מפוצלת / חלון צר
+@id	ui.folio.warm	חם
+@id	ui.folio.zoom	הקשה כפולה על נייר ריק לשינוי התקריב
+@id	ui.hold_to_straighten	החזקה למשך 2 שניות ליישור קו או ריבוע
+@id	ui.minimap	מפה
+@id	ui.ocr_recognition_heading	זיהוי כתב יד ומשוואות
+@id	ui.pens_and_colours	עטים וצבעים
+@id	ui.writing_gestures	כתיבה ומחוות
+@id	ui.folio.tl	למעלה משמאל
+@id	ui.folio.tr	למעלה מימין
+@id	ui.folio.bl	למטה משמאל
+@id	ui.folio.br	למטה מימין
+@id	ui.folio.backup	גיבוי אחרון שאומת

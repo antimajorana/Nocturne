@@ -1845,11 +1845,9 @@ impl NocturneApp {
     }
 
     fn save_theme(&mut self) {
-        let a = self.session.settings.set("theme_mode", self.mode_pref.id());
-        let b = self.session.settings.set("theme_accent", self.accent.id());
-        if let Err(e) = a.and(b) {
-            self.status = crate::i18n::format_message_id("ui.the_theme_could_not_be_saved_error", &[("error", &e.to_string())]);
-            self.status_is_error = true;
+        if let Err(error) = self.session.settings.set_many(&[("theme_mode", self.mode_pref.id()), ("theme_accent", self.accent.id())]) {
+            let message = crate::i18n::format_message_id("ui.the_theme_could_not_be_saved_error", &[("error", &error.to_string())]);
+            self.complain(&message);
         }
     }
 
@@ -1887,9 +1885,12 @@ impl NocturneApp {
     /// Applies the chosen theme to egui when it changed, and refreshes the tokens.
     fn apply_theme(&mut self, ctx: &Context) {
         let key = (self.mode_pref, self.accent);
-        if self.applied_theme != Some(key) {
-            ctx.set_visuals_of(egui::Theme::Light, Theme { mode: Mode::Light, accent: self.accent }.visuals());
-            ctx.set_visuals_of(egui::Theme::Dark, Theme { mode: Mode::Dark, accent: self.accent }.visuals());
+        let changed = self.applied_theme != Some(key);
+        if changed {
+            if self.applied_theme.is_none_or(|(_, accent)| accent != self.accent) {
+                ctx.set_visuals_of(egui::Theme::Light, Theme { mode: Mode::Light, accent: self.accent }.visuals());
+                ctx.set_visuals_of(egui::Theme::Dark, Theme { mode: Mode::Dark, accent: self.accent }.visuals());
+            }
             ctx.set_theme(match self.mode_pref {
                 ModePref::Light => egui::ThemePreference::Light,
                 ModePref::Dark => egui::ThemePreference::Dark,
@@ -1897,8 +1898,11 @@ impl NocturneApp {
             });
             self.applied_theme = Some(key);
         }
-        self.effective_mode = if ctx.theme() == egui::Theme::Dark { Mode::Dark } else { Mode::Light };
-        self.tokens = self.theme().tokens();
+        let effective_mode = if ctx.theme() == egui::Theme::Dark { Mode::Dark } else { Mode::Light };
+        if changed || effective_mode != self.effective_mode {
+            self.effective_mode = effective_mode;
+            self.tokens = self.theme().tokens();
+        }
     }
 
     /// Shows paths as `<notebooks>/...` instead of real local paths. Used by tests and
@@ -2443,17 +2447,14 @@ impl NocturneApp {
     fn move_pencil_case(&mut self, edge: &str) {
         // Preserve the effective default when crossing between floating and fixed layouts.
         if self.tablet_tools_minimized.is_none() {
-            self.set_tools_minimized(self.tools_minimized());
-        }
-        if self.run("ui.toolbar_dock", &params(&[("edge", edge)])).is_some()
-            && let Some(profile) = self.folio.active_layout
-            && let Some(dock) = nocturne_engine::ToolbarDock::parse(edge)
-        {
-            let mut draft = self.folio.options;
-            draft.placement_mut(profile).pens = Some(dock.into());
-            if self.run("ui.folio", &draft.params()).is_some() {
-                self.folio.options = draft;
+            let minimized = self.tools_minimized();
+            if self.run("view.tablet_tools", &params(&[("minimized", if minimized { "true" } else { "false" })])).is_none() {
+                return;
             }
+            self.tablet_tools_minimized = Some(minimized);
+        }
+        if self.run("ui.toolbar_dock", &params(&[("edge", edge)])).is_some() {
+            self.folio.options = nocturne_engine::folio::FolioOptions::load(&self.session.settings);
         }
     }
 
@@ -2495,6 +2496,10 @@ impl NocturneApp {
             } else {
                 self.dialog = None;
             }
+            return true;
+        }
+        if self.theme_window {
+            self.theme_window = false;
             return true;
         }
         if self.math_ocr.is_some() {
@@ -5774,7 +5779,9 @@ impl NocturneApp {
                 if let Some(text) = query.as_ref() {
                     let editable = self.editor.as_ref().is_some_and(|editor| editor.writable) && !source;
                     egui::ScrollArea::vertical().id_salt("folio-command-results").max_height(ui.available_height()).show(ui, |ui| {
-                        if let Some(action) = folio_commands::catalogue(ui, text, self.editor.is_some(), editable, source, &tokens) {
+                        if let Some(action) =
+                            folio_commands::catalogue(ui, text, self.editor.is_some(), editable, source, self.minimap_visible_now(), &tokens)
+                        {
                             acts.push(action);
                             close = true;
                         }
@@ -8278,7 +8285,11 @@ impl NocturneApp {
     /// Escape puts the laser pointer down (issue #289): it is for a moment of pointing, and
     /// the caret comes back afterwards.
     fn laser_keys(&mut self, ctx: &Context) {
-        if self.pointer == ribbon::Pointer::Laser && self.dialog.is_none() && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        if self.pointer == ribbon::Pointer::Laser
+            && !self.theme_window
+            && self.dialog.is_none()
+            && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
+        {
             self.pointer = ribbon::Pointer::Write;
             self.sync_tool_state_to_session();
             crate::inkpad::clear_laser(ctx);
@@ -8287,7 +8298,7 @@ impl NocturneApp {
     }
 
     fn paint_formatting(&mut self, ctx: &Context) {
-        if self.painter.is_none() {
+        if self.theme_window || self.painter.is_none() {
             return;
         }
         if self.dialog.is_none() && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
@@ -9194,13 +9205,9 @@ impl NocturneApp {
         }
     }
 
-    /// The theme switcher: 14 swatches (light and dark, seven accents each) and a switch to
-    /// follow the system setting.
+    /// The theme popup with light and dark swatches and a switch to follow the system setting.
     fn theme_menu(&mut self, ui: &mut Ui, tokens: Tokens) {
         let current = self.theme();
-        let mut pick: Option<(Mode, Accent)> = None;
-        let mut follow = self.mode_pref == ModePref::System;
-        let follow_before = follow;
         // A sun or a moon in the theme's accent colour, instead of a line of text.
         let (rect, resp) = ui.allocate_exact_size(vec2(28.0, 24.0), Sense::click());
         let painter = ui.painter_at(rect);
@@ -9217,24 +9224,17 @@ impl NocturneApp {
         let label = crate::i18n::format_message_id("ui.theme_theme_2", &[("theme", &theme_label)]);
         let enabled = ui.is_enabled();
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, &label));
-        let theme_label = current.label();
         let tip = crate::i18n::format_message_id("ui.theme_theme_click_to_change_it", &[("theme", &theme_label)]);
         let resp = resp.on_hover_text(tip);
-        egui::Popup::menu(&resp).style(crate::theme::picker_popup_style(self.tokens)).show(|ui| {
-            theme_grid(ui, current, &mut pick, &mut follow);
-        });
-        if let Some((mode, accent)) = pick {
-            // A swatch names a mode, so clicking one means that mode, even while the app was
-            // following the system. Otherwise picking "Dark Default" on a light desktop did
-            // nothing visible. The switch below is the way back to following the system.
-            self.set_theme(Theme { mode, accent });
-        } else if follow != follow_before {
-            if follow {
-                self.follow_system_theme(current.accent);
-            } else {
-                self.set_theme(current);
-            }
-        }
+        egui::Popup::menu(&resp).style(crate::theme::picker_popup_style(tokens)).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(
+            |ui| {
+                let max_height = (ui.ctx().content_rect().height() - 190.).max(135.);
+                egui::ScrollArea::vertical()
+                    .id_salt("theme-options")
+                    .max_height(max_height)
+                    .show(ui, |ui| self.theme_picker(ui, &tokens.for_popup()));
+            },
+        );
     }
 
     /// Theme chooser shared by the library and editor.
@@ -9243,39 +9243,32 @@ impl NocturneApp {
             return;
         }
         let tokens = self.tokens;
-        let current = self.theme();
-        let mut pick: Option<(Mode, Accent)> = None;
-        let mut follow = self.mode_pref == ModePref::System;
-        let follow_before = follow;
-        let mut close_clicked = false;
         let res = crate::modal::Modal::new("theme-chooser-modal", crate::tl_id!("ui.theme"))
             .backdrop_id("theme-chooser-modal-backdrop")
             .width(484.0)
-            .show_with_footer(
-                ctx,
-                &tokens,
-                |ui| {
-                    theme_grid(ui, current, &mut pick, &mut follow);
-                },
-                |ui| {
-                    ui.horizontal(|ui| {
-                        if crate::modal::secondary_button(ui, crate::tl_id!("ui.close"), &tokens).clicked() {
-                            close_clicked = true;
-                        }
-                    });
-                },
-            );
-        if let Some((mode, accent)) = pick {
-            self.set_theme(Theme { mode, accent });
+            .show(ctx, &tokens, |ui| {
+                ctx.memory_mut(|m| m.set_modal_layer(ui.layer_id()));
+                self.theme_picker(ui, &tokens);
+            });
+        if res.closed || res.backdrop_clicked {
             self.theme_window = false;
-        } else if follow != follow_before {
-            if follow {
-                self.follow_system_theme(current.accent);
-            } else {
+        }
+    }
+
+    fn theme_picker(&mut self, ui: &mut Ui, tokens: &Tokens) {
+        let current = self.theme();
+        let following = self.mode_pref == ModePref::System;
+        let selected = theme_grid(ui, current);
+        let follow = crate::tool_settings::switch(ui, crate::tl_id!("ui.follow_the_system_light_or_dark_setting"), following, tokens);
+        if let Some(theme) = selected {
+            // A swatch fixes the mode even when the previous choice followed the system.
+            self.set_theme(theme);
+        } else if follow.clicked() {
+            if following {
                 self.set_theme(current);
+            } else {
+                self.follow_system_theme(current.accent);
             }
-        } else if res.closed || close_clicked {
-            self.theme_window = false;
         }
     }
 
@@ -11273,7 +11266,6 @@ impl NocturneApp {
                                 eraser_pixel: options.eraser_kind == nocturne_engine::EraserKind::Pixel,
                                 math_ocr_enabled: ocr_cfg.enabled,
                                 handwriting_ocr_enabled: ocr_cfg.handwriting_enabled,
-                                library_view: studio.library_view,
                                 studio,
                                 docked,
                                 rack: &self.rack,
@@ -13516,7 +13508,7 @@ impl NocturneApp {
                     (ed.dir.clone(), page_file, (node_toml, node_bytes), (ink_svg, ink_bytes))
                 });
                 let out = self.session.run(id, &params).map_err(|e| e.to_string())?;
-                if id == "ui.folio" {
+                if id == "ui.folio" || id == "ui.toolbar_dock" {
                     self.folio.options = nocturne_engine::folio::FolioOptions::load(&self.session.settings);
                 } else if id == "ui.canvas_settings" {
                     self.open_canvas_settings();
@@ -14260,6 +14252,7 @@ impl NocturneApp {
         if self.commands_open
             && !self.workspace.focused()
             && self.dialog.is_none()
+            && !self.theme_window
             && !self.tool_settings_open
             && self.painter.is_none()
             && self.pointer != ribbon::Pointer::Laser
@@ -14557,54 +14550,82 @@ fn first_page_under(tree: &[Node], at: &Path) -> Option<PathBuf> {
 }
 
 /// Keep the signature palettes visible, then offer every other mode and accent.
-fn theme_grid(ui: &mut Ui, current: Theme, pick: &mut Option<(Mode, Accent)>, follow: &mut bool) {
+fn theme_grid(ui: &mut Ui, current: Theme) -> Option<Theme> {
+    let mut pick = None;
     let width = ui.available_width().min(448.).min((ui.ctx().content_rect().width() - 60.).max(160.));
     ui.set_width(width);
-    let presets = [(Mode::Light, [Accent::Ivory, Accent::Glacier]), (Mode::Dark, [Accent::Midnight, Accent::Graphite])];
-    egui::ScrollArea::vertical().id_salt("theme-options").max_height((ui.ctx().content_rect().height() - 190.).max(135.)).show(ui, |ui| {
-        ui.set_width(width);
+    let presets = [
+        (Mode::Light, Accent::Notion),
+        (Mode::Dark, Accent::Obsidian),
+        (Mode::Light, Accent::Ivory),
+        (Mode::Light, Accent::Glacier),
+        (Mode::Dark, Accent::Midnight),
+        (Mode::Dark, Accent::Graphite),
+    ];
+    for pair in presets.as_chunks::<2>().0 {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
-            for (mode, accent) in [(Mode::Light, Accent::Notion), (Mode::Dark, Accent::Obsidian)] {
+            for &(mode, accent) in pair {
                 let theme = Theme { mode, accent };
                 if theme_swatch(ui, theme, current == theme, true).clicked() {
-                    *pick = Some((mode, accent));
+                    pick = Some(theme);
                 }
             }
         });
-        for (mode, accents) in presets {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                for accent in accents {
-                    let theme = Theme { mode, accent };
-                    if theme_swatch(ui, theme, current == theme, true).clicked() {
-                        *pick = Some((mode, accent));
-                    }
+    }
+    for mode in [Mode::Light, Mode::Dark] {
+        ui.add_space(6.);
+        ui.label(egui::RichText::new(crate::tl!(mode.label())).strong());
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+            for accent in Accent::ALL.into_iter().filter(|a| !presets.contains(&(mode, *a))) {
+                let theme = Theme { mode, accent };
+                if theme_swatch(ui, theme, theme == current, false).clicked() {
+                    pick = Some(theme);
                 }
-            });
+            }
+        });
+    }
+    let accent = crate::tl!(current.accent.label());
+    let label = crate::i18n::format_message_id("ui.accent_accent", &[("accent", accent)]);
+    ui.label(egui::RichText::new(label).size(14.));
+    pick
+}
+
+#[cfg(test)]
+mod theme_tests {
+    use super::*;
+
+    #[test]
+    fn following_system_appearance_refreshes_tokens_in_both_modes() {
+        let temp = nocturne_store::testing::TempDir::new("theme-system-tokens");
+        let settings = nocturne_store::Settings::at(temp.path().join("settings.toml"));
+        let mut app = NocturneApp::new(Session::new(&temp.path().join("notebooks"), settings).expect("session"));
+        app.follow_system_theme(Accent::Green);
+        let ctx = Context::default();
+        for (system_theme, mode) in [(egui::Theme::Light, Mode::Light), (egui::Theme::Dark, Mode::Dark), (egui::Theme::Light, Mode::Light)] {
+            ctx.run_ui(egui::RawInput { system_theme: Some(system_theme), ..Default::default() }, |_| app.apply_theme(&ctx)).textures_delta.clear();
+            let expected = Theme { mode, accent: Accent::Green };
+            assert_eq!(app.theme(), expected);
+            assert_eq!(app.tokens.panel, expected.tokens().panel);
         }
-        for (mode, featured) in presets {
-            ui.add_space(6.);
-            ui.label(egui::RichText::new(crate::tl!(mode.label())).strong());
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
-                for accent in Accent::ALL
-                    .into_iter()
-                    .filter(|a| !featured.contains(a) && !matches!((mode, *a), (Mode::Light, Accent::Notion) | (Mode::Dark, Accent::Obsidian)))
-                {
-                    let theme = Theme { mode, accent };
-                    if theme_swatch(ui, theme, theme == current, false).clicked() {
-                        *pick = Some((mode, accent));
-                    }
-                }
-            });
-        }
-        let accent = crate::tl!(current.accent.label());
-        let label = crate::i18n::format_message_id("ui.accent_accent", &[("accent", accent)]);
-        ui.label(egui::RichText::new(label).small());
-        ui.spacing_mut().interact_size.y = 44.;
-        ui.checkbox(follow, crate::tl_id!("ui.follow_the_system_light_or_dark_setting"));
-    });
+    }
+
+    #[test]
+    fn a_theme_change_is_visible_and_reports_an_unwritable_settings_file() {
+        let temp = nocturne_store::testing::TempDir::new("theme-settings-write-failure");
+        let path = temp.path().join("settings.toml");
+        let settings = nocturne_store::Settings::at(path.clone());
+        let mut app = NocturneApp::new(Session::new(&temp.path().join("notebooks"), settings).expect("session"));
+        std::fs::write(&path, [0xff]).expect("unreadable settings text");
+        let theme = Theme { mode: Mode::Dark, accent: Accent::Midnight };
+
+        app.set_theme(theme);
+
+        assert_eq!(app.theme(), theme);
+        assert!(app.status_is_error);
+        assert_eq!(std::fs::read(path).expect("settings preserved"), [0xff]);
+    }
 }
 
 #[cfg(test)]
