@@ -803,6 +803,34 @@ mod tests {
     }
 
     #[test]
+    fn page_metadata_edits_use_the_recovered_body_after_an_interrupted_restore() {
+        type Edit = fn(&Path) -> Result<()>;
+        let edits: [Edit; 4] = [
+            |page| super::super::set_direction(page, Some(nocturne_model::Dir::Rtl)),
+            |page| super::super::set_table_columns(page, &Default::default()),
+            |page| super::super::set_justified(page, &Default::default()),
+            |page| super::super::set_containers(page, &[]),
+        ];
+        for format in PageFormat::ALL {
+            for edit in edits {
+                let (_temp, page) = setup("version-interrupted-metadata-edit", format);
+                let body = if format == PageFormat::Html { "<p>before restore</p>" } else { "before restore" };
+                super::super::save_body(&page, body).expect("words");
+                let state = current_state(&page).expect("current state");
+                let backup = publish(&page, &state).expect("durable backup");
+                let file = page.join(format.file_name());
+                let partial = fs::read_to_string(&file).expect("page").replace("before restore", "interrupted revision");
+                fs::write(journal_path(&page), format!("backup = {}\n", kv::quote(&backup))).expect("journal");
+                fs::write(file, partial).expect("partially restored page");
+
+                edit(&page).expect("edit after rollback");
+                assert_eq!(super::super::load_page(&page).expect("reopen").body.trim(), body);
+                assert!(!journal_path(&page).exists());
+            }
+        }
+    }
+
+    #[test]
     fn incomplete_or_unsafe_history_is_neither_previewed_nor_restored() {
         let (_temp, page) = setup("version-invalid", PageFormat::Html);
         fs::write(page.join("ink.svg"), ink("kept drawing")).expect("ink");

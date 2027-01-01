@@ -7,7 +7,7 @@ mod relocation;
 
 use super::{StagedDownload, StagedSync, SyncError, SyncReport, SyncStage, local_path_for};
 use crate::sync::manifest::{
-    LocalEntry, ManifestEntry, guard_pending_restores, is_excluded_rel_path, load_manifest, make_target_key, scan_local_tree, scan_recycled_prefixes,
+    LocalEntry, ManifestEntry, guard_pending_restores, is_excluded_rel_path, load_manifest, make_target_key, scan_local_tree, scan_recycled_items,
     sha256_file, unix_now_secs,
 };
 use nocturne_model::id::new_id;
@@ -52,6 +52,13 @@ fn refused(reason: &str) -> SyncError {
 
 fn check_cancel(cancel: Option<&AtomicBool>) -> Result<(), SyncError> {
     if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) { Err(SyncError::Cancelled) } else { Ok(()) }
+}
+
+pub(super) fn guard_move_source(path: &Path, rel: &str, expected_id: &str) -> Result<(), SyncError> {
+    if !path.is_file() || relocation::read_note_id(path, rel)?.as_deref() != Some(expected_id) {
+        return Err(refused("A page changed while receiving its new location. Sync again."));
+    }
+    Ok(())
 }
 
 fn file_outside_notebooks(path: &Path, local_root: &Path) -> Result<(), SyncError> {
@@ -331,19 +338,18 @@ fn locally_removed_pages(
     local: &BTreeMap<String, LocalEntry>,
     remote: &BTreeMap<String, Entry>,
     baseline: &BTreeMap<String, ManifestEntry>,
-    recycled: &BTreeSet<String>,
+    recycled: &BTreeMap<String, Vec<PathBuf>>,
 ) -> Vec<String> {
-    let mut candidates: Vec<_> = baseline.keys().filter_map(|rel| relocation::page_path(rel)).map(|dir| format!("{dir}/")).collect();
+    let mut candidates: Vec<_> = baseline.keys().filter_map(|rel| relocation::page_path(rel).map(|dir| (format!("{dir}/"), rel))).collect();
     candidates.sort_unstable();
     let mut roots: Vec<String> = Vec::new();
-    for prefix in candidates {
-        if !prefix.match_indices('/').any(|(end, _)| recycled.contains(&prefix[..end])) {
-            continue;
-        }
+    for (prefix, index) in candidates {
         if roots.last().is_some_and(|parent| prefix.starts_with(parent)) {
             continue;
         }
-        if !local.range(prefix.clone()..).next().is_some_and(|(key, _)| key.starts_with(&prefix)) {
+        if !local.range(prefix.clone()..).next().is_some_and(|(key, _)| key.starts_with(&prefix))
+            && remote.get(index).is_some_and(|entry| matches_recycled_page(index, entry, recycled))
+        {
             roots.push(prefix);
         }
     }
@@ -367,6 +373,23 @@ fn locally_removed_pages(
         }
     }
     removed
+}
+
+fn matches_recycled_page(index: &str, remote: &Entry, recycled: &BTreeMap<String, Vec<PathBuf>>) -> bool {
+    // A folder name can be reused after a deletion. Suppress only the page in
+    // the recycle bin, including when it was recycled with its section.
+    index.match_indices('/').any(|(end, _)| {
+        recycled.get(&index[..end]).is_some_and(|items| {
+            let Ok(remote_id) = relocation::read_note_id(&remote.path, index) else { return false };
+            items.iter().any(|item| {
+                let Some(file) = local_path_for(item, &index[end + 1..]).ok().filter(|file| file.is_file()) else { return false };
+                match &remote_id {
+                    Some(id) => relocation::read_note_id(&file, index).is_ok_and(|candidate| candidate.as_ref() == Some(id)),
+                    None => sha256_file(&file).is_ok_and(|(hash, _)| hash == remote.hash),
+                }
+            })
+        })
+    })
 }
 
 /// Compare each page and asset to this device's last shared version. Stage
@@ -411,7 +434,7 @@ pub(super) fn stage_drive_sync(
         all = local.keys().chain(remote.keys()).chain(baseline.keys()).cloned().collect();
         validate_paths(local_root, &all)?;
     }
-    let removed_pages = locally_removed_pages(&local, &remote, &baseline, &scan_recycled_prefixes(local_root));
+    let removed_pages = locally_removed_pages(&local, &remote, &baseline, &scan_recycled_items(local_root));
     for rel in all {
         check_cancel(cancel)?;
         let preceding = removed_pages.partition_point(|prefix| prefix.as_str() <= rel.as_str());
@@ -481,6 +504,7 @@ pub(super) fn stage_drive_sync(
         local_trashes: Vec::new(),
         page_guards,
         local_moves: moves.incoming,
+        move_guards: moves.incoming_guards,
         report,
         discovered_drive_id: None,
     })

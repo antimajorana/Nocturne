@@ -153,37 +153,44 @@ pub(crate) fn scan_local_tree(root: &Path, cancel: Option<&AtomicBool>) -> Resul
     Ok(out)
 }
 
-/// Scans `<root>/<notebook>/.nocturne/recycle-bin/*/recycled.toml` and returns slash-separated
-/// relative path prefixes (e.g. `"quantum-notes/new-section-1/old-page"`) that were explicitly
-/// recycled in Nocturne, so sync trashes the matching remote copy instead of re-downloading it.
-pub(crate) fn scan_recycled_prefixes(root: &Path) -> std::collections::BTreeSet<String> {
-    let mut out = std::collections::BTreeSet::new();
+/// Maps each original library-relative path to the copies that still exist in Deleted pages.
+pub(crate) fn scan_recycled_items(root: &Path) -> BTreeMap<String, Vec<PathBuf>> {
+    let mut out = BTreeMap::<String, Vec<PathBuf>>::new();
     let Ok(notebooks) = std::fs::read_dir(root) else { return out };
     for nb_entry in notebooks.flatten() {
         let nb_path = nb_entry.path();
-        if !nb_path.is_dir() {
+        if !nb_entry.file_type().is_ok_and(|kind| kind.is_dir()) {
             continue;
         }
         let nb_name = nb_entry.file_name().to_string_lossy().into_owned();
         if nb_name.starts_with('.') || nb_name.eq_ignore_ascii_case("welcome-to-nocturne") || nb_name.eq_ignore_ascii_case("Inbox") {
             continue;
         }
-        let bin_dir = nb_path.join(".nocturne").join("recycle-bin");
+        let metadata_dir = nb_path.join(".nocturne");
+        let bin_dir = metadata_dir.join("recycle-bin");
+        if [&metadata_dir, &bin_dir].iter().any(|dir| !std::fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir())) {
+            continue;
+        }
         let Ok(recycled_entries) = std::fs::read_dir(&bin_dir) else { continue };
         for rec_entry in recycled_entries.flatten() {
             // A restore commits the item move before cleaning up its empty manifest directory.
-            if !std::fs::symlink_metadata(rec_entry.path().join("item")).is_ok_and(|metadata| metadata.is_dir()) {
+            let item = rec_entry.path().join("item");
+            if !rec_entry.file_type().is_ok_and(|kind| kind.is_dir()) || !std::fs::symlink_metadata(&item).is_ok_and(|metadata| metadata.is_dir()) {
                 continue;
             }
             let meta = rec_entry.path().join("recycled.toml");
             let Ok(text) = std::fs::read_to_string(&meta) else { continue };
             let map = nocturne_model::kv::parse(&text);
             if let Some(orig) = map.get("original").map(|s| s.trim().trim_matches('/')).filter(|s| !s.is_empty()) {
-                out.insert(format!("{nb_name}/{orig}"));
+                out.entry(format!("{nb_name}/{orig}")).or_default().push(item);
             }
         }
     }
     out
+}
+
+pub(crate) fn scan_recycled_prefixes(root: &Path) -> std::collections::BTreeSet<String> {
+    scan_recycled_items(root).into_keys().collect()
 }
 
 pub(crate) fn manifest_path_for(settings: &Settings) -> PathBuf {

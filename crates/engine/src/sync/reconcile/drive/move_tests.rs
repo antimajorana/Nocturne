@@ -234,6 +234,28 @@ fn a_recycled_page_stays_deleted_locally_until_its_remote_subtree_changes() {
 }
 
 #[test]
+fn an_old_recycle_entry_does_not_suppress_a_different_page_at_the_same_path() {
+    for format in PageFormat::ALL {
+        let test = TempDir::new("drive-recycled-path-reused");
+        let (_, receiver, doc) = prepare_devices(&test, format);
+        let original = receiver.root().join(SOURCE_PAGE);
+        let original_id = node_id(&original);
+        nocturne_store::recycle::delete(&receiver.root().join("source"), &original).expect("recycle original page");
+        let replacement = ops::create_node(&receiver.root().join(SOURCE_SECTION), "Plan", NodeKind::Page, None, &receiver.settings)
+            .expect("create a replacement with the same folder name");
+        assert_eq!(replacement, original);
+        let replacement_id = node_id(&replacement);
+        assert_ne!(replacement_id, original_id);
+        sync(&receiver, &doc);
+        // A filesystem removal has no recycle entry for this newer page.
+        fs::remove_dir_all(&replacement).expect("remove replacement outside Nocturne");
+
+        assert!(sync(&receiver, &doc).downloaded.contains(&format!("{SOURCE_PAGE}/{}", format.file_name())));
+        assert_eq!(node_id(&replacement), replacement_id);
+    }
+}
+
+#[test]
 fn a_receivers_concurrent_page_edit_conflicts_at_the_new_path() {
     for format in PageFormat::ALL {
         let test = TempDir::new("drive-move-receiver-conflict");
@@ -283,6 +305,31 @@ fn a_new_destination_created_after_staging_prevents_the_rename() {
     assert_eq!(fs::read_to_string(target.join("draft.txt")).expect("unrelated draft"), "Keep this");
     assert!(receiver.root().join(SOURCE_PAGE).join(ATTACHMENT).is_file());
     assert!(tree::read_node(&target).is_none());
+}
+
+#[test]
+fn a_replacement_page_at_the_source_after_staging_cannot_be_moved() {
+    for format in PageFormat::ALL {
+        let test = TempDir::new("drive-move-source-replaced");
+        let (mut sender, receiver, doc) = prepare_devices(&test, format);
+        transfer(&mut sender, "node.move");
+        sync(&sender, &doc);
+        let incoming = stage(&receiver, &doc);
+        let original = receiver.root().join(SOURCE_PAGE);
+        let original_id = node_id(&original);
+        let displaced = test.path().join("displaced");
+        fs::rename(&original, &displaced).expect("move original elsewhere after staging");
+        let replacement = ops::create_node(&receiver.root().join(SOURCE_SECTION), "Plan", NodeKind::Page, None, &receiver.settings)
+            .expect("replace page at source");
+        assert_eq!(replacement, original);
+        let replacement_id = node_id(&replacement);
+        assert_ne!(replacement_id, original_id);
+
+        assert!(matches!(apply_staged_sync(incoming, &receiver.settings), Err(crate::sync::SyncError::SafetyRefused(_))));
+        assert_eq!(node_id(&replacement), replacement_id);
+        assert_eq!(node_id(&displaced), original_id);
+        assert!(!receiver.root().join(DESTINATION_PAGE).exists());
+    }
 }
 
 #[test]

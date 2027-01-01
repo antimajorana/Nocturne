@@ -13,15 +13,14 @@ use nocturne_model::id::new_id;
 use nocturne_store::Settings;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{File, OpenOptions, TryLockError};
+use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const STAGE_DIR_NAME: &str = ".nocturne-sync-stage";
 const LOCKED_RUN_PREFIX: &str = "locked-run-";
 const TRASH_DIR_NAME: &str = ".sync-trash";
 const MAX_SAFE_DELETE_COUNT: usize = 10;
-
-static WRITE_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Clone, Debug)]
 struct StagedDownload {
@@ -53,6 +52,7 @@ pub struct StagedSync {
     local_trashes: Vec<StagedLocalTrash>,
     page_guards: BTreeSet<String>,
     local_moves: Vec<(String, String)>,
+    move_guards: BTreeMap<String, String>,
     pub report: SyncReport,
     pub discovered_drive_id: Option<u64>,
 }
@@ -504,6 +504,7 @@ fn stage_sync_into_dir(
         local_trashes: planned_local_deletes,
         page_guards: BTreeSet::new(),
         local_moves: Vec::new(),
+        move_guards: BTreeMap::new(),
         report,
         discovered_drive_id,
     })
@@ -567,6 +568,10 @@ pub fn apply_staged_sync(mut staged: StagedSync, settings: &Settings) -> Result<
         if !local_path_for(&staged.local_root, rel)?.is_file() {
             return Err(SyncError::SafetyRefused("A page moved during sync. Sync again to include the new location.".into()));
         }
+    }
+    for (rel, expected) in &staged.move_guards {
+        let source = local_path_for(&staged.local_root, rel)?;
+        drive::guard_move_source(&source, rel, expected)?;
     }
     // A receiving device moves the whole directory, including local-only files.
     // Preflight every move before touching the first one. Downloads are then
@@ -807,21 +812,47 @@ fn write_staged_to_dest(staged_file: &Path, dest: &Path) -> Result<(), SyncError
         let _ = std::fs::remove_file(staged_file);
         return Ok(());
     }
-    let seq = WRITE_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-    let base = dest.file_name().and_then(|n| n.to_str()).unwrap_or("sync");
-    let tmp_name = format!(".{base}.{}.{seq}.tmp-write", std::process::id());
-    let tmp = dest.parent().map_or_else(|| PathBuf::from(&tmp_name), |p| p.join(&tmp_name));
-    std::fs::copy(staged_file, &tmp).map_err(|e| SyncError::Io(format!("copy to {}: {e}", tmp.display())))?;
-    let _ = std::fs::remove_file(staged_file);
-    std::fs::rename(&tmp, dest).map_err(|e| {
+    let tmp = dest.with_file_name(format!(".nocturne-{}.tmp-write", new_id()));
+    let out = OpenOptions::new().write(true).create_new(true).open(&tmp).map_err(|e| SyncError::Io(format!("create {}: {e}", tmp.display())))?;
+    let result = (|| -> Result<(), SyncError> {
+        let mut out = out;
+        let mut input = File::open(staged_file).map_err(|e| SyncError::Io(format!("open {}: {e}", staged_file.display())))?;
+        io::copy(&mut input, &mut out).map_err(|e| SyncError::Io(format!("copy to {}: {e}", tmp.display())))?;
+        out.set_permissions(input.metadata().map_err(|e| SyncError::Io(format!("inspect {}: {e}", staged_file.display())))?.permissions())
+            .map_err(|e| SyncError::Io(format!("set permissions on {}: {e}", tmp.display())))?;
+        out.sync_all().map_err(|e| SyncError::Io(format!("flush {}: {e}", tmp.display())))?;
+        drop(out);
+        std::fs::rename(&tmp, dest).map_err(|e| SyncError::Io(format!("replace {}: {e}", dest.display())))
+    })();
+    if result.is_err() {
         let _ = std::fs::remove_file(&tmp);
-        SyncError::Io(format!("replace {}: {e}", dest.display()))
-    })
+        return result;
+    }
+    let _ = std::fs::remove_file(staged_file);
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_download_install_leaves_the_staged_file_available_for_retry() {
+        let temp = nocturne_store::testing::TempDir::new("download-install-retry");
+        let staged = temp.path().join("download");
+        let dest = temp.path().join("photo.jpg");
+        std::fs::write(&staged, [1, 2, 255]).expect("downloaded file");
+        std::fs::create_dir(&dest).expect("a directory occupies the destination");
+        assert!(write_staged_to_dest(&staged, &dest).is_err());
+        assert!(dest.is_dir());
+        assert_eq!(std::fs::read(&staged).expect("preserved staged download"), [1, 2, 255]);
+        assert_eq!(std::fs::read_dir(temp.path()).expect("no temporary duplicate").count(), 2);
+
+        std::fs::remove_dir(&dest).expect("free destination");
+        write_staged_to_dest(&staged, &dest).expect("retry install");
+        assert_eq!(std::fs::read(&dest).expect("installed download"), [1, 2, 255]);
+        assert!(!staged.exists());
+    }
 
     #[test]
     fn pending_restore_blocks_kdrive_before_network() {

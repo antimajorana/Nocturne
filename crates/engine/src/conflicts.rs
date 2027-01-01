@@ -119,6 +119,7 @@ pub fn recover(root: &Path, conflict: &Conflict, title: &str) -> io::Result<Path
         return Err(bad("This conflict cannot be recovered as a page"));
     }
     let recovery = recovery_plan(&root, &selected)?.ok_or_else(|| bad("This conflict cannot be recovered as a page"))?;
+    crate::recovery::guard_page_restore(&recovery.page)?;
     let title = title.trim();
     if title.is_empty() || title.chars().count() > 200 || title.chars().any(char::is_control) {
         return Err(bad("A recovered page needs a title of 1 to 200 characters"));
@@ -190,6 +191,7 @@ pub fn recover(root: &Path, conflict: &Conflict, title: &str) -> io::Result<Path
             }
         }
         validate(&root, conflict)?;
+        crate::recovery::guard_page_restore(&recovery.page)?;
         // Reserve a new folder exclusively. Move the complete index file last:
         // tree readers see a page only once all its other files are in place.
         // This avoids rename-over-existing semantics on both POSIX and Windows.
@@ -792,6 +794,28 @@ mod tests {
         let recovered = recover(&notebook, &conflict, "Recovered missing page").expect("recover");
         assert_eq!(page::load_page(&recovered).expect("page").body, "only the conflict remains");
         assert!(!page.join("index.md").exists());
+    }
+
+    #[test]
+    fn recovering_a_conflict_waits_for_an_unfinished_page_restore() {
+        for format in PageFormat::ALL {
+            let (_temp, notebook, page) = setup("conflict-pending-restore", format);
+            fs::write(page.join("ink.svg"), ink("original drawing")).expect("original drawing");
+            page::save_body(&page, "before interruption").expect("save and checkpoint");
+            let checkpoint = page::versions(&page).expect("versions")[0].id.clone();
+            incoming_page(&page, format, "incoming words");
+            let conflict = list(&notebook).expect("list").remove(0);
+            fs::write(page.join(".nocturne/restore.toml"), format!("backup = {checkpoint:?}\n")).expect("pending journal");
+            fs::write(page.join("ink.svg"), ink("partially restored drawing")).expect("partial write");
+            let before = file_tree(&notebook);
+
+            let err = recover(&notebook, &conflict, "Recovered").expect_err("wait for rollback");
+            assert!(err.to_string().contains("restore is unfinished"));
+            assert_eq!(file_tree(&notebook), before);
+            page::load_page(&page).expect("complete rollback");
+            let recovered = recover(&notebook, &conflict, "Recovered").expect("recover after rollback");
+            assert_eq!(fs::read_to_string(recovered.join("ink.svg")).expect("drawing"), ink("original drawing"));
+        }
     }
 
     #[test]
