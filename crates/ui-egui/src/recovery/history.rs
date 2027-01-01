@@ -43,7 +43,7 @@ impl VersionView {
                     CachedThumb {
                         title: String::new(),
                         paper: None,
-                        page_colour: None,
+                        page_colour: preview.page_colour,
                         aspect,
                         lines: Vec::new(),
                         strokes,
@@ -69,6 +69,7 @@ impl VersionView {
             ui.weak(name);
             if let Some(thumb) = drawing {
                 let (clip, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 158.0), egui::Sense::hover());
+                let t = crate::theme::paper_tokens(t, crate::app::folio::paper_colour(ui.ctx(), thumb.page_colour));
                 ui.painter().rect_filled(clip, 8.0, t.editor);
                 paint_thumb_strokes(&ui.painter_at(clip), clip.shrink(5.0), thumb, t.theme.mode.is_dark());
             } else {
@@ -150,7 +151,7 @@ impl NocturneApp {
             self.save_now();
             if !self.is_dirty() && self.run("page.version.restore", &params(&[("path", &path_str(page)), ("id", &view.id)])).is_some() {
                 self.library_grid.invalidate_page(page);
-                self.sync_dirty_since_last = true;
+                self.recovery.mark_sync_pending(&self.session.settings);
                 self.last_local_edit_at = Some(web_time::Instant::now());
                 self.open_page(page);
                 self.say(tl_id!("ui.restored_the_saved_page_version"));

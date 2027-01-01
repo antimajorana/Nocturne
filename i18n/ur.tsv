@@ -812,6 +812,12 @@
 @id	ui.paper_lines	لکیریں اور جالیاں
 @id	ui.paper_title	سانچہ
 @id	ui.paper_default	طے شدہ کاغذ
+@id	ui.paper_follow_theme	تھیم کے مطابق
+@id	ui.paper_default_hint	یہ ترتیب اس ڈیوائس پر نئے اور موجودہ صفحات پر لاگو ہوتی ہے۔ جن صفحات کا اپنا رنگ ہے، ان کا رنگ برقرار رہے گا۔
+@id	ui.paper_custom_colour	اپنی پسند کا رنگ
+@id	ui.paper_hex_colour	ہیکس رنگ کوڈ
+@id	ui.paper_invalid_hex	درست ہیکس رنگ کوڈ درج کریں۔
+@id	ui.paper_apply_colour	رنگ لاگو کریں
 @id	ui.canvas_hide_map	چھوٹا نقشہ چھپائیں
 @id	ui.canvas_lock	زوم کی سطح مقفل کریں
 @id	ui.canvas_unlock	زوم کی سطح کا قفل کھولیں
@@ -869,10 +875,15 @@
 @id	ui.folio.notebook_safety	نوٹ بک کی حفاظت
 @id	ui.folio.opaque	شفافیت کم کریں
 @id	ui.folio.original	اصل
-@id	ui.folio.pen_dock	قلموں کی پٹی
+@id	ui.folio.pen_dock	پنسل کیس
+@id	ui.move_tool_bar	پنسل کیس منتقل کریں
+@id	ui.edge_top	اوپر
+@id	ui.edge_bottom	نیچے
+@id	ui.edge_left	بائیں
+@id	ui.edge_right	دائیں
 @id	ui.folio.portrait	عمودی
 @id	ui.folio.reset	ترتیب دوبارہ مقرر کریں
-@id	ui.folio.split_view	تقسیم شدہ منظر / تنگ ونڈو
+@id	ui.folio.split_view	تقسیم شدہ منظر
 @id	ui.folio.warm	گرم
 @id	ui.folio.zoom	زوم کے لیے خالی کاغذ پر دو بار ٹیپ کریں
 @id	ui.hold_to_straighten	لکیر یا مربع درست کرنے کے لیے 2 سیکنڈ تھامیں
@@ -885,3 +896,21 @@
 @id	ui.folio.bl	نیچے بائیں
 @id	ui.folio.br	نیچے دائیں
 @id	ui.folio.backup	آخری تصدیق شدہ بیک اپ
+@id	ui.tools_on_the_bar	پینسل کیس کے اوزار
+@id	ui.trash	کوڑا دان
+@id	ui.trash.notebooks	حذف شدہ نوٹ بکس
+@id	ui.trash.move	کیا آپ ”{title}“ کو کوڑے دان میں منتقل کرنا چاہتے ہیں؟
+@id	ui.trash.hint	لائبریری کے کوڑے دان سے اس نوٹ بک کو اس کے بیک اپ اور حذف شدہ صفحات سمیت بحال کریں۔
+@id	ui.trash.external	یہ نوٹ بک لائبریری سے باہر ہے۔ آپ اس کی فائلیں حذف کیے بغیر اسے حالیہ نوٹ بکس کی فہرست سے ہٹا سکتے ہیں۔
+@id	ui.trash.purge	یہ نوٹ بک، اس کے بیک اپ اور حذف شدہ صفحات اس آلے سے مستقل طور پر حذف ہو جائیں گے۔ مطابقت پذیری کے وقت کلاؤڈ میں محفوظ کاپی واپس آ سکتی ہے۔
+@id	ui.trash.collision	ایک اور نوٹ بک یہ فولڈر استعمال کر رہی ہے۔ پہلے اسے منتقل کریں، پھر اس نوٹ بک کو بحال کریں۔
+@id	ui.scratchpad_resume	اسکریچ پیڈ پر کام جاری رکھیں
+@id	ui.scratchpad_recovered	اسکریچ پیڈ بحال ہو گیا
+@id	ui.scratchpad_draft_unreadable	اسکریچ پیڈ کا یہ مسودہ نہیں کھل سکا۔ اصل فائل میں کوئی تبدیلی نہیں ہوئی۔
+@id	ui.scratchpad_draft_failed	اسکریچ پیڈ کا مقامی مسودہ اپ ڈیٹ نہیں ہو سکا۔ {error}
+@id	ui.reference_changed	ماخذ تبدیل ہو گیا ہے
+@id	ui.reference_refresh_page	پورا صفحہ تازہ کریں
+@id	ui.layout_hint	کسی کنٹرول کو منتقل کرنے کے لیے پیش منظر میں اس پر ٹیپ کریں۔
+@id	ui.pdf_ink_hint	برآمد شدہ فائل میں خاکے کے اندر کی تحریر اور ٹائپ شدہ نوٹس کے ساتھ ریڈر میں نمایاں کیا گیا متن بھی شامل ہوتا ہے۔ جن اقتباسات کی جگہ متعین نہ ہو سکے وہ PDF میں تبصرے بن جاتے ہیں۔ اصل فائل میں کوئی تبدیلی نہیں ہوتی۔
+@id	ui.pdf_highlight_help	متن کو نقل یا نمایاں کرنے کے لیے منتخب کریں۔ نمایاں کیا گیا متن اس آلے پر محفوظ ہوتا ہے اور حاشیوں سمیت برآمد کی گئی PDF میں بھی شامل ہوتا ہے۔
+@id	ui.recovery.backup_hint	بیک اپ میں صفحات، ہاتھ سے لکھی ہوئی تحریر اور منسلکات شامل ہیں۔ یہ کوڑے دان میں بھی اسی نوٹ بک کے اندر رہتے ہیں۔ بحال کرنے سے الگ کاپی بنتی ہے۔

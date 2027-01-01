@@ -612,6 +612,7 @@ impl eframe::App for Shell {
         // and steals focus from `NocturneTextInputView`.
         let ime_cursor_rect = ctx.output_mut(|o| o.ime.take().map(|ime| ime.cursor_rect));
         let caret_rect = self.app.keyboard_caret_rect();
+        let was_field = self.egui_wants_ime;
         self.egui_wants_ime = text_input::route_ime_to_egui(self.app.title_is_focused(), ime_cursor_rect, caret_rect, self.app.page_rect(), &ctx);
         if !self.egui_wants_ime {
             self.egui_ime_preedit = false;
@@ -640,25 +641,31 @@ impl eframe::App for Shell {
             let selected_text = if self.egui_wants_ime { String::new() } else { self.app.selected_text_for_platform() };
             let pointer_is_write = caret_rect.is_some() || self.egui_wants_ime;
             let is_writable = should_focus || (has_ink_selection && self.app.page_is_writable() && !self.app.show_source());
-            // A one-line field egui owns (a name in a dialog, the page title, search) is shown to
-            // the keyboard whole, with its real selection: an empty field cannot be deleted
-            // from, and gives the keyboard no words to make suggestions from.
-            let field = if self.egui_wants_ime { self.app.focused_text_field(&ctx) } else { None };
-            let document = field.as_ref().map(|f| (f.text.as_str(), f.selection));
+            let active_text = self.app.platform_text_document(&ctx, self.egui_wants_ime);
+            let document = active_text.as_ref().map(|(target, field)| (target, field.text.as_str(), field.selection));
+            let layout = document.and_then(|(target, text, _)| nocturne_ui_egui::app::platform_text::PlatformTextLayout::take(&ctx, target, text));
             let pending = !self.pending_text_commands.is_empty();
-            bridge.text_input.sync_state(
+            if bridge.text_input.sync_state(
                 should_focus,
                 effective_caret,
                 zoom,
                 &selected_text,
                 document,
+                layout.as_deref(),
                 pending,
                 pointer_is_write,
                 is_writable,
                 has_ink_selection,
                 resummon,
                 self.soft_keyboard_visible,
-            );
+            ) {
+                self.egui_ime_preedit = false;
+                if was_field {
+                    // A suspended paste or composition still belongs to the old field.
+                    self.pending_text_commands.clear();
+                    self.move_cursor_focus_wait = 0;
+                }
+            }
         }
     }
 

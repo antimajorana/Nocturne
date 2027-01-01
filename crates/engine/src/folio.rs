@@ -1,10 +1,35 @@
 //! Device-only display and interaction preferences. Keep them out of notebook files.
 use crate::{EngineError, Output, Params, Session, ToolbarDock};
+use nocturne_model::PaperColor;
 use nocturne_store::Settings;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub(crate) const KEY: &str = "ui.folio";
+const DEFAULT_PAPER_KEY: &str = "ui.default_paper";
+const THEME_PAPER: &str = "theme";
+
+/// Device-wide paper colour for pages that inherit their appearance.
+pub fn default_paper(settings: &Settings) -> Option<PaperColor> {
+    settings.get(DEFAULT_PAPER_KEY).and_then(|value| PaperColor::parse(&value))
+}
+
+pub(crate) fn configure_default_paper(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    if p.keys().any(|key| key != "colour") {
+        return Err(EngineError::BadParam("ui.default_paper accepts only the colour parameter".into()));
+    }
+    let colour = match p.get("colour").map(|value| value.trim()) {
+        None => default_paper(&s.settings),
+        Some(value) if value.eq_ignore_ascii_case(THEME_PAPER) => None,
+        Some(value) => Some(PaperColor::parse(value).ok_or_else(|| EngineError::BadParam("colour must be theme, a named tint or #RRGGBB".into()))?),
+    };
+    let id = colour.map_or_else(|| THEME_PAPER.into(), PaperColor::id);
+    if !p.is_empty() {
+        s.settings.set(DEFAULT_PAPER_KEY, &id)?;
+    }
+    Ok(Output::Json(serde_json::json!({"colour": id})))
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Corner {

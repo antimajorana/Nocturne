@@ -121,7 +121,7 @@ pub enum Act {
     /// Show or fold away the infinite-canvas minimap.
     ToggleMinimap,
     ToggleTabletTools,
-    FloatingPencils,
+    PencilPlacement,
     CanvasLayout(nocturne_store::page::CanvasLayout),
     /// Move the Tablet Studio tool bar to an edge of the page view.
     ToolbarDock(nocturne_engine::ToolbarDock),
@@ -577,7 +577,6 @@ pub struct View<'a> {
     pub eraser_width: f32,
     /// Whether the infinite-canvas minimap is currently shown.
     pub show_minimap: bool,
-    pub docked: bool,
     pub zoom_locked: bool,
     pub tablet_tools_minimized: bool,
     pub canvas_layout: nocturne_store::page::CanvasLayout,
@@ -1959,7 +1958,7 @@ fn paper_swatch(ui: &mut Ui, r: RuleLines, here: bool, t: &Tokens) -> egui::Resp
 fn colour_swatch(ui: &mut Ui, colour: Option<nocturne_model::NodeColor>, here: bool, t: &Tokens) -> egui::Response {
     let side = 22.0;
     let (rect, resp) = ui.allocate_exact_size(vec2(side, side), Sense::click());
-    let fill = crate::theme::page_wash(t, colour.map(nocturne_model::PaperColor::Named));
+    let fill = crate::theme::page_wash(t, crate::app::folio::paper_colour(ui.ctx(), colour.map(nocturne_model::PaperColor::Named)));
     let painter = ui.painter();
     painter.rect_filled(rect, 3.0, fill);
     let (edge, width) = if here { (t.accent, 2.0) } else { (t.border, 1.0) };

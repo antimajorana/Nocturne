@@ -477,6 +477,31 @@ impl Pad {
         Pad::new(PathBuf::new(), Drawing::new(SHEET_W, SHEET_H), 0, false)
     }
 
+    /// Drafts are separate from the page's editable layer. Refuse an unreadable
+    /// or partial draft instead of silently replacing it with an empty one.
+    pub(crate) fn scratchpad(file: PathBuf) -> std::io::Result<Pad> {
+        match std::fs::symlink_metadata(&file) {
+            Ok(meta) if meta.is_file() => {
+                let text = std::fs::read_to_string(&file)?;
+                if svg::is_ink(&text)
+                    && text.trim_end().ends_with("</svg>")
+                    && let Ok((drawing, 0)) = svg::read(&text)
+                    && !drawing.is_empty()
+                {
+                    return Ok(Pad::new(file, drawing, 0, false));
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                let mut pad = Self::temporary();
+                pad.file = file;
+                return Ok(pad);
+            }
+            Err(error) => return Err(error),
+            Ok(_) => {}
+        }
+        Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "invalid draft ink"))
+    }
+
     fn new(file: PathBuf, drawing: Drawing, flat: usize, incomplete: bool) -> Pad {
         Pad {
             file,
@@ -2270,6 +2295,22 @@ mod tests {
         assert_eq!(cache.shape_bytes, cache.shapes.iter().map(shape_bytes).sum::<usize>());
         assert!(cache.shapes[0].is_none());
         assert!(cache.shapes[1].is_some() && cache.shapes[2].is_some());
+    }
+
+    #[test]
+    fn scratchpad_keeps_unreadable_or_truncated_drafts_untouched() {
+        let temp = TempDir::new("ink-scratch-draft");
+        let file = temp.path().join(".scratch.svg");
+        let mut pad = Pad::scratchpad(file.clone()).expect("empty draft");
+        assert!(pad.add_stroke(stroke(10.0)));
+        pad.save().expect("draft written");
+        assert_eq!(Pad::scratchpad(file.clone()).expect("load draft").strokes(), 1);
+        let valid = std::fs::read_to_string(&file).expect("ink");
+        for bad in ["invalid", valid.trim_end_matches("</svg>\n"), "<svg><path/></svg>"] {
+            std::fs::write(&file, bad).expect("write unusable draft");
+            assert!(Pad::scratchpad(file.clone()).is_err());
+            assert_eq!(std::fs::read_to_string(&file).expect("original remains"), bad);
+        }
     }
 
     #[test]

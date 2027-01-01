@@ -89,7 +89,6 @@ pub(crate) enum PageCardEvent {
     Open,
     Menu(Rect),
     Preview(Rect),
-    Rename,
     Select,
 }
 
@@ -97,7 +96,7 @@ pub(crate) fn page_dots_id(path: &Path) -> Id {
     Id::unique(("library-card-menu", path))
 }
 
-/// The paper preview and its permanently visible menu are separate targets.
+/// Activate the whole card, including the title, or open its separate menu.
 pub(crate) fn draw_page_card(
     ui: &mut Ui,
     meta: (&Path, &str, Option<&str>, bool),
@@ -134,13 +133,14 @@ pub(crate) fn draw_page_card(
         let page_height = (preview.height() - 2.0 * inset).max(1.0);
         let page_width = (page_height * 0.81).min((preview.width() - 2.0 * inset).max(1.0));
         let sheet = Rect::from_center_size(preview.center(), vec2(page_width, page_height));
-        let paper_color = crate::theme::page_wash(t, thumb.and_then(|thumb| thumb.page_colour));
+        let colour = crate::app::folio::paper_colour(ui.ctx(), thumb.and_then(|thumb| thumb.page_colour));
+        let paper = paper_tokens(t, colour);
         let edge = mix(mat, t.border, 0.25);
         painter.rect_filled(sheet.translate(vec2(0.0, 2.0)), 4.0, edge);
-        painter.rect_filled(sheet, 4.0, paper_color);
+        painter.rect_filled(sheet, 4.0, paper.editor);
         painter.rect_stroke(sheet, 4.0, Stroke::new(1.0, edge), StrokeKind::Inside);
         if let Some(thumb) = thumb {
-            paint_thumb_contents(ui, sheet, thumb, page_dir, t);
+            paint_thumb_contents(ui, sheet, thumb, page_dir, &paper);
         }
         if favourite && preview.width() >= 60.0 {
             let mark = Rect::from_center_size(pos2(preview.min.x + 14.0, preview.min.y + 14.0), vec2(15.0, 15.0));
@@ -167,21 +167,17 @@ pub(crate) fn draw_page_card(
         }
     }
     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
-    if selecting && response.clicked() {
-        Some(PageCardEvent::Select)
-    } else if response.double_clicked() && response.interact_pointer_pos().is_some_and(|p| title_area.contains(p)) {
-        Some(PageCardEvent::Rename)
+    if menu.clicked() || menu.secondary_clicked() {
+        Some(PageCardEvent::Menu(menu_rect))
     } else if response.long_touched() {
         Some(PageCardEvent::Preview(preview))
-    } else if menu.clicked() || menu.secondary_clicked() {
-        Some(PageCardEvent::Menu(menu_rect))
     } else if response.secondary_clicked() {
         // Anchor to the actual right-click. On narrow screens the footer menu
         // can flip upward and put Duplicate directly beneath the pointer.
         let pointer = response.interact_pointer_pos().or_else(|| ui.ctx().pointer_latest_pos()).unwrap_or(preview.center());
         Some(PageCardEvent::Menu(Rect::from_center_size(pointer, vec2(2.0, 2.0))))
-    } else if response.clicked() && response.interact_pointer_pos().is_none_or(|p| !title_area.contains(p)) {
-        Some(PageCardEvent::Open)
+    } else if response.clicked() {
+        Some(if selecting { PageCardEvent::Select } else { PageCardEvent::Open })
     } else {
         None
     }
@@ -341,8 +337,8 @@ fn label(painter: &egui::Painter, rect: Rect, text: &str, (size, color, rows, al
     size.y
 }
 
+/// Paint using the resolved sheet tokens so text, rules and ink stay legible on its paper colour.
 pub(crate) fn paint_thumb_contents(ui: &Ui, sheet: Rect, thumb: &CachedThumb, page_dir: &Path, t: &Tokens) {
-    let t = paper_tokens(t, thumb.page_colour);
     let clip = sheet.shrink(6.0_f32.min(sheet.width() * 0.1));
     let painter = ui.painter().with_clip_rect(clip);
     let rules = thumb.paper.as_deref().and_then(RuleLines::parse);
@@ -366,7 +362,7 @@ pub(crate) fn paint_thumb_contents(ui: &Ui, sheet: Rect, thumb: &CachedThumb, pa
     let mixed = !thumb.lines.is_empty() && !thumb.strokes.is_empty();
     let lines = if mixed { clip.with_max_y(clip.min.y + clip.height() * 0.48) } else { clip };
     let ink = if mixed { clip.with_min_y(lines.max.y) } else { clip };
-    paint_thumb_lines(&painter, lines, thumb, &t);
+    paint_thumb_lines(&painter, lines, thumb, t);
     paint_thumb_strokes(&painter, ink, thumb, t.is_dark());
 }
 

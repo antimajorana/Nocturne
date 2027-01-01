@@ -35,6 +35,8 @@ pub struct Version {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VersionPreview {
     pub page: Page,
+    /// Explicit colour at the checkpoint, before applying any device preference.
+    pub page_colour: Option<nocturne_model::PaperColor>,
     /// Original file names and SVG text, in file-name order.
     pub ink: Vec<(String, String)>,
     /// False for older, page-file-only checkpoints. Restoring those leaves ink alone.
@@ -105,7 +107,8 @@ pub fn version_preview(dir: &Path, id: &str) -> Result<VersionPreview> {
         .into_iter()
         .map(|(name, file)| String::from_utf8(file.bytes).map(|svg| (name, svg)).map_err(|_| StoreError::invalid("the saved ink is not UTF-8 text")))
         .collect::<Result<Vec<_>>>()?;
-    Ok(VersionPreview { page, ink, includes_ink: state.includes_ink })
+    let page_colour = super::appearance_from_text(format, text).1.as_deref().and_then(nocturne_model::PaperColor::parse);
+    Ok(VersionPreview { page, page_colour, ink, includes_ink: state.includes_ink })
 }
 
 /// Restores text and, for new checkpoints, the exact captured set of ink files.
@@ -692,6 +695,21 @@ mod tests {
 
     fn ink(label: &str) -> String {
         format!("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:nc=\"https://nocturne.org/ns/ink\"><title>{label}</title></svg>")
+    }
+
+    #[test]
+    fn version_preview_reads_paper_from_the_checkpoint_not_the_live_page() {
+        for format in PageFormat::ALL {
+            let (_tmp, page) = setup("version-paper", format);
+            super::super::set_appearance(&page, None, Some("#AB1234")).expect("set paper");
+            super::super::write_atomic(&page.join("ink.svg"), &ink("first")).expect("checkpoint");
+            super::super::write_atomic(&page.join("ink-2.svg"), &ink("second")).expect("checkpoint with paper and ink");
+            let id = versions(&page).expect("versions")[0].id.clone();
+            super::super::set_appearance(&page, None, None).expect("clear paper");
+            let preview = version_preview(&page, &id).expect("snapshot paper");
+            assert_eq!(preview.page_colour, Some(nocturne_model::PaperColor::Rgb(171, 18, 52)));
+            assert_eq!(super::super::appearance(&page).expect("live paper").1, None);
+        }
     }
 
     #[test]

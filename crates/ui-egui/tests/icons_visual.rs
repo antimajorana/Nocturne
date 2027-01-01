@@ -24,12 +24,14 @@ fn gpu() -> std::sync::MutexGuard<'static, ()> {
 
 const CANVAS: f32 = 40.0;
 const SIZE: f32 = 17.0;
-const ALL: [Icon; 77] = [
+const ALL: [Icon; 79] = [
     Icon::Notebook,
     Icon::SectionGroup,
     Icon::SectionGroupOpen,
     Icon::Section,
     Icon::Page,
+    Icon::AddPage,
+    Icon::ToolGrid,
     Icon::Folder,
     Icon::Cloud,
     Icon::Bookmark,
@@ -114,6 +116,8 @@ fn name(icon: Icon) -> &'static str {
         Icon::SectionGroupOpen => "section-group-open",
         Icon::Section => "section",
         Icon::Page => "page",
+        Icon::AddPage => "add-page",
+        Icon::ToolGrid => "tool-grid",
         Icon::Cloud => "cloud",
         Icon::Bookmark => "bookmark",
         Icon::RecycleBin => "recyclebin",
@@ -420,6 +424,18 @@ fn reference(painter: &Painter, origin: Pos2, color: Color32, icon: Icon, nudge:
             seg((8.5, 13.0), (15.5, 13.0)),
             seg((8.5, 16.5), (15.5, 16.5)),
         ],
+        Icon::AddPage => vec![
+            open(&[(10., 21.), (4., 21.), (4., 3.), (13., 3.), (18., 8.), (18., 10.)]),
+            open(&[(13., 3.), (13., 8.), (18., 8.)]),
+            seg((12., 17.), (22., 17.)),
+            seg((17., 12.), (17., 22.)),
+        ],
+        Icon::ToolGrid => {
+            let square = |x1, y1, x2, y2| {
+                Shape::rect_stroke(Rect::from_min_max(at(x1, y1), at(x2, y2)), CornerRadius::same(2), stroke, egui::StrokeKind::Inside)
+            };
+            vec![square(3., 3., 10.5, 10.5), square(13.5, 3., 21., 10.5), square(3., 13.5, 10.5, 21.), square(13.5, 13.5, 21., 21.)]
+        }
         Icon::MovePage => vec![
             open(&[(4., 10.), (4., 5.), (10., 5.), (12., 7.), (21., 7.), (21., 20.), (4., 20.), (4., 17.)]),
             seg((1.5, 13.5), (14., 13.5)),

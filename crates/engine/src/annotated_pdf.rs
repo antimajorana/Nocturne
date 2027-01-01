@@ -1,6 +1,7 @@
 //! Export a page's printouts with their ink. The original, rendered images and editable
 //! strokes are never changed. The UI supplies the actual printout frames in page points,
 //! independent of viewport pan, scrolling, interface scale and page zoom.
+mod highlights;
 mod vector;
 
 use crate::{EngineError, Output, Params, Session, commands::req};
@@ -125,29 +126,36 @@ pub(crate) fn export(s: &mut Session, p: &Params) -> Result<Output, EngineError>
         Err(e) => return Err(StoreError::io("read", &ink, e).into()),
     };
     let assets = sheets.iter().map(|sh| asset(&folder, &sh.src)).collect::<Result<Vec<_>, _>>()?;
+    let marks = crate::reading::marked_pages(s, p)?;
+    let margin = f32::from(margin) / 100.0;
     // The local notebooks folder is visible from Files on iOS. Only create a new file.
     let (path, mut file) = create_output(s.root())?;
-    if let Err(e) = write_pdf(&mut file, &sheets, &assets, &strokes, &notes, f32::from(margin) / 100.0).and_then(|()| file.sync_all()) {
+    let result = (|| -> io::Result<()> {
+        use std::io::Seek;
+        write_pdf(&mut file, &sheets, &assets, &strokes, &notes, margin)?;
+        // Preserve the raster for inserted pages and unsupported originals.
+        // A successful export must still account for every reader selection.
+        file.rewind()?;
+        if let Some(mut doc) = vector::replace(&file, &folder, &sheets, &marks, margin) {
+            // Stream the final PDF to the same exclusive handle instead of
+            // keeping both complete versions in memory during serialization.
+            file.rewind()?;
+            {
+                let mut out = io::BufWriter::new(&mut file);
+                doc.save_to(&mut out)?;
+                out.flush()?;
+            }
+            let len = file.stream_position()?;
+            file.set_len(len)?;
+        } else if !marks.is_empty() {
+            return Err(io::Error::other("could not export all PDF highlights, check the original document"));
+        }
+        file.sync_all()
+    })();
+    if let Err(e) = result {
         drop(file);
         let _ = fs::remove_file(&path);
         return Err(StoreError::io("export", &path, e).into());
-    }
-    // Import each available PDF page as a form, retaining the raster for Office,
-    // inserted pages, encrypted files, or unsupported original PDFs.
-    if let Ok(bytes) = fs::read(&path)
-        && let Some(vector) = vector::replace(&bytes, &folder, &sheets)
-    {
-        use std::io::{Seek, SeekFrom};
-        let result = file
-            .seek(SeekFrom::Start(0))
-            .and_then(|_| file.write_all(&vector))
-            .and_then(|()| file.set_len(vector.len() as u64))
-            .and_then(|()| file.sync_all());
-        if let Err(e) = result {
-            drop(file);
-            let _ = fs::remove_file(&path);
-            return Err(StoreError::io("export", &path, e).into());
-        }
     }
     Ok(Output::Path(path))
 }
@@ -472,8 +480,7 @@ mod tests {
         let mut raster = File::create(&raster_path).expect("output");
         write_pdf(&mut raster, std::slice::from_ref(&sheet), &[image_path], &[], &[], 0.2).expect("raster");
         let bytes = fs::read(&raster_path).expect("read");
-        let replaced = vector::replace(&bytes, folder, &[sheet]).expect("vector");
-        let output = Document::load_mem(&replaced).expect("valid PDF");
+        let output = vector::replace(bytes.as_slice(), folder, &[sheet], &Default::default(), 0.2).expect("vector");
         let form = output
             .objects
             .values()

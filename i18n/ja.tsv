@@ -812,6 +812,12 @@
 @id	ui.paper_lines	罫線とグリッド
 @id	ui.paper_title	テンプレート
 @id	ui.paper_default	既定の用紙
+@id	ui.paper_follow_theme	テーマに合わせる
+@id	ui.paper_default_hint	このデバイス上の新規ページと既存のページに適用されます。個別に色を設定したページは、その色のままです。
+@id	ui.paper_custom_colour	カスタム色
+@id	ui.paper_hex_colour	16進数カラーコード
+@id	ui.paper_invalid_hex	有効な16進数のカラーコードを入力してください。
+@id	ui.paper_apply_colour	色を適用
 @id	ui.canvas_hide_map	ミニマップを隠す
 @id	ui.canvas_lock	ズームを固定
 @id	ui.canvas_unlock	ズームの固定を解除
@@ -869,10 +875,15 @@
 @id	ui.folio.notebook_safety	ノートブックの安全
 @id	ui.folio.opaque	透明度を減らす
 @id	ui.folio.original	元の色
-@id	ui.folio.pen_dock	ペンドック
+@id	ui.folio.pen_dock	ペンケース
+@id	ui.move_tool_bar	ペンケースを移動
+@id	ui.edge_top	上
+@id	ui.edge_bottom	下
+@id	ui.edge_left	左
+@id	ui.edge_right	右
 @id	ui.folio.portrait	縦向き
 @id	ui.folio.reset	レイアウトをリセット
-@id	ui.folio.split_view	分割表示 / 狭いウィンドウ
+@id	ui.folio.split_view	分割表示
 @id	ui.folio.warm	暖色
 @id	ui.folio.zoom	白紙をダブルタップして拡大
 @id	ui.hold_to_straighten	2秒保持して線や正方形を整える
@@ -885,3 +896,21 @@
 @id	ui.folio.bl	左下
 @id	ui.folio.br	右下
 @id	ui.folio.backup	最後に検証したバックアップ
+@id	ui.tools_on_the_bar	ペンケースのツール
+@id	ui.trash	ゴミ箱
+@id	ui.trash.notebooks	削除したノートブック
+@id	ui.trash.move	「{title}」をゴミ箱に移動しますか？
+@id	ui.trash.hint	ライブラリのゴミ箱から、バックアップや削除済みのページも含めてこのノートブックを復元できます。
+@id	ui.trash.external	このノートブックはライブラリの外にあります。ファイルを残したまま、最近開いた項目から削除できます。
+@id	ui.trash.purge	このデバイスからノートブックとそのバックアップ、削除済みのページを完全に削除します。同期すると、クラウド上のコピーが再び表示されることがあります。
+@id	ui.trash.collision	別のノートブックがこのフォルダを使用しています。先にそのノートブックを移動してから、このノートブックを復元してください。
+@id	ui.scratchpad_resume	メモパッドを再開
+@id	ui.scratchpad_recovered	メモパッドを復元しました
+@id	ui.scratchpad_draft_unreadable	メモパッドの下書きを開けませんでした。元のファイルは変更されていません。
+@id	ui.scratchpad_draft_failed	このデバイスのメモパッドの下書きを更新できませんでした。{error}
+@id	ui.reference_changed	参照元が変更されました
+@id	ui.reference_refresh_page	ページ全体を更新
+@id	ui.layout_hint	プレビューで移動したいコントロールをタップしてください。
+@id	ui.pdf_ink_hint	枠内の手書きと入力したメモに加え、リーダーのハイライトも書き出します。位置を特定できない箇所は PDF のコメントになります。原本は変更されません。
+@id	ui.pdf_highlight_help	テキストを選択してコピーまたはハイライトできます。ハイライトはこのデバイスに保存され、注釈付き PDF にも書き出されます。
+@id	ui.recovery.backup_hint	バックアップにはページ、手書き、添付ファイルが含まれます。ゴミ箱に移動してもノートブック内に残ります。復元すると別のコピーが作成されます。

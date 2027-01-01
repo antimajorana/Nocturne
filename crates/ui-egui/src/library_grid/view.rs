@@ -161,7 +161,7 @@ impl LibraryGrid {
                         }
                     }
                 }
-                let deleted = (Path::new("__deleted__"), crate::tl_id!("ui.deleted_pages"), None);
+                let deleted = (Path::new("__deleted__"), crate::tl_id!("ui.trash"), None);
                 if sidebar_pill(ui, deleted, SidebarIcon::Icon(Icon::RecycleBin), (false, 0, None), None, t, &mut out.actions).0 {
                     out.ribbon_acts.push(Act::RecycleBin);
                 }
@@ -318,7 +318,9 @@ impl LibraryGrid {
                     });
                 }
 
-                let (cards, searching, context) = self.cards(session, lists);
+                let results = self.search_results(session);
+                let searching = results.is_some();
+                let (cards, context) = self.cards(session, lists, results.as_deref());
                 ui.add_space(if compact { 10.0 } else { 14.0 });
                 let show_actions = !searching && !self.selecting_pages;
                 let inline = show_actions && ui.available_width() >= 555.0;
@@ -385,13 +387,22 @@ impl LibraryGrid {
                         }
                     }
                 }
-                self.card_rows(ui, session, &cards, context, t, out);
+                self.card_rows(ui, session, &cards, lists.1, context, t, out);
                 ui.add_space(12.0);
             });
         });
     }
 
-    fn card_rows(&mut self, ui: &mut Ui, session: &Session, cards: &[(PathBuf, String)], context: bool, t: &Tokens, out: &mut LibraryOut) {
+    fn card_rows(
+        &mut self,
+        ui: &mut Ui,
+        session: &Session,
+        cards: &[(&PathBuf, &str)],
+        favourites: &[(PathBuf, String)],
+        context: bool,
+        t: &Tokens,
+        out: &mut LibraryOut,
+    ) {
         let (columns, card_size, preview_height) = card_grid_metrics(ui.available_width());
         let row_height = card_size.y + CARD_GAP;
         let rows = cards.len().div_ceil(columns);
@@ -404,6 +415,10 @@ impl LibraryGrid {
         let end = visible_end.saturating_add(1).min(rows);
         let mut thumbnail_budget = if crate::app::folio::options(ui.ctx()).low_power { 1 } else { 3 };
         let mut pending_thumbnails = false;
+        self.thumbs.set_visible_window((end - first) * columns);
+        // Membership is already resolved for open pages. Avoid walking the full
+        // notebook tree again for each visible card when scrolled deep into a section.
+        let favourite_paths: std::collections::HashSet<_> = favourites.iter().map(|(dir, _)| dir).collect();
         // Account for skipped rows in the scroll height without laying out their widgets or loading previews.
         ui.scope(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -411,7 +426,7 @@ impl LibraryGrid {
             for row in cards[(first * columns).min(cards.len())..(end * columns).min(cards.len())].chunks(columns) {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = CARD_GAP;
-                    for (dir, name) in row {
+                    for &(dir, name) in row {
                         let card_rect = Rect::from_min_size(ui.next_widget_position(), card_size);
                         let visible = ui.is_rect_visible(card_rect);
                         let preview_rect = card_rect.with_max_y(card_rect.min.y + preview_height);
@@ -427,7 +442,7 @@ impl LibraryGrid {
                                     pending_thumbnails = true;
                                 }
                             }
-                            let favourite = find_node(session.tree(), dir).is_some_and(|node| session.is_page_favourite(&node.path, &node.info.id));
+                            let favourite = favourite_paths.contains(dir);
                             let location = if context { dir.parent().map(|path| breadcrumb(session.tree(), path)) } else { None };
                             let drag_paths = if self.selecting_pages && page_selected { self.selection_paths() } else { vec![dir.clone()] };
                             (self.thumbs.cached(dir), favourite, location, drag_paths)
@@ -448,7 +463,6 @@ impl LibraryGrid {
                             }
                             Some(PageCardEvent::Menu(anchor)) => self.page_menu = Some(PageMenu::new(dir.clone(), anchor, false)),
                             Some(PageCardEvent::Preview(anchor)) => self.page_menu = Some(PageMenu::new(dir.clone(), anchor, true)),
-                            Some(PageCardEvent::Rename) => out.actions.push(LibraryAction::Rename { path: dir.clone(), title: name.clone() }),
                             Some(PageCardEvent::Select) if self.selected_pages.contains(dir) => {
                                 self.selected_pages.remove(dir);
                             }
@@ -497,11 +511,7 @@ impl LibraryGrid {
         }
     }
 
-    fn cards(
-        &mut self,
-        session: &mut Session,
-        (recents, favourites): (&[(PathBuf, String)], &[(PathBuf, String)]),
-    ) -> (Vec<(PathBuf, String)>, bool, bool) {
+    fn search_results(&mut self, session: &mut Session) -> Option<std::sync::Arc<[(PathBuf, String)]>> {
         let query = self.search_query.trim();
         if !query.is_empty() {
             if query != self.last_searched {
@@ -510,15 +520,27 @@ impl LibraryGrid {
                     Ok(Output::Hits(hits)) => hits.into_iter().map(|hit| hit.path).collect(),
                     _ => Vec::new(),
                 };
-                self.search_cards = resolve_search_cards(session.tree(), &hits);
+                self.search_cards = resolve_search_cards(session.tree(), &hits).into();
                 self.last_searched = query.to_string();
             }
-            return (self.search_cards.clone(), true, true);
+            return Some(self.search_cards.clone());
         }
-        match self.scope {
-            Some(LibraryScope::Recents) => return (recents.to_vec(), false, true),
-            Some(LibraryScope::Favourites) => return (favourites.to_vec(), false, true),
-            _ => {}
+        None
+    }
+
+    fn cards<'a>(
+        &self,
+        session: &'a Session,
+        (recents, favourites): (&'a [(PathBuf, String)], &'a [(PathBuf, String)]),
+        search: Option<&'a [(PathBuf, String)]>,
+    ) -> (Vec<(&'a PathBuf, &'a str)>, bool) {
+        let saved = search.or(match self.scope {
+            Some(LibraryScope::Recents) => Some(recents),
+            Some(LibraryScope::Favourites) => Some(favourites),
+            _ => None,
+        });
+        if let Some(saved) = saved {
+            return (saved.iter().map(|(dir, title)| (dir, title.as_str())).collect(), true);
         }
         let mut cards = Vec::new();
         let mut context = false;
@@ -526,7 +548,7 @@ impl LibraryGrid {
             collect_pages(node, &mut cards);
             context = node.info.kind != NodeKind::Section;
         }
-        (cards, false, context)
+        (cards, context)
     }
 
     fn search(&mut self, ui: &mut Ui, width: f32, t: &Tokens) {
@@ -632,7 +654,7 @@ fn more_menu(ui: &mut Ui, sync_busy: bool, sync_configured: bool, can_reopen: bo
             out.reopen_closed = true;
             ui.close();
         }
-        action(ui, crate::tl_id!("ui.deleted_pages"), Act::RecycleBin);
+        action(ui, crate::tl_id!("ui.trash"), Act::RecycleBin);
         action(ui, crate::tl_id!("ui.recovery.title"), Act::Recovery);
         action(ui, crate::tl_id!("ui.use_classic_tree"), Act::LibraryView(LibraryView::ClassicTree));
         ui.separator();

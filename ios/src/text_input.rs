@@ -4,10 +4,17 @@
 //! and Scribble target-rect gating from the `#[cfg(target_os = "ios")]` UIKit classes so
 //! core invariants compile and run in `cargo test -p nocturne-ios` on all hosts.
 
+#[cfg(any(test, target_os = "ios"))]
+mod changes;
+pub mod geometry;
+mod private;
+
+use nocturne_ui_egui::app::platform_text::PlatformTextTarget;
 use nocturne_ui_egui::{NocturneApp, PlatformEditAction};
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, VecDeque};
 use std::ops::Range;
+use unicode_segmentation::UnicodeSegmentation;
 
 /// Maximum UTF-16 code units kept in the local `TextDocumentModel` window.
 const MAX_WINDOW_UTF16: usize = 4096;
@@ -41,6 +48,7 @@ pub enum TextEditCommand {
     CommitText(String),
     PressEnter,
     MoveCursor(isize),
+    SetSelection { target: PlatformTextTarget, window_start: usize, window: String, document_chars: usize, chars: (usize, usize) },
     DeleteBackward,
     EditAction(TextEditAction),
     SetMarkedText { text: String, selected_utf16: (usize, usize) },
@@ -243,7 +251,28 @@ pub fn dispatch_pending_text_commands_with_context(
     mut read_clipboard_text: impl FnMut() -> Option<String>,
 ) -> bool {
     let mut mutated_app_caret = false;
+    let mut moved_app_selection = false;
+    let original_events = raw_input.events.len();
     while let Some(cmd) = queue.pop_front() {
+        if let TextEditCommand::SetSelection { target, window_start, window, document_chars, chars } = &cmd {
+            // egui must apply any preceding text/composition events before an absolute
+            // range can be checked against the field and installed in its cursor state.
+            if target.is_field() && raw_input.events.len() != original_events {
+                queue.push_front(cmd);
+                return true;
+            }
+            *focus_wait_frames = 0;
+            if target.is_field() != egui_wants_ime || !app.apply_platform_text_selection(ctx, target, *window_start, window, *document_chars, *chars)
+            {
+                // The user switched fields or the app changed the text. Do not follow a
+                // stale selection with a replacement or paste at an unrelated insertion point.
+                queue.clear();
+                return false;
+            }
+            mutated_app_caret |= !egui_wants_ime;
+            moved_app_selection |= !egui_wants_ime;
+            continue;
+        }
         if egui_wants_ime {
             match cmd {
                 TextEditCommand::InsertText(text) | TextEditCommand::CommitText(text) => {
@@ -308,6 +337,7 @@ pub fn dispatch_pending_text_commands_with_context(
                         raw_input.events.push(egui::Event::Ime(egui::ImeEvent::Preedit { text: String::new(), active_range_chars: None }));
                     }
                 }
+                TextEditCommand::SetSelection { .. } => {}
             }
         } else {
             match cmd {
@@ -330,6 +360,10 @@ pub fn dispatch_pending_text_commands_with_context(
                 TextEditCommand::PressEnter => {
                     *focus_wait_frames = 0;
                     if app.keyboard_caret_rect().is_some() {
+                        if moved_app_selection {
+                            queue.push_front(TextEditCommand::PressEnter);
+                            return true;
+                        }
                         push_key_press_release(&mut raw_input.events, egui::Key::Enter, egui::Modifiers::NONE);
                         if !queue.is_empty() {
                             return true;
@@ -382,6 +416,7 @@ pub fn dispatch_pending_text_commands_with_context(
                 TextEditCommand::SetMarkedText { .. } | TextEditCommand::UnmarkText => {
                     *focus_wait_frames = 0;
                 }
+                TextEditCommand::SetSelection { .. } => {}
             }
         }
     }
@@ -447,6 +482,25 @@ fn utf16_offset_to_byte_index(text: &str, utf16_offset: usize) -> (usize, usize)
         u16_pos += ch_u16;
     }
     (text.len(), u16_pos)
+}
+
+fn grapheme_range_utf16(text: &str, start: usize, end: usize) -> (usize, usize) {
+    let length = utf16_len(text);
+    let (lo, hi) = (start.min(end).min(length), start.max(end).min(length));
+    let (mut lower, mut upper) = (lo, hi);
+    let mut at = 0;
+    for cluster in text.graphemes(true) {
+        let next = at + utf16_len(cluster);
+        if at <= lo && lo < next {
+            lower = at;
+        }
+        if at < hi && hi <= next {
+            upper = next;
+            break;
+        }
+        at = next;
+    }
+    if lo == hi { (lower, lower) } else { (lower, upper) }
 }
 
 /// Validates and sanitizes an optional caret rect `[x, y, w, h]` into UIKit points.
@@ -588,12 +642,29 @@ pub enum ResponderFocusAction {
     None,
     /// Acquire first responder (`becomeFirstResponder`) to summon the software keyboard.
     BecomeFirstResponder,
+    /// UIKit refused the previous request. Try once after the next layout.
+    RetryFirstResponder,
     /// Cycle `resignFirstResponder` followed by `becomeFirstResponder` when UIKit retained
     /// first-responder ownership after the user manually dismissed the software keyboard and
     /// then tapped the focused text surface again.
     CycleFirstResponder,
     /// Release first responder (`resignFirstResponder`) when focus leaves text editing.
     ResignFirstResponder,
+}
+
+impl ResponderFocusAction {
+    /// Retry a refused acquisition once. A successful acquisition followed by a
+    /// dismissal never schedules a retry, even if the field still has focus.
+    #[must_use]
+    pub fn with_retry(self, retry_pending: bool, still_wanted: bool, active: bool) -> Self {
+        if self == Self::None && retry_pending && still_wanted && !active { Self::RetryFirstResponder } else { self }
+    }
+
+    /// The retry action itself cannot schedule a further attempt.
+    #[must_use]
+    pub fn needs_retry(self, acquired: bool) -> bool {
+        !acquired && matches!(self, Self::BecomeFirstResponder | Self::CycleFirstResponder)
+    }
 }
 
 /// Resolves the UIKit first-responder transition for the current frame.
@@ -777,14 +848,20 @@ impl KeyboardResummonTapTracker {
 pub struct TextDocumentModel {
     text: String,
     selection: (usize, usize),
+    target: Option<PlatformTextTarget>,
+    private_preedit: Option<private::Preedit>,
+    /// Character offset of the bounded window within the editor target.
+    window_start: usize,
+    /// Characters omitted from either end of the editor target.
+    clipped_chars: usize,
     marked: Option<(usize, usize)>,
     focused: bool,
     last_synced_selection: String,
-    /// The text is the whole of an egui field ([`Self::sync_document`]), not the page's selection.
+    /// The text has an editor snapshot rather than only the page's selection.
     mirrored: bool,
     /// The field and selection last mirrored, kept only when the field was longer than the
     /// window and had to be cut to fit it.
-    mirror_cut_from: Option<(String, (usize, usize))>,
+    mirror_cut_from: Option<(std::sync::Arc<str>, (usize, usize))>,
 }
 
 impl TextDocumentModel {
@@ -839,6 +916,40 @@ impl TextDocumentModel {
         self.selection = (snapped_lo, snapped_hi);
     }
 
+    /// Applies a UIKit selection request to the current editor target.
+    pub fn select_platform_range(&mut self, start: usize, end: usize) -> Option<TextEditCommand> {
+        if self.is_private() {
+            return None;
+        }
+        if let Some((lo, hi)) = self.marked {
+            // Until the IME commits, its range addresses preedit text rather than the
+            // editor. Forward a selection within it as an IME update.
+            if start.min(end) < lo || start.max(end) > hi {
+                return None;
+            }
+            let previous = self.selection;
+            self.set_selection_utf16(start, end);
+            return (self.selection != previous).then(|| TextEditCommand::SetMarkedText {
+                text: self.text_in_range(lo, hi),
+                selected_utf16: (self.selection.0 - lo, self.selection.1 - lo),
+            });
+        }
+        let target = self.target.clone()?;
+        let selection = grapheme_range_utf16(&self.text, start, end);
+        if self.selection == selection {
+            return None;
+        }
+        self.selection = selection;
+        let range = utf16_range_to_char_range(&self.text, selection);
+        Some(TextEditCommand::SetSelection {
+            target,
+            window_start: self.window_start,
+            window: self.text.clone(),
+            document_chars: self.clipped_chars.saturating_add(self.text.chars().count()),
+            chars: (range.start, range.end),
+        })
+    }
+
     /// Returns the currently selected substring inside the local window.
     #[must_use]
     pub fn selected_text(&self) -> String {
@@ -859,6 +970,10 @@ impl TextDocumentModel {
     ///
     /// Returns `true` if the document text or selection changed from UIKit's perspective.
     pub fn sync_from_platform(&mut self, selected_text: &str, has_focus: bool, is_writable: bool) -> bool {
+        self.target = None;
+        self.private_preedit = None;
+        self.window_start = 0;
+        self.clipped_chars = 0;
         if !has_focus || !is_writable {
             let changed = self.focused || !self.text.is_empty() || self.selection != (0, 0) || self.marked.is_some();
             self.text.clear();
@@ -925,8 +1040,7 @@ impl TextDocumentModel {
         changed
     }
 
-    /// Mirrors the whole of a focused one-line field that egui owns (a name in a dialog, the page
-    /// title, search): all of its text, and its selection given in characters.
+    /// Mirrors a focused text field or page block and its character selection.
     ///
     /// Returns `true` when UIKit must be told the selection changed, which is only when the app
     /// changed it: the field has just taken the keyboard, or its text or selection are no longer
@@ -946,23 +1060,48 @@ impl TextDocumentModel {
                 return false;
             }
             if self.text == text && self.selection == selection {
+                let window_changed = self.clipped_chars > 0;
+                self.window_start = 0;
+                self.clipped_chars = 0;
                 self.mirror_cut_from = None;
-                return false;
+                return window_changed;
             }
             // A field longer than the window is cut to it below; the same field next frame is not news.
-            if self.mirror_cut_from.as_ref().is_some_and(|(seen, at)| seen == text && *at == selection) {
+            if self.mirror_cut_from.as_ref().is_some_and(|(seen, at)| seen.as_ref() == text && *at == selection) {
                 return false;
             }
         }
         self.focused = true;
         self.mirrored = true;
         self.text = text.to_owned();
+        self.window_start = 0;
+        self.clipped_chars = 0;
         self.selection = selection;
         self.marked = None;
         self.last_synced_selection.clear();
         self.enforce_window_bound();
-        self.mirror_cut_from = (self.text != text).then(|| (text.to_owned(), selection));
+        self.mirror_cut_from = (self.text != text).then(|| (text.into(), selection));
         true
+    }
+
+    /// Mirrors an editor target. Moving focus to another target resets native composition and offsets.
+    pub fn sync_platform_document(
+        &mut self,
+        target: &PlatformTextTarget,
+        text: &str,
+        selection_chars: (usize, usize),
+        pending_commands: bool,
+    ) -> bool {
+        if self.target.as_ref() != Some(target) {
+            self.private_preedit = None;
+            self.focused = false;
+            self.target = Some(target.clone());
+        }
+        if self.is_private() {
+            let at = usize::from(!text.is_empty());
+            return self.sync_document(if at == 0 { "" } else { "•" }, (at, at), pending_commands);
+        }
+        self.sync_document(text, selection_chars, pending_commands)
     }
 
     /// Synchronizes local buffer state when an edit action (`Cut`, `Delete`, `SelectAll`) is queued.
@@ -1007,6 +1146,13 @@ impl TextDocumentModel {
 
     /// Applies a UIKit `insertText:` commit to the local window and returns platform commands.
     pub fn insert_text(&mut self, text: &str) -> Vec<TextEditCommand> {
+        if self.is_private() {
+            self.private_preedit = None;
+            if !text.is_empty() {
+                self.sync_document("•", (1, 1), false);
+            }
+            return split_insert_text_commands(text);
+        }
         let (lo_u16, hi_u16) = self.marked.take().unwrap_or(self.selection);
         let (lo_byte, snapped_lo) = utf16_offset_to_byte_index(&self.text, lo_u16);
         let (hi_byte, _) = utf16_offset_to_byte_index(&self.text, hi_u16);
@@ -1024,6 +1170,9 @@ impl TextDocumentModel {
     /// span and emits [`TextEditCommand::UnmarkText`] (clearing `egui` preedit without
     /// emitting `DeleteBackward` into `NocturneApp`).
     pub fn delete_backward(&mut self) -> Vec<TextEditCommand> {
+        if self.is_private() {
+            return vec![if self.private_preedit.take().is_some() { TextEditCommand::UnmarkText } else { TextEditCommand::DeleteBackward }];
+        }
         if let Some((m_lo, m_hi)) = self.marked.take() {
             let (lo_byte, snapped_lo) = utf16_offset_to_byte_index(&self.text, m_lo);
             let (hi_byte, _) = utf16_offset_to_byte_index(&self.text, m_hi);
@@ -1033,6 +1182,16 @@ impl TextDocumentModel {
             return vec![TextEditCommand::UnmarkText];
         }
 
+        // A collapsed native Backspace deletes the preceding grapheme. Select its
+        // complete logical range before reusing the editor's selection delete.
+        let mut commands = Vec::new();
+        let (lo, hi) = self.selection;
+        if self.target.is_some() && lo == hi && lo > 0 {
+            let (end_byte, _) = utf16_offset_to_byte_index(&self.text, hi);
+            if let Some((start_byte, _)) = self.text[..end_byte].grapheme_indices(true).next_back() {
+                commands.extend(self.select_platform_range(utf16_len(&self.text[..start_byte]), hi));
+            }
+        }
         let (sel_lo, sel_hi) = self.selection;
         if sel_lo < sel_hi {
             let (lo_byte, snapped_lo) = utf16_offset_to_byte_index(&self.text, sel_lo);
@@ -1048,12 +1207,25 @@ impl TextDocumentModel {
             }
         }
         self.last_synced_selection.clear();
-        vec![TextEditCommand::DeleteBackward]
+        commands.push(TextEditCommand::DeleteBackward);
+        commands
     }
 
     /// Replaces `[start_utf16, end_utf16]` with `replacement`, emitting cursor moves and
     /// backward/forward deletes as needed so arbitrary non-caret ranges stay synchronized.
     pub fn replace_range(&mut self, start_utf16: usize, end_utf16: usize, replacement: &str) -> Vec<TextEditCommand> {
+        if self.is_private() {
+            return if replacement.is_empty() && start_utf16 != end_utf16 { self.delete_backward() } else { self.insert_text(replacement) };
+        }
+        if self.target.is_some() && self.marked.is_none() {
+            let mut commands: Vec<_> = self.select_platform_range(start_utf16, end_utf16).into_iter().collect();
+            let has_selection = self.selection.0 < self.selection.1;
+            if has_selection && (replacement.is_empty() || replacement.starts_with(['\r', '\n'])) {
+                commands.extend(self.delete_backward());
+            }
+            commands.extend(self.insert_text(replacement));
+            return commands;
+        }
         let (raw_lo, raw_hi) = (start_utf16.min(end_utf16), start_utf16.max(end_utf16));
         let mut prefix_commands = Vec::new();
         let (adj_lo, adj_hi) = if let Some((raw_m_lo, raw_m_hi)) = self.marked.take() {
@@ -1201,6 +1373,10 @@ impl TextDocumentModel {
     /// Sets or updates IME marked composition text and relative UTF-16 selection.
     pub fn set_marked_text(&mut self, marked_text: Option<&str>, selected_relative_utf16: (usize, usize)) -> TextEditCommand {
         let replacement = marked_text.unwrap_or("");
+        if self.is_private() {
+            self.private_preedit = (!replacement.is_empty()).then(|| private::Preedit(replacement.to_owned()));
+            return TextEditCommand::SetMarkedText { text: replacement.to_owned(), selected_utf16: selected_relative_utf16 };
+        }
         let (lo_u16, hi_u16) = self.marked.unwrap_or(self.selection);
         let (lo_byte, snapped_lo) = utf16_offset_to_byte_index(&self.text, lo_u16);
         let (hi_byte, _) = utf16_offset_to_byte_index(&self.text, hi_u16);
@@ -1227,6 +1403,9 @@ impl TextDocumentModel {
     /// Clears the active IME marked composition range, placing the caret at its end and
     /// emitting [`TextEditCommand::CommitText`] for the finalized marked text.
     pub fn unmark_text(&mut self) -> Option<TextEditCommand> {
+        if self.is_private() {
+            return self.private_preedit.take().map(|preedit| TextEditCommand::CommitText(preedit.0));
+        }
         let (m_lo, m_hi) = self.marked.take()?;
         let committed = self.text_in_range(m_lo, m_hi);
         let clamped_hi = self.clamp_offset(m_hi);
@@ -1267,67 +1446,46 @@ impl TextDocumentModel {
         if total <= MAX_WINDOW_UTF16 {
             return;
         }
-        let mut excess = total - MAX_WINDOW_UTF16;
         let (sel_lo, sel_hi) = self.selection;
         let (keep_lo, keep_hi) = match self.marked {
             Some((m_lo, m_hi)) => (sel_lo.min(m_lo), sel_hi.max(m_hi)),
             None => (sel_lo, sel_hi),
         };
-        let front_slack = keep_lo.min(total);
-        let back_slack = total.saturating_sub(keep_hi);
+        // Leave context on both sides for keyboard navigation and autocorrection.
+        // Shift unused space to the other side near either document edge. If the
+        // selection alone exceeds the window, retain its trailing end.
+        let (lo, hi) = grapheme_range_utf16(&self.text, keep_lo, keep_hi);
+        let spare = MAX_WINDOW_UTF16.saturating_sub(hi - lo);
+        let wanted = lo.saturating_sub(spare / 2).max(hi.saturating_sub(MAX_WINDOW_UTF16)).min(total - MAX_WINDOW_UTF16);
 
-        if front_slack < excess || back_slack > front_slack {
-            let target_len_u16 = total - excess;
-            if keep_hi <= target_len_u16 {
-                let mut cut_u16 = 0usize;
-                let mut keep_bytes = 0usize;
-                for (byte_idx, ch) in self.text.char_indices() {
-                    let next_u16 = cut_u16 + ch.len_utf16();
-                    if next_u16 > target_len_u16 {
-                        break;
-                    }
-                    cut_u16 = next_u16;
-                    keep_bytes = byte_idx + ch.len_utf8();
-                }
-                self.text.truncate(keep_bytes);
-                let new_len = utf16_len(&self.text);
-                self.selection = (self.selection.0.min(new_len), self.selection.1.min(new_len));
-                self.marked = self.marked.and_then(|(m_lo, m_hi)| {
-                    let lo = m_lo.min(new_len);
-                    let hi = m_hi.min(new_len);
-                    (lo < hi).then_some((lo, hi))
-                });
-                return;
-            } else if back_slack > 0 {
-                let (hi_byte, snapped_hi) = utf16_offset_to_byte_index(&self.text, keep_hi);
-                self.text.truncate(hi_byte);
-                let trimmed_tail = total.saturating_sub(snapped_hi);
-                excess = excess.saturating_sub(trimmed_tail);
-                if excess == 0 {
-                    return;
-                }
-            }
-        }
-
-        let mut dropped_u16 = 0usize;
-        let mut split_byte = 0usize;
-        for (byte_idx, ch) in self.text.char_indices() {
-            if dropped_u16 >= excess {
-                split_byte = byte_idx;
+        // Snap the start forward to a cluster boundary, then fit as many whole
+        // clusters as possible. A single oversized cluster can yield an empty
+        // window. Its bytes remain intact in the editor.
+        let (mut first, mut last) = (0, 0);
+        let (mut start, mut end) = (0, 0);
+        for (byte, cluster) in self.text.grapheme_indices(true) {
+            let next = end + utf16_len(cluster);
+            if end < wanted {
+                first = byte + cluster.len();
+                start = next;
+            } else if next - start > MAX_WINDOW_UTF16 {
                 break;
             }
-            dropped_u16 += ch.len_utf16();
-            split_byte = byte_idx + ch.len_utf8();
+            last = byte + cluster.len();
+            end = next;
         }
-        if split_byte > 0 && split_byte <= self.text.len() {
-            self.text.drain(..split_byte);
-            self.selection = (self.selection.0.saturating_sub(dropped_u16), self.selection.1.saturating_sub(dropped_u16));
-            self.marked = self.marked.and_then(|(m_lo, m_hi)| {
-                let next_lo = m_lo.saturating_sub(dropped_u16);
-                let next_hi = m_hi.saturating_sub(dropped_u16);
-                (next_lo < next_hi).then_some((next_lo, next_hi))
-            });
-        }
+        let dropped = self.text[..first].chars().count();
+        let trailing = self.text[last..].chars().count();
+        self.window_start = self.window_start.saturating_add(dropped);
+        self.clipped_chars = self.clipped_chars.saturating_add(dropped).saturating_add(trailing);
+        self.text.truncate(last);
+        self.text.drain(..first);
+        let relative = |offset: usize| offset.saturating_sub(start).min(end - start);
+        self.selection = (relative(sel_lo), relative(sel_hi));
+        self.marked = self.marked.and_then(|(a, b)| {
+            let range = (relative(a), relative(b));
+            (range.0 < range.1).then_some(range)
+        });
     }
 }
 
@@ -1356,11 +1514,14 @@ pub fn can_perform_edit_action(
 
 #[cfg(target_os = "ios")]
 pub mod ios {
+    use super::changes::{Changes, Event};
+    use super::geometry::TextGeometry;
     use super::{
         ResponderFocusAction, TextDocumentModel, TextEditAction, TextEditCommand, can_perform_edit_action, caret_rect_or_fallback,
         egui_rect_to_uikit_points, indirect_scribble_target_rect, resolve_responder_focus_action,
     };
     use block2::DynBlock;
+    use nocturne_ui_egui::app::platform_text::{PlatformTextLayout, PlatformTextTarget};
     use objc2::rc::{Retained, Weak};
     use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol, ProtocolObject, Sel};
     use objc2::{ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
@@ -1393,7 +1554,17 @@ pub mod ios {
         a_min_x <= b_max_x && a_max_x >= b_min_x && a_min_y <= b_max_y && a_max_y >= b_min_y
     }
 
+    fn pos(point: CGPoint) -> egui::Pos2 {
+        egui::pos2(point.x as f32, point.y as f32)
+    }
+
+    fn rect_array(rect: egui::Rect) -> [f32; 4] {
+        [rect.left(), rect.top(), rect.width(), rect.height()]
+    }
+
     struct TextInputBridgeState {
+        retry_focus: bool,
+        geometry: Option<TextGeometry>,
         document: TextDocumentModel,
         commands: Vec<TextEditCommand>,
         should_focus: bool,
@@ -1406,9 +1577,33 @@ pub mod ios {
         writing_direction: NSWritingDirection,
     }
 
+    impl TextInputBridgeState {
+        fn geometry(&self) -> Option<&TextGeometry> {
+            self.geometry.as_ref().filter(|g| g.matches(&self.document))
+        }
+
+        fn scribble_target(&self) -> Option<[f32; 4]> {
+            if !self.should_focus || !self.is_writable || !self.pointer_is_write {
+                return None;
+            }
+            if let Some(geometry) = self.geometry().filter(|_| self.document.has_text()) {
+                let [x, y, w, h] = self.view_bounds;
+                let view = egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(w, h));
+                return geometry.visible_bounds(view).map(|rect| rect_array(rect.expand(12.0).intersect(view)));
+            }
+            indirect_scribble_target_rect(self.caret_rect, self.pointer_is_write)
+        }
+
+        fn caret_at(&self, offset: usize) -> [f32; 4] {
+            self.geometry().and_then(|g| g.caret(offset)).map(rect_array).unwrap_or_else(|| caret_rect_or_fallback(self.caret_rect, self.view_bounds))
+        }
+    }
+
     impl Default for TextInputBridgeState {
         fn default() -> Self {
             Self {
+                retry_focus: false,
+                geometry: None,
                 document: TextDocumentModel::new(),
                 commands: Vec::new(),
                 should_focus: false,
@@ -1666,7 +1861,12 @@ pub mod ios {
 
             unsafe impl NSObjectProtocol for NocturneTextInputView {}
 
-            unsafe impl UITextInputTraits for NocturneTextInputView {}
+            unsafe impl UITextInputTraits for NocturneTextInputView {
+                #[unsafe(method(isSecureTextEntry))]
+                fn __secure_text_entry(&self) -> bool {
+                    self.ivars().state.borrow().document.is_private()
+                }
+            }
 
             unsafe impl UIKeyInput for NocturneTextInputView {
                 #[unsafe(method(hasText))]
@@ -1725,14 +1925,22 @@ pub mod ios {
 
                 #[unsafe(method(setSelectedTextRange:))]
                 fn __set_selected_text_range(&self, selected_text_range: Option<&UITextRange>) {
-                    let extracted = selected_text_range.and_then(extract_range);
-                    let mut state = self.ivars().state.borrow_mut();
-                    if let Some((start, end)) = extracted {
-                        state.document.set_selection_utf16(start, end);
-                    } else {
-                        let end = state.document.utf16_len();
-                        state.document.set_selection_utf16(end, end);
+                    {
+                        let mut state = self.ivars().state.borrow_mut();
+                        let (start, end) = match selected_text_range {
+                            Some(range) => match extract_range(range) {
+                                Some(range) => range,
+                                None => return,
+                            },
+                            None => {
+                                let (_, end) = state.document.selection_utf16();
+                                (end, end)
+                            }
+                        };
+                        let Some(command) = state.document.select_platform_range(start, end) else { return };
+                        state.commands.push(command);
                     }
+                    self.wake();
                 }
 
                 #[unsafe(method_id(markedTextRange))]
@@ -1878,15 +2086,17 @@ pub mod ios {
                 }
 
                 #[unsafe(method(firstRectForRange:))]
-                fn __first_rect_for_range(&self, _range: &UITextRange) -> CGRect {
+                fn __first_rect_for_range(&self, range: &UITextRange) -> CGRect {
                     let state = self.ivars().state.borrow();
-                    to_cg_rect(caret_rect_or_fallback(state.caret_rect, state.view_bounds))
+                    let (lo, hi) = extract_range(range).unwrap_or_else(|| state.document.selection_utf16());
+                    let first = state.geometry().and_then(|g| g.selection(lo, hi).into_iter().next());
+                    to_cg_rect(first.map_or_else(|| state.caret_at(lo), |piece| rect_array(piece.rect)))
                 }
 
                 #[unsafe(method(caretRectForPosition:))]
-                fn __caret_rect_for_position(&self, _position: &UITextPosition) -> CGRect {
+                fn __caret_rect_for_position(&self, position: &UITextPosition) -> CGRect {
                     let state = self.ivars().state.borrow();
-                    to_cg_rect(caret_rect_or_fallback(state.caret_rect, state.view_bounds))
+                    to_cg_rect(state.caret_at(extract_position(position).unwrap_or_else(|| state.document.selection_utf16().1)))
                 }
 
                 #[unsafe(method_id(selectionRectsForRange:))]
@@ -1895,22 +2105,20 @@ pub mod ios {
                 }
 
                 #[unsafe(method_id(closestPositionToPoint:))]
-                fn __closest_position_to_point(&self, _point: CGPoint) -> Option<Retained<UITextPosition>> {
-                    let mtm = MainThreadMarker::from(self);
-                    let (_, end) = self.ivars().state.borrow().document.selection_utf16();
-                    Some(NocturneTextPosition::new(end, mtm).into_super())
+                fn __closest_position_to_point(&self, point: CGPoint) -> Option<Retained<UITextPosition>> {
+                    self.closest_position(point, None)
                 }
 
                 #[unsafe(method_id(closestPositionToPoint:withinRange:))]
-                fn __closest_position_to_point_within_range(&self, _point: CGPoint, range: &UITextRange) -> Option<Retained<UITextPosition>> {
-                    self.closest_position_within_range(range)
+                fn __closest_position_to_point_within_range(&self, point: CGPoint, range: &UITextRange) -> Option<Retained<UITextPosition>> {
+                    extract_range(range).and_then(|bounds| self.closest_position(point, Some(bounds)))
                 }
 
                 #[unsafe(method_id(characterRangeAtPoint:))]
-                fn __character_range_at_point(&self, _point: CGPoint) -> Option<Retained<UITextRange>> {
-                    let mtm = MainThreadMarker::from(self);
-                    let (start, end) = self.ivars().state.borrow().document.selection_utf16();
-                    Some(NocturneTextRange::new(start, end, mtm).into_super())
+                fn __character_range_at_point(&self, point: CGPoint) -> Option<Retained<UITextRange>> {
+                    let state = self.ivars().state.borrow();
+                    let (start, end) = state.geometry().and_then(|g| g.character_at(pos(point))).unwrap_or_else(|| state.document.selection_utf16());
+                    Some(NocturneTextRange::new(start, end, MainThreadMarker::from(self)).into_super())
                 }
 
                 #[unsafe(method_id(textInputView))]
@@ -1949,24 +2157,36 @@ pub mod ios {
 
             /// Asks eframe for the frame that drains the commands just queued. Called after the
             /// state borrow is released; `request_repaint` does not touch that state.
-            fn wake(&self) {
+            pub(super) fn wake(&self) {
                 self.ivars().egui_ctx.request_repaint();
             }
 
-            pub(super) fn notify_selection_changed(&self) {
+            pub(super) fn apply_document_changes(&self, changes: Changes, publish: impl FnOnce()) {
+                // Hold the same delegate for both calls without retaining a
+                // RefCell borrow while calling out to UIKit.
                 let delegate = self.ivars().input_delegate.borrow().as_ref().and_then(Weak::load);
-                if let Some(delegate) = delegate {
-                    let text_input: &ProtocolObject<dyn UITextInput> = ProtocolObject::from_ref(self);
-                    delegate.selectionWillChange(Some(text_input));
-                    delegate.selectionDidChange(Some(text_input));
-                }
+                let Some(delegate) = delegate else { return publish() };
+                let input: &ProtocolObject<dyn UITextInput> = ProtocolObject::from_ref(self);
+                changes.apply(
+                    |event| match event {
+                        Event::BeforeText => delegate.textWillChange(Some(input)),
+                        Event::BeforeSelection => delegate.selectionWillChange(Some(input)),
+                        Event::AfterSelection => delegate.selectionDidChange(Some(input)),
+                        Event::AfterText => delegate.textDidChange(Some(input)),
+                    },
+                    publish,
+                );
             }
 
             fn can_perform_action(&self, action: Sel) -> bool {
                 let _mtm = MainThreadMarker::from(self);
                 let state = self.ivars().state.borrow();
                 let should_focus = state.should_focus;
-                let has_selection = !state.document.selected_text().is_empty() || !state.last_selected_text.is_empty();
+                if state.document.is_private() && (action == sel!(copy:) || action == sel!(cut:)) {
+                    return false;
+                }
+                let (lo, hi) = state.document.selection_utf16();
+                let has_selection = lo < hi || (!state.document.mirrored && !state.last_selected_text.is_empty());
                 let has_ink_selection = state.has_ink_selection;
                 let is_writable = state.is_writable;
                 let has_text = state.document.has_text() || !state.last_selected_text.is_empty();
@@ -2030,25 +2250,17 @@ pub mod ios {
                 let pos = extract_position(position)?;
                 let state = self.ivars().state.borrow();
                 let next = match direction {
-                    UITextLayoutDirection::Right => state.document.position_from_offset(pos, offset)?,
-                    UITextLayoutDirection::Left => state.document.position_from_offset(pos, offset.saturating_neg())?,
-                    UITextLayoutDirection::Up => {
-                        if offset == 0 {
-                            state.document.clamp_offset(pos)
-                        } else if offset > 0 {
-                            0
-                        } else {
-                            state.document.utf16_len()
-                        }
+                    UITextLayoutDirection::Right | UITextLayoutDirection::Left => {
+                        let step = if direction == UITextLayoutDirection::Right { offset } else { offset.saturating_neg() };
+                        state.geometry().map_or_else(|| state.document.move_graphemes(pos, step), |g| g.horizontal(pos, step))?
                     }
-                    UITextLayoutDirection::Down => {
-                        if offset == 0 {
-                            state.document.clamp_offset(pos)
-                        } else if offset > 0 {
-                            state.document.utf16_len()
-                        } else {
-                            0
-                        }
+                    UITextLayoutDirection::Up | UITextLayoutDirection::Down => {
+                        let step = if direction == UITextLayoutDirection::Down { offset } else { offset.saturating_neg() };
+                        state.geometry().and_then(|g| g.vertical(pos, step)).unwrap_or_else(|| match step.cmp(&0) {
+                            std::cmp::Ordering::Less => 0,
+                            std::cmp::Ordering::Equal => state.document.clamp_offset(pos),
+                            std::cmp::Ordering::Greater => state.document.utf16_len(),
+                        })
                     }
                     _ => return None,
                 };
@@ -2072,8 +2284,13 @@ pub mod ios {
                 let mtm = MainThreadMarker::from(self);
                 let (start, end) = extract_range(range)?;
                 let (lo, hi) = (start.min(end), start.max(end));
+                let state = self.ivars().state.borrow();
                 let offset = match direction {
-                    UITextLayoutDirection::Left | UITextLayoutDirection::Up => lo,
+                    UITextLayoutDirection::Right | UITextLayoutDirection::Left => {
+                        let right = direction == UITextLayoutDirection::Right;
+                        state.geometry().and_then(|g| g.horizontal_endpoint((lo, hi), right)).unwrap_or(if right { hi } else { lo })
+                    }
+                    UITextLayoutDirection::Up => lo,
                     _ => hi,
                 };
                 Some(NocturneTextPosition::new(offset, mtm).into_super())
@@ -2082,15 +2299,8 @@ pub mod ios {
             fn extend_position(&self, position: &UITextPosition, direction: UITextLayoutDirection) -> Option<Retained<UITextRange>> {
                 let mtm = MainThreadMarker::from(self);
                 let pos = extract_position(position)?;
-                let doc = &self.ivars().state.borrow().document;
-                let clamped = doc.clamp_offset(pos);
-                let len = doc.utf16_len();
-                let (a, b) = match direction {
-                    UITextLayoutDirection::Left | UITextLayoutDirection::Up => (0, clamped),
-                    UITextLayoutDirection::Right | UITextLayoutDirection::Down => (clamped, len),
-                    _ => (clamped, clamped),
-                };
-                Some(NocturneTextRange::new(a, b, mtm).into_super())
+                let end = self.position_in_direction(position, direction, 1)?;
+                Some(NocturneTextRange::new(pos, extract_position(&end)?, mtm).into_super())
             }
 
             fn selection_rects(&self, range: &UITextRange) -> Retained<NSArray<UITextSelectionRect>> {
@@ -2102,7 +2312,28 @@ pub mod ios {
                     return NSArray::new();
                 }
                 let state = self.ivars().state.borrow();
-                let rect = to_cg_rect(caret_rect_or_fallback(state.caret_rect, state.view_bounds));
+                if let Some(layout) = state.geometry() {
+                    let rects: Vec<Retained<UITextSelectionRect>> = layout
+                        .selection(start, end)
+                        .into_iter()
+                        .map(|piece| {
+                            let dir = if piece.rtl { NSWritingDirection::RightToLeft } else { NSWritingDirection::LeftToRight };
+                            NocturneTextSelectionRect::new(
+                                to_cg_rect(rect_array(piece.rect)),
+                                dir,
+                                piece.contains_start,
+                                piece.contains_end,
+                                false,
+                                mtm,
+                            )
+                            .into_super()
+                        })
+                        .collect();
+                    if !rects.is_empty() {
+                        return NSArray::from_retained_slice(&rects);
+                    }
+                }
+                let rect = to_cg_rect(state.caret_at(start));
                 let writing_dir = state.writing_direction;
                 drop(state);
                 let sel_rect = NocturneTextSelectionRect::new(rect, writing_dir, true, true, false, mtm);
@@ -2110,12 +2341,27 @@ pub mod ios {
                 NSArray::from_retained_slice(&[base_rect])
             }
 
-            fn closest_position_within_range(&self, range: &UITextRange) -> Option<Retained<UITextPosition>> {
-                let mtm = MainThreadMarker::from(self);
-                let (start, end) = extract_range(range)?;
-                let (_, sel_end) = self.ivars().state.borrow().document.selection_utf16();
-                let clamped = sel_end.clamp(start.min(end), start.max(end));
-                Some(NocturneTextPosition::new(clamped, mtm).into_super())
+            fn closest_position(&self, point: CGPoint, range: Option<(usize, usize)>) -> Option<Retained<UITextPosition>> {
+                let state = self.ivars().state.borrow();
+                let offset = state.geometry().and_then(|g| g.closest(pos(point), range)).unwrap_or_else(|| {
+                    let end = state.document.selection_utf16().1;
+                    range.map_or(end, |(a, b)| end.clamp(a.min(b), a.max(b)))
+                });
+                Some(NocturneTextPosition::new(offset, MainThreadMarker::from(self)).into_super())
+            }
+
+            fn place_scribble_caret(&self, point: CGPoint) {
+                let mut state = self.ivars().state.borrow_mut();
+                let (lo, hi) = state.document.selection_utf16();
+                if lo != hi {
+                    return;
+                }
+                let Some(at) = state.geometry().and_then(|g| g.closest(pos(point), None)) else { return };
+                if let Some(selection) = state.document.select_platform_range(at, at) {
+                    state.commands.push(selection);
+                    drop(state);
+                    self.wake();
+                }
             }
         }
 
@@ -2143,11 +2389,7 @@ pub mod ios {
                     completion: &DynBlock<dyn Fn(NonNull<NSArray<UIScribbleElementIdentifier>>)>,
                 ) {
                     let state = self.ivars().state.borrow();
-                    let target = if state.should_focus && state.is_writable {
-                        indirect_scribble_target_rect(state.caret_rect, state.pointer_is_write)
-                    } else {
-                        None
-                    };
+                    let target = state.scribble_target();
                     drop(state);
 
                     if let Some(target_rect) = target
@@ -2183,11 +2425,7 @@ pub mod ios {
                     _element_identifier: &UIScribbleElementIdentifier,
                 ) -> CGRect {
                     let state = self.ivars().state.borrow();
-                    let target = if state.should_focus && state.is_writable {
-                        indirect_scribble_target_rect(state.caret_rect, state.pointer_is_write)
-                    } else {
-                        None
-                    };
+                    let target = state.scribble_target();
                     target.map_or(CGRect::ZERO, to_cg_rect)
                 }
 
@@ -2196,11 +2434,11 @@ pub mod ios {
                     &self,
                     _interaction: &UIIndirectScribbleInteraction,
                     _element_identifier: &UIScribbleElementIdentifier,
-                    _focus_reference_point: CGPoint,
+                    focus_reference_point: CGPoint,
                     completion: &DynBlock<dyn Fn(*mut UIResponder)>,
                 ) {
                     let state = self.ivars().state.borrow();
-                    let can_focus = state.should_focus && state.is_writable && state.pointer_is_write;
+                    let can_focus = state.scribble_target().is_some();
                     drop(state);
                     if !can_focus {
                         completion.call((std::ptr::null_mut(),));
@@ -2210,6 +2448,11 @@ pub mod ios {
                     if !view.isFirstResponder() {
                         let _ = view.becomeFirstResponder();
                     }
+                    if !view.isFirstResponder() {
+                        completion.call((std::ptr::null_mut(),));
+                        return;
+                    }
+                    view.place_scribble_caret(focus_reference_point);
                     let responder: &UIResponder = view.as_super().as_super();
                     completion.call((NonNull::from(responder).as_ptr(),));
                 }
@@ -2261,12 +2504,12 @@ pub mod ios {
         ///
         /// - `caret_rect` is in egui logical points and converted into UIKit view points via
         ///   `zoom_factor` before being reported to `UITextInput` and `UIIndirectScribbleInteraction`.
-        /// - `document` is the whole text and character selection of the egui field that has the
-        ///   keyboard, when one has ([`NocturneApp::focused_text_field`]); `pending_commands` says
-        ///   the app has not yet applied everything the keyboard did. With no `document` the
-        ///   page's own caret has the keyboard and only `selected_text` is mirrored, as before.
+        /// - `document` is the focused egui field or page block and its character selection.
+        ///   `pending_commands` says the app has not yet applied everything the keyboard did.
+        ///   When there is no single text target, only `selected_text` is mirrored.
         /// - `resummon_requested` + `soft_keyboard_visible` allow tapping an already-focused text
         ///   field after manually dismissing the iPadOS software keyboard to re-summon it cleanly.
+        /// Returns whether the active document target changed.
         #[allow(clippy::too_many_arguments)]
         pub fn sync_state(
             &self,
@@ -2274,14 +2517,15 @@ pub mod ios {
             caret_rect: Option<egui::Rect>,
             zoom_factor: f32,
             selected_text: &str,
-            document: Option<(&str, (usize, usize))>,
+            document: Option<(&PlatformTextTarget, &str, (usize, usize))>,
+            layout: Option<&PlatformTextLayout>,
             pending_commands: bool,
             pointer_is_write: bool,
             is_writable: bool,
             has_ink_selection: bool,
             resummon_requested: bool,
             soft_keyboard_visible: bool,
-        ) {
+        ) -> bool {
             if let Some(superview) = self.view.superview() {
                 let bounds = superview.bounds();
                 self.view.setFrame(bounds);
@@ -2292,49 +2536,63 @@ pub mod ios {
             let caret_arr =
                 caret_rect.filter(|r| r.is_finite()).and_then(|r| egui_rect_to_uikit_points([r.min.x, r.min.y, r.width(), r.height()], zoom_factor));
 
-            let (focus_transition, selection_changed) = {
+            // Stage the next document before any callbacks. UIKit may read the
+            // old snapshot during willChange and the new one during didChange.
+            let document = document.filter(|_| should_focus && is_writable);
+            let (prev_focus, was_private, pending, mut next) = {
+                let state = self.state.borrow();
+                (state.should_focus, state.document.is_private(), pending_commands || !state.commands.is_empty(), state.document.clone())
+            };
+            let target_changed = next.target.as_ref() != document.map(|(target, _, _)| target);
+            match document {
+                Some((target, text, selection)) => next.sync_platform_document(target, text, selection, pending),
+                None => next.sync_from_platform(selected_text, should_focus, is_writable),
+            };
+            let geometry = layout.filter(|_| document.is_some() && !pending).and_then(|layout| TextGeometry::from_layout(&next, layout, zoom_factor));
+            let changes = Changes::between(&self.state.borrow().document, &next);
+            self.view.apply_document_changes(changes, || {
                 let mut state = self.state.borrow_mut();
-                let prev_focus = state.should_focus;
+                if target_changed && state.document.target.as_ref().is_some_and(PlatformTextTarget::is_field) {
+                    state.commands.clear();
+                }
                 state.should_focus = should_focus;
                 state.is_writable = is_writable;
                 state.has_ink_selection = has_ink_selection;
                 state.pointer_is_write = pointer_is_write;
                 state.caret_rect = caret_arr;
                 state.last_selected_text = selected_text.to_owned();
-                let pending = pending_commands || !state.commands.is_empty();
-                let selection_changed = match document {
-                    Some((text, selection)) if should_focus && is_writable => state.document.sync_document(text, selection, pending),
-                    _ => state.document.sync_from_platform(selected_text, should_focus, is_writable),
-                };
-                ((prev_focus, should_focus), selection_changed)
-            };
+                state.document = next;
+                state.geometry = geometry;
+            });
 
-            // Only a change the app made to the text or the selection. Where the caret is drawn
-            // moves with every letter typed, and is not one: telling UIKit the selection changed
-            // after each keystroke made it drop its suggestions and ask for the text again.
-            if selection_changed {
-                self.view.notify_selection_changed();
+            let is_active = self.view.isFirstResponder();
+            if is_active && should_focus && was_private != self.state.borrow().document.is_private() {
+                self.view.reloadInputViews();
             }
-
-            match resolve_responder_focus_action(
-                focus_transition.0,
-                focus_transition.1,
-                self.view.isFirstResponder(),
-                resummon_requested,
-                soft_keyboard_visible,
-            ) {
+            let retry_pending = std::mem::take(&mut self.state.borrow_mut().retry_focus);
+            let action = resolve_responder_focus_action(prev_focus, should_focus, is_active, resummon_requested, soft_keyboard_visible).with_retry(
+                retry_pending,
+                should_focus,
+                is_active,
+            );
+            match action {
                 ResponderFocusAction::None => {}
-                ResponderFocusAction::BecomeFirstResponder => {
-                    let _ = self.view.becomeFirstResponder();
-                }
-                ResponderFocusAction::CycleFirstResponder => {
-                    let _ = self.view.resignFirstResponder();
-                    let _ = self.view.becomeFirstResponder();
+                ResponderFocusAction::BecomeFirstResponder
+                | ResponderFocusAction::RetryFirstResponder
+                | ResponderFocusAction::CycleFirstResponder => {
+                    if action == ResponderFocusAction::CycleFirstResponder {
+                        let _ = self.view.resignFirstResponder();
+                    }
+                    if action.needs_retry(self.view.becomeFirstResponder()) {
+                        self.state.borrow_mut().retry_focus = true;
+                        self.view.wake();
+                    }
                 }
                 ResponderFocusAction::ResignFirstResponder => {
                     let _ = self.view.resignFirstResponder();
                 }
             }
+            target_changed
         }
 
         /// Drains pending text-edit commands accumulated from UIKit callbacks.
@@ -2529,6 +2787,26 @@ mod tests {
         // Blur clears local buffer.
         assert!(doc.sync_from_platform("", false, true));
         assert!(!doc.has_text());
+    }
+
+    #[test]
+    fn native_window_never_splits_a_single_oversized_grapheme() {
+        let cluster = format!("e{}", "\u{301}".repeat(MAX_WINDOW_UTF16));
+        for caret in [0, MAX_WINDOW_UTF16 / 2, MAX_WINDOW_UTF16 + 1] {
+            let mut doc = TextDocumentModel::new();
+            doc.sync_document(&cluster, (caret, caret), false);
+            assert!(doc.text().is_empty());
+            assert_eq!(doc.selection_utf16(), (0, 0));
+            assert_eq!(doc.clipped_chars, cluster.chars().count());
+            assert!(doc.window_start == 0 || doc.window_start == cluster.chars().count());
+        }
+        let mut doc = TextDocumentModel::new();
+        let text = format!("a{cluster}b");
+        doc.sync_document(&text, (1, 1), false);
+        assert_eq!(doc.text(), "a");
+        doc.sync_document(&text, (MAX_WINDOW_UTF16 + 2, MAX_WINDOW_UTF16 + 2), false);
+        assert_eq!(doc.text(), "b");
+        assert_eq!(doc.selection_utf16(), (0, 0));
     }
 
     #[test]
@@ -3181,6 +3459,19 @@ mod tests {
 
     fn touch_ev(id: u64, phase: egui::TouchPhase, pos: egui::Pos2, force: Option<f32>) -> egui::Event {
         egui::Event::Touch { device_id: egui::TouchDeviceId(0), id: egui::TouchId(id), phase, pos, force }
+    }
+
+    #[test]
+    fn keyboard_retries_a_refused_request_once_and_respects_dismissal() {
+        use super::{ResponderFocusAction, resolve_responder_focus_action};
+        let acquire = resolve_responder_focus_action(false, true, false, false, false);
+        let idle = resolve_responder_focus_action(true, true, false, false, false);
+        let retry = idle.with_retry(acquire.needs_retry(false), true, false);
+        assert_eq!(retry, ResponderFocusAction::RetryFirstResponder);
+        assert_eq!(idle.with_retry(retry.needs_retry(false), true, false), ResponderFocusAction::None);
+        assert_eq!(idle.with_retry(acquire.needs_retry(true), true, false), ResponderFocusAction::None);
+        assert_eq!(idle.with_retry(true, false, false), ResponderFocusAction::None);
+        assert_eq!(idle.with_retry(true, true, true), ResponderFocusAction::None);
     }
 
     #[test]

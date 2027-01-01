@@ -102,7 +102,9 @@ pub(crate) fn original_page(folder: &Path, src: &str) -> Option<(PathBuf, u32)> 
 /// Text extraction and standalone Forms do not apply optional-content visibility.
 /// Keep the rendered sheet when an original could expose hidden layers.
 pub(crate) fn supports_original(pdf: &lopdf::Document) -> bool {
-    !pdf.is_encrypted() && pdf.catalog().is_ok_and(|root| root.get(b"OCProperties").is_err())
+    // lopdf can open an encrypted file with an empty user password and
+    // remove /Encrypt. Do not copy its resources or index its text either.
+    !pdf.is_encrypted() && !pdf.was_encrypted() && pdf.catalog().is_ok_and(|root| root.get(b"OCProperties").is_err())
 }
 
 impl Extract {
@@ -174,6 +176,15 @@ type Highlights = BTreeMap<String, Vec<[usize; 2]>>;
 
 fn highlights(s: &Session) -> Highlights {
     s.settings.get("pdf_highlights").and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default()
+}
+
+/// Use the same revision and range checks as the reader, even if it has never
+/// been opened in this session. Skip PDF extraction when no highlights exist.
+pub(crate) fn marked_pages(s: &mut Session, p: &Params) -> Result<HashMap<String, ReadingPage>, EngineError> {
+    if s.settings.get("pdf_highlights").is_none_or(|raw| raw.is_empty() || raw == "{}") {
+        return Ok(HashMap::new());
+    }
+    Ok(reading_pages(s, p)?.into_iter().filter(|page| !page.highlights.is_empty()).map(|page| (page.src.clone(), page)).collect())
 }
 
 fn reading_pages(s: &mut Session, p: &Params) -> Result<Vec<ReadingPage>, EngineError> {
@@ -362,6 +373,31 @@ mod tests {
         let page = crate::sample::create_sample(&mut s, None).expect("sample").md_page;
         let args = [("path".into(), page.to_string_lossy().to_string())].into();
         (s, page, args)
+    }
+
+    #[test]
+    fn encrypted_printouts_stay_raster_even_when_opened_without_a_prompt() {
+        use lopdf::{EncryptionState, EncryptionVersion, Permissions, StringFormat};
+        let mut doc = Document::with_version("1.6");
+        let pages = doc.add_object(dictionary! { "Type" => "Pages", "Kids" => Vec::<Object>::new(), "Count" => 0 });
+        let root = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
+        doc.trailer.set("Root", root);
+        doc.trailer.set("ID", vec![Object::String(vec![1; 16], StringFormat::Hexadecimal); 2]);
+        assert!(supports_original(&doc));
+        let state = EncryptionState::try_from(EncryptionVersion::V2 {
+            document: &doc,
+            owner_password: "owner",
+            user_password: "",
+            key_length: 128,
+            permissions: Permissions::PRINTABLE,
+        })
+        .unwrap();
+        doc.encrypt(&state).unwrap();
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        let opened = Document::load_mem(&bytes).unwrap();
+        assert!(opened.was_encrypted());
+        assert!(!supports_original(&opened));
     }
 
     #[test]

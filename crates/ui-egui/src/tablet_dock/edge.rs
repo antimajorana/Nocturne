@@ -1,21 +1,9 @@
 //! Shared controls for moving and folding the pencil case.
 use super::*;
 use crate::tablet_nibs::paint_case_nib;
-use egui::Align2;
 
 pub(super) const LAUNCHER: f32 = 64.0;
 pub(super) const LAUNCHER_ID: &str = "studio-pencil-minimized";
-
-/// Where the tool bar is pinned for an edge: the point, and which point of the bar goes there.
-pub(super) fn dock_anchor(view: Rect, dock: ToolbarDock, clearance: f32) -> (Align2, Pos2) {
-    let clear = clearance.max(0.0) + DOCK_MARGIN;
-    match dock {
-        ToolbarDock::Bottom => (Align2::CENTER_BOTTOM, pos2(view.center().x, (view.max.y - clear).max(view.min.y + 52.0))),
-        ToolbarDock::Top => (Align2::CENTER_TOP, pos2(view.center().x, (view.min.y + clear).min(view.max.y - 52.0))),
-        ToolbarDock::Left => (Align2::LEFT_CENTER, pos2(view.min.x + DOCK_MARGIN, view.center().y)),
-        ToolbarDock::Right => (Align2::RIGHT_CENTER, pos2((view.max.x - clear).max(view.min.x + 52.0), view.center().y)),
-    }
-}
 
 /// The edge of `view` nearest to `at`: where a tool bar let go there comes to rest.
 #[must_use]
@@ -79,14 +67,6 @@ fn drag_destination(grip: &egui::Response, view: Rect, t: &Tokens) -> Option<Too
     None
 }
 
-pub(super) fn launcher(ctx: &Context, pane: Rect, rect: Rect, dock: ToolbarDock, can_expand: bool, view: &View<'_>, t: &Tokens) -> Option<Act> {
-    let mut action = None;
-    floating::surface(ctx, LAUNCHER_ID, rect, 32, false, t, |ui| {
-        action = launcher_control(ui, ui.id().with("open"), pane, rect, dock, can_expand, view, t);
-    });
-    action
-}
-
 #[allow(clippy::too_many_arguments)]
 pub(super) fn launcher_control(
     ui: &mut Ui,
@@ -121,11 +101,6 @@ pub(super) fn launcher_control(
     };
     response.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text(label);
     action
-}
-
-pub(super) fn close_button(ui: &mut Ui, dock: ToolbarDock, t: &Tokens) -> bool {
-    let (id, rect) = ui.allocate_space(vec2(STUDIO_TARGET, STUDIO_TARGET));
-    close_at(ui, id, rect, dock, t)
 }
 
 pub(super) fn close_at(ui: &mut Ui, id: Id, rect: Rect, dock: ToolbarDock, t: &Tokens) -> bool {

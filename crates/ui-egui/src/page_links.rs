@@ -189,7 +189,7 @@ impl NocturneApp {
         if link["added"].as_bool() == Some(true) {
             let dir = Path::new(path);
             self.library_grid.invalidate_page(dir);
-            self.sync_dirty_since_last = true;
+            self.recovery.mark_sync_pending(&self.session.settings);
             if let Some(ed) = self.editor.as_mut().filter(|ed| ed.dir == dir)
                 && let (Some(index), Some(label)) = (link["block"].as_u64().and_then(|n| usize::try_from(n).ok()), link["label"].as_str())
                 && let Some(Block::MathBlock(tex)) = ed.blocks.get_mut(index)

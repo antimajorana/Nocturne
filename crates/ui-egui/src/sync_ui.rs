@@ -11,6 +11,75 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::time::Duration;
+
+/// A return to the foreground is an event, not a single-frame window. Keep one
+/// request through cooldowns and running jobs, and never wake a background tab.
+#[derive(Default)]
+pub(crate) struct AutoSync {
+    background: bool,
+    resume: bool,
+    launched: bool,
+    last_attempt: Option<web_time::Instant>,
+    paused: bool,
+    retry_after: Option<(web_time::Instant, Duration)>,
+}
+
+impl AutoSync {
+    pub fn focus(&mut self, focused: bool) {
+        self.resume |= focused && self.background;
+        self.background = !focused;
+    }
+
+    pub fn started(&mut self) {
+        self.launched = true;
+        self.resume = false;
+        self.last_attempt = Some(web_time::Instant::now());
+        self.paused = false;
+        self.retry_after = None;
+    }
+
+    pub fn failure(&mut self, err: &SyncError) {
+        match err {
+            SyncError::RateLimited { retry_after_secs, .. } => {
+                self.retry_after = Some((web_time::Instant::now(), Duration::from_secs(*retry_after_secs)));
+            }
+            // These require a decision or configuration change. A manual retry is
+            // always available after the user resolves the problem.
+            SyncError::SafetyRefused(_) | SyncError::NotConfigured(_) | SyncError::Unsupported(_) | SyncError::Auth(_) => self.paused = true,
+            _ => {}
+        }
+    }
+
+    pub fn reset_config(&mut self) {
+        // Save-only drops a request for the old destination, not a safety stop
+        // or a provider's retry deadline. Manual Sync Now remains available.
+        self.resume = false;
+        self.launched = true;
+        self.last_attempt = Some(web_time::Instant::now());
+    }
+
+    pub fn delay(&mut self, enabled: bool, dirty: bool, quiet: Duration) -> Option<Duration> {
+        if !enabled {
+            self.resume = false;
+            self.launched = true;
+            return None;
+        }
+        if self.background || self.paused {
+            return None;
+        }
+        let since_last = self.last_attempt.map_or(Duration::MAX, |t| t.elapsed());
+        let next = if !self.launched || self.resume {
+            Duration::from_secs(30).saturating_sub(since_last)
+        } else if dirty {
+            Duration::from_secs(25).saturating_sub(quiet).max(Duration::from_secs(60).saturating_sub(since_last))
+        } else {
+            return None;
+        };
+        let limit = self.retry_after.map_or(Duration::ZERO, |(at, delay)| delay.saturating_sub(at.elapsed()));
+        Some(next.max(limit))
+    }
+}
 
 pub struct SyncJob {
     rx: Receiver<Result<StagedSync, SyncError>>,
@@ -279,6 +348,48 @@ mod tests {
     use super::*;
     use crate::theme::Theme;
     use egui::vec2;
+
+    #[test]
+    fn fast_resume_waits_for_cooldown_and_coalesces_until_a_job_starts() {
+        let mut schedule = AutoSync::default();
+        let idle = Duration::MAX;
+        assert_eq!(schedule.delay(true, false, idle), Some(Duration::ZERO));
+        schedule.started();
+        schedule.focus(false);
+        assert!(schedule.delay(true, true, idle).is_none());
+        schedule.focus(true);
+        assert!(schedule.delay(true, false, idle).is_some_and(|delay| !delay.is_zero() && delay <= Duration::from_secs(30)));
+        schedule.focus(true);
+        schedule.last_attempt = Some(web_time::Instant::now() - Duration::from_secs(31));
+        assert_eq!(schedule.delay(true, false, idle), Some(Duration::ZERO));
+        schedule.started();
+        assert_eq!(schedule.delay(true, false, idle), None);
+        schedule.focus(false);
+        schedule.focus(true);
+        assert_eq!(schedule.delay(false, false, idle), None);
+        assert_eq!(schedule.delay(true, false, idle), None);
+    }
+
+    #[test]
+    fn auto_sync_respects_quiet_time_rate_limits_and_safety_stops() {
+        let mut schedule = AutoSync::default();
+        schedule.reset_config();
+        assert!(schedule.delay(true, true, Duration::MAX).is_some_and(|d| !d.is_zero()));
+        schedule.last_attempt = None;
+        assert_eq!(schedule.delay(true, true, Duration::from_secs(4)), Some(Duration::from_secs(21)));
+        schedule.started();
+        schedule.failure(&SyncError::RateLimited { retry_after_secs: 180, message: String::new() });
+        schedule.focus(false);
+        schedule.focus(true);
+        assert!(schedule.delay(true, true, Duration::MAX).is_some_and(|d| d > Duration::from_secs(60)));
+        schedule.reset_config();
+        assert!(schedule.delay(true, true, Duration::MAX).is_some_and(|d| d > Duration::from_secs(60)));
+        schedule.failure(&SyncError::SafetyRefused(String::new()));
+        schedule.reset_config();
+        assert_eq!(schedule.delay(true, true, Duration::MAX), None);
+        schedule.started();
+        assert!(schedule.delay(true, true, Duration::MAX).is_some());
+    }
 
     fn sample_form() -> CloudSyncForm {
         CloudSyncForm {

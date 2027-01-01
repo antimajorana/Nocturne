@@ -812,6 +812,12 @@
 @id	ui.paper_lines	Líneas y cuadrículas
 @id	ui.paper_title	Plantilla
 @id	ui.paper_default	Papel predeterminado
+@id	ui.paper_follow_theme	Seguir el tema
+@id	ui.paper_default_hint	Se aplica a las páginas nuevas y existentes en este dispositivo. Las páginas con un color propio lo conservan.
+@id	ui.paper_custom_colour	Color personalizado
+@id	ui.paper_hex_colour	Color hexadecimal
+@id	ui.paper_invalid_hex	Introduce un código de color hexadecimal válido.
+@id	ui.paper_apply_colour	Aplicar color
 @id	ui.canvas_hide_map	Ocultar minimapa
 @id	ui.canvas_lock	Bloquear zoom
 @id	ui.canvas_unlock	Desbloquear zoom
@@ -869,10 +875,15 @@
 @id	ui.folio.notebook_safety	Seguridad del cuaderno
 @id	ui.folio.opaque	Reducir transparencia
 @id	ui.folio.original	Original
-@id	ui.folio.pen_dock	Barra de lápices
+@id	ui.folio.pen_dock	Estuche de lápices
+@id	ui.move_tool_bar	Mover el estuche de lápices
+@id	ui.edge_top	Arriba
+@id	ui.edge_bottom	Abajo
+@id	ui.edge_left	Izquierda
+@id	ui.edge_right	Derecha
 @id	ui.folio.portrait	Vertical
 @id	ui.folio.reset	Restablecer diseño
-@id	ui.folio.split_view	Vista dividida / ventana estrecha
+@id	ui.folio.split_view	Vista dividida
 @id	ui.folio.warm	Cálido
 @id	ui.folio.zoom	Toca dos veces el papel vacío para ampliar
 @id	ui.hold_to_straighten	Mantén 2 segundos para ajustar una línea o un cuadrado
@@ -885,3 +896,21 @@
 @id	ui.folio.bl	Abajo a la izquierda
 @id	ui.folio.br	Abajo a la derecha
 @id	ui.folio.backup	Última copia de seguridad verificada
+@id	ui.tools_on_the_bar	Herramientas del estuche
+@id	ui.trash	Papelera
+@id	ui.trash.notebooks	Cuadernos eliminados
+@id	ui.trash.move	¿Mover «{title}» a la papelera?
+@id	ui.trash.hint	Puedes restaurar este cuaderno, sus copias de seguridad y sus páginas eliminadas desde la papelera de la biblioteca.
+@id	ui.trash.external	Este cuaderno está fuera de la biblioteca. Puedes quitarlo de Recientes sin borrar sus archivos.
+@id	ui.trash.purge	Se eliminarán definitivamente de este dispositivo el cuaderno, sus copias de seguridad y sus páginas eliminadas. Al sincronizar, puede reaparecer una copia de la nube.
+@id	ui.trash.collision	Otro cuaderno ya usa esta carpeta. Muévelo antes de restaurar este cuaderno.
+@id	ui.scratchpad_resume	Retomar borrador
+@id	ui.scratchpad_recovered	Borrador recuperado
+@id	ui.scratchpad_draft_unreadable	No se pudo abrir el borrador. El archivo original permanece intacto.
+@id	ui.scratchpad_draft_failed	No se pudo actualizar el borrador local. {error}
+@id	ui.reference_changed	La fuente ha cambiado
+@id	ui.reference_refresh_page	Actualizar toda la página
+@id	ui.layout_hint	Toca un control en la vista previa para moverlo.
+@id	ui.pdf_ink_hint	Se exportan los trazos y el texto dentro del marco, además de los resaltados del lector. Los pasajes que no se puedan ubicar se añadirán como comentarios al PDF. El original se conserva intacto.
+@id	ui.pdf_highlight_help	Selecciona texto para copiarlo o resaltarlo. Los resaltados se guardan en este dispositivo y se incluyen al exportar el PDF anotado.
+@id	ui.recovery.backup_hint	Las copias de seguridad incluyen páginas, trazos y adjuntos. Se guardan en este cuaderno incluso en la papelera. Al restaurar se crea una copia independiente.

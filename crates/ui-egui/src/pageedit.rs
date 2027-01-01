@@ -1322,6 +1322,7 @@ fn table(
                                     .unwrap_or_else(|| egui::text::CCursor::new(caret.selection.0.min(caret.text.chars().count())));
                                 let cell_caret = out.galley.pos_from_cursor(cursor).translate(out.galley_pos.to_vec2());
                                 changed.caret_rect = Some(cell_caret);
+                                crate::app::platform_text::record_galley(ui, &out, Some(caret));
                                 if want_focus || out.response.gained_focus() {
                                     ui.scroll_to_rect(cell_caret.expand2(vec2(0.0, 12.0)), None);
                                 }
@@ -2363,6 +2364,7 @@ pub fn show_blocks_with_touch(
                         .map(|range| out.galley.pos_from_cursor(range.primary))
                         .unwrap_or_else(|| out.galley.pos_from_cursor(egui::text::CCursor::new(c.selection.0)));
                     input_caret = Some(local_caret.translate(out.galley_pos.to_vec2()));
+                    crate::app::platform_text::record_galley(ui, &out, Some(c));
                     at_start = cursor_range.is_some_and(|r| r.primary.index.0 == 0 && r.secondary.index.0 == 0);
                     if let Some(r) = cursor_range {
                         selection = Some((r.primary.index.0, r.secondary.index.0));
@@ -3173,6 +3175,7 @@ pub fn write_rtl(ui: &mut Ui, c: &mut Caret, size: f32, t: &Tokens, id: egui::Id
     if !resp.has_focus() {
         resp.request_focus();
     }
+    crate::app::platform_text::record_bidi(ui, id, rect.min, drawn, c, size);
     let mut changed = false;
     let chars = c.text.chars().count();
     // The selection is kept as two byte offsets: where it was started and where it is now.

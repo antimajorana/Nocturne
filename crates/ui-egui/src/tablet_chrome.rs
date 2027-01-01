@@ -11,7 +11,6 @@ pub use nocturne_engine::UiLayoutMode;
 
 #[path = "folio_header.rs"]
 mod folio_header;
-pub(crate) use folio_header::history_in_header;
 use folio_header::show_header;
 pub use folio_header::show_header_pill;
 
@@ -30,7 +29,14 @@ pub fn show_pencil_pill(
     view: &View<'_>,
     t: &Tokens,
 ) -> (Vec<Act>, Option<Rect>) {
-    crate::tablet_dock::show_pencil_pill_with_history(ctx, view_rect, edge_clearance, studio, settings_open, view, t, false)
+    let room = match studio.toolbar_dock {
+        ToolbarDock::Top => view_rect.with_min_y(view_rect.top() + edge_clearance),
+        ToolbarDock::Bottom => view_rect.with_max_y(view_rect.bottom() - edge_clearance),
+        ToolbarDock::Right => view_rect.with_max_x(view_rect.right() - edge_clearance),
+        ToolbarDock::Left => view_rect.with_min_x(view_rect.left() + edge_clearance),
+    };
+    let (acts, overlay) = crate::tablet_dock::show_floating_pencils(ctx, room, 0.0, 0.0, studio, settings_open, view, t);
+    (acts, overlay.case)
 }
 
 pub const UI_LAYOUT_KEY: &str = "ui_layout_mode";
@@ -130,7 +136,7 @@ pub(crate) fn paint_studio_btn_chrome(ui: &Ui, rect: Rect, resp: &egui::Response
         ui.painter().rect_filled(rect, r, t.row_selected);
         ui.painter().rect_stroke(rect, r, Stroke::new(1.5, t.accent), StrokeKind::Inside);
     } else if active {
-        ui.painter().rect_filled(rect, r, t.row_selected);
+        ui.painter().rect_filled(rect, r, t.selected_control());
         ui.painter().rect_stroke(rect.shrink(1.0), r, Stroke::new(1.0, t.accent_text), StrokeKind::Inside);
     } else if hovered {
         ui.painter().rect_filled(rect, r, t.row_hover);
@@ -191,7 +197,7 @@ pub fn show_top_bar(ui: &mut Ui, input: &StudioTopBarIn<'_>, search: &mut String
     let result = egui::Frame::NONE
         .fill(t.panel)
         .inner_margin(egui::Margin { left: 8, right: 8, top: 5, bottom: 5 })
-        .show(ui, |ui| show_header(ui, width, input, search, focus_search, t));
+        .show(ui, |ui| show_header(ui, width, input, search, focus_search, folio_header::HeaderHistory::default(), t));
     let rect = result.response.rect;
     ui.painter().hline(rect.x_range(), rect.max.y, Stroke::new(1.0, t.border));
     result.inner

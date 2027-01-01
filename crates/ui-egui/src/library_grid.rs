@@ -72,7 +72,7 @@ pub struct LibraryGrid {
     recent_pages: Vec<PathBuf>,
     search_query: String,
     last_searched: String,
-    search_cards: Vec<(PathBuf, String)>,
+    search_cards: std::sync::Arc<[(PathBuf, String)]>,
     thumbs: ThumbCache,
     cover_editor: Option<cover::CoverEditor>,
     covers: std::collections::HashMap<PathBuf, cover::CoverEditor>,
@@ -111,12 +111,12 @@ impl LibraryGrid {
     pub fn invalidate_page(&mut self, page_dir: &Path) {
         self.thumbs.invalidate_page(page_dir);
         self.last_searched.clear();
-        self.search_cards.clear();
+        self.search_cards = Default::default();
     }
     pub fn invalidate_all(&mut self) {
         self.thumbs.invalidate_all();
         self.last_searched.clear();
-        self.search_cards.clear();
+        self.search_cards = Default::default();
     }
     pub fn relocate(&mut self, from: &Path, to: &Path, settings: &Settings) {
         cover::relocate(settings, from, to);
@@ -141,7 +141,7 @@ impl LibraryGrid {
         self.seen_containers = self.seen_containers.iter().map(|p| rewrite_prefix(p, from, to).unwrap_or_else(|| p.clone())).collect();
         self.thumbs.drop_prefix(from);
         self.last_searched.clear();
-        self.search_cards.clear();
+        self.search_cards = Default::default();
     }
     pub fn select_for_page(&mut self, page_dir: &Path) {
         if !matches!(self.scope, Some(LibraryScope::Recents | LibraryScope::Favourites))
@@ -162,7 +162,7 @@ impl LibraryGrid {
     pub fn clear_search(&mut self) {
         self.search_query.clear();
         self.last_searched.clear();
-        self.search_cards.clear();
+        self.search_cards = Default::default();
     }
     #[must_use]
     pub fn scope(&self) -> Option<&LibraryScope> {

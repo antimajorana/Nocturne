@@ -6,13 +6,17 @@ Open **… > Settings > Theme**. In the first row, try **Notion** for a quiet wh
 
 All 13 palettes have light and dark versions. Choosing a swatch sets that mode. Turn on **Follow the system light or dark setting** to switch modes automatically. See [theme contrast checks](../themes.md).
 
+## Default paper
+
+Open **… > Settings > Default paper > Custom colour**. Adjust the RGB sliders or enter a six-digit hex value such as `#FFF8E7`. Tap **Save**. New and existing pages on this device use that colour across themes. Pages with a colour of their own keep it. To use the theme background again, select **Follow theme** and tap **Save**.
+
 ## Paper for a single page
 
-Open **… > Page colour and template**. Try **White** with a dark interface, or choose **Custom colour** and enter `#FEF8E8` for warm paper. You can also use the colour field and the RGB sliders. Tap **Apply colour**. Tap **Default paper** to follow the current theme again.
+Open **… > Page colour and template**. Try **White** with a dark interface, or choose **Custom colour** and enter `#FEF8E8` for warm paper. You can also use the colour field and the RGB sliders. Tap **Apply colour**. Tap **Default paper** to use the device default again.
 
 Change the pattern or select **… > Page colour and template > Canvas layout**. US Letter and A3 each have portrait and landscape options. Square sheets suit sketches and widescreen sheets suit presentation planning. **Infinite canvas** removes the sheet outlines. Changing guides preserves the positions of text, images and handwriting.
 
-A page's colour, ruling and layout travel with its file. The interface theme stays on your device. Use **… > Settings > Workspace layout** to choose header and map positions for portrait, landscape and Split View. Set the pen dock and floating position in **… > Settings > Tool settings**.
+A page's colour, ruling and layout travel with its file. The interface theme stays on your device.
 
 ## Controls around the page
 
@@ -21,15 +25,17 @@ pages icon to open **Notebook tools**.
 Open **… > All commands** to show the full command panel at the bottom of the window.
 **Ctrl+F1** on Windows and Linux or **Cmd+F1** on Mac toggles that panel.
 
-The pencil case floats by default. Drag the round pen or the open case's handle to any edge. Use the chevron to fold the case and tap the pen to reopen it.
-Tap the handle or open **… > Settings > Tool settings**. Choose **Floating** to use a bottom corner across portrait, landscape and split view. Existing dock positions stay in effect until you choose a new position.
-Expand **Tools on the bar** to show, hide or reorder tools. Choose **Pens and colours** to edit your pens.
+The pencil case floats over the canvas. Drag the folded pen or the expanded case's grip to move it. Use the chevron to fold the case and tap the pen to reopen it.
+
+Tap the grip or open **… > Settings > Workspace layout**. Choose **Portrait**, **Landscape** or **Split View**. Tap the control you want to move in the preview. For **Pencil case**, choose **Top**, **Bottom**, **Left** or **Right**, then tap **Save**. On a narrow screen, the map folds to a **Map** button. Tap it to expand the map.
+
+Open **… > Settings > Tool settings** for drawing behaviour and pen colours. Expand **Pencil case tools** to show, hide or reorder tools.
 
 ## Settings hub
 
-Open **… > Settings** and search for a control by name. Try **undo** to jump to the header shortcuts or **warm** to change how you read PDFs.
+Open **… > Settings** and search for a control by name. Search for **left-handed** and tap **Tool settings** to open **Writing and gestures** directly. Try **undo** to jump to the header shortcuts or **warm** to change how you read PDFs.
 
-- **Workspace layout** includes **Header quick actions**. Choose which shortcuts stay on the canvas.
+- In **Workspace layout**, tap the page controls in the preview to see **Header quick actions**. Choose which shortcuts stay on the canvas.
 - **Reading and accessibility** includes **PDF appearance**. Choose a reading colour and tap **Save**.
 - **General settings** changes the language and interface size immediately. Tap **Back** to return to the settings list or **File options** for recognition, updates and diagnostics.
 
@@ -68,7 +74,7 @@ source code. [Nocturne on GitHub](https://github.com/antimajorana/Nocturne)
 
 ## Settings on disk
 
-The paper colour, ruling and canvas layout travel with each page. The interface theme and
+Per-page colours, ruling and canvas layout travel with each page. The default paper, interface theme and
 window preferences stay on your device. The desktop settings file is
 `%APPDATA%\Nocturne\settings.toml` on Windows and `~/.config/nocturne/settings.toml` elsewhere.
 Set `NOCTURNE_SETTINGS` to put it somewhere else, which is what the tests do.

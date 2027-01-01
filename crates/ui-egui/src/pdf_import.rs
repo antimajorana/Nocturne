@@ -447,7 +447,7 @@ impl NocturneApp {
         ed.attachments = nocturne_store::assets::list(dir);
         Self::remember_edit(ed);
         self.library_grid.invalidate_page(dir);
-        self.sync_dirty_since_last = true;
+        self.recovery.mark_sync_pending(&self.session.settings);
         self.last_local_edit_at = Some(Instant::now());
         Ok(())
     }

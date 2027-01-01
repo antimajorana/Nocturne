@@ -20,9 +20,10 @@ fn quick_actions(ctx: &Context, input: &StudioTopBarIn<'_>) -> [QuickAction; 4] 
     ]
 }
 
-pub(crate) fn history_in_header(ctx: &Context, view: Rect) -> bool {
-    let prefs = crate::app::folio::options(ctx);
-    prefs.quick_undo && prefs.quick_redo && view.width() >= WIDTH + 2.0 * STUDIO_TARGET + 56.0
+#[derive(Clone, Copy, Default)]
+pub(super) struct HeaderHistory {
+    undo: bool,
+    redo: bool,
 }
 
 pub fn show_header_pill(
@@ -52,13 +53,17 @@ pub fn show_header_pill(
     let id = Id::unique("studio-header-pill");
     let prefs = crate::app::folio::options(ctx);
     let actions = quick_actions(ctx, input);
-    let history = input.view.docked || input.view.tablet_tools_minimized;
+    let folded = input.view.tablet_tools_minimized;
     let room = (view_rect.width() - 2.0 * edge - 12.0).max(STUDIO_TARGET);
     let width = room.min(WIDTH);
     // Keep navigation compact and leave the adjacent shortcuts independently
     // configurable. On narrow screens the pencil case and menu retain history.
     let extras = ((view_rect.width() - WIDTH - 56.) / STUDIO_TARGET).floor().max(0.) as usize;
-    let shown = actions.into_iter().filter(|(pin, _, _, _, act)| *pin && (history || !matches!(act, Act::Undo | Act::Redo))).take(extras);
+    let shown = actions.iter().filter(|(pin, _, _, _, act)| *pin && (folded || !matches!(act, Act::Undo | Act::Redo))).take(extras);
+    let history = HeaderHistory {
+        undo: shown.clone().any(|(_, _, _, _, act)| matches!(act, Act::Undo)),
+        redo: shown.clone().any(|(_, _, _, _, act)| matches!(act, Act::Redo)),
+    };
     let hovered = ctx.pointer_hover_pos().is_some_and(|p| ctx.memory(|m| m.area_rect(id)).is_some_and(|r| r.expand(10.0).contains(p)));
     let reveal = !quiet || hovered || *focus_search || !search.is_empty() || ctx.egui_wants_keyboard_input() || egui::Popup::is_any_open(ctx);
     let fade = if prefs.reduce_motion || prefs.low_power {
@@ -84,7 +89,7 @@ pub fn show_header_pill(
                 .shadow(shadow)
                 .corner_radius(t.radius(24))
                 .inner_margin(egui::Margin::symmetric(5, 1))
-                .show(ui, |ui| show_header(ui, width, input, search, focus_search, &quiet_tokens))
+                .show(ui, |ui| show_header(ui, width, input, search, focus_search, history, &quiet_tokens))
                 .inner
         });
     bounds = area.response.rect;
@@ -102,7 +107,7 @@ pub fn show_header_pill(
             .show(ctx, |ui| {
                 ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
                 ui.horizontal(|ui| {
-                    for (_, enabled, icon, label, action) in shown {
+                    for (_, enabled, icon, label, action) in shown.cloned() {
                         let (rect, r) =
                             ui.allocate_exact_size(egui::Vec2::splat(STUDIO_TARGET), if enabled { Sense::click() } else { Sense::hover() });
                         r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
@@ -150,6 +155,7 @@ pub(super) fn show_header(
     input: &StudioTopBarIn<'_>,
     search: &mut String,
     focus_search: &mut bool,
+    history: HeaderHistory,
     t: &Tokens,
 ) -> StudioTopBarOut {
     let mut out = StudioTopBarOut::default();
@@ -170,7 +176,7 @@ pub(super) fn show_header(
         if !input.breadcrumb.is_empty() {
             tools.on_hover_text(input.breadcrumb);
         }
-        out.add_page = studio_icon_btn(ui, Icon::Plus, false, true, crate::tl_id!("ui.add_page"), t).clicked();
+        out.add_page = studio_icon_btn(ui, Icon::AddPage, false, true, crate::tl_id!("ui.add_page"), t).clicked();
         let search_label = if search_open { crate::tl_id!("ui.library_clear_search") } else { crate::tl_id!("ui.search_all_pages") };
         if studio_icon_btn(ui, Icon::Search, search_open, true, search_label, t).clicked() {
             search_open = !search_open;
@@ -186,7 +192,7 @@ pub(super) fn show_header(
             out.acts.push(Act::Recovery);
         }
         let more = studio_more_btn(ui, false, crate::tl_id!("ui.more"), t);
-        canvas_menu::popup(ui, &more, start.x, input, &mut out, t);
+        canvas_menu::popup(ui, &more, start.x, input, &mut out, history, t);
     });
     let search_field = Id::unique(crate::app::SEARCH_FIELD);
     // TextEdit may surrender keyboard focus before reporting the Escape key.

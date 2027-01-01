@@ -493,6 +493,12 @@ impl NocturneApp {
                 Panel::Tools => {
                     let has_printout = self.editor.as_ref().is_some_and(|e| e.blocks.iter().any(is_printout));
                     let mut group = |heading: &str, items: &[(&str, &str, bool)]| {
+                        // A blank page has no study sheets or last stroke. Keep the
+                        // ways to add content and navigation to other pages available.
+                        let items: Vec<_> = items.iter().filter_map(|&(id, label, available)| available.then_some((id, label))).collect();
+                        if items.is_empty() {
+                            return;
+                        }
                         ui.label(egui::RichText::new(heading).color(tokens.muted).size(14.0).strong());
                         egui::Frame::NONE.fill(tokens.faint).corner_radius(14).inner_margin(4).show(ui, |ui| {
                             ui.spacing_mut().item_spacing = vec2(4.0, 0.0);
@@ -500,8 +506,8 @@ impl NocturneApp {
                             for row in items.chunks(n) {
                                 ui.horizontal(|ui| {
                                     let width = (ui.available_width() - ui.spacing().item_spacing.x * (n - 1) as f32) / n as f32;
-                                    for &(id, label, enabled) in row {
-                                        if tool_button(ui, &tokens, width, id, label, enabled).clicked() {
+                                    for &(id, label) in row {
+                                        if tool_button(ui, &tokens, width, id, label).clicked() {
                                             action = Some(id.to_string());
                                         }
                                     }
@@ -513,7 +519,7 @@ impl NocturneApp {
                     group(
                         tl_id!("ui.workspace_view"),
                         &[
-                            ("scratchpad", tl_id!("ui.scratchpad"), true),
+                            ("scratchpad", if self.scratchpad_draft_exists { tl_id!("ui.scratchpad_resume") } else { tl_id!("ui.scratchpad") }, true),
                             ("last_stroke", tl_id!("ui.canvas_last_stroke"), self.ink_stroke_count() > 0 && !self.show_source),
                             ("pin", tl_id!("ui.reference_pin"), !self.show_source),
                             (
@@ -588,7 +594,7 @@ impl NocturneApp {
                         ui.label(tl_id!("ui.split_empty"));
                     }
                     for (path, name) in pages {
-                        if self.editor.as_ref().is_some_and(|ed| ed.dir == path) {
+                        if self.editor.as_ref().is_some_and(|ed| ed.dir == *path) {
                             continue;
                         }
                         let folder = path
@@ -596,7 +602,7 @@ impl NocturneApp {
                             .and_then(|p| p.strip_prefix(self.session.root()).ok())
                             .map_or_else(String::new, |p| p.display().to_string());
                         if ui.add_sized(vec2(ui.available_width(), 44.0), egui::Button::new(format!("{name}   ·   {folder}")).truncate()).clicked() {
-                            chosen = Some(path);
+                            chosen = Some(path.clone());
                         }
                     }
                 }
@@ -687,7 +693,7 @@ impl NocturneApp {
 
 /// Keep the entire labelled row clickable. Long translated labels wrap instead
 /// of clipping, and keyboard focus is visible without relying on colour alone.
-fn tool_button(ui: &mut Ui, t: &Tokens, width: f32, action: &str, label: &str, enabled: bool) -> egui::Response {
+fn tool_button(ui: &mut Ui, t: &Tokens, width: f32, action: &str, label: &str) -> egui::Response {
     let icon = match action {
         "scratchpad" => Icon::Pen,
         "last_stroke" => Icon::Replay,
@@ -703,15 +709,15 @@ fn tool_button(ui: &mut Ui, t: &Tokens, width: f32, action: &str, label: &str, e
         "file" => Icon::Attach,
         _ => Icon::Bars,
     };
-    let text = if enabled { t.text } else { t.disabled };
+    let text = t.text;
     let galley = ui.painter().layout(label.into(), egui::FontId::proportional(15.5), text, (width - 51.0).max(1.0));
     let size = vec2(width, (galley.size().y + 14.0).max(44.0));
-    let (rect, response) = ui.allocate_exact_size(size, if enabled { Sense::click() } else { Sense::hover() });
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label));
     let painter = ui.painter_at(rect);
-    let fill = if enabled && response.is_pointer_button_down_on() {
+    let fill = if response.is_pointer_button_down_on() {
         t.row_selected
-    } else if enabled && response.hovered() {
+    } else if response.hovered() {
         t.row_hover
     } else {
         t.faint
@@ -719,12 +725,12 @@ fn tool_button(ui: &mut Ui, t: &Tokens, width: f32, action: &str, label: &str, e
     let edge = if response.has_focus() { egui::Stroke::new(2.0, t.accent_text) } else { egui::Stroke::NONE };
     painter.rect(rect, 9.0, fill, edge, egui::StrokeKind::Inside);
     let centre = pos2(rect.min.x + 21.0, rect.center().y);
-    icons::paint(&painter, Rect::from_center_size(centre, Vec2::splat(22.0)), icon, if enabled { t.accent_text } else { t.disabled });
+    icons::paint(&painter, Rect::from_center_size(centre, Vec2::splat(22.0)), icon, t.accent_text);
     painter.galley(pos2(rect.min.x + 39.0, centre.y - galley.size().y / 2.0), galley, text);
     if response.gained_focus() {
         response.scroll_to_me(None);
     }
-    if enabled { response.on_hover_cursor(egui::CursorIcon::PointingHand) } else { response }
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 pub(super) fn is_printout(block: &Block) -> bool {
@@ -734,6 +740,10 @@ pub(super) fn is_printout(block: &Block) -> bool {
 /// A bounded snapshot. Drawing samples are Arc-backed. The editing history, selection,
 /// save machinery and document paths used for writing all stay on the primary canvas.
 struct Reference {
+    stamp: Option<library_thumbs::ThumbStamp>,
+    checked_at: Option<f64>,
+    stale: bool,
+    colour: Option<nocturne_model::PaperColor>,
     path: PathBuf,
     title: String,
     blocks: Vec<Block>,
@@ -765,7 +775,11 @@ impl Reference {
             pad.drawing = active.drawing.clone();
         }
         Self {
+            stamp: library_thumbs::ThumbStamp::of_page(&ed.dir),
+            checked_at: None,
+            stale: false,
             path: ed.dir.clone(),
+            colour: ed.colour,
             title: ed.title.clone(),
             blocks: ed.blocks.clone(),
             boxes: ed.boxes.clone(),
@@ -790,6 +804,10 @@ impl Reference {
         let justified = nocturne_store::page::justified(&path).unwrap_or_default();
         let pad = Pad::of_page(&path);
         Ok(Self {
+            stamp: library_thumbs::ThumbStamp::of_page(&path),
+            checked_at: None,
+            stale: false,
+            colour: super::folio::saved_paper(&path),
             path,
             title: page.title,
             blocks,
@@ -805,6 +823,27 @@ impl Reference {
             passage: None,
             selection: false,
         })
+    }
+
+    // Inspect live edits on the source page, even before autosave. For an
+    // inactive source use the same lightweight file/ink stamp as the library.
+    // No disk access on the pen path and no timer to wake a sleeping canvas.
+    fn check_source(&mut self, now: f64, ed: &Editor, pad: Option<&Pad>) {
+        if self.checked_at.is_some_and(|last| now - last < 0.75) {
+            return;
+        }
+        self.checked_at = Some(now);
+        self.stale = if ed.dir == self.path {
+            self.title != ed.title
+                || self.blocks != ed.blocks
+                || self.colour != ed.colour
+                || self.dir != ed.page_dir
+                || self.columns != ed.columns
+                || self.justified != ed.justified
+                || pad.is_some_and(|ink| self.pad.drawing.strokes != ink.drawing.strokes)
+        } else {
+            library_thumbs::ThumbStamp::of_page(&self.path) != self.stamp
+        };
     }
 
     fn show(&mut self, ui: &mut Ui, tokens: &Tokens, floating: bool) -> (bool, bool) {
@@ -895,6 +934,7 @@ impl Reference {
         }
         let origin = rect.min + self.pan;
         self.visible = Some(crate::minimap::viewport_in_page(clip, origin, self.zoom));
+        let tokens = &crate::theme::paper_tokens(tokens, super::folio::paper_colour(ui.ctx(), self.colour));
         ui.painter_at(clip).rect_filled(rect, 4.0, tokens.editor);
         let area = Rect::from_min_size(origin, vec2(780.0 * self.zoom, rect.height()));
         let mut body = ui.new_child(egui::UiBuilder::new().max_rect(area).layout(egui::Layout::top_down(egui::Align::Min)));
@@ -972,7 +1012,11 @@ impl NocturneApp {
         {
             return;
         }
-        let Some(reference) = self.workspace.pin.as_mut() else { return };
+        let (Some(reference), Some(ed)) = (self.workspace.pin.as_mut(), self.editor.as_ref()) else { return };
+        if !ctx.input(|i| i.pointer.any_down()) {
+            reference.check_source(ctx.input(|i| i.time), ed, self.pad.as_ref());
+        }
+        let mut refresh = false;
         let screen = ctx.content_rect();
         let mut open = true;
         let mut jump = false;
@@ -986,11 +1030,43 @@ impl NocturneApp {
             .constrain_to(screen)
             .open(&mut open)
             .show(ctx, |ui| {
+                if reference.stale {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(egui::RichText::new(tl_id!("ui.reference_changed")).color(self.tokens.muted));
+                        let title = if reference.passage.is_some() { tl_id!("ui.reference_refresh_page") } else { tl_id!("ui.refresh") };
+                        refresh = crate::modal::secondary_button(ui, title, &self.tokens).clicked();
+                    });
+                }
                 jump = reference.show(ui, &self.tokens, true).0;
             });
         self.workspace.pin_rect = shown.map(|out| out.response.rect);
         if !open {
             super::folio_navigation::dismiss_reference(ctx);
+        } else if refresh {
+            let path = reference.path.clone();
+            let view = (reference.viewport, reference.visible, reference.zoom, reference.pan, reference.selection);
+            let passage = reference.passage.is_some();
+            // Reuse the pin command. A text selection has no stable position
+            // once its source changed, so explicitly offer the entire page.
+            if self.run("view.workspace", &params(&[("action", "pin"), ("path", &path_str(&path))])).is_none() {
+                return;
+            }
+            let updated = if let Some(editor) = self.editor.as_ref().filter(|editor| editor.dir == path) {
+                Ok(Reference::current(self, editor, false))
+            } else {
+                Reference::load(path)
+            };
+            match updated {
+                Ok(mut updated) => {
+                    if passage {
+                        updated.viewport = None;
+                    } else {
+                        (updated.viewport, updated.visible, updated.zoom, updated.pan, updated.selection) = view;
+                    }
+                    self.workspace.pin = Some(updated);
+                }
+                Err(error) => self.complain(&error.to_string()),
+            }
         } else if jump {
             let path = reference.path.clone();
             let target = reference.viewport;
@@ -1138,6 +1214,10 @@ mod tests {
         h.get_by_label("Scratchpad");
         h.get_by_label("Backlinks");
         h.get_by_label("Insert Equation Reference");
+        h.get_by_label("Insert PDF printout");
+        for label in ["Export annotated PDF", "Study printout", "New notes beside printout"] {
+            assert!(h.query_by_label(label).is_none(), "{label} requires a printout on the active page");
+        }
         for label in ["Canvas bookmarks", "Move page", "Recent page tabs", "Full screen writing", "All commands"] {
             assert!(h.query_by_label(label).is_none(), "{label} belongs in the page menu");
         }
@@ -1201,6 +1281,66 @@ mod tests {
         assert_ne!(app.editor.as_ref().expect("primary").dir, sample.html_page);
         assert_eq!(app.workspace.split.as_ref().expect("reference").path, sample.html_page);
         assert_eq!(nocturne_store::page::load_page(&sample.html_page).expect("after").body, original.body);
+    }
+
+    #[test]
+    fn pin_stays_frozen_until_refresh_and_preserves_view_and_unsaved_ink() {
+        let (_temp, sample, mut h) = window("refresh-pin");
+        let ctx = h.ctx.clone();
+        let app = h.state_mut();
+        app.workspace_action(&ctx, "pin", None, None);
+        let pin = app.workspace.pin.as_mut().expect("pinned");
+        pin.zoom = 1.125;
+        pin.pan = vec2(15., 40.);
+        let count = pin.pad.drawing.strokes.len();
+        app.pad.as_mut().expect("active").drawing.add(ink(70., 120.));
+        h.run_steps(5);
+        assert_eq!(h.state().workspace.pin.as_ref().expect("snapshot").pad.drawing.strokes.len(), count);
+        h.get_by_label("Refresh").click_accesskit();
+        h.run_steps(5);
+        let refreshed = h.state().workspace.pin.as_ref().expect("updated");
+        assert_eq!(refreshed.path, sample.html_page);
+        assert_eq!(refreshed.pad.drawing.strokes.len(), count + 1);
+        assert_eq!((refreshed.zoom, refreshed.pan), (1.125, vec2(15., 40.)));
+        assert!(h.query_by_label("Source changed").is_none());
+    }
+
+    #[test]
+    fn refresh_reads_an_inactive_page_without_navigating() {
+        let (_temp, sample, mut h) = window("refresh-inactive");
+        let ctx = h.ctx.clone();
+        h.state_mut().workspace_action(&ctx, "pin", Some(&sample.md_page), None);
+        nocturne_store::page::save_body(&sample.md_page, "A new line in a revised proof.").expect("edit source");
+        h.run_steps(5);
+        h.get_by_label("Refresh").click();
+        h.run_steps(5);
+        let reference = h.state().workspace.pin.as_ref().expect("pin");
+        assert_eq!(reference.stamp, library_thumbs::ThumbStamp::of_page(&sample.md_page));
+        assert_eq!(h.state().editor.as_ref().expect("active").dir, sample.html_page);
+        assert!(!reference.stale);
+    }
+
+    #[test]
+    fn pinned_and_split_sheets_resolve_paper_independently() {
+        use nocturne_model::PaperColor;
+        let (_temp, sample, mut h) = window("reference-paper");
+        let ctx = h.ctx.clone();
+        nocturne_store::page::set_appearance(&sample.md_page, None, Some("#A6E5F2")).expect("custom paper");
+        let app = h.state_mut();
+        app.workspace_action(&ctx, "pin", None, None);
+        app.workspace_action(&ctx, "split", Some(&sample.md_page), None);
+        for (r, g, b) in [(255, 246, 198), (33, 54, 72)] {
+            h.state_mut().folio.default_paper = Some(PaperColor::Rgb(r, g, b));
+            h.run_steps(8);
+            let sheets =
+                |fill| {
+                    h.output().shapes.iter().filter(|s| {
+                matches!(&s.shape, egui::Shape::Rect(rect) if rect.fill == fill && rect.rect.width() > 100. && rect.rect.height() > 100.)
+            }).count()
+                };
+            assert!(sheets(egui::Color32::from_rgb(r, g, b)) >= 2, "editor and pin inherit");
+            assert!(sheets(egui::Color32::from_rgb(166, 229, 242)) >= 1, "split keeps its own paper");
+        }
     }
 
     #[test]

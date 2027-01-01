@@ -601,6 +601,11 @@ impl Tokens {
         }
     }
 
+    /// Keep a selected tool legible even when the accent itself is very light.
+    pub(crate) fn selected_control(&self) -> Color32 {
+        tint_keeping_contrast(self.panel, self.accent_text, 0.1, self.text, 7.)
+    }
+
     pub fn for_theme(theme: Theme) -> Tokens {
         let dark = theme.mode.is_dark();
         let folio = theme.uses_folio_paper();
@@ -946,6 +951,8 @@ mod tests {
         for theme in Theme::all() {
             let t = theme.tokens();
             let name = theme.label();
+            assert!(contrast(t.text, t.selected_control()) >= 7., "{name}: selected tool label");
+            assert!(contrast(t.accent_text, t.selected_control()) >= 3., "{name}: selected tool icon and outline");
             assert!(contrast(t.text, t.panel) >= 7.0, "{name}: text on panel {:.2}", contrast(t.text, t.panel));
             assert!(contrast(t.text, t.surface_elevated) >= 7.0, "{name}: text on elevated {:.2}", contrast(t.text, t.surface_elevated));
             assert!(contrast(t.text, t.editor) >= 7.0, "{name}: text on editor {:.2}", contrast(t.text, t.editor));

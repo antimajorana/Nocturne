@@ -5,7 +5,7 @@ Short guides for getting work done. Each one is a page; none is longer than a sc
 | Guide | What it covers |
 |---|---|
 | [Install and try Nocturne](beta.md) | Choose a package, try the main workflows and report a problem |
-| [Use Nocturne on iPad, Android and PC](ipad.md) | Find the controls, use split view, mark up a PDF, reference equations and start a Quick Note |
+| [Use Nocturne on iPad, Android and PC](ipad.md) | Open pages, move the floating pencil case, use split view, mark up a PDF, reference equations and start a Quick Note |
 | [Start a notebook](start-a-notebook.md) | The first notebook, sections, pages and sub-pages |
 | [Arrange a page in boxes](arrange-a-page.md) | Containers: moving and resizing them, and where the arrangement is kept |
 | [Draw diagrams and charts](draw-diagrams.md) | Mermaid diagrams and charts: where they are kept, how to see them drawn, and what happens when one cannot be |
@@ -21,7 +21,7 @@ Short guides for getting work done. Each one is a page; none is longer than a sc
 | [Sync with Google Drive](google-drive.md) | Link an iPad and a computer, or bring in PDFs and pictures from Drive |
 | [Sync a notebook](sync-a-notebook.md) | Putting notebooks in a synced folder, and the rules that keep sync happy |
 | [Choose the page format](choose-the-page-format.md) | HTML or CommonMark, and where the choice is made |
-| [Make it yours](make-it-yours.md) | Themes, colours for notebooks and sections, full page view, zoom |
+| [Make it yours](make-it-yours.md) | Themes, paper colours, workspace layout and zoom |
 | [Drive it from a script](drive-it-from-a-script.md) | The command line, the control channel and the MCP server |
 | [Move your notes in](move-your-notes.md) | What the importer can read today and what it cannot |
 | [Capture logs and send feedback](capture-logs-and-feedback.md) | Setting diagnostic levels, exporting telemetry sessions, and finding application logs |

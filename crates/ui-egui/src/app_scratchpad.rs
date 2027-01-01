@@ -8,6 +8,7 @@ pub(super) struct Scratchpad {
     pub(super) confirming_discard: bool,
     pub(super) finger_drawing: bool,
     close_after_discard: bool,
+    retry_after: Option<Instant>,
     was_source: bool,
     previous_pointer: Pointer,
     previous_pan: egui::Vec2,
@@ -22,6 +23,76 @@ impl NocturneApp {
         self.scratchpad.is_some()
     }
 
+    /// Never offer private ink from an external notebook over whichever
+    /// local page happens to be remembered on the next launch. An external
+    /// copy of a library notebook can carry the very same notebook ID.
+    pub(super) fn scratchpad_file(&self, page: &Path) -> PathBuf {
+        let book = self.session.tree().iter().filter(|b| page.starts_with(&b.path)).max_by_key(|b| b.path.components().count());
+        let identity = match book {
+            Some(book) if book.path.parent() == Some(self.session.root()) && !book.info.id.is_empty() => book.info.id.as_bytes(),
+            Some(book) => book.path.as_os_str().as_encoded_bytes(),
+            None => page.as_os_str().as_encoded_bytes(),
+        };
+        let key = nocturne_engine::sync::sha256_bytes(identity);
+        self.recovery.draft_path(&self.session.settings).with_extension(format!("{key}.svg"))
+    }
+
+    fn open_scratchpad_ink(&mut self) -> Option<Pad> {
+        if self.session_only_storage {
+            return Some(Pad::temporary());
+        }
+        let file = self.scratchpad_file(&self.editor.as_ref()?.dir);
+        match Pad::scratchpad(file) {
+            Ok(pad) => Some(pad),
+            Err(error) => {
+                log::warn!("Could not restore a scratchpad draft: {error}");
+                self.complain(crate::tl_id!("ui.scratchpad_draft_unreadable"));
+                self.studio_notice = Some((self.status.clone(), Instant::now()));
+                None
+            }
+        }
+    }
+
+    /// Checkpoint finished gestures without blocking drawing on a previous
+    /// writer. The first stroke commits immediately, just like ordinary ink.
+    /// On suspend or close, join the writer and flush any later changes.
+    pub(super) fn checkpoint_scratchpad(&mut self, frame: Option<&Context>) {
+        let Some(scratchpad) = self.scratchpad.as_mut() else { return };
+        let pad = &mut scratchpad.pad;
+        if pad.file.as_os_str().is_empty() || !pad.has_unsaved_changes() {
+            return;
+        }
+        let result = if let Some(ctx) = frame {
+            if let Some(wait) = scratchpad.retry_after.and_then(|time| time.checked_duration_since(Instant::now())) {
+                ctx.request_repaint_after(wait);
+                return;
+            }
+            if let Some(Err(error)) = pad.finish_save(false) {
+                Some(Err(error))
+            } else if pad.gesture_active() || !pad.has_unsaved_changes() || pad.save_pending() {
+                None
+            } else {
+                pad.save_in_background(ctx)
+            }
+        } else {
+            Some(pad.save())
+        };
+        // The worker requests a frame just before its thread exits. If that
+        // frame wins the race, poll once more to pick up any newer strokes.
+        if pad.save_pending()
+            && let Some(ctx) = frame
+        {
+            ctx.request_repaint_after(Duration::from_millis(35));
+        }
+        if let Some(Err(error)) = result {
+            scratchpad.retry_after = Some(Instant::now() + Duration::from_secs(5));
+            if let Some(ctx) = frame {
+                ctx.request_repaint_after(Duration::from_secs(5));
+            }
+            self.complain(&crate::i18n::format_message_id("ui.scratchpad_draft_failed", &[("error", &error.to_string())]));
+        }
+    }
+
     pub fn toggle_scratchpad(&mut self, ctx: &Context) {
         if self.scratchpad.is_some() {
             self.discard_scratchpad(ctx);
@@ -32,10 +103,13 @@ impl NocturneApp {
         if self.is_dirty() {
             return;
         }
+        let Some(pad) = self.open_scratchpad_ink() else { return };
+        let bounds = pad.bounds();
         let was_source = self.show_source;
         self.set_show_source(false);
         self.scratchpad = Some(Scratchpad {
-            pad: Pad::temporary(),
+            pad,
+            retry_after: None,
             parent,
             confirming_discard: false,
             finger_drawing: self.session.finger_drawing(),
@@ -58,7 +132,12 @@ impl NocturneApp {
         self.pencil_pill_rect = None;
         self.header_pill_rect = None;
         self.page_scroll_strip = None;
-        self.say(crate::tl_id!("ui.scratchpad"));
+        if let Some([left, top, right, bottom]) = bounds {
+            self.pending_fit_bounds = Some(egui::Rect::from_min_max(egui::pos2(left, top), egui::pos2(right, bottom)));
+            self.say(crate::tl_id!("ui.scratchpad_recovered"));
+        } else {
+            self.say(crate::tl_id!("ui.scratchpad"));
+        }
         ctx.memory_mut(|memory| {
             if let Some(id) = memory.focused() {
                 memory.surrender_focus(id);
@@ -78,8 +157,20 @@ impl NocturneApp {
         }
     }
 
-    fn finish_scratchpad(&mut self) {
-        if let Some(scratchpad) = self.scratchpad.take() {
+    fn finish_scratchpad(&mut self) -> bool {
+        let mut cleared = true;
+        if let Some(mut scratchpad) = self.scratchpad.take() {
+            // A late background writer must never resurrect a discarded draft.
+            let _ = scratchpad.pad.finish_save(true);
+            let file = &scratchpad.pad.file;
+            if !file.as_os_str().is_empty()
+                && let Err(error) = nocturne_store::page::remove_ink_file(file)
+            {
+                self.complain(&crate::i18n::format_message_id("ui.scratchpad_draft_failed", &[("error", &error.to_string())]));
+                self.studio_notice = Some((self.status.clone(), Instant::now()));
+                cleared = false;
+            }
+            self.scratchpad_draft_exists = !cleared;
             self.pointer = scratchpad.previous_pointer;
             self.canvas_pan = scratchpad.previous_pan;
             self.set_zoom_percent(scratchpad.previous_zoom);
@@ -90,6 +181,7 @@ impl NocturneApp {
             self.canvas_drag = None;
             self.set_show_source(scratchpad.was_source);
         }
+        cleared
     }
 
     pub fn save_scratchpad(&mut self, ctx: &Context) {
@@ -110,11 +202,13 @@ impl NocturneApp {
             self.complain(&crate::i18n::format_message_id("ui.scratchpad_save_failed", &[("error", &error)]));
             return;
         }
-        self.finish_scratchpad();
+        let cleared = self.finish_scratchpad();
         self.show_source = false;
         self.expand_to(&page);
         self.open_page(&page);
-        self.say(crate::tl_id!("ui.scratchpad_saved"));
+        if cleared {
+            self.say(crate::tl_id!("ui.scratchpad_saved"));
+        }
         ctx.request_repaint();
     }
 
@@ -136,7 +230,7 @@ impl NocturneApp {
             ui.add_enabled_ui(!confirm && self.dialog.is_none(), |ui| {
                 ui.spacing_mut().interact_size.y = height;
                 ui.horizontal_wrapped(|ui| {
-                    ui.strong(crate::tl_id!("ui.scratchpad"));
+                    ui.strong(if self.scratchpad_draft_exists { crate::tl_id!("ui.scratchpad_recovered") } else { crate::tl_id!("ui.scratchpad") });
                     ui.selectable_value(&mut self.pointer, Pointer::Draw, crate::tl_id!("ui.pen"));
                     ui.selectable_value(&mut self.pointer, Pointer::Erase, crate::tl_id!("ui.eraser"));
                     ui.selectable_value(&mut self.pointer, Pointer::Pan, crate::tl_id!("ui.panning_hand_2").replace('\n', " "));
@@ -170,6 +264,7 @@ impl NocturneApp {
             }
         }
         self.central(ui);
+        self.checkpoint_scratchpad(Some(&ctx));
         if save {
             self.save_scratchpad(&ctx);
         } else if discard {
@@ -204,8 +299,7 @@ impl NocturneApp {
         );
         if discard {
             let close = scratchpad.close_after_discard;
-            self.finish_scratchpad();
-            if close {
+            if self.finish_scratchpad() && close {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         } else if cancel || result.closed {

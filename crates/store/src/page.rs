@@ -259,15 +259,19 @@ const COLOUR_META: &str = "nocturne:page-color";
 pub fn appearance(dir: &Path) -> Result<(Option<String>, Option<String>)> {
     let (format, file) = page_file(dir).ok_or_else(|| StoreError::NotFound(format!("{} is not a page", dir.display())))?;
     let text = fs::read_to_string(&file).map_err(|e| StoreError::io("read", &file, e))?;
+    Ok(appearance_from_text(format, &text))
+}
+
+fn appearance_from_text(format: PageFormat, text: &str) -> (Option<String>, Option<String>) {
     let read = |meta: &str, key: &str| {
         match format {
-            PageFormat::Html => paper_html_head(&text).and_then(|(start, end)| html::meta(&text[start..end], meta)),
-            PageFormat::Cmgfm => frontmatter::value(&frontmatter::split_front(&text).0, key),
+            PageFormat::Html => paper_html_head(text).and_then(|(start, end)| html::meta(&text[start..end], meta)),
+            PageFormat::Cmgfm => frontmatter::value(&frontmatter::split_front(text).0, key),
         }
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())
     };
-    Ok((read(PAPER_META, PAPER_KEY), read(COLOUR_META, COLOUR_KEY)))
+    (read(PAPER_META, PAPER_KEY), read(COLOUR_META, COLOUR_KEY))
 }
 
 /// Writes both values; `None` clears the corresponding metadata.

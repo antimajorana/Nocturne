@@ -10604,7 +10604,9 @@ fn find_tags_lists_tagged_notes_and_goes_to_them() {
     settle(&mut h);
     let page = lines(&mut h);
     assert!(!page.is_empty() && page.iter().all(|l| l["page"] == "Format ideas"), "{page:?}");
-    h.get_by_label("Close the tags summary").click();
+    let close = h.get_by_label("Close the tags summary");
+    assert!(close.rect().width() >= 44. && close.rect().height() >= 44.);
+    close.click();
     settle(&mut h);
     assert_eq!(h.query_all_by_label("Tags Summary").count(), 0, "the summary closes");
 }
@@ -10823,6 +10825,10 @@ fn page_templates_add_pages_and_keep_this_page_as_one() {
     assert!(listed.len() >= 8, "the built-in templates are listed: {listed:?}");
     review(&mut h, "page_templates_pane");
 
+    for label in ["Meeting Notes", "Close the page templates", "Save as Template"] {
+        let rect = h.get_by_label(label).rect();
+        assert!(rect.width() >= 44. && rect.height() >= 44., "{label} must be touch-sized: {rect:?}");
+    }
     h.get_by_label("Meeting Notes").click();
     settle(&mut h);
     let (meeting, title, v) = page(&mut h);

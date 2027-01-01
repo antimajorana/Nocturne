@@ -162,21 +162,35 @@ impl Session {
 
     /// Favourite pages in open notebooks, most recently added first.
     pub fn favourite_pages(&self) -> Vec<(PathBuf, String)> {
-        fn collect(nodes: &[Node], favourites: &[FavouritePage], out: &mut Vec<(usize, PathBuf, String)>) {
+        use std::collections::HashMap;
+
+        fn collect(nodes: &[Node], ids: &HashMap<&str, usize>, paths: &HashMap<&Path, usize>, out: &mut Vec<(usize, PathBuf, String)>) {
             for node in nodes {
                 if node.info.kind == nocturne_store::NodeKind::Page
-                    && let Some(index) = favourites.iter().position(|favourite| favourite.matches(&node.path, &node.info.id))
+                    && let Some(&index) = ids.get(node.info.id.as_str()).into_iter().chain(paths.get(node.path.as_path())).min()
                 {
                     out.push((index, node.path.clone(), node.info.title.clone()));
                 }
-                collect(&node.children, favourites, out);
+                collect(&node.children, ids, paths, out);
             }
         }
-        let mut pages = Vec::new();
-        if !self.favourite_pages.is_empty() {
-            collect(&self.tree, &self.favourite_pages, &mut pages);
-            pages.sort_by_key(|(index, ..)| *index);
+
+        if self.favourite_pages.is_empty() {
+            return Vec::new();
         }
+        // Each grid frame needs the open favourites. Index saved positions once instead
+        // of scanning the whole list for every page, retaining the earliest match.
+        let mut ids = HashMap::new();
+        let mut paths = HashMap::new();
+        for (index, entry) in self.favourite_pages.iter().enumerate() {
+            match entry {
+                FavouritePage::Id(id) => ids.entry(id.as_str()).or_insert(index),
+                FavouritePage::LegacyPath(path) => paths.entry(path.as_path()).or_insert(index),
+            };
+        }
+        let mut pages = Vec::new();
+        collect(&self.tree, &ids, &paths, &mut pages);
+        pages.sort_by_key(|(index, ..)| *index);
         pages.into_iter().map(|(_, path, title)| (path, title)).collect()
     }
 
@@ -243,6 +257,9 @@ impl Session {
     /// already open. Opening one that is already there changes nothing.
     pub fn open_notebook(&mut self, path: &Path) -> Result<PathBuf, EngineError> {
         let path = std::fs::canonicalize(path).map_err(|_| StoreError::NotFound(path.display().to_string()))?;
+        if nocturne_store::notebook_trash::contains(&self.root, &path) {
+            return Err(EngineError::BadParam("restore this notebook from Trash before opening it".into()));
+        }
         if tree::read_node(&path).is_none() {
             let title = tree::folder_name(&path);
             nocturne_store::ops::initialize_notebook(&path, &title, None, &self.settings)?;
@@ -319,6 +336,9 @@ impl Session {
         let p = Path::new(path);
         let joined = if p.is_absolute() { p.to_path_buf() } else { self.root.join(p) };
         let canon = std::fs::canonicalize(&joined).map_err(|_| StoreError::NotFound(path.to_string()))?;
+        if nocturne_store::notebook_trash::contains(&self.root, &canon) {
+            return Err(EngineError::BadParam("restore this notebook from Trash first".into()));
+        }
         // Inside the notebooks folder, or inside a notebook opened from somewhere else.
         if !canon.starts_with(&self.root) && !self.extra.iter().any(|n| canon.starts_with(n)) {
             return Err(EngineError::BadParam("that path is outside the notebooks folder".into()));
@@ -463,7 +483,7 @@ impl Session {
         self.dock_chosen = false;
     }
 
-    /// An explicit dock choice takes precedence over the floating pencil case.
+    /// Whether a user chose an edge for the floating case. Older settings use the same key.
     pub fn has_docked_tools(&self) -> bool {
         self.dock_chosen
     }
@@ -472,7 +492,7 @@ impl Session {
         let _ = self.save_pencil_placement(None);
     }
 
-    /// Moves the Tablet Studio tool bar to an edge of the page view, and remembers it.
+    /// Move the floating pencil case to an edge of the page view and remember the choice.
     pub fn set_toolbar_dock(&mut self, dock: ToolbarDock) {
         let _ = self.save_pencil_placement(Some(dock));
     }

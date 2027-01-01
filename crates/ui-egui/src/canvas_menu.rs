@@ -15,7 +15,15 @@ enum Panel {
     Safety,
 }
 
-pub(super) fn popup(ui: &Ui, more: &egui::Response, left: f32, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, t: &Tokens) {
+pub(super) fn popup(
+    ui: &Ui,
+    more: &egui::Response,
+    left: f32,
+    input: &StudioTopBarIn<'_>,
+    out: &mut StudioTopBarOut,
+    history: HeaderHistory,
+    t: &Tokens,
+) {
     let key = more.id.with("page-menu-panel");
     let mut panel = ui.ctx().data(|d| d.get_temp::<Panel>(key)).unwrap_or_default();
     let canvas = input.view.has_page && !input.show_source;
@@ -71,7 +79,7 @@ pub(super) fn popup(ui: &Ui, more: &egui::Response, left: f32, input: &StudioTop
                     Panel::Safety => safety(ui, input, out, t),
                     Panel::Recents => recents(ui, input, out, t),
                     Panel::Layout => crate::ribbon::canvas_layout_choices(ui, input.view.canvas_layout, &mut out.acts),
-                    Panel::Page => page(ui, input, out, &mut panel, t),
+                    Panel::Page => page(ui, input, out, &mut panel, history, t),
                     Panel::View => view(ui, input, out, t),
                 }
                 if let Some(strip) = footer.as_ref().filter(|_| !fixed) {
@@ -147,20 +155,20 @@ fn section_header(ui: &mut Ui, panel: &mut Panel, t: &Tokens) {
     ui.separator();
 }
 
-fn page(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, panel: &mut Panel, t: &Tokens) {
+fn page(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, panel: &mut Panel, history: HeaderHistory, t: &Tokens) {
     if !input.view.has_page || input.show_source {
         library_choice(ui, input, out, t);
     }
-    if input.view.has_page
-        && (input.view.can_undo || input.view.can_redo || input.view.can_ink_redo)
-        && (!history_in_header(ui.ctx(), ui.ctx().content_rect()) || input.show_source)
-    {
+    let can_redo = input.view.can_redo || input.view.can_ink_redo;
+    let actions =
+        [(!history.undo, input.view.can_undo, crate::tl_id!("ui.undo"), Act::Undo), (!history.redo, can_redo, crate::tl_id!("ui.redo"), Act::Redo)];
+    // The page menu hides the pencil case while open, so it supplies every
+    // history command that the header does not already show.
+    let missing = actions.iter().filter(|(show, _, _, _)| *show).count();
+    if input.view.has_page && (input.view.can_undo || can_redo) && missing > 0 {
         ui.horizontal(|ui| {
-            let width = ui.available_width() / 2.0;
-            for (enabled, label, act) in [
-                (input.view.can_undo, crate::tl_id!("ui.undo"), Act::Undo),
-                (input.view.can_redo || input.view.can_ink_redo, crate::tl_id!("ui.redo"), Act::Redo),
-            ] {
+            let width = if missing == 2 { (ui.available_width() - ui.spacing().item_spacing.x) * 0.5 } else { ui.available_width() };
+            for (_, enabled, label, act) in actions.into_iter().filter(|(show, _, _, _)| *show) {
                 if ui.add_enabled_ui(enabled, |ui| ui.add_sized(vec2(width, STUDIO_TARGET), egui::Button::new(label).frame(false))).inner.clicked() {
                     out.acts.push(act);
                     ui.close();
@@ -484,6 +492,8 @@ fn paper(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, pan
     use nocturne_model::PaperColor::{Named, Rgb};
     let tray = egui::Frame::NONE.fill(t.surface_elevated).corner_radius(t.radius(16)).inner_margin(8);
     heading(ui, crate::tl_id!("ui.colours"), t);
+    let inherited = crate::app::folio::paper_colour(ui.ctx(), None);
+    let effective = input.view.page_colour.or(inherited);
     tray.show(ui, |ui| {
         ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
         let choices = [
@@ -514,7 +524,7 @@ fn paper(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, pan
                     let selected = input.view.page_colour == colour;
                     let (rect, r) = ui.allocate_exact_size(vec2(width, STUDIO_TARGET), Sense::click());
                     r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, name));
-                    let fill = crate::theme::page_wash(t, colour);
+                    let fill = crate::theme::page_wash(t, colour.or(inherited));
                     let edge = if r.has_focus() || r.hovered() { t.accent } else { t.border_subtle };
                     let center = rect.center();
                     ui.painter().circle(center, 14.0, fill, (1., edge));
@@ -533,7 +543,7 @@ fn paper(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, pan
         }
     });
     if button_row(ui, Icon::Pen, crate::tl_id!("ui.paper_custom_colour"), t, true) {
-        let colour = crate::theme::page_wash(t, input.view.page_colour);
+        let colour = crate::theme::page_wash(t, effective);
         ui.ctx().data_mut(|d| {
             d.remove::<(nocturne_ink::Rgb, String)>(Id::unique("paper-colour-picker").with("hex-state"));
             d.insert_temp(Id::new("paper-colour-draft"), nocturne_ink::Rgb(colour.r(), colour.g(), colour.b()));
@@ -558,8 +568,8 @@ fn paper(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, pan
                     r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, label));
                     let tile = rect.with_max_y(rect.bottom() - 34.0).shrink(1.0);
                     let edge = if r.hovered() || r.has_focus() || selected { t.accent } else { t.border_subtle };
-                    ui.painter().rect_filled(tile, 5, crate::theme::page_wash(t, input.view.page_colour));
-                    let paper_tokens = crate::theme::paper_tokens(t, input.view.page_colour);
+                    ui.painter().rect_filled(tile, 5, crate::theme::page_wash(t, effective));
+                    let paper_tokens = crate::theme::paper_tokens(t, effective);
                     crate::ribbon::paint_paper(ui.painter(), tile.shrink(2.0), rules, 0.46, paper_tokens.rule_line, paper_tokens.rule_line_strong);
                     ui.painter().rect_stroke(tile, 5, (if selected { 2.0 } else { 1.0 }, edge), StrokeKind::Inside);
                     let fg = if selected { t.btn_primary_text } else { t.text };
@@ -580,7 +590,7 @@ fn paper(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, pan
 
 fn custom_colour(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, t: &Tokens) {
     let key = Id::new("paper-colour-draft");
-    let initial = crate::theme::page_wash(t, input.view.page_colour);
+    let initial = crate::theme::page_wash(t, crate::app::folio::paper_colour(ui.ctx(), input.view.page_colour));
     let mut draft = ui.ctx().data(|d| d.get_temp::<nocturne_ink::Rgb>(key)).unwrap_or(nocturne_ink::Rgb(initial.r(), initial.g(), initial.b()));
     let (next, valid) = crate::ink_color::show_rgb_picker_checked(ui, Id::unique("paper-colour-picker"), draft, t);
     if let Some(next) = next {

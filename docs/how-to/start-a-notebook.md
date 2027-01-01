@@ -23,8 +23,9 @@ For a notebook of your own, click **New notebook** above the notebook list, or *
 Give it a name.
 
 Like the app you are coming from, a new notebook is not empty: it gets a section called "New Section 1" with one
-page called "Untitled page" inside it, and the page carries the date you started it. You can
-rename both: right-click, then **Rename**.
+page called "Untitled page" inside it, and the page carries the date you started it.
+Tap or click a page card or its title once to open it. To change the title, choose **Rename**
+from the card's **…** menu. Use the section's menu to rename the section.
 
 On disk:
 
@@ -60,12 +61,15 @@ live inside it.
 
 Delete from the right-click menu. Nocturne asks first and tells you how many items go with it.
 Deleted pages, sections and section groups go to their notebook's recycle bin. In the Studio
-library, choose **Deleted pages** in the sidebar or the **More** menu. On a narrow screen, open
+library, choose **Trash** in the sidebar or the **More** menu. On a narrow screen, open
 **Notebooks** to see the sidebar. Find the item under its notebook and choose **Restore** to put it
 back in its original location. If you also deleted its parent section or page, restore that first.
 
-**Delete permanently** removes an item from the recycle bin after a separate confirmation.
-Deleting an entire notebook does not send it to the recycle bin.
+Deleting a library notebook moves it to **Trash > Deleted notebooks** on this device.
+**Restore** returns the whole folder, including its local backups and deleted pages.
+You can also find Trash under **File > Open**. **Delete permanently** requires a
+separate confirmation and removes all local copies inside that folder. Keep an
+[exported backup](recovery.md) somewhere else.
 
 ## Colours
 

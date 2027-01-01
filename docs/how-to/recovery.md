@@ -5,9 +5,21 @@ screens, choose **… > Notebook Safety > Backups and recovery**. The top of the
 If a save fails, keep Nocturne open, check free space and folder access, then
 tap **Save**. Check the notebook name before making a backup.
 
+## Restore a deleted notebook
+
+Open **Trash** in the library sidebar or choose **File > Open > Trash**. Find the
+notebook under **Deleted notebooks** and tap **Restore**. Your attachments, page
+history, local backups and deleted pages return together. If another folder now
+occupies the original location, move it somewhere safe before trying again.
+
+Trash belongs to the current library on this device. Removing a notebook opened
+from elsewhere from the recent list leaves its files in place. If automatic sync
+is active, wait for the transfer to finish and review outstanding conflicts before
+moving a notebook to Trash. A shared copy of the notebook may still exist in Drive.
+
 ## Recover a page
 
-- For an accidental deletion, open **Deleted pages**, find the page under its
+- For an accidental deletion, open **Trash** in the library or **… > Deleted pages** on the canvas. Find the page under its
   original notebook and tap **Restore**. Restore a missing parent first.
 - For an earlier edit, open the page and choose **… > Page versions**. Tap
   **Preview** to check the time, text and handwriting. Tap **Back** to compare
@@ -28,13 +40,13 @@ during the backup, let the edits finish saving and retry.
 
 To opt in for this notebook, enable **Back up daily while open**. Nocturne checks
 the active notebook while idle, once per UTC day, and keeps its seven most recent
-automatic backups. Manual backups stay until you delete them or the notebook.
+automatic backups. Manual backups stay until you remove them or permanently delete the notebook.
 **Restore as a copy** creates a separate notebook in the same parent folder.
 The copy has new IDs. Internal links carrying an ID follow the restored pages.
 Check older path-only links before deleting anything.
 
-**Keep a separate copy.** Local backups live inside the notebook. Deleting the
-whole notebook removes them. Choose **Export ZIP** and pick a new filename on
+**Keep a separate copy.** Local backups live inside the notebook. Permanently
+deleting the notebook from Trash removes them too. Choose **Export ZIP** and pick a new filename on
 desktop. On iPad the file is saved under **Files > On My iPad > Nocturne > Backups**.
 Move it somewhere private on a different device or in Drive. Anyone with the ZIP
 can read your notes. Android supports local backups and restore. Export to a chosen

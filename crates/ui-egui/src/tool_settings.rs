@@ -1,10 +1,10 @@
-//! Pencil case placement, drawing preferences, and the settings for individual drawing tools.
+//! Drawing preferences, and the settings for individual drawing tools.
 
 use crate::icons::{self, Icon};
 use crate::modal::{self, Modal};
 use crate::ribbon::{Act, RackEdit};
 use crate::tablet_chrome::{NIB_COLOURS, STUDIO_TARGET, paint_studio_btn_chrome, shown_nib_color, studio_icon_btn};
-use crate::theme::{RADIUS_CONTROL, RADIUS_POPUP, Tokens};
+use crate::theme::{RADIUS_CARD, RADIUS_POPUP, Tokens};
 use egui::{Align, Context, CornerRadius, FontId, Id, Rect, Response, RichText, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2};
 use nocturne_engine::{DockTool, StudioOptions, ToolbarDock};
 use nocturne_ink::Tool;
@@ -21,7 +21,6 @@ pub struct ToolSettingsIn<'a> {
     pub math_ocr_enabled: bool,
     pub handwriting_ocr_enabled: bool,
     pub studio: StudioOptions,
-    pub docked: bool,
     pub rack: &'a [Nib],
     /// The place on the rack of the pen in hand.
     pub nib: usize,
@@ -42,7 +41,7 @@ fn dock_tool_label(tool: DockTool) -> &'static str {
     }
 }
 
-fn edge_label(dock: ToolbarDock) -> &'static str {
+pub(crate) fn edge_label(dock: ToolbarDock) -> &'static str {
     match dock {
         ToolbarDock::Bottom => crate::tl_id!("ui.edge_bottom"),
         ToolbarDock::Top => crate::tl_id!("ui.edge_top"),
@@ -67,20 +66,67 @@ pub(crate) fn reset(ctx: &Context) {
     ctx.data_mut(|d| {
         d.remove::<Section>(section_id());
         d.remove::<Option<usize>>(rgb_picker_id());
-        d.remove::<bool>(section_id().with("show-recognition"));
+        d.remove::<bool>(section_id().with("reveal-section"));
         d.insert_temp(section_id().with("reset-scroll"), true);
     });
 }
 
 /// The disabled recognition command links directly to the settings that can enable it.
 pub(crate) fn reveal_recognition(ctx: &Context) {
+    reveal(ctx, Section::Recognition);
+}
+
+fn reveal(ctx: &Context, section: Section) {
     ctx.data_mut(|d| {
-        d.insert_temp(section_id(), Section::Recognition);
-        d.insert_temp(section_id().with("show-recognition"), true);
+        d.insert_temp(section_id(), section);
+        d.insert_temp(section_id().with("reveal-section"), true);
     });
 }
 
-/// Show placement and drawing preferences first, with optional settings below them.
+/// Keep the searchable labels and the sections they lead to together. The drawing
+/// switches are always visible, so their search results open the top of the panel.
+fn indexed_controls() -> impl Iterator<Item = (Option<Section>, &'static str)> {
+    use crate::tl_id;
+    [
+        (None, tl_id!("ui.draw_with_finger")),
+        (None, tl_id!("ui.hold_to_straighten")),
+        (None, tl_id!("ui.tool_settings_eraser")),
+        (None, tl_id!("ui.object_eraser")),
+        (None, tl_id!("ui.pixel_eraser")),
+        (Some(Section::Gestures), tl_id!("ui.writing_gestures")),
+        (Some(Section::Gestures), tl_id!("ui.left_handed")),
+        (Some(Section::Gestures), tl_id!("ui.auto_hide")),
+        (Some(Section::Gestures), tl_id!("ui.tap_gestures")),
+        (Some(Section::Gestures), tl_id!("ui.swipe_recents")),
+        (Some(Section::Roster), tl_id!("ui.tools_on_the_bar")),
+        (Some(Section::Pens), tl_id!("ui.pens_and_colours")),
+        (Some(Section::Pens), tl_id!("ui.pen_colour")),
+        (Some(Section::Pens), tl_id!("ui.pen_thickness")),
+        (Some(Section::Pens), tl_id!("ui.pen_stabilization")),
+        (Some(Section::Pens), tl_id!("ui.pen_opacity")),
+        (Some(Section::Pens), tl_id!("ui.pen_pressure_sensitivity")),
+        (Some(Section::Pens), tl_id!("ui.pen_beautify")),
+        (Some(Section::Recognition), tl_id!("ui.ocr_recognition_heading")),
+        (Some(Section::Recognition), tl_id!("ui.recognise_handwritten_equations")),
+        (Some(Section::Recognition), tl_id!("ui.handwriting_ocr_enable")),
+    ]
+    .into_iter()
+}
+
+pub(crate) fn search_labels() -> Vec<&'static str> {
+    indexed_controls().map(|(_, label)| label).collect()
+}
+
+pub(crate) fn open_search_result(ctx: &Context, query: &str) {
+    reset(ctx);
+    if !query.trim().is_empty()
+        && let Some((Some(section), _)) = indexed_controls().find(|(_, label)| crate::app::folio::search_matches(query, &[label]))
+    {
+        reveal(ctx, section);
+    }
+}
+
+/// Show drawing preferences first, with optional settings below them.
 pub fn show(ctx: &Context, view: Rect, input: &ToolSettingsIn<'_>, t: &Tokens) -> Vec<Act> {
     let mut acts = Vec::new();
     let section_id = section_id();
@@ -97,9 +143,6 @@ pub fn show(ctx: &Context, view: Rect, input: &ToolSettingsIn<'_>, t: &Tokens) -
             }
             ui.spacing_mut().item_spacing = vec2(4.0, 8.0);
             ui.spacing_mut().interact_size.y = STUDIO_TARGET;
-            heading(ui, crate::tl_id!("ui.tool_bar_position"), t);
-            group(ui, t, |ui| placement(ui, input, &mut acts, t));
-            ui.add_space(4.0);
             heading(ui, crate::tl_id!("ui.draw"), t);
             group(ui, t, |ui| drawing(ui, input, &mut acts, t));
             ui.add_space(4.0);
@@ -123,7 +166,7 @@ pub fn show(ctx: &Context, view: Rect, input: &ToolSettingsIn<'_>, t: &Tokens) -
 }
 
 fn group(ui: &mut Ui, t: &Tokens, body: impl FnOnce(&mut Ui)) {
-    egui::Frame::NONE.fill(t.panel).corner_radius(t.radius(RADIUS_POPUP)).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
+    egui::Frame::NONE.fill(t.panel).corner_radius(t.radius(RADIUS_CARD)).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
         ui.set_min_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 1.0;
         body(ui);
@@ -132,7 +175,7 @@ fn group(ui: &mut Ui, t: &Tokens, body: impl FnOnce(&mut Ui)) {
 
 // i18n-ui-text: label
 fn heading(ui: &mut Ui, label: &str, t: &Tokens) {
-    ui.label(RichText::new(label).size(12.0).strong().color(t.muted));
+    ui.label(RichText::new(label).size(13.0).strong().color(t.muted));
 }
 
 fn follow_focus(response: &Response) {
@@ -141,7 +184,7 @@ fn follow_focus(response: &Response) {
     }
 }
 
-/// A flat choice uses an underline and a tinted surface to mark the current value.
+/// A flat choice uses an outline and a tinted surface to mark the current value.
 // i18n-ui-text: label
 pub(crate) fn choice(ui: &mut Ui, label: &str, chosen: bool, t: &Tokens) -> bool {
     sized_choice(ui, label, chosen, None, t)
@@ -149,37 +192,28 @@ pub(crate) fn choice(ui: &mut Ui, label: &str, chosen: bool, t: &Tokens) -> bool
 
 // i18n-ui-text: label
 pub(crate) fn sized_choice(ui: &mut Ui, label: &str, chosen: bool, width: Option<f32>, t: &Tokens) -> bool {
-    let text_color = if chosen { t.strong } else { t.text };
-    let face =
-        ui.painter().layout(label.to_owned(), FontId::proportional(14.0), text_color, (width.unwrap_or(ui.max_rect().width()) - 12.0).max(0.0));
-    let size = vec2(width.unwrap_or(face.size().x + 12.), face.size().y + 12.).max(vec2(STUDIO_TARGET, STUDIO_TARGET));
+    let text_color = t.text;
+    let padding = if width.is_some() { 12. } else { 22. };
+    let mut job = egui::text::LayoutJob::simple(
+        label.to_owned(),
+        FontId::proportional(14.0),
+        text_color,
+        (width.unwrap_or(ui.max_rect().width()) - padding).max(0.0),
+    );
+    job.halign = Align::Center;
+    let face = ui.painter().layout_job(job);
+    let size = vec2(width.unwrap_or(face.size().x + padding), face.size().y + 12.).max(vec2(STUDIO_TARGET, STUDIO_TARGET));
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     response.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, chosen, label));
     follow_focus(&response);
-    paint_studio_btn_chrome(ui, rect, &response, false, true, t);
     if chosen {
-        let fill = if response.is_pointer_button_down_on() { t.row_hover } else { t.row_selected };
-        ui.painter().rect_filled(rect.shrink(2.0), CornerRadius::same(t.radius(RADIUS_CONTROL)), fill);
-        let at = rect.center_bottom() - vec2(0.0, 6.0);
-        ui.painter().line_segment([at - vec2(6.0, 0.0), at + vec2(6.0, 0.0)], Stroke::new(2.0, t.accent));
+        let fill = t.selected_control();
+        ui.painter().rect_filled(rect.shrink(2.0), CornerRadius::same(t.radius(RADIUS_POPUP)), fill);
+        ui.painter().rect_stroke(rect.shrink(2.0), t.radius(RADIUS_POPUP), Stroke::new(1.0, t.accent_text), StrokeKind::Inside);
     }
-    ui.painter().galley(rect.center() - face.size() / 2.0, face, text_color);
+    paint_studio_btn_chrome(ui, rect, &response, false, true, t);
+    ui.painter().galley(rect.center() - face.rect.center().to_vec2(), face, text_color);
     response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
-}
-
-fn placement(ui: &mut Ui, input: &ToolSettingsIn<'_>, acts: &mut Vec<Act>, t: &Tokens) {
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = 2.0;
-        if choice(ui, crate::tl_id!("ui.floating_pencils"), !input.docked, t) && input.docked {
-            acts.push(Act::FloatingPencils);
-        }
-        for dock in ToolbarDock::ALL {
-            let chosen = input.docked && input.studio.toolbar_dock == dock;
-            if choice(ui, edge_label(dock), chosen, t) && !chosen {
-                acts.push(Act::ToolbarDock(dock));
-            }
-        }
-    });
 }
 
 fn drawing(ui: &mut Ui, input: &ToolSettingsIn<'_>, acts: &mut Vec<Act>, t: &Tokens) {
@@ -215,7 +249,7 @@ fn settings_choices(ui: &mut Ui, label: &str, t: &Tokens, options: impl FnOnce(&
 // i18n-ui-text: label
 fn row(ui: &mut Ui, label: &str, leading: f32, trailing: f32, t: &Tokens) -> Response {
     let width = ui.available_width();
-    let face = ui.painter().layout(label.to_owned(), FontId::proportional(14.0), t.text, (width - leading - trailing - 20.0).max(0.0));
+    let face = ui.painter().layout(label.to_owned(), FontId::proportional(15.0), t.text, (width - leading - trailing - 20.0).max(0.0));
     let height = STUDIO_TARGET.max(face.size().y + 12.0);
     let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
     follow_focus(&response);
@@ -243,10 +277,10 @@ pub(crate) fn switch(ui: &mut Ui, label: &str, on: bool, t: &Tokens) -> Response
 }
 
 fn sections(ui: &mut Ui, input: &ToolSettingsIn<'_>, acts: &mut Vec<Act>, section: &mut Option<Section>, t: &Tokens) {
-    let scroll_to_recognition = ui.ctx().data_mut(|d| d.remove_temp::<bool>(section_id().with("show-recognition"))).unwrap_or_default();
+    let scroll_to_section = ui.ctx().data_mut(|d| d.remove_temp::<bool>(section_id().with("reveal-section"))).unwrap_or_default();
     for (panel, icon, label) in [
         (Section::Gestures, Icon::Hand, crate::tl_id!("ui.writing_gestures")),
-        (Section::Roster, Icon::Settings, crate::tl_id!("ui.tools_on_the_bar")),
+        (Section::Roster, Icon::ToolGrid, crate::tl_id!("ui.tools_on_the_bar")),
         (Section::Pens, Icon::Pen, crate::tl_id!("ui.pens_and_colours")),
         (Section::Recognition, Icon::InkToText, crate::tl_id!("ui.ocr_recognition_heading")),
     ] {
@@ -260,7 +294,7 @@ fn sections(ui: &mut Ui, input: &ToolSettingsIn<'_>, acts: &mut Vec<Act>, sectio
                 *section = (!was_open).then_some(panel);
             }
             let open = *section == Some(panel);
-            if open && (response.clicked() || (panel == Section::Recognition && scroll_to_recognition)) {
+            if open && (response.clicked() || scroll_to_section) {
                 response.scroll_to_me(Some(Align::Min));
             }
             response.widget_info(|| WidgetInfo::labeled(Role::DisclosureTriangle, true, label));
@@ -505,7 +539,6 @@ mod tests {
             math_ocr_enabled: false,
             handwriting_ocr_enabled: false,
             studio: StudioOptions::default(),
-            docked: false,
             rack,
             nib: 0,
         }
@@ -528,7 +561,10 @@ mod tests {
 
         let modal = h.ctx.memory(|m| m.area_rect(Id::unique("studio-tool-settings"))).expect("Tool settings sheet");
         assert!(Rect::from_min_size(egui::Pos2::ZERO, screen).contains_rect(modal));
-        for label in ["Floating", "Bottom", "Top", "Left", "Right", "Draw with finger", "Pixel eraser"] {
+        for label in ["Floating", "Bottom", "Top", "Left", "Right"] {
+            assert!(h.query_by_label(label).is_none());
+        }
+        for label in ["Draw with finger", "Pixel eraser"] {
             let rect = h.get_by_label(label).rect();
             assert!(rect.width() >= STUDIO_TARGET && rect.height() >= STUDIO_TARGET, "{label} is a full touch target: {rect:?}");
             assert!(modal.contains_rect(rect), "{label} starts inside the settings sheet: {rect:?}");

@@ -812,6 +812,12 @@
 @id	ui.paper_lines	خطوط و شبکه‌ها
 @id	ui.paper_title	الگو
 @id	ui.paper_default	کاغذ پیش‌فرض
+@id	ui.paper_follow_theme	پیروی از تم
+@id	ui.paper_default_hint	این تنظیم برای صفحه‌های جدید و موجود در این دستگاه اعمال می‌شود. صفحه‌هایی که رنگ ویژهٔ خود را دارند، همان رنگ را حفظ می‌کنند.
+@id	ui.paper_custom_colour	رنگ سفارشی
+@id	ui.paper_hex_colour	کد هگز رنگ
+@id	ui.paper_invalid_hex	یک کد رنگ هگز معتبر وارد کنید.
+@id	ui.paper_apply_colour	اعمال رنگ
 @id	ui.canvas_hide_map	پنهان کردن نقشهٔ کوچک
 @id	ui.canvas_lock	قفل کردن بزرگ‌نمایی
 @id	ui.canvas_unlock	باز کردن قفل بزرگ‌نمایی
@@ -869,10 +875,15 @@
 @id	ui.folio.notebook_safety	امنیت دفترچه
 @id	ui.folio.opaque	کاهش شفافیت
 @id	ui.folio.original	اصلی
-@id	ui.folio.pen_dock	نوار قلم‌ها
+@id	ui.folio.pen_dock	جامدادی
+@id	ui.move_tool_bar	جابه‌جایی جامدادی
+@id	ui.edge_top	بالا
+@id	ui.edge_bottom	پایین
+@id	ui.edge_left	چپ
+@id	ui.edge_right	راست
 @id	ui.folio.portrait	عمودی
 @id	ui.folio.reset	بازنشانی چیدمان
-@id	ui.folio.split_view	نمای تقسیم‌شده / پنجره باریک
+@id	ui.folio.split_view	نمای تقسیم‌شده
 @id	ui.folio.warm	گرم
 @id	ui.folio.zoom	برای بزرگ‌نمایی دوبار روی کاغذ خالی بزنید
 @id	ui.hold_to_straighten	برای صاف کردن خط یا مربع ۲ ثانیه نگه دارید
@@ -885,3 +896,21 @@
 @id	ui.folio.bl	پایین چپ
 @id	ui.folio.br	پایین راست
 @id	ui.folio.backup	آخرین نسخه پشتیبان تأییدشده
+@id	ui.tools_on_the_bar	ابزارهای جامدادی
+@id	ui.trash	سطل زباله
+@id	ui.trash.notebooks	دفترچه‌های حذف‌شده
+@id	ui.trash.move	«{title}» به سطل زباله منتقل شود؟
+@id	ui.trash.hint	می‌توانید این دفترچه را همراه با نسخه‌های پشتیبان و صفحه‌های حذف‌شده‌اش از سطل زبالهٔ کتابخانه بازیابی کنید.
+@id	ui.trash.external	این دفترچه خارج از کتابخانه است. می‌توانید آن را بدون حذف فایل‌هایش از فهرست موارد اخیر بردارید.
+@id	ui.trash.purge	این دفترچه، نسخه‌های پشتیبان و صفحه‌های حذف‌شدهٔ آن برای همیشه از این دستگاه حذف می‌شوند. هنگام همگام‌سازی ممکن است نسخه‌ای از فضای ابری برگردد.
+@id	ui.trash.collision	دفترچهٔ دیگری از این پوشه استفاده می‌کند. ابتدا آن را جابه‌جا و سپس این دفترچه را بازیابی کنید.
+@id	ui.scratchpad_resume	ادامهٔ کار روی چرک‌نویس
+@id	ui.scratchpad_recovered	چرک‌نویس بازیابی شد
+@id	ui.scratchpad_draft_unreadable	این پیش‌نویس باز نشد. فایل اصلی دست‌نخورده باقی مانده است.
+@id	ui.scratchpad_draft_failed	نسخهٔ محلی چرک‌نویس به‌روز نشد. {error}
+@id	ui.reference_changed	منبع تغییر کرده است
+@id	ui.reference_refresh_page	به‌روزرسانی کل صفحه
+@id	ui.layout_hint	برای جابه‌جایی هر کنترل در پیش‌نمایش، روی آن بزنید.
+@id	ui.pdf_ink_hint	دست‌نوشته‌ها و یادداشت‌های تایپ‌شدهٔ داخل کادر، همراه با متن‌های برجسته‌شده در حالت مطالعه، در خروجی قرار می‌گیرند. بخش‌هایی که محل آن‌ها مشخص نیست به‌صورت نظر در PDF ذخیره می‌شوند. فایل اصلی تغییر نمی‌کند.
+@id	ui.pdf_highlight_help	برای کپی یا برجسته کردن متن، آن را انتخاب کنید. بخش‌های برجسته‌شده روی این دستگاه ذخیره می‌شوند و در خروجی PDF حاشیه‌نویسی‌شده هم می‌آیند.
+@id	ui.recovery.backup_hint	نسخه‌های پشتیبان شامل صفحه‌ها، دست‌نوشته‌ها و پیوست‌ها هستند و حتی در سطل زباله هم داخل این دفترچه می‌مانند. بازیابی یک نسخهٔ جداگانه ایجاد می‌کند.

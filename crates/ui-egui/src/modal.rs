@@ -22,7 +22,7 @@ pub const DEFAULT_WIDTH: f32 = 460.0;
 /// Default maximum fraction of viewport height a modal may occupy.
 pub const DEFAULT_MAX_HEIGHT_FRACTION: f32 = 0.86;
 /// Minimum interactive height for modal action buttons (comfortable for desktop and touch).
-pub const BUTTON_HEIGHT: f32 = 34.0;
+pub const BUTTON_HEIGHT: f32 = 44.0;
 
 /// Visual emphasis of a modal action button.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -141,7 +141,7 @@ pub fn header(ui: &mut Ui, title: &str, closable: bool, t: &Tokens) -> bool {
         let close_reserve = if closable { 44.0 + ui.spacing().item_spacing.x } else { 0.0 };
         let title_w = (ui.available_width() - close_reserve).max(80.0);
         ui.allocate_ui_with_layout(vec2(title_w, if closable { 44. } else { 28. }), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            ui.add(egui::Label::new(RichText::new(title).strong().size(17.0).color(t.strong)).wrap());
+            ui.add(egui::Label::new(RichText::new(title).strong().size(18.0).color(t.strong)).wrap());
         });
         if closable {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -190,18 +190,14 @@ pub(crate) fn dismiss_button(ui: &mut Ui, label: &str, t: &Tokens) -> Response {
 
 /// Styled modal button with normal, hover, pressed, disabled, and keyboard-focus ring states.
 pub fn button(ui: &mut Ui, label: &str, kind: ButtonKind, enabled: bool, t: &Tokens) -> Response {
-    sized_button(ui, label, kind, enabled, t, BUTTON_HEIGHT)
-}
-
-pub(crate) fn touch_button(ui: &mut Ui, label: &str, kind: ButtonKind, enabled: bool, t: &Tokens) -> Response {
-    sized_button(ui, label, kind, enabled, t, 44.0)
-}
-
-fn sized_button(ui: &mut Ui, label: &str, kind: ButtonKind, enabled: bool, t: &Tokens, height: f32) -> Response {
     let enabled = enabled && ui.is_enabled();
     let font = FontId::proportional(13.5);
-    let text_w = ui.painter().layout_no_wrap(label.to_owned(), font.clone(), t.text).size().x;
-    let width = (text_w + 32.0).max(84.0).min(ui.available_width().max(84.0));
+    let available = ui.available_width().max(44.);
+    let mut job = egui::text::LayoutJob::simple(label.to_owned(), font, t.text, (available - 24.).max(20.));
+    job.halign = egui::Align::Center;
+    let face = ui.painter().layout_job(job);
+    let width = (face.size().x + 32.0).max(84.0).min(available);
+    let height = BUTTON_HEIGHT.max(face.size().y + 12.);
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let (rect, resp) = ui.allocate_exact_size(vec2(width, height), sense);
 
@@ -247,24 +243,30 @@ fn sized_button(ui: &mut Ui, label: &str, kind: ButtonKind, enabled: bool, t: &T
     };
 
     let painter = ui.painter();
-    let radius = CornerRadius::same(t.radius(RADIUS_CONTROL));
+    let radius = CornerRadius::same(t.radius(if height >= 44. { theme::RADIUS_POPUP } else { RADIUS_CONTROL }));
     painter.rect_filled(rect, radius, fill);
     if border_stroke.width > 0.0 {
         painter.rect_stroke(rect, radius, border_stroke, StrokeKind::Inside);
     }
     if enabled && resp.has_focus() {
-        painter.rect_stroke(rect.expand(2.0), CornerRadius::same(t.radius(RADIUS_CONTROL) + 2), Stroke::new(2.0, focus_color), StrokeKind::Outside);
+        painter.rect_stroke(rect.expand(2.0), radius + CornerRadius::same(2), Stroke::new(2.0, focus_color), StrokeKind::Outside);
     }
-    let text_pos = rect.center();
-    painter.with_clip_rect(rect.shrink2(vec2(6.0, 2.0))).text(text_pos, Align2::CENTER_CENTER, label, font.clone(), text_color);
+    let text_pos = rect.center() - face.rect.center().to_vec2();
+    painter.galley_with_override_text_color(text_pos, face.clone(), text_color);
     if matches!(kind, ButtonKind::Primary | ButtonKind::Danger) && enabled {
-        painter.with_clip_rect(rect.shrink2(vec2(6.0, 2.0))).text(text_pos + vec2(0.35, 0.0), Align2::CENTER_CENTER, label, font, text_color);
+        painter.galley_with_override_text_color(text_pos + vec2(0.35, 0.0), face, text_color);
+    }
+    if resp.gained_focus() {
+        resp.scroll_to_me(None);
     }
 
     let name = label.to_owned();
     resp.widget_info(move || egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, name.clone()));
     resp
 }
+
+// Keep a single treatment for dialogs and tablet sheets.
+pub(crate) use button as touch_button;
 
 /// High-emphasis primary button (`Tokens::btn_primary_*`).
 pub fn primary_button(ui: &mut Ui, label: &str, t: &Tokens) -> Response {

@@ -10,21 +10,38 @@ Use one dedicated Nocturne sync document for a library. Nocturne saves your chan
 4. On iPad, tap **Open sync file** and choose the file you just saved in Drive. This grants access for future syncs. On a computer, the new file is already selected.
 5. Wait for the file check, then choose **Sync Now**. Wait for Nocturne to finish and for Google Drive to upload the file.
 
-On each other device, select **Open sync file**, choose the **same ZIP document**, then choose **Sync Now**. The first sync combines notebook files from both devices. Keep a separate backup before combining libraries. Choose **Sync automatically** to sync on launch, on return to Nocturne and after edits while the app is running.
+On each other device, select **Open sync file**, choose the **same ZIP document**, then choose **Sync Now**. The first sync combines notebook files from both devices. Keep a separate backup before combining libraries.
+
+Choose **Sync automatically** to sync on launch, when you return to Nocturne and after edits while the app is running. If you return during the 30-second cooldown, Nocturne schedules a check for the end of that interval. Keep the app in the foreground for the check. Wait for Drive to finish uploading before switching devices.
+
+With a sync file connected, **Saved locally. Sync pending.** means the device has edits to send. This reminder survives reopening Nocturne. Choose **Sync Now** when you are online. Changes made during a transfer may need another sync.
 
 ## Open an existing PDF or picture
 
 Use the PDF, image or attachment action in **Notebook tools**. In the file chooser, browse to Drive and select your file. Nocturne imports a copy into the notebook. The original on Drive stays unchanged. Export the annotated PDF separately if you want to share a copy.
 
+## Move or delete a page
+
+Update both devices and sync the original page first. Tap **… > Move page**, choose a section and tap **Move**. Nocturne uses the page ID to keep the ink, attachments and subpages together. **Copy** creates a separate page. If an earlier build left two copies, review both before removing either one.
+
+Use **Undo page operation** in the move confirmation to put the page back. When the original folder is occupied, Nocturne asks before restoring the page beside it. Sync again to publish the return move.
+
+Deletions stay local. While a previously synced page or notebook is in the library's **Trash**, its unchanged copy in Drive stays out of the active library. Other devices can still use the shared copy. Permanently deleting the local entry allows the shared copy to come back on the next sync. Other missing files can also return.
+
+## Resolve a sync problem
+
+- **A notebook changed in Trash.** Open **Trash > Deleted notebooks**, restore the notebook, then choose **Sync Now**. Review any conflicts before deciding what to keep.
+- **A deleted page changed or moved on another device.** Sync pauses and names the item to restore. Open **Trash** in the sidebar, find the item under its original notebook, tap **Restore**, then choose **Sync Now**. Restore a missing parent first.
+- **Different pages use the same folder.** Sync pauses before their ink or attachments can mix. Move the local page to a different section, then choose **Sync Now**. If the other page is in **Deleted pages**, restore it when you want it back.
+- **The same page moved to two places.** Sync lists both locations and each device keeps its version of the page. Move the local page to the notebook location listed for Drive, then choose **Sync Now**. For overlapping moves on one device, undo them, then move and sync each page separately.
+- **An item blocks a download.** Move the item away from the path named in the error, then choose **Sync Now**. A page may already be in its new folder when you retry. Sync can reuse the incoming conflict copy it saved before an interruption.
+- **The same file changed on both devices.** Nocturne keeps the local version and writes a sibling file with `.conflict-` in the name. The save indicator flags new conflicts until you review them, even after restarting Nocturne. Tap it to open the affected notebook, or use **Cloud Sync > Review sync conflicts** to [compare or recover the other version](recovery.md).
+- **Drive changed during sync.** Wait for Drive to finish uploading, then try **Sync Now** again. Nocturne can see another device's changes only after Drive delivers them. Avoid editing or renaming the sync document during sync.
+- **The sync file was replaced, looks older or has a different history.** Nocturne stops before merging. It remembers the previous 768 versions by their checksums. If a device falls further behind or the histories diverge, keep copies of both libraries and create a fresh sync file on the device with the newest notes.
+
 ## What to expect
 
 - The sync document contains the local library, including pages, drawings and attachments. It is an ordinary, unencrypted ZIP with a Nocturne identifier. Anyone with access to it can read the notes. Keep the Drive folder private.
-- Allow Drive to finish uploading before starting work on a different device. File providers can have delayed updates. Avoid simultaneous editing or renaming the sync document. Nocturne checks the local provider copy. It cannot see another device's upload until Drive delivers it. If the file changes during sync, wait for Drive, then try **Sync Now** again.
-- If the document was replaced, looks older, or has a different history, Nocturne stops before merging. It remembers the previous 768 versions by their checksums. If a device falls further behind or the histories diverge, keep copies of both libraries and create a fresh sync file on the device with the newest notes.
-- To move a page, tap **… > Move page**, choose a section and tap **Move**. Once both devices have synced the original page, Drive sync follows its ID to the new location, including ink, attachments and subpages. **Copy** creates a separate page. Update both devices before moving pages. If an earlier build left two copies, review both before removing either one. Use **Undo page operation** in the move confirmation to put the page back. When the original folder is occupied, Nocturne asks before restoring the page beside it. Sync again to publish the return move.
-- If two devices moved the same page to different folders, sync lists both locations and each device keeps its version of the page. On the device showing the error, move the page to the notebook location listed for Drive, then choose **Sync Now**. If sync reports overlapping moves on one device, undo them, then move and sync each page separately.
-- If a folder or another item blocks a download, move the item away from the path named in the error, then choose **Sync Now**. A page may already be in its new folder when you retry. Sync can reuse the incoming conflict copy it already saved before an interruption.
-- If the same file changed on both devices, Nocturne keeps the local version and writes a sibling file with `.conflict-` in the name. Open **Cloud Sync > Review sync conflicts** to [compare or recover the other version](recovery.md). Deletions stay local. While an entry is in Deleted pages, an unchanged copy already known to this device stays out of the notebook. An edit on the other device brings the page back, including its files. If you permanently delete the local entry, the shared copy can return at the next sync. Other missing files are restored from the other device.
 - The limit is 100,000 files and 2 GiB for both the ZIP and its unpacked contents. Allow room for staging and a replacement ZIP. Each sync can transfer the entire document.
 - **Disconnect Drive** stops sync on this device. Both your local notebooks and the Drive document stay in place. Saving settings for another provider switches the active connection.
 - This workflow requires a writable file provider. On Android and in the web build, the native Drive document picker is unavailable.

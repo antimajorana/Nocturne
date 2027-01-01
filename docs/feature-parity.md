@@ -1,6 +1,6 @@
 # Feature parity
 
-The last full review was on 2026-10-17. Interface notes reflect Tablet Studio.
+The last full review was on 2026-10-17. Interface notes reflect Folio.
 
 What Nocturne does today against the feature list of the desktop note taking app most
 people are moving from, called **the other app** below. That list is kept out of this
@@ -24,7 +24,7 @@ side by side. Status words:
 | Authoring | Equations | Done | **More… > All commands > Insert > Equation** opens an equation gallery. Nocturne renders supported TeX and shows the text of other formulas. `how-to/write-equations.md`. |
 | Authoring | Diagrams (Mermaid) | Partial | Drawn in the page (flowcharts, sequence, class, state, ER, Gantt, mind maps, pie, bar and line, quadrant), in both page formats; a click opens the source, and the code view shows it as text. `how-to/draw-diagrams.md`. |
 | Authoring | Free-form canvas boxes | Later | Not representable in Markdown. |
-| Authoring | Ink | Done | The drawing toolbar offers pens, erasing, and selection. SVG strokes stay editable, and each pen remembers its pressure sensitivity. `how-to/draw-with-a-pen.md`. |
+| Authoring | Ink | Done | The floating pencil case offers pens, erasing and selection. SVG strokes stay editable, and each pen remembers its pressure sensitivity. `how-to/draw-with-a-pen.md`. |
 | Embedding | Images, files, video | Partial | A dropped file can be copied into the page folder, linked where it is, or rendered as a printout. PDF rendering is native Rust; LibreOffice is still used for Office conversion. |
 | Embedding | Live Office objects | Skip | Not portable. |
 | Retrieval | Full-text search | Done | Across all notebooks, title and body. |
@@ -39,6 +39,6 @@ side by side. Status words:
 | Output | Add-ins, AI | Later | |
 | Look | Themes | Done | 26 themes, contrast checked. `themes.md`. |
 | Look | Ruled and grid page backgrounds | Done | Choose a background in **More… > All commands > View > Rule Lines**. |
-| Look | Tablet Studio | Done | The floating header and drawing toolbar share the page across desktop and mobile. **More… > All commands** opens the command panel. The library offers a grid and a tree. |
+| Look | Folio | Done | The floating page controls and pencil case share the canvas across desktop and mobile. Move them in **Workspace layout**. The map folds on narrow screens. **More… > All commands** opens the command panel. The library offers a grid and a tree. |
 | Files | See what a page is made of | Done | The code view lists every file of a page and shows what is in each. The other app keeps a section in one binary file that a text editor cannot read. `how-to/look-inside-a-page.md`. |
 | Look | Platforms | Partial | Windows built and tested; macOS and Linux not built. |
