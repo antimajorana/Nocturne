@@ -145,6 +145,36 @@ Parameters:
 - path (required): the page, section or group to recycle
 - receipt: set true to return the recycle-bin id instead of the node count
 
+## `notebook.trash`
+
+Move a library notebook, its backups and deleted pages to Trash (changes the tree).
+
+Parameters:
+
+- path (required): a notebook directly in the library
+
+## `notebook.trashed`
+
+List deleted notebooks in this library.
+
+No parameters.
+
+## `notebook.restore`
+
+Restore a notebook from Trash (changes the tree).
+
+Parameters:
+
+- id (required): a receipt returned by notebook.trashed
+
+## `notebook.purge`
+
+Permanently remove a deleted notebook and its local backups (changes the tree).
+
+Parameters:
+
+- id (required): a receipt returned by notebook.trashed
+
 ## `recycle.list`
 
 List recycled items in a notebook.
@@ -652,6 +682,14 @@ Parameters:
 - layouts (optional): JSON array of three placements for portrait, landscape and split view, with optional header, map and pens keys. Pens: top, bottom, left or right
 - reset (optional): true alone to restore defaults
 
+## `ui.default_paper`
+
+Read or update the device's default page colour.
+
+Parameters:
+
+- colour (optional): theme, #RRGGBB, purple, blue, teal, green, yellow, orange, red, magenta or gray. Omit to read the current preference
+
 ## `ui.beta_help`
 
 Open the interactive guide and feedback panel.
@@ -714,11 +752,11 @@ Parameters:
 
 ## `ui.toolbar_dock`
 
-Use the floating pencil case or dock it to one edge across all window layouts.
+Move the floating pencil case to one edge across all window layouts.
 
 Parameters:
 
-- edge: floating, bottom, top, left, or right
+- edge: top, bottom, left, right, or floating to reset to automatic placement
 
 ## `ui.library_view`
 

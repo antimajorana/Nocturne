@@ -3348,7 +3348,9 @@ name = "nocturne-engine"
 version = "0.0.13"
 dependencies = [
  "flate2",
+ "hayro-interpret",
  "image",
+ "kurbo 0.12.0",
  "lopdf",
  "nocturne-formats",
  "nocturne-ink",
@@ -3417,6 +3419,7 @@ dependencies = [
  "objc2-vision",
  "raw-window-handle",
  "time",
+ "unicode-segmentation",
  "winit",
 ]
 

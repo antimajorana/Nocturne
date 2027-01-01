@@ -197,8 +197,8 @@ Beta App Review. The regular iOS IPA workflow continues to produce the SideStore
   `UIPanGestureRecognizer`, while pinching with two fingers zooms (`50%` to `250%`) via
   `UIPinchGestureRecognizer` ([`src/gestures.rs`](src/gestures.rs),
   [`touch_ux.rs`](../crates/ui-egui/src/touch_ux.rs)). Finger drawing is off by default and is
-  remembered in `settings.toml`. Enable **Draw with finger** in Tool Settings, opened from
-  the three dots on the tool bar. With it on, one finger draws and two fingers still pan or
+  remembered in `settings.toml`. Enable **Draw with finger** under **… > Settings > Tool settings**.
+  With it on, one finger draws and two fingers still pan or
   pinch to zoom. Tapping text enters text editing.
 - **Apple Pencil direct draw & `UIPencilInteraction` tool toggle**: Apple Pencil touches
   (`UITouchTypePencil`) bypass native pan/pinch recognizers and draw immediately with palm
@@ -208,7 +208,13 @@ Beta App Review. The regular iOS IPA workflow continues to produce the SideStore
 - **Native `UITextInput`/Scribble & `UIEditMenuInteraction` menus**: [`TextInputBridge`](src/text_input.rs)
   hosts a non-touch-blocking `UITextInput` + `UIKeyInput` + `UIIndirectScribbleInteraction`
   responder (`NocturneTextInputView`) for software keyboard popup, Scribble handwriting input, and
-  autocorrect. Holding one stationary finger for `0.5s` (within `10pt` movement tolerance) opens
+  autocorrect. The [geometry bridge](src/text_input/geometry.rs) uses the actual rendered rows
+  of the focused page block, table cell or title to locate caret positions, split selections at
+  wraps and changes of direction, and place the insertion point for Scribble. It handles up to
+  4,096 UTF-16 units around the selection. It falls back to the active caret during composition,
+  while edits are pending, or where a field provides no layout. A refused keyboard focus request
+  gets one retry on the next frame. Manual dismissal does not trigger a retry.
+  Holding one stationary finger for `0.5s` (within `10pt` movement tolerance) opens
   the native `UIEditMenuInteraction` Cut/Copy/Paste/Select All/Delete menu (with `UIMenuController`
   fallback on iOS 15, [`src/edit_menu.rs`](src/edit_menu.rs)) when text is focused, or the canvas
   context menu elsewhere; Apple Pencil and multi-finger gestures cancel long-press detection.
@@ -237,11 +243,17 @@ Record the iPad model, iPadOS version, Pencil model, app build, Interface size a
 - Type and edit in the page, title, search and a name dialog with the software keyboard. Try
   suggestions, autocorrect, multiple languages, dismissal and tapping to reopen. Check docked,
   floating and split-view keyboard placement.
-- With a hardware keyboard and trackpad, move the caret and selection, type, and copy/paste. Check
-  that the app caret and UIKit selection agree. Try Scribble and the long-press edit menu, including
+- With a hardware keyboard and trackpad, move up and down a wrapped paragraph, select text
+  across several lines and replace it. Repeat with Hebrew, emoji and combining marks. Check the
+  native handles against the selected text and verify arrow movement and copy/paste.
+- Dismiss the keyboard and scroll. Check that it stays dismissed until the next tap. Start
+  Scribble on a line above the caret and verify where the words land. Try the edit menu, including
   menu placement at a non-default Interface size.
 - Rotate and use Split View or Stage Manager, then repeat representative drawing and keyboard
-  checks. Check VoiceOver focus, labels and switching between VoiceOver and Pencil.
+  checks. Drag the folded pen and expanded grip to move the floating pencil case. Tap the grip
+  to open **Workspace layout** and verify the saved pencil case position for each layout. Check
+  that the map folds in a narrow window and expands when tapped. Check VoiceOver focus, labels
+  and switching between VoiceOver and Pencil.
 
 ---
 

@@ -4,8 +4,8 @@
 //! page. Inactive tools sit recessed against the outer dock edge; the active tool rises inward by
 //! [`ACTIVE_NIB_RAISE`] points so the chosen pen is immediately clear at a glance.
 
-use crate::theme::{RADIUS_POPUP, Tokens, mix, readable_on};
-use egui::{Color32, CornerRadius, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2, pos2, vec2};
+use crate::theme::{Tokens, mix, readable_on};
+use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, Vec2, pos2, vec2};
 use nocturne_engine::ToolbarDock;
 use nocturne_ink::{Rgb, Tool, rack::Nib};
 
@@ -93,25 +93,6 @@ pub fn nib_colors_for_theme(t: &Tokens, colour: Rgb, active: bool) -> NibColors 
     let ink_fill = crate::tablet_chrome::shown_nib_color(colour, t.surface_elevated);
     let band_stroke = readable_on(t.border, barrel_fill, 2.5, luma_is_dark(barrel_fill));
     NibColors { barrel_fill, barrel_stroke, collar_fill, ink_fill, band_stroke }
-}
-
-/// Paints hover, pressed, and keyboard-focus affordances behind an upright dock nib without
-/// altering the resting pixel geometry of the pen silhouette.
-#[allow(clippy::too_many_arguments)]
-pub fn paint_nib_state(painter: &Painter, slot_rect: Rect, visual_rect: Rect, active: bool, hovered: bool, pressed: bool, focused: bool, t: &Tokens) {
-    let r = CornerRadius::same(RADIUS_POPUP);
-    if pressed {
-        let hit = slot_rect.shrink(1.0);
-        painter.rect_filled(hit, r, t.row_selected);
-        painter.rect_stroke(hit, r, Stroke::new(1.5, t.accent), StrokeKind::Inside);
-    } else if hovered {
-        let hi = if active { slot_rect.shrink(1.0) } else { visual_rect.expand(1.5) };
-        painter.rect_filled(hi, r, t.row_hover);
-        painter.rect_stroke(hi, r, Stroke::new(1.0, t.border_subtle), StrokeKind::Inside);
-    }
-    if focused {
-        painter.rect_stroke(slot_rect.expand(1.0), CornerRadius::same(RADIUS_POPUP + 2), Stroke::new(2.0, t.accent), StrokeKind::Outside);
-    }
 }
 
 /// Maps local upright pen coordinates `(u, v)` (`u` in `[-1.0, 1.0]` across width, `v` in
@@ -228,16 +209,21 @@ pub fn paint_upright_nib(painter: &Painter, visual_rect: Rect, dock: ToolbarDock
 }
 
 /// The pen slides toward the page out of the sleeve or tray, keeping its shape throughout.
-pub(crate) fn case_nib_pose(slot: Rect, tray: bool, left_handed: bool, lift: f32) -> (Rect, ToolbarDock) {
-    if tray {
-        let base = pos2(slot.center().x, slot.bottom() + 4.0 - 6.0 * lift);
-        (Rect::from_center_size(base - vec2(0.0, 18.0), vec2(15.0, 36.0)), ToolbarDock::Bottom)
-    } else if left_handed {
-        let base = pos2(slot.left() - 12.0 + 10.0 * lift, slot.center().y);
-        (Rect::from_center_size(base + vec2(39.0, 0.0), vec2(78.0, 20.0)), ToolbarDock::Left)
+pub(crate) fn case_nib_pose(slot: Rect, edge: ToolbarDock, lift: f32) -> Rect {
+    if edge.is_vertical() && slot.width() > 60.0 {
+        let inset = 27.0 + 10.0 * lift;
+        let x = if edge == ToolbarDock::Left { slot.left() + inset } else { slot.right() - inset };
+        Rect::from_center_size(pos2(x, slot.center().y), vec2(78.0, 20.0))
     } else {
-        let base = pos2(slot.right() + 12.0 - 10.0 * lift, slot.center().y);
-        (Rect::from_center_size(base - vec2(39.0, 0.0), vec2(78.0, 20.0)), ToolbarDock::Right)
+        let vertical = edge.is_vertical();
+        let size = if vertical { vec2(36., 15.) } else { vec2(15., 36.) };
+        let direction = match edge {
+            ToolbarDock::Bottom => Vec2::UP,
+            ToolbarDock::Top => Vec2::DOWN,
+            ToolbarDock::Right => Vec2::LEFT,
+            ToolbarDock::Left => Vec2::RIGHT,
+        };
+        Rect::from_center_size(slot.center() + direction * (ACTIVE_NIB_RAISE * lift - 5.), size)
     }
 }
 

@@ -25,8 +25,10 @@ mod library_batch;
 #[path = "page_undo.rs"]
 mod page_undo;
 
+mod notebook_trash;
 #[path = "pencil_wheel.rs"]
 mod pencil_wheel;
+pub mod platform_text;
 
 #[path = "smart_zoom.rs"]
 mod smart_zoom;
@@ -598,6 +600,29 @@ struct Editor {
 }
 
 impl Editor {
+    /// The pinch anchor needs exactly the same margin as the painted page,
+    /// including the side reserved for the floating pencil case.
+    fn column_layout(
+        &self,
+        view: egui::Rect,
+        zoom: f32,
+        wide: bool,
+        scratchpad: bool,
+        edge: nocturne_engine::ToolbarDock,
+        folded: bool,
+    ) -> (f32, f32) {
+        let width = view.width();
+        let page_width = 780.0 * zoom;
+        let surface = crate::canvas_paper::sheet_size(self.canvas_layout).filter(|_| !scratchpad);
+        if wide && surface.is_none() && !scratchpad && !self.arranged && self.boxes.len() == 1 {
+            return crate::tablet_dock::writing_column(view, page_width, edge, folded);
+        }
+        let suggested = surface.map_or((width - page_width) / 2.0, |size| (width - size.x * zoom) / 2.0 + 22.0 * zoom);
+        let margin = if wide { suggested.clamp(8.0, 127.0) } else { 0.0 };
+        let column = if width >= page_width { page_width } else { (width - 16.0).max(1.0) };
+        (margin, column)
+    }
+
     /// `count` blocks were just put into the page at `at`. The box that holds the block before
     /// them counts them too (the first box, for blocks put in at the top), so the boxes still
     /// add up to the page's blocks and `container::fit` keeps the arrangement instead of
@@ -815,6 +840,7 @@ fn page_title(ui: &mut Ui, ed: &mut Editor, tokens: &Tokens, title_id: egui::Id,
         let pending_block_focus = ed.caret.as_ref().is_some_and(|c| c.focus);
         if (out.response.has_focus() || tapped_title) && !finish && !pending_block_focus {
             ed.title_focused = true;
+            platform_text::record_galley(ui, &out, None);
             ed.title_selection = out.cursor_range.map(|r| (r.primary.index.0, r.secondary.index.0));
             if let Some(range) = out.cursor_range {
                 let caret = out.galley.pos_from_cursor(range.primary).translate(out.galley_pos.to_vec2());
@@ -855,8 +881,9 @@ fn page_title(ui: &mut Ui, ed: &mut Editor, tokens: &Tokens, title_id: egui::Id,
     // it already, as the first block of the page.
     let y = ui.cursor().min.y + 2.0;
     let (left, right) = (ui.max_rect().min.x, ui.max_rect().max.x);
+    let rule = folio::title_rule(ui.ctx(), &ed.dir, tokens);
     if !ed.title_buf.is_empty() || ed.title_focused {
-        ui.painter().hline(left..=right, y, egui::Stroke::new(1.0, tokens.faint));
+        ui.painter().hline(left..=right, y, egui::Stroke::new(1.0, rule));
     }
     ui.add_space(8.0);
 }
@@ -898,7 +925,8 @@ enum FileChoice {
 }
 
 struct RecycledNotebook {
-    path: PathBuf,
+    /// None is the library-wide group of deleted whole notebooks.
+    path: Option<PathBuf>,
     title: String,
     items: Vec<nocturne_store::recycle::Recycled>,
 }
@@ -993,7 +1021,7 @@ enum Dialog {
         error: Option<String>,
     },
     PurgeRecycleItem {
-        notebook: PathBuf,
+        notebook: Option<PathBuf>,
         id: String,
         title: String,
     },
@@ -1188,11 +1216,8 @@ pub struct NocturneApp {
     folio: folio::State,
     sync_job: Option<crate::sync_ui::SyncJob>,
     cached_sync_config: Option<nocturne_engine::SyncConfig>,
-    auto_sync_started_on_launch: bool,
-    last_auto_sync_trigger: Option<Instant>,
-    sync_dirty_since_last: bool,
+    auto_sync: crate::sync_ui::AutoSync,
     last_local_edit_at: Option<Instant>,
-    was_window_focused: bool,
     status: String,
     status_is_error: bool,
     /// The host keeps notebook files only for this session, rather than on durable storage.
@@ -1287,8 +1312,11 @@ pub struct NocturneApp {
     minimap_override: Option<bool>,
     /// Whether the infinite-canvas minimap body is folded to its compact header chip.
     minimap_collapsed: bool,
+    compact_map_open: bool,
     // With no preference the floating case starts folded and fixed docks start open.
     tablet_tools_minimized: Option<bool>,
+    /// Temporary override while the software keyboard is occupying the canvas.
+    keyboard_pencils_open: bool,
     zoom_locked: bool,
     smart_zoom: smart_zoom::SmartZoom,
     /// Whether lifting the eraser after rubbing out ink returns to the last writing pen.
@@ -1311,6 +1339,7 @@ pub struct NocturneApp {
     pad: Option<crate::inkpad::Pad>,
     ink_selection_save_pending: bool,
     scratchpad: Option<app_scratchpad::Scratchpad>,
+    scratchpad_draft_exists: bool,
     /// Present only when the host supplies a download facility.
     file_downloads: Option<Vec<FileDownload>>,
     /// Lines or squares behind the page.
@@ -1513,11 +1542,8 @@ impl NocturneApp {
             folio,
             sync_job: None,
             cached_sync_config: None,
-            auto_sync_started_on_launch: false,
-            last_auto_sync_trigger: None,
-            sync_dirty_since_last: false,
+            auto_sync: Default::default(),
             last_local_edit_at: None,
-            was_window_focused: true,
             status: crate::tl_id!("ui.ready_2").into(),
             status_is_error: false,
             session_only_storage: false,
@@ -1572,9 +1598,11 @@ impl NocturneApp {
             pending_fit_bounds: None,
             minimap_override,
             minimap_collapsed,
+            compact_map_open: false,
             zoom_locked,
             smart_zoom: smart_zoom::SmartZoom::default(),
             tablet_tools_minimized,
+            keyboard_pencils_open: false,
             eraser_auto_return,
             sync_has_token: None,
             soft_keyboard_visible: false,
@@ -1584,6 +1612,7 @@ impl NocturneApp {
             nib,
             pressure_curve,
             scratchpad: None,
+            scratchpad_draft_exists: false,
             pad: None,
             ink_selection_save_pending: false,
             file_downloads: None,
@@ -1634,6 +1663,7 @@ impl NocturneApp {
             open_attachment_warning_suppressed: false,
             welcome_notebook_setup: None,
         };
+        app.recovery.resume_sync(&app.session);
         app.sync_tool_state_to_session();
         app
     }
@@ -1779,6 +1809,7 @@ impl NocturneApp {
     /// Native callers keep the default durable-file captions.
     pub fn with_session_only_storage(mut self) -> Self {
         self.session_only_storage = true;
+        self.scratchpad_draft_exists = false;
         self
     }
 
@@ -2375,13 +2406,24 @@ impl NocturneApp {
         matches!(ctx.os(), egui::os::OperatingSystem::IOS | egui::os::OperatingSystem::Android) || self.stylus.touch_affordance_active()
     }
 
+    fn preferred_tools_minimized(&self) -> bool {
+        self.tablet_tools_minimized.unwrap_or(!self.session.has_docked_tools())
+    }
+
+    fn typing_with_keyboard(&self) -> bool {
+        self.pointer == ribbon::Pointer::Write && (self.soft_keyboard_visible || self.last_safe_area_bottom >= SOFT_KEYBOARD_MIN_INSET_PTS)
+    }
+
     fn tools_minimized(&self) -> bool {
-        self.tablet_tools_minimized.unwrap_or_else(|| {
-            !self.session.has_docked_tools() && self.folio.active_layout.is_none_or(|profile| self.folio.options.placement(profile).pens.is_none())
-        })
+        if self.typing_with_keyboard() { !self.keyboard_pencils_open } else { self.preferred_tools_minimized() }
     }
 
     fn set_tools_minimized(&mut self, folded: bool) {
+        if self.typing_with_keyboard() {
+            self.keyboard_pencils_open = !folded;
+            self.tool_settings_open = false;
+            return;
+        }
         if self.run("view.tablet_tools", &params(&[("minimized", if folded { "true" } else { "false" })])).is_some() {
             self.tablet_tools_minimized = Some(folded);
             self.tool_settings_open = false;
@@ -2444,16 +2486,38 @@ impl NocturneApp {
         }
     }
 
-    fn move_pencil_case(&mut self, edge: &str) {
-        // Preserve the effective default when crossing between floating and fixed layouts.
+    fn pencil_edge_for_view(&self, pane: egui::Rect) -> nocturne_engine::ToolbarDock {
+        if let Some(edge) = self.folio.active_layout.and_then(|layout| self.folio.options.placement(layout).pens) {
+            edge.into()
+        } else if !self.session.has_docked_tools() && pane.height() < 340.0 && pane.width() >= 460. {
+            nocturne_engine::ToolbarDock::Bottom
+        } else {
+            self.base_pencil_edge()
+        }
+    }
+
+    fn move_pencil_case(&mut self, edge: nocturne_engine::ToolbarDock) {
+        // A drag follows the user's layout profiles once they customise them.
+        // Without any overrides it moves the case for all window sizes.
+        if self.folio.options.layouts.iter().any(|layout| layout.pens.is_some())
+            && let Some(profile) = self.folio.active_layout
+        {
+            let mut draft = self.folio.options;
+            draft.placement_mut(profile).pens = Some(edge.into());
+            if self.run("ui.folio", &draft.params()).is_some() {
+                self.folio.options = draft;
+            }
+            return;
+        }
+        // Keep the folded state unchanged on the first move.
         if self.tablet_tools_minimized.is_none() {
-            let minimized = self.tools_minimized();
+            let minimized = self.preferred_tools_minimized();
             if self.run("view.tablet_tools", &params(&[("minimized", if minimized { "true" } else { "false" })])).is_none() {
                 return;
             }
             self.tablet_tools_minimized = Some(minimized);
         }
-        if self.run("ui.toolbar_dock", &params(&[("edge", edge)])).is_some() {
+        if self.run("ui.toolbar_dock", &params(&[("edge", edge.id())])).is_some() {
             self.folio.options = nocturne_engine::folio::FolioOptions::load(&self.session.settings);
         }
     }
@@ -2462,18 +2526,29 @@ impl NocturneApp {
         if self.run("view.minimap", &params(&[("mode", mode)])).is_some() {
             self.minimap_override = Some(mode != "hidden");
             self.minimap_collapsed = mode == "collapsed";
+            self.compact_map_open = mode == "expanded" && self.compact_map();
         }
     }
 
+    fn compact_map(&self) -> bool {
+        self.page_view_rect.is_some_and(|view| view.width() < 600. || view.height() < 400.)
+    }
+
+    fn map_is_folded(&self) -> bool {
+        if self.compact_map() { !self.compact_map_open } else { self.minimap_collapsed }
+    }
+
     fn toggle_map_size(&mut self) {
-        self.set_minimap_mode(if self.minimap_visible_now() && !self.minimap_collapsed { "collapsed" } else { "expanded" });
+        if self.compact_map() && self.minimap_visible_now() {
+            self.compact_map_open = !self.compact_map_open;
+        } else {
+            self.set_minimap_mode(if self.minimap_visible_now() && !self.minimap_collapsed { "collapsed" } else { "expanded" });
+        }
     }
 
     fn minimap_visible_now(&self) -> bool {
         self.minimap_override.unwrap_or_else(|| {
-            self.minimap_collapsed
-                || self.page_view_rect.is_some_and(|pane| pane.width() >= 700.0 && pane.height() >= 420.0)
-                    && self.editor.as_ref().is_some_and(|page| !page.titled || self.pointer != ribbon::Pointer::Write)
+            self.minimap_collapsed || self.editor.as_ref().is_some_and(|page| !page.titled || self.pointer != ribbon::Pointer::Write)
         })
     }
 
@@ -2585,12 +2660,21 @@ impl NocturneApp {
         self.sync_tool_state_from_session();
     }
 
-    fn horizontal_pan_margin(&self, view_width: f32) -> f32 {
+    /// Give a fixed sheet just enough overscroll to reveal writing along the
+    /// edge under the case. Its printed dimensions and ink coordinates stay put.
+    fn canvas_pan_margin(&self, extent: f32, horizontal: bool) -> f32 {
         if self.editor.as_ref().is_none_or(|ed| ed.canvas_layout == nocturne_store::page::CanvasLayout::Infinite) {
-            (view_width * 0.5).max(0.0)
-        } else {
-            0.0
+            return (extent * 0.5).max(0.0);
         }
+        let (Some(case), Some(view)) = (self.pencil_pill_rect, self.page_view_rect) else { return 0.0 };
+        let clearance = if horizontal && case.width() <= case.height() {
+            (case.right() - view.left()).min(view.right() - case.left())
+        } else if !horizontal && case.height() <= case.width() {
+            (case.bottom() - view.top()).min(view.bottom() - case.top())
+        } else {
+            return 0.0;
+        };
+        (clearance + 8.0).clamp(0.0, extent.max(0.0) * 0.5)
     }
 
     fn pan_canvas_x_with_margin(&mut self, dx: f32) {
@@ -2600,7 +2684,7 @@ impl NocturneApp {
         if self.scratchpad.is_some() {
             self.canvas_pan.x = (self.canvas_pan.x + dx).clamp(-1.0e6, 1.0e6);
         } else if let (Some(span), Some(view)) = (self.page_last_span, self.page_view_rect) {
-            let margin = self.horizontal_pan_margin(view.width());
+            let margin = self.canvas_pan_margin(view.width(), true);
             let clamped = crate::hscroll::clamp_pan_with_margin(dx, span, (view.min.x, view.max.x), margin);
             self.canvas_pan.x = (self.canvas_pan.x + clamped).clamp(-1.0e6, 1.0e6);
             if clamped != 0.0 {
@@ -2615,11 +2699,10 @@ impl NocturneApp {
         if !dy.is_finite() || dy == 0.0 {
             return;
         }
-        let is_infinite = self.editor.as_ref().is_none_or(|ed| ed.canvas_layout == nocturne_store::page::CanvasLayout::Infinite);
         let view_h = self.page_view_height.max(self.page_view_rect.map_or(0.0, |r| r.height()));
         let content_h = self.page_content_height.max(view_h);
         if view_h > 0.0 && self.scratchpad.is_none() {
-            let margin = if is_infinite { view_h * 0.5 } else { 0.0 };
+            let margin = self.canvas_pan_margin(view_h, false);
             let min_pan = -(content_h - view_h).max(0.0) - margin;
             let max_pan = margin;
             let lo = min_pan.min(self.canvas_pan.y);
@@ -2693,7 +2776,11 @@ impl NocturneApp {
             let new_z = new_zoom as f32 / 100.0;
             let ratio = new_z / old_z;
             let anchor = self.editor.as_ref().map_or(page_rect.min, |ed| ed.origin);
-            let margin_at = |z: f32| ((page_rect.width() - 780.0 * z) / 2.0).clamp(8.0, 127.0);
+            let edge = self.pencil_edge_for_view(page_rect);
+            let folded = self.tools_minimized();
+            let margin_at = |z: f32| {
+                self.editor.as_ref().map_or(0.0, |ed| ed.column_layout(page_rect, z, true, self.scratchpad.is_some(), edge, folded).0.round())
+            };
             let mut delta = (pos - anchor) * (1.0 - ratio);
             delta.x -= margin_at(new_z) - margin_at(old_z);
             if delta.is_finite() {
@@ -3092,6 +3179,9 @@ impl NocturneApp {
 
     /// Updates explicit software-keyboard visibility and bottom inset in logical points.
     pub fn set_soft_keyboard_visible(&mut self, visible: bool, inset_bottom_points: f32) {
+        if self.soft_keyboard_visible && !visible {
+            self.keyboard_pencils_open = false;
+        }
         self.soft_keyboard_visible = visible;
         self.soft_keyboard_inset_bottom = if inset_bottom_points.is_finite() { inset_bottom_points.max(0.0) } else { 0.0 };
     }
@@ -3293,21 +3383,46 @@ impl NocturneApp {
         self.status_is_error = true;
     }
 
+    fn changes_sync_files(&self, id: &str, p: &Params) -> bool {
+        // Tree refresh also covers local navigation. Opening an existing
+        // notebook changes no files, while initializing an empty one does.
+        match id {
+            "open.page" | "notebook.close" | "sync.configure" | "sync.now" => false,
+            "notebook.open" => p.get("path").is_some_and(|path| {
+                let dir = Path::new(path);
+                dir.parent() == Some(self.session.root()) && !dir.join("_node.toml").exists()
+            }),
+            _ => nocturne_engine::registry().iter().any(|spec| spec.id == id && spec.changes_tree),
+        }
+    }
+
     fn run(&mut self, id: &str, p: &Params) -> Option<Output> {
         // A command may read or write the page an autosave is still writing.
         self.take_saves(true);
+        if matches!(id, "sync.configure" | "notebook.trash" | "notebook.restore" | "notebook.purge") && self.sync_job.is_some() {
+            self.complain(crate::tl_id!("ui.recovery.working"));
+            return None;
+        }
+        let changes_sync_files = self.changes_sync_files(id, p);
         match self.session.run(id, p) {
             Ok(o) => {
                 if id == "sync.configure" {
                     self.folio.sync_failure = None;
                     self.sync_has_token = None;
                     self.cached_sync_config = None;
+                    self.auto_sync.reset_config();
                 }
-                if !id.starts_with("sync.") && nocturne_engine::registry().iter().any(|spec| spec.id == id && spec.changes_tree) {
-                    self.sync_dirty_since_last = true;
+                if changes_sync_files {
+                    self.recovery.mark_sync_pending(&self.session.settings);
                     self.last_local_edit_at = Some(Instant::now());
                 }
                 Some(o)
+            }
+            Err(EngineError::Store(nocturne_store::StoreError::Io { source, .. }))
+                if id == "notebook.restore" && source.kind() == std::io::ErrorKind::AlreadyExists =>
+            {
+                self.complain(crate::tl_id!("ui.trash.collision"));
+                None
             }
             Err(e) => {
                 self.fail(&e);
@@ -3552,6 +3667,7 @@ impl NocturneApp {
         self.reset_smart_zoom_tap();
         if switching_page {
             self.smart_zoom.snapshot = None;
+            self.keyboard_pencils_open = false;
         }
         self.save_now();
         if self.is_dirty() {
@@ -3693,6 +3809,7 @@ impl NocturneApp {
             }
             self.selected = Some(dir.to_path_buf());
             self.cursor = 0;
+            self.scratchpad_draft_exists = !self.session_only_storage && self.scratchpad_file(dir).is_file();
             self.remember_last_page(dir);
             self.remember_closed(dir, false);
             self.say(crate::tl_id!("ui.opened"));
@@ -3762,6 +3879,7 @@ impl NocturneApp {
     /// Writes the page now and returns once it is on disk, after any autosave still being
     /// written: what comes next (another page, closing, a command) may read the file.
     fn save_now(&mut self) {
+        self.checkpoint_scratchpad(None);
         self.remember_view();
         self.take_saves(true);
         if self.dirty_editor_replaced() {
@@ -3791,7 +3909,7 @@ impl NocturneApp {
                     ed.saved_body = body;
                 }
                 self.library_grid.invalidate_page(&dir);
-                self.sync_dirty_since_last = true;
+                self.recovery.mark_sync_pending(&self.session.settings);
                 self.last_local_edit_at = Some(Instant::now());
                 if !self.is_dirty() {
                     self.say(self.saved_caption(None));
@@ -3823,6 +3941,9 @@ impl NocturneApp {
         if &body == ed.saving.as_ref().unwrap_or(&ed.saved_body) {
             return;
         }
+        // The worker can commit a page before its completion reaches the UI.
+        // Leave the reminder on disk first, including across forced termination.
+        self.recovery.mark_sync_pending(&self.session.settings);
         if self.saver.submit(&ed.dir, &body) {
             ed.saving = Some(body);
         } else {
@@ -3847,7 +3968,7 @@ impl NocturneApp {
                         ed.saved_body = saved.body;
                     }
                     self.library_grid.invalidate_page(&saved.dir);
-                    self.sync_dirty_since_last = true;
+                    self.recovery.mark_sync_pending(&self.session.settings);
                     self.last_local_edit_at = Some(Instant::now());
                     // The save indicator reads ed.last_saved directly. A delayed autosave
                     // must not replace feedback from a newer action such as Copy or Paste.
@@ -4609,7 +4730,6 @@ impl NocturneApp {
             eraser_pixel: self.session.ink_options().eraser_kind == nocturne_engine::EraserKind::Pixel,
             eraser_width: self.session.ink_options().eraser_width,
             show_minimap: self.minimap_visible_now(),
-            docked: self.session.has_docked_tools() || folio::options(ctx).placement(folio::layout(ctx)).pens.is_some(),
             zoom_locked: self.zoom_locked,
             tablet_tools_minimized: self.tools_minimized(),
             canvas_layout: self.editor.as_ref().map(|ed| ed.canvas_layout).unwrap_or_default(),
@@ -4668,9 +4788,9 @@ impl NocturneApp {
         });
         let status = folio::SaveState::new(
             self.is_dirty(),
-            (self.status_is_error && self.is_dirty()) || self.folio.sync_failure.is_some(),
+            (self.status_is_error && self.is_dirty()) || self.folio.sync_failure.is_some() || self.recovery.pending_notebook(&self.session).is_some(),
             sync_busy,
-            sync_configured && self.sync_dirty_since_last,
+            sync_configured && self.recovery.sync_pending,
             self.session_only_storage,
         );
         ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("folio-save"), status));
@@ -4706,7 +4826,7 @@ impl NocturneApp {
                 recently_closed: self.recently_closed(),
                 active_page: self.editor.as_ref().map(|ed| ed.dir.as_path()),
                 tree: self.session.tree(),
-                map_collapsed: self.minimap_collapsed,
+                map_collapsed: self.map_is_folded(),
                 focused: self.workspace.focused(),
                 commands: self.commands_open,
                 sync_busy,
@@ -4739,7 +4859,7 @@ impl NocturneApp {
                     recently_closed: self.recently_closed(),
                     active_page: self.editor.as_ref().map(|ed| ed.dir.as_path()),
                     tree: self.session.tree(),
-                    map_collapsed: self.minimap_collapsed,
+                    map_collapsed: self.map_is_folded(),
                     focused: self.workspace.focused(),
                     commands: self.commands_open,
                     sync_busy,
@@ -4848,6 +4968,7 @@ impl NocturneApp {
         // Flush any dirty open page and ink before scanning local files so in-memory edits are included!
         self.save_now();
         if self.is_dirty() {
+            self.sync_by_hand = false;
             return;
         }
         let cfg = nocturne_engine::SyncConfig::load(&self.session.settings);
@@ -4859,12 +4980,13 @@ impl NocturneApp {
             Ok(job) => {
                 self.folio.sync_failure = None;
                 self.sync_job = Some(job);
-                self.folio.pending_before_sync = self.sync_dirty_since_last;
-                self.sync_dirty_since_last = false;
-                self.last_auto_sync_trigger = Some(Instant::now());
+                self.folio.pending_before_sync = std::mem::take(&mut self.recovery.sync_pending);
+                self.auto_sync.started();
                 self.say(crate::tl_id!("ui.kdrive_sync_in_progress"));
             }
             Err(err) => {
+                self.sync_by_hand = false;
+                self.auto_sync.reset_config();
                 self.folio.sync_failure = Some(err.clone());
                 self.complain(&err);
             }
@@ -4872,9 +4994,7 @@ impl NocturneApp {
     }
 
     fn poll_sync(&mut self, ctx: &Context) {
-        let focused = ctx.input(|i| i.focused);
-        let regained_focus = !self.was_window_focused && focused;
-        self.was_window_focused = focused;
+        self.auto_sync.focus(ctx.input(|i| i.focused));
 
         if self.sync_job.is_none() {
             let cfg =
@@ -4891,27 +5011,16 @@ impl NocturneApp {
                 false
             };
 
-            if !self.auto_sync_started_on_launch {
-                self.auto_sync_started_on_launch = true;
-                if cfg.auto_sync && has_tok {
+            let quiet = self.last_local_edit_at.map_or(Duration::MAX, |t| t.elapsed());
+            if let Some(wait) = self.auto_sync.delay(cfg.auto_sync && has_tok, self.recovery.sync_pending, quiet) {
+                let busy = self.recovery.publishing()
+                    || self.saver.busy()
+                    || self.is_dirty()
+                    || self.pad.as_ref().is_some_and(crate::inkpad::Pad::gesture_active);
+                if wait.is_zero() && !busy {
                     self.start_background_sync(ctx);
-                }
-            } else if cfg.auto_sync && has_tok {
-                let since_last = self.last_auto_sync_trigger.map_or(std::time::Duration::from_secs(3600), |t| t.elapsed());
-                if regained_focus && since_last >= std::time::Duration::from_secs(30) {
-                    self.start_background_sync(ctx);
-                } else if self.sync_dirty_since_last {
-                    let page_clean = !self.saver.busy() && self.editor.as_ref().is_none_or(|e| e.dirty_since.is_none());
-                    let ink_clean = self.pad.as_ref().is_none_or(|p| !p.has_unsaved_changes());
-                    let edit_quiet = self.last_local_edit_at.map_or(std::time::Duration::from_secs(60), |t| t.elapsed());
-                    if page_clean && ink_clean && edit_quiet >= std::time::Duration::from_secs(25) && since_last >= std::time::Duration::from_secs(60)
-                    {
-                        self.start_background_sync(ctx);
-                    } else {
-                        // Wake at the next eligibility deadline instead of polling a static page.
-                        let deadline = Duration::from_secs(25).saturating_sub(edit_quiet).max(Duration::from_secs(60).saturating_sub(since_last));
-                        ctx.request_repaint_after(deadline.max(Duration::from_secs(1)));
-                    }
+                } else {
+                    ctx.request_repaint_after(wait.max(Duration::from_secs(1)));
                 }
             }
         }
@@ -4920,6 +5029,8 @@ impl NocturneApp {
             return;
         };
         self.sync_job = None;
+        // Re-evaluate a resume or edits queued while the worker was running.
+        ctx.request_repaint();
         // A sync the user started says when it is done; one that ran by itself stays quiet.
         let by_hand = std::mem::take(&mut self.sync_by_hand);
         match outcome {
@@ -4927,7 +5038,7 @@ impl NocturneApp {
                 // Flush any edits made while the sync worker was in flight BEFORE applying staged downloads!
                 self.save_now();
                 if self.is_dirty() {
-                    self.sync_dirty_since_last = true;
+                    self.recovery.mark_sync_pending(&self.session.settings);
                     self.last_local_edit_at = Some(Instant::now());
                     if let Some(Dialog::CloudSync(ref mut form)) = self.dialog {
                         form.last_message = Some((self.status.clone(), true));
@@ -4960,6 +5071,7 @@ impl NocturneApp {
                 }
                 match applied {
                     Ok(report) => {
+                        self.note_sync_conflicts(&report.conflicts);
                         self.refresh_recovery_sync();
                         if let Some(dir) = self.editor.as_ref().map(|e| e.dir.clone()) {
                             if !dir.is_dir() {
@@ -4978,12 +5090,13 @@ impl NocturneApp {
                             form.last_message = Some((msg.clone(), !report.conflicts.is_empty()));
                         }
                         self.say(msg);
-                        if by_hand {
+                        if by_hand || !report.conflicts.is_empty() {
                             self.studio_notice = Some((self.status.clone(), Instant::now()));
                         }
                     }
                     Err(err) => {
-                        self.sync_dirty_since_last = true;
+                        self.auto_sync.failure(&err);
+                        self.recovery.mark_sync_pending(&self.session.settings);
                         let msg = err.to_string();
                         self.folio.sync_failure = Some(msg.clone());
                         if let Some(Dialog::CloudSync(ref mut form)) = self.dialog {
@@ -4994,19 +5107,21 @@ impl NocturneApp {
                 }
             }
             Err(nocturne_engine::SyncError::Cancelled) => {
-                self.sync_dirty_since_last |= self.folio.pending_before_sync;
+                self.recovery.sync_pending |= self.folio.pending_before_sync;
                 if let Some(Dialog::CloudSync(ref mut form)) = self.dialog {
                     form.last_message = Some((crate::tl_id!("ui.kdrive_sync_cancelled").to_string(), false));
                 }
                 self.say(crate::tl_id!("ui.kdrive_sync_cancelled"));
             }
             Err(err) => {
-                if !matches!(
-                    err,
-                    nocturne_engine::SyncError::NotConfigured(_) | nocturne_engine::SyncError::Unsupported(_) | nocturne_engine::SyncError::Auth(_)
-                ) {
-                    self.sync_dirty_since_last = true;
-                }
+                self.auto_sync.failure(&err);
+                self.recovery.sync_pending |= self.folio.pending_before_sync
+                    || !matches!(
+                        err,
+                        nocturne_engine::SyncError::NotConfigured(_)
+                            | nocturne_engine::SyncError::Unsupported(_)
+                            | nocturne_engine::SyncError::Auth(_)
+                    );
                 let msg = err.to_string();
                 self.folio.sync_failure = Some(msg.clone());
                 if let Some(Dialog::CloudSync(ref mut form)) = self.dialog {
@@ -5015,6 +5130,8 @@ impl NocturneApp {
                 self.complain(&msg);
             }
         }
+        // Only a completed transfer can retire the queue captured at launch.
+        self.recovery.record_sync_result(&self.session.settings);
     }
 
     /// Says that the window has no frame of the system's own, so this window draws its buttons
@@ -5243,6 +5360,7 @@ impl NocturneApp {
                 backstage::Act::OpenRecent(p) => {
                     self.open_notebook_from_path(&p);
                 }
+                backstage::Act::Trash => self.dialog = Some(self.recycle_bin_dialog()),
                 backstage::Act::RemoveRecent(p) => self.remove_recent_notebook(&p),
                 backstage::Act::DeleteRecent(p, title) => self.dialog = Some(Dialog::DeleteNotebook { path: p, title }),
                 backstage::Act::SetTelemetryLevel(level) => {
@@ -6237,8 +6355,8 @@ impl NocturneApp {
                     ed.canvas_layout = layout;
                 }
             }
-            ribbon::Act::FloatingPencils => self.move_pencil_case("floating"),
-            ribbon::Act::ToolbarDock(dock) => self.move_pencil_case(dock.id()),
+            ribbon::Act::PencilPlacement => self.open_pencil_placement(),
+            ribbon::Act::ToolbarDock(dock) => self.move_pencil_case(dock),
             ribbon::Act::DockRoster(roster) => self.session.set_dock_roster(roster),
             ribbon::Act::LeftHanded(on) => self.writing_option("left_handed", on),
             ribbon::Act::AutoHide(on) => self.writing_option("auto_hide", on),
@@ -6440,7 +6558,7 @@ impl NocturneApp {
                 if !self.set_page_appearance(None, Some(c)) {
                     return;
                 }
-                self.say(match c {
+                self.say(match c.or(self.folio.default_paper) {
                     Some(c) => {
                         let colour = match c {
                             nocturne_model::PaperColor::Named(c) => crate::tl!(c.label()).to_lowercase(),
@@ -6740,7 +6858,7 @@ impl NocturneApp {
         pad.settle();
         let now = Instant::now();
         self.last_ink_change = Some(now);
-        self.sync_dirty_since_last = true;
+        self.recovery.mark_sync_pending(&self.session.settings);
         self.last_local_edit_at = Some(now);
         if cfg!(target_os = "ios") {
             // Avoid synchronous whole-page SVG serialization on the UIKit main thread for
@@ -6766,7 +6884,7 @@ impl NocturneApp {
             Err(error) => self.complain(&crate::i18n::format_message_id("ui.cannot_write_the_drawing_error", &[("error", &error.to_string())])),
         }
         if !self.pad.as_ref().is_some_and(crate::inkpad::Pad::has_unsaved_changes) {
-            self.sync_dirty_since_last = true;
+            self.recovery.mark_sync_pending(&self.session.settings);
             self.last_local_edit_at = Some(Instant::now());
         }
         if references_may_change {
@@ -7247,7 +7365,8 @@ impl NocturneApp {
         if self.run(command, &params(&pairs)).is_none() {
             return false;
         }
-        self.sync_dirty_since_last = true;
+        self.library_grid.invalidate_page(std::path::Path::new(&path));
+        self.recovery.mark_sync_pending(&self.session.settings);
         self.last_local_edit_at = Some(Instant::now());
         true
     }
@@ -9483,24 +9602,12 @@ impl NocturneApp {
             ui.horizontal(|ui| {
                 ui.strong(crate::tl_id!("ui.page_templates_title"));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    // A cross drawn with lines: the interface fonts have no glyph for one.
-                    let (rect, x) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
-                    x.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, crate::tl_id!("ui.close_the_page_templates")));
-                    if x.hovered() {
-                        ui.painter().rect_filled(rect, 3.0, tokens.row_hover);
-                    }
-                    let c = rect.shrink(7.0);
-                    let stroke = egui::Stroke::new(1.4, tokens.text);
-                    ui.painter().line_segment([c.left_top(), c.right_bottom()], stroke);
-                    ui.painter().line_segment([c.right_top(), c.left_bottom()], stroke);
-                    if x.on_hover_text(crate::tl_id!("ui.close_the_page_templates")).clicked() {
-                        close = true;
-                    }
+                    close = crate::modal::dismiss_button(ui, crate::tl_id!("ui.close_the_page_templates"), &tokens).clicked();
                 });
             });
             ui.label(egui::RichText::new(crate::tl_id!("ui.page_templates_hint")).small().color(tokens.muted));
             ui.separator();
-            let list_height = (ui.available_height() - 110.0).max(120.0);
+            let list_height = (ui.available_height() - 148.0).max(44.0);
             egui::ScrollArea::vertical().id_salt("page-templates-list").max_height(list_height).auto_shrink([false, true]).show(ui, |ui| {
                 for category in nocturne_store::page_templates::Category::ALL {
                     let mut items = pane.templates.iter().filter(|t| t.category == category).peekable();
@@ -9516,18 +9623,15 @@ impl NocturneApp {
                     for template in items {
                         let label = if mine { template.name.clone() } else { crate::tl!(&template.name).to_string() };
                         let width = ui.available_width().max(60.0);
-                        let (rect, row) = ui.allocate_exact_size(vec2(width, 24.0), Sense::click());
+                        let text = ui.painter().layout(label.clone(), egui::FontId::proportional(14.), tokens.text, width - 20.);
+                        let height = (text.size().y + 12.).max(crate::tablet_chrome::STUDIO_TARGET);
+                        let (rect, row) = ui.allocate_exact_size(vec2(width, height), Sense::click());
                         row.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label.clone()));
-                        if row.hovered() {
-                            ui.painter().rect_filled(rect, 3.0, tokens.row_hover);
+                        crate::tablet_chrome::paint_studio_btn_chrome(ui, rect, &row, false, true, &tokens);
+                        if row.gained_focus() {
+                            row.scroll_to_me(None);
                         }
-                        ui.painter().text(
-                            rect.left_center() + vec2(10.0, 0.0),
-                            egui::Align2::LEFT_CENTER,
-                            &label,
-                            egui::FontId::proportional(13.5),
-                            tokens.text,
-                        );
+                        ui.painter().galley(rect.left_center() + vec2(10., -text.size().y * 0.5), text, tokens.text);
                         if row.on_hover_text(crate::tl_id!("ui.add_a_page_from_this_template")).clicked() {
                             chosen = Some((template.id.clone(), label));
                         }
@@ -9537,6 +9641,7 @@ impl NocturneApp {
             ui.separator();
             ui.label(crate::tl_id!("ui.save_current_page_as_a_template"));
             ui.add_enabled_ui(has_page, |ui| {
+                ui.spacing_mut().interact_size.y = crate::tablet_chrome::STUDIO_TARGET;
                 let field = egui::TextEdit::singleline(&mut pane.name)
                     .id(egui::Id::unique(TEMPLATE_NAME_FIELD))
                     .hint_text(crate::tl_id!("ui.template_name"))
@@ -9580,22 +9685,11 @@ impl NocturneApp {
             ui.horizontal(|ui| {
                 ui.strong(crate::tl_id!("ui.tags_summary"));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    // A cross drawn with lines: the interface fonts have no glyph for one.
-                    let (rect, x) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
-                    x.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, crate::tl_id!("ui.close_the_tags_summary")));
-                    if x.hovered() {
-                        ui.painter().rect_filled(rect, 3.0, tokens.row_hover);
-                    }
-                    let c = rect.shrink(7.0);
-                    let stroke = egui::Stroke::new(1.4, tokens.text);
-                    ui.painter().line_segment([c.left_top(), c.right_bottom()], stroke);
-                    ui.painter().line_segment([c.right_top(), c.left_bottom()], stroke);
-                    if x.on_hover_text(crate::tl_id!("ui.close_the_tags_summary")).clicked() {
-                        close = true;
-                    }
+                    close = crate::modal::dismiss_button(ui, crate::tl_id!("ui.close_the_tags_summary"), &tokens).clicked();
                 });
             });
             ui.label(egui::RichText::new(crate::tl_id!("ui.tags_look_in")).small().color(tokens.muted));
+            ui.spacing_mut().interact_size.y = crate::tablet_chrome::STUDIO_TARGET;
             ui.horizontal_wrapped(|ui| {
                 for scope in TagScope::ALL {
                     if ui.selectable_label(pane.scope == scope, scope.label()).clicked() && pane.scope != scope {
@@ -9636,15 +9730,19 @@ impl NocturneApp {
                         let indent = 22.0;
                         let text = ui.painter().layout(words.clone(), egui::FontId::proportional(13.5), tokens.text, width - indent);
                         let under = ui.painter().layout(place, egui::FontId::proportional(11.5), tokens.muted, width - indent);
-                        let (rect, row) = ui.allocate_exact_size(vec2(width, text.size().y + under.size().y + 8.0), Sense::click());
+                        let (rect, row) = ui.allocate_exact_size(
+                            vec2(width, (text.size().y + under.size().y + 8.0).max(crate::tablet_chrome::STUDIO_TARGET)),
+                            Sense::click(),
+                        );
                         row.widget_info(|| match line.done {
                             Some(done) => egui::WidgetInfo::selected(egui::WidgetType::CheckBox, true, done, words.clone()),
                             None => egui::WidgetInfo::labeled(egui::WidgetType::Button, true, words.clone()),
                         });
-                        let painter = ui.painter();
-                        if row.hovered() {
-                            painter.rect_filled(rect, 3.0, tokens.row_hover);
+                        crate::tablet_chrome::paint_studio_btn_chrome(ui, rect, &row, false, true, &tokens);
+                        if row.gained_focus() {
+                            row.scroll_to_me(None);
                         }
+                        let painter = ui.painter();
                         if let Some(done) = line.done {
                             let tick = egui::Rect::from_min_size(rect.min + vec2(4.0, 4.0), vec2(12.0, 12.0));
                             painter.rect_stroke(tick, 2.0, egui::Stroke::new(1.2, tokens.muted), egui::StrokeKind::Inside);
@@ -10504,7 +10602,7 @@ impl NocturneApp {
         // The grid a moved or resized box snaps to: the paper's own lines, or 12 points on plain
         // paper. None while snapping is off (issue #79).
         let snap = self.snap_to_grid.then(|| if rules.on() { rules.step() } else { PLAIN_SNAP_STEP });
-        let page_colour = self.editor.as_ref().filter(|_| !in_scratchpad).and_then(|e| e.colour);
+        let page_colour = if in_scratchpad { None } else { self.editor.as_ref().and_then(|ed| folio::paper_colour(ui.ctx(), ed.colour)) };
         // What the title area is showing, so the page's words do not say it again.
         let shown_title = self.editor.as_ref().map(|e| e.title.clone()).unwrap_or_default();
         let mut toggle_source = false;
@@ -10538,14 +10636,10 @@ impl NocturneApp {
         let current_zoom_pct = self.zoom_percent;
         let show_minimap = self.minimap_visible_now() && !self.workspace.focused();
         let pane = self.page_view_rect.unwrap_or_else(|| ui.available_rect_before_wrap());
-        let mut studio = self.session.studio_options_for(pane.width() >= 980.0 && pane.width() > pane.height());
-        let placement = folio::options(ui.ctx()).placement(folio::layout(ui.ctx()));
-        if let Some(edge) = placement.pens {
-            studio.toolbar_dock = edge.into();
-        }
-        let docked = self.session.has_docked_tools() || placement.pens.is_some();
-        let tablet_tools_minimized = self.tablet_tools_minimized.unwrap_or(!docked);
-        let folio_history = crate::tablet_chrome::history_in_header(ui.ctx(), pane) && !self.commands_open && !self.workspace.focused();
+        let mut studio = self.session.studio_options();
+        studio.toolbar_dock = self.pencil_edge_for_view(pane);
+        let tablet_tools_minimized = self.tools_minimized();
+        let map_folded = self.map_is_folded();
         let hide_canvas_chrome = in_scratchpad
             || study_active
             || self.workspace.hidden
@@ -10634,19 +10728,10 @@ impl NocturneApp {
                     // Which way lines fall when they say nothing themselves: the page's own
                     // direction, if the writer gave it one.
                     let page_dir = ed.page_dir;
-                    let available_width = ui.available_width();
-                    let page_column = 780.0 * zoom_scale;
-                    let surface = crate::canvas_paper::sheet_size(ed.canvas_layout).filter(|_| !in_scratchpad);
-                    let margin = if wide {
-                        let suggested=surface.map_or((available_width-page_column)/2.0,|size| {
-                            (available_width-size.x*zoom_scale)/2.0+22.0*zoom_scale
-                        });
-                        suggested.clamp(8.0,127.0)
-                    } else {0.0};
+                    let (margin, column) = ed.column_layout(viewport, zoom_scale, wide, in_scratchpad, studio.toolbar_dock, tablet_tools_minimized);
                     #[allow(clippy::cast_possible_truncation)]
                     let margin_i8 = margin.round() as i8;
-                    egui::Frame::NONE.inner_margin(egui::Margin { left: margin_i8, right: margin_i8, top: 4, bottom: 8 }).show(ui, |ui| {
-                        let column = if available_width >= page_column { page_column } else { (available_width - 16.0).max(1.0) };
+                    egui::Frame::NONE.inner_margin(egui::Margin { left: margin_i8, right: 0, top: 4, bottom: 8 }).show(ui, |ui| {
                         ui.set_min_width(column);
                         ui.set_width(column);
                         if !in_scratchpad {
@@ -11185,12 +11270,7 @@ impl NocturneApp {
                 self.pencil_popover_rect = None;
                 if !hide_canvas_chrome {
                     let hbar_clearance: f32 = if hbar.track.is_some() { 18.0 } else { 0.0 };
-                    // Reserve space for the minimap before placing it in the chosen corner.
-                    let (mut map_top_clearance, mut map_right_clearance) = (0.0_f32, reserve);
                     {
-                        let hide_bottom_pill_for_keyboard = self.soft_keyboard_visible
-                            && self.pointer == ribbon::Pointer::Write
-                            && studio.toolbar_dock == nocturne_engine::ToolbarDock::Bottom;
                         let groups_open = self.commands_open && !self.workspace.focused() && !self.tool_settings_open;
                         // This only affects painting. Never overwrite the chosen dock or folded state.
                         let writing = self.folio.hide_tools(
@@ -11198,9 +11278,8 @@ impl NocturneApp {
                             studio.auto_hide && !self.tool_settings_open,
                             pad.as_ref().is_some_and(crate::inkpad::Pad::gesture_active),
                         );
-                        let pill_rect = if hide_bottom_pill_for_keyboard || groups_open || writing {
+                        if groups_open || writing {
                             self.pencil_pill_rect = None;
-                            None
                         } else {
                             let pill_view = ribbon::View {
                                 space_tool: self.space_tool,
@@ -11226,43 +11305,22 @@ impl NocturneApp {
                                 .header_pill_rect
                                 .filter(|r| r.center().y > view.center().y)
                                 .map_or(hbar_clearance, |r| hbar_clearance.max(view.max.y - r.top() + 4.0));
-                            let edge_clearance = match studio.toolbar_dock {
-                                nocturne_engine::ToolbarDock::Bottom => bottom_clearance,
-                                nocturne_engine::ToolbarDock::Right => reserve,
-                                // Leave room for the header on the same edge.
-                                nocturne_engine::ToolbarDock::Top | nocturne_engine::ToolbarDock::Left => {
-                                    self.header_pill_rect.filter(|r| r.center().y < view.center().y).map_or(0.0, |r| r.height() + 6.0)
-                                }
-                            };
-                            let (acts, pill_rect) = if docked {
-                                crate::tablet_dock::show_pencil_pill_with_history(
-                                    ui.ctx(),
-                                    view,
-                                    edge_clearance,
-                                    studio,
-                                    self.tool_settings_open,
-                                    &pill_view,
-                                    &tokens,
-                                    folio_history,
-                                )
-                            } else {
-                                let (acts, overlay) = crate::tablet_dock::show_floating_pencils(
-                                    ui.ctx(),
-                                    view,
-                                    reserve,
-                                    bottom_clearance,
-                                    studio,
-                                    self.tool_settings_open,
-                                    &pill_view,
-                                    &tokens,
-                                );
-                                self.pencil_popover_rect = overlay.popover;
-                                (acts, overlay.case)
-                            };
-                            self.pencil_pill_rect = pill_rect;
+                            let header_bottom = self.header_pill_rect.filter(|r| r.center().y < view.center().y).map_or(view.top(), |r| r.bottom());
+                            let case_view = view.with_min_y(header_bottom);
+                            let (acts, overlay) = crate::tablet_dock::show_floating_pencils(
+                                ui.ctx(),
+                                case_view,
+                                reserve,
+                                bottom_clearance,
+                                studio,
+                                self.tool_settings_open,
+                                &pill_view,
+                                &tokens,
+                            );
+                            self.pencil_popover_rect = overlay.popover;
+                            self.pencil_pill_rect = overlay.case;
                             pill_acts = acts;
-                            pill_rect
-                        };
+                        }
                         if self.tool_settings_open && self.dialog.is_none() {
                             let options = self.session.ink_options();
                             let ocr_cfg = self.session.ocr_config();
@@ -11273,22 +11331,10 @@ impl NocturneApp {
                                 math_ocr_enabled: ocr_cfg.enabled,
                                 handwriting_ocr_enabled: ocr_cfg.handwriting_enabled,
                                 studio,
-                                docked,
                                 rack: &self.rack,
                                 nib: self.nib,
                             };
                             pill_acts.extend(crate::tool_settings::show(ui.ctx(), view, &input, &tokens));
-                        }
-                        if let Some(pr) = pill_rect {
-                            if !docked && !studio.left_handed && !tablet_tools_minimized {
-                                map_right_clearance = (view.max.x - pr.min.x + 8.0).max(reserve);
-                            } else if docked {
-                                match studio.toolbar_dock {
-                                    nocturne_engine::ToolbarDock::Top => map_top_clearance = (pr.max.y - view.min.y + 8.0).max(0.0),
-                                    nocturne_engine::ToolbarDock::Right => map_right_clearance = (view.max.x - pr.min.x + 8.0).max(reserve),
-                                    _ => {}
-                                }
-                            }
                         }
                     }
                     if self.pointer == ribbon::Pointer::Write
@@ -11335,8 +11381,7 @@ impl NocturneApp {
                                 self.header_pill_rect,
                                 self.pencil_pill_rect,
                                 studio.toolbar_dock,
-                            )
-                            .max(map_top_clearance);
+                            );
                             selection_pill_rect = Some(crate::ink_selection::selection_actions(
                                 ui.ctx(),
                                 anchor,
@@ -11368,20 +11413,21 @@ impl NocturneApp {
                     }
                     if show_minimap {
                         let map_view = crate::minimap::clear_controls(
-                            egui::Rect::from_min_max(view.min + vec2(0.0, map_top_clearance), view.max - vec2(map_right_clearance, 0.0)),
+                            view.with_max_x(view.right() - reserve).with_max_y(view.bottom() - hbar_clearance),
                             self.header_pill_rect,
                             self.pencil_pill_rect,
-                            self.folio.options.map,
+                            folio::options(ui.ctx()).map,
+                            map_folded,
                         );
 
-                        let stroke_bounds = if self.minimap_collapsed { None } else { pad.as_ref().map(crate::inkpad::Pad::map_bounds) };
+                        let stroke_bounds = if map_folded { None } else { pad.as_ref().map(crate::inkpad::Pad::map_bounds) };
                         minimap_out = crate::minimap::show_in(
                             ui.ctx(),
                             view,
                             map_view,
                             ed.origin,
                             current_zoom_pct,
-                            self.minimap_collapsed,
+                            map_folded,
                             if ed.blocks.is_empty() { &[] } else { &ed.last_frames },
                             stroke_bounds.as_deref().unwrap_or_default(),
                             &tokens,
@@ -11558,7 +11604,7 @@ impl NocturneApp {
         if ink_changed {
             let now = Instant::now();
             self.last_ink_change = Some(now);
-            self.sync_dirty_since_last = true;
+            self.recovery.mark_sync_pending(&self.session.settings);
             self.last_local_edit_at = Some(now);
         }
         // A change to the ink is finished once no ink gesture is active (a resting palm may still
@@ -11683,9 +11729,16 @@ impl NocturneApp {
         let open_notebooks: Vec<_> = self.session.tree().iter().map(|node| (node.path.clone(), node.info.title.clone())).collect();
         let mut notebooks = Vec::new();
         let mut error = None;
+        match self.run("notebook.trashed", &Params::new()) {
+            Some(Output::Recycled(items)) if !items.is_empty() => {
+                notebooks.push(RecycledNotebook { path: None, title: crate::tl_id!("ui.trash.notebooks").to_owned(), items })
+            }
+            None => error = Some(self.status.clone()),
+            _ => {}
+        }
         for (path, title) in open_notebooks {
             match self.run("recycle.list", &params(&[("notebook", &path_str(&path))])) {
-                Some(Output::Recycled(items)) if !items.is_empty() => notebooks.push(RecycledNotebook { path, title, items }),
+                Some(Output::Recycled(items)) if !items.is_empty() => notebooks.push(RecycledNotebook { path: Some(path), title, items }),
                 None => error = Some(self.status.clone()),
                 _ => {}
             }
@@ -11948,6 +12001,7 @@ impl NocturneApp {
                             self.ui_scale_pending = true;
                             self.minimap_override = None;
                             self.minimap_collapsed = false;
+                            self.compact_map_open = false;
                             self.zoom_locked = false;
                             self.tablet_tools_minimized = None;
                             self.qat = quickaccess::Config::default();
@@ -12694,91 +12748,30 @@ impl NocturneApp {
                     keep = false;
                 }
             }
-            Dialog::DeleteNotebook { path, title } => {
-                let mut go = false;
-                let res = crate::modal::Modal::new("delete-notebook-modal", crate::tl_id!("ui.delete_notebook"))
-                    .backdrop_id("delete-notebook-modal-backdrop")
-                    .width(460.0)
-                    .show_with_footer(
-                        ctx,
-                        &tokens,
-                        |ui| {
-                            ui.label(crate::i18n::format_message_id("ui.delete_notebook_title_and_everything_inside_it", &[("title", title)]));
-                            ui.add_space(6.0);
-                            ui.colored_label(tokens.warn, crate::tl_id!("ui.this_removes_the_notebook_folder_from_disk_and_cannot_be_undone"));
-                        },
-                        |ui| {
-                            ui.horizontal_wrapped(|ui| {
-                                if crate::modal::secondary_button(ui, crate::tl_id!("ui.cancel"), &tokens).clicked() {
-                                    keep = false;
-                                }
-                                if crate::modal::danger_button(ui, crate::tl_id!("ui.delete_notebook"), &tokens).clicked() {
-                                    go = true;
-                                }
-                            });
-                        },
-                    );
-                if res.closed {
-                    keep = false;
-                }
-                if go {
-                    self.save_now();
-                }
-                if go && !self.is_dirty() {
-                    let path = path.clone();
-                    let was_open = self.editor.as_ref().and_then(|editor| notebook_for(&editor.dir)).is_some_and(|notebook| notebook == path);
-                    log::info!("DeleteNotebook dialog: deleting {:?}", path);
-                    match nocturne_store::ops::remove_tree(&path) {
-                        Ok(()) => {
-                            log::info!("notebook deleted successfully: {:?}", path);
-                            self.remove_recent_notebook(&path);
-                            if was_open {
-                                self.editor = None;
-                                self.pad = None;
-                                self.selected = None;
-                                self.backstage = Some("Open");
-                            }
-                            let _ = self.run("tree.refresh", &Params::new());
-                            self.library_grid.invalidate_all();
-                            self.say(crate::i18n::format_message_id("ui.deleted_notebook_path", &[("path", &self.shown(&path))]));
-                        }
-                        Err(error) => {
-                            log::error!("notebook delete failed: {:?}: {}", path, error);
-                            let message =
-                                crate::i18n::format_message_id("ui.the_notebook_could_not_be_deleted_error", &[("error", &error.to_string())]);
-                            self.alert("delete-failed", crate::tl_id!("ui.delete_notebook"), &message);
-                        }
-                    }
-                    keep = false;
-                }
-            }
+            Dialog::DeleteNotebook { path, title } => keep = self.confirm_notebook_trash(ctx, path, title),
             Dialog::PencilWheel => keep = self.pencil_wheel_dialog(ctx),
             Dialog::UndoPageCollision(target) => keep = self.page_return_dialog(ctx, target),
             Dialog::BatchDelete(pages) => keep = self.confirm_batch_delete(ctx, pages),
             Dialog::BatchMove(pages, dest) => keep = self.choose_batch_destination(ctx, pages, dest),
+            Dialog::Delete { path, title, .. } if self.session.tree().iter().any(|book| book.path == *path) => {
+                keep = self.confirm_notebook_trash(ctx, path, title);
+            }
             Dialog::Delete { path, title, count } => {
                 let mut go = false;
-                let is_notebook = nocturne_store::tree::read_node(path).is_some_and(|node| node.kind == NodeKind::Notebook);
-                let heading = if is_notebook { crate::tl_id!("ui.delete_notebook") } else { crate::tl_id!("ui.delete") };
-                let confirm_label = if is_notebook { crate::tl_id!("ui.delete_notebook") } else { crate::tl_id!("ui.move_to_recycle_bin") };
+                let heading = crate::tl_id!("ui.delete");
+                let confirm_label = crate::tl_id!("ui.move_to_recycle_bin");
                 let res =
                     crate::modal::Modal::new("delete-node-modal", heading).backdrop_id("delete-node-modal-backdrop").width(440.0).show_with_footer(
                         ctx,
                         &tokens,
                         |ui| {
-                            if is_notebook {
-                                ui.label(crate::i18n::format_message_id("ui.delete_notebook_title_and_everything_inside_it", &[("title", title)]));
-                                ui.add_space(6.0);
-                                ui.colored_label(tokens.warn, crate::tl_id!("ui.this_removes_the_notebook_folder_from_disk_and_cannot_be_undone"));
-                            } else {
-                                ui.label(crate::i18n::format_count_message_id(
-                                    "ui.move_title_and_everything_inside_it_n_item_to_this_n_20c3146ea1",
-                                    *count as u64,
-                                    &[("title", title)],
-                                ));
-                                ui.add_space(6.0);
-                                ui.label(crate::tl_id!("ui.you_can_restore_it_from_history"));
-                            }
+                            ui.label(crate::i18n::format_count_message_id(
+                                "ui.move_title_and_everything_inside_it_n_item_to_this_n_20c3146ea1",
+                                *count as u64,
+                                &[("title", title)],
+                            ));
+                            ui.add_space(6.0);
+                            ui.label(crate::tl_id!("ui.you_can_restore_it_from_history"));
                         },
                         |ui| {
                             ui.horizontal_wrapped(|ui| {
@@ -12800,55 +12793,27 @@ impl NocturneApp {
                 if go && !self.is_dirty() {
                     let was_open = self.editor.as_ref().is_some_and(|e| e.dir == *path || e.dir.starts_with(&*path));
                     let was_selected = self.selected.as_ref().is_some_and(|s| *s == *path || s.starts_with(&*path));
-                    if is_notebook {
-                        let path = path.clone();
-                        log::info!("deleting notebook: {:?}", path);
-                        match nocturne_store::ops::remove_tree(&path) {
-                            Ok(()) => {
-                                log::info!("notebook deleted successfully: {:?}", path);
-                                self.remove_recent_notebook(&path);
-                                if was_open {
-                                    self.editor = None;
-                                    self.pad = None;
-                                }
-                                if was_selected {
-                                    self.selected = None;
-                                }
-                                self.open.remove(&path);
-                                let _ = self.run("tree.refresh", &Params::new());
-                                self.library_grid.invalidate_all();
-                                self.say(crate::tl_id!("ui.deleted_notebook"));
+                    log::info!("deleting node: {:?}", path);
+                    match self.recycle_with_undo(path) {
+                        true => {
+                            log::info!("node deleted successfully: {:?}", path);
+                            if was_open {
+                                self.editor = None;
+                                self.pad = None;
                             }
-                            Err(error) => {
-                                log::error!("notebook delete failed: {:?}: {}", path, error);
-                                let message =
-                                    crate::i18n::format_message_id("ui.the_notebook_could_not_be_deleted_error", &[("error", &error.to_string())]);
-                                self.alert("delete-failed", crate::tl_id!("ui.delete_notebook"), &message);
+                            if was_selected {
+                                self.selected = None;
                             }
+                            self.library_grid.invalidate_all();
+                            self.say(crate::tl_id!("ui.moved_to_the_notebook_recycle_bin"));
                         }
-                    } else {
-                        log::info!("deleting node: {:?}", path);
-                        match self.recycle_with_undo(path) {
-                            true => {
-                                log::info!("node deleted successfully: {:?}", path);
-                                if was_open {
-                                    self.editor = None;
-                                    self.pad = None;
-                                }
-                                if was_selected {
-                                    self.selected = None;
-                                }
-                                self.library_grid.invalidate_all();
-                                self.say(crate::tl_id!("ui.moved_to_the_notebook_recycle_bin"));
-                            }
-                            false => {
-                                log::error!("node.delete command failed: {:?}", path);
-                                self.alert(
-                                    "delete-failed",
-                                    crate::tl_id!("ui.delete"),
-                                    crate::tl_id!("ui.this_could_not_be_moved_to_the_recycle_bin_nothing_was_deleted"),
-                                );
-                            }
+                        false => {
+                            log::error!("node.delete command failed: {:?}", path);
+                            self.alert(
+                                "delete-failed",
+                                crate::tl_id!("ui.delete"),
+                                crate::tl_id!("ui.this_could_not_be_moved_to_the_recycle_bin_nothing_was_deleted"),
+                            );
                         }
                     }
                     keep = false;
@@ -12862,7 +12827,7 @@ impl NocturneApp {
                 use crate::modal::{ButtonKind, touch_button};
                 let mut restore = None;
                 let mut purge = None;
-                let res = crate::modal::Modal::new("recycle-bin-modal", crate::tl_id!("ui.deleted_pages"))
+                let res = crate::modal::Modal::new("recycle-bin-modal", crate::tl_id!("ui.trash"))
                     .backdrop_id("recycle-bin-modal-backdrop")
                     .width(540.0)
                     .closable(false)
@@ -12883,9 +12848,12 @@ impl NocturneApp {
                                 for item in &notebook.items {
                                     ui.push_id((&notebook.path, &item.id), |ui| {
                                         ui.strong(&item.title);
-                                        let count = crate::i18n::format_count_id("ui.n_item_n_items", item.count as u64);
-                                        let details =
-                                            crate::i18n::format_message_id("ui.count_deleted", &[("count", &count), ("deleted", &item.deleted)]);
+                                        let details = if notebook.path.is_none() {
+                                            nocturne_model::time::long_from_iso(&item.deleted).unwrap_or_else(|| item.deleted.clone())
+                                        } else {
+                                            let count = crate::i18n::format_count_id("ui.n_item_n_items", item.count as u64);
+                                            crate::i18n::format_message_id("ui.count_deleted", &[("count", &count), ("deleted", &item.deleted)])
+                                        };
                                         ui.colored_label(tokens.muted, details);
                                         ui.horizontal_wrapped(|ui| {
                                             if touch_button(ui, crate::tl_id!("ui.restore"), ButtonKind::Primary, true, &tokens).clicked() {
@@ -12914,7 +12882,7 @@ impl NocturneApp {
                     keep = false;
                 }
                 if let Some((notebook, id)) = restore {
-                    if self.run("recycle.restore", &params(&[("notebook", &path_str(&notebook)), ("id", &id)])).is_some() {
+                    if self.restore_recycled_item(notebook.as_deref(), &id) {
                         self.library_grid.invalidate_all();
                         next = self.recycle_bin_dialog();
                         self.say(crate::tl_id!("ui.restored_to_the_original_location"));
@@ -12938,7 +12906,10 @@ impl NocturneApp {
                         |ui| {
                             ui.label(crate::i18n::format_message_id("ui.permanently_delete_title_and_everything_inside_it", &[("title", title)]));
                             ui.add_space(6.0);
-                            ui.colored_label(tokens.warn, crate::tl_id!("ui.this_cannot_be_undone"));
+                            ui.colored_label(
+                                tokens.warn,
+                                if notebook.is_none() { crate::tl_id!("ui.trash.purge") } else { crate::tl_id!("ui.this_cannot_be_undone") },
+                            );
                         },
                         |ui| {
                             ui.horizontal_wrapped(|ui| {
@@ -12952,7 +12923,11 @@ impl NocturneApp {
                         },
                     );
                 if purge {
-                    let result = self.run("recycle.purge", &params(&[("notebook", &path_str(notebook)), ("id", id)]));
+                    let result = if let Some(path) = notebook {
+                        self.run("recycle.purge", &params(&[("notebook", &path_str(path)), ("id", id)]))
+                    } else {
+                        self.run("notebook.purge", &params(&[("id", id)]))
+                    };
                     let failed = result.is_none().then(|| self.status.clone());
                     next = self.recycle_bin_dialog();
                     if let Some(message) = failed {
@@ -13383,7 +13358,7 @@ impl NocturneApp {
         ed.last_saved = Some(timestamp);
         self.undone.clear();
         self.library_grid.invalidate_page(&conv.page);
-        self.sync_dirty_since_last = true;
+        self.recovery.mark_sync_pending(&self.session.settings);
         self.last_local_edit_at = Some(Instant::now());
 
         // If restoring the previous text also failed, the recognized text is still on disk
@@ -13501,7 +13476,17 @@ impl NocturneApp {
                     }
                 }
                 if (self.recovery.publishing() || self.sync_job.is_some())
-                    && matches!(id, "backup.restore" | "sync.conflict.recover" | "page.version.restore" | "sync.now")
+                    && matches!(
+                        id,
+                        "backup.restore"
+                            | "sync.conflict.recover"
+                            | "page.version.restore"
+                            | "sync.now"
+                            | "sync.configure"
+                            | "notebook.trash"
+                            | "notebook.restore"
+                            | "notebook.purge"
+                    )
                 {
                     return Err(crate::tl_id!("ui.recovery.working").to_owned());
                 }
@@ -13513,9 +13498,16 @@ impl NocturneApp {
                     let ink_bytes = std::fs::read(&ink_svg).ok();
                     (ed.dir.clone(), page_file, (node_toml, node_bytes), (ink_svg, ink_bytes))
                 });
+                let changes_sync_files = self.changes_sync_files(id, &params);
                 let out = self.session.run(id, &params).map_err(|e| e.to_string())?;
+                if changes_sync_files {
+                    self.recovery.mark_sync_pending(&self.session.settings);
+                    self.last_local_edit_at = Some(Instant::now());
+                }
                 if id == "ui.folio" || id == "ui.toolbar_dock" {
                     self.folio.options = nocturne_engine::folio::FolioOptions::load(&self.session.settings);
+                } else if id == "ui.default_paper" {
+                    self.folio.default_paper = nocturne_engine::folio::default_paper(&self.session.settings);
                 } else if id == "ui.canvas_settings" {
                     self.open_canvas_settings();
                 } else if id == "ui.undo_page_operation" {
@@ -13564,10 +13556,14 @@ impl NocturneApp {
                     } else {
                         self.open_research_tools(id == "ui.citations");
                     }
-                } else if matches!(id, "backup.restore" | "sync.conflict.recover") {
+                } else if matches!(id, "backup.restore" | "sync.conflict.recover" | "notebook.trash" | "notebook.restore" | "notebook.purge") {
+                    if id == "notebook.trash" && self.editor.as_ref().is_some_and(|ed| !ed.dir.exists()) {
+                        self.editor = None;
+                        self.pad = None;
+                        self.selected = None;
+                        let _ = self.session.settings.set("last_page", "");
+                    }
                     self.library_grid.invalidate_all();
-                    self.sync_dirty_since_last = true;
-                    self.last_local_edit_at = Some(Instant::now());
                 } else if id == "view.workspace" {
                     self.apply_workspace_action(ctx, &out);
                 } else if id == "view.canvas"
@@ -13579,21 +13575,34 @@ impl NocturneApp {
                     self.folio.sync_failure = None;
                     self.sync_has_token = None;
                     self.cached_sync_config = None;
+                    self.auto_sync.reset_config();
                 } else if id == "view.zoom_lock" {
                     self.zoom_locked = self.session.settings.get("zoom_locked").as_deref() == Some("true");
                 } else if id == "view.minimap" {
                     self.minimap_override = Some(self.session.settings.get("show_minimap").as_deref() == Some("true"));
                     self.minimap_collapsed = self.session.settings.get("minimap_collapsed").as_deref() == Some("true");
+                    self.compact_map_open = self.compact_map() && !self.minimap_collapsed && self.minimap_visible_now();
                 } else if id == "view.tablet_tools" {
                     self.tablet_tools_minimized = self.session.settings.get("tablet_tools_minimized").and_then(|v| v.parse().ok());
                     if self.tools_minimized() {
                         self.tool_settings_open = false;
                     }
-                } else if id == "sync.now"
-                    && let Some(dir) = self.editor.as_ref().map(|ed| ed.dir.clone())
-                    && dir.is_dir()
-                {
-                    self.open_page(&dir);
+                } else if id == "sync.now" {
+                    // A control-channel sync is blocking. All local edits
+                    // were flushed above and no transfer can run alongside it.
+                    if let Output::Json(report) = &out
+                        && let Some(conflicts) = report.get("conflicts").and_then(Value::as_array)
+                    {
+                        let paths = conflicts.iter().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>();
+                        self.note_sync_conflicts(&paths);
+                        self.recovery.sync_pending = false;
+                        self.recovery.record_sync_result(&self.session.settings);
+                        self.folio.sync_failure = None;
+                        self.refresh_recovery_sync();
+                    }
+                    if let Some(dir) = self.editor.as_ref().map(|ed| ed.dir.clone()).filter(|dir| dir.is_dir()) {
+                        self.open_page(&dir);
+                    }
                 } else if let Some((dir, before_file, (node_toml, before_node), (ink_svg, before_ink))) = open_before
                     && self.editor.as_ref().is_some_and(|ed| ed.dir == dir)
                     && dir.is_dir()
@@ -13604,13 +13613,13 @@ impl NocturneApp {
                             || std::fs::read(&ink_svg).ok() != before_ink;
                     if file_changed {
                         self.open_page_inner(&dir);
-                        self.sync_dirty_since_last = true;
+                        self.recovery.mark_sync_pending(&self.session.settings);
                         self.last_local_edit_at = Some(Instant::now());
                     } else if matches!(id, "page.attach" | "page.detach") {
                         if let Some(ed) = self.editor.as_mut() {
                             ed.attachments = nocturne_store::assets::list(&dir);
                         }
-                        self.sync_dirty_since_last = true;
+                        self.recovery.mark_sync_pending(&self.session.settings);
                         self.last_local_edit_at = Some(Instant::now());
                     }
                 }
@@ -14034,12 +14043,16 @@ impl NocturneApp {
                 .as_ref()
                 .is_some_and(|ed| ed.blocks.len() > 8 || ed.blocks.iter().any(|b| matches!(b, nocturne_formats::markdown::Block::Image { .. })));
         let profile = folio::layout(ui.ctx());
+        if !self.compact_map() {
+            self.compact_map_open = false;
+        }
         self.folio.active_layout = Some(profile);
         ui.ctx().data_mut(|d| {
             let options = match &self.dialog {
                 Some(Dialog::CanvasSettings(draft)) => *draft,
                 _ => self.folio.options,
             };
+            self.folio.publish_paper(d, matches!(self.dialog, Some(Dialog::CanvasSettings(_))));
             d.insert_temp(egui::Id::new("folio-options"), options.resolved(profile));
             d.insert_temp(egui::Id::new("folio-busy-paper"), busy);
         });
@@ -14049,6 +14062,9 @@ impl NocturneApp {
         let ctx = ui.ctx().clone();
         let content = ctx.content_rect();
         self.last_safe_area_bottom = (ctx.viewport_rect().max.y - content.max.y).max(0.0);
+        if !self.typing_with_keyboard() {
+            self.keyboard_pencils_open = false;
+        }
         let extra_kb = if self.soft_keyboard_visible { (self.soft_keyboard_inset_bottom - self.last_safe_area_bottom).max(0.0) } else { 0.0 };
         if content != ctx.viewport_rect() || extra_kb > 0.0 {
             if content != ctx.viewport_rect() {
@@ -14230,7 +14246,15 @@ impl NocturneApp {
         self.tag_keys(ctx);
         self.direction_keys(ctx);
         self.hierarchy_keys(ctx);
+        let recover_draft = !self.restored && self.editor.is_none() && self.dialog.is_none();
         self.restore_last_page();
+        if recover_draft && self.scratchpad_draft_exists && self.editor.is_some() {
+            self.toggle_scratchpad(ctx);
+            if self.scratchpad.is_some() {
+                self.scratchpad_workspace(ui);
+                return;
+            }
+        }
         self.attach_dropped(ctx);
         self.workspace_before_page(ui);
         // The keyboard accessory stays flush with the keyboard, even when the

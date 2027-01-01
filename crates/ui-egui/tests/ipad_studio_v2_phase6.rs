@@ -1,6 +1,6 @@
 //! iPad Studio UX v2, phase 6 (Deliverable 6): non-overlapping floating header clearance above
-//! the page title, upright colour-banded dock pens and highlighters with inward active elevation
-//! across all four edges, configurable `Picture` and `Math OCR` dock tools, and `< 600`-line
+//! the page title, colour-banded ceramic pens with inward active elevation across all four
+//! edges, configurable `Picture` and `Math OCR` case shortcuts, and `< 600`-line
 //! `tablet_chrome` module split.
 //!
 //! Every test drives the real `NocturneApp` and offscreen wgpu renderer. Nothing is mocked.
@@ -18,9 +18,9 @@ use nocturne_engine::{Session, ToolbarDock};
 use nocturne_store::Settings;
 use nocturne_store::testing::TempDir;
 use nocturne_ui_egui::tablet_chrome::{
-    ACTIVE_NIB_RAISE, NIB_COLOURS, NibColors, UiLayoutMode, canvas_top_clearance, nearest_dock, nib_colors_for_theme, nib_slot_size, nib_visual_rect,
+    ACTIVE_NIB_RAISE, NIB_COLOURS, NibColors, UiLayoutMode, canvas_top_clearance, nearest_dock, nib_colors_for_theme,
 };
-use nocturne_ui_egui::theme::{Accent, Mode, Theme, Tokens, contrast};
+use nocturne_ui_egui::theme::{Accent, Mode, Theme, Tokens, contrast, mix};
 use nocturne_ui_egui::{NocturneApp, ribbon};
 use std::path::PathBuf;
 
@@ -86,7 +86,7 @@ fn header_pill(h: &Harness<'_, NocturneApp>) -> Rect {
 }
 
 fn tool_bar(h: &Harness<'_, NocturneApp>) -> Rect {
-    area(h, "studio-apple-pencil-pill").expect("floating dock tool bar is shown")
+    area(h, "studio-apple-pencil-pill").expect("the floating pencil case is open")
 }
 
 fn labelled(h: &Harness<'_, NocturneApp>, matches: impl Fn(&str) -> bool) -> Option<Rect> {
@@ -137,35 +137,48 @@ fn page_title_rect(h: &Harness<'_, NocturneApp>, expected: &str) -> Rect {
         .unwrap_or_else(|| panic!("page title '{expected}' should be visible as a text input"))
 }
 
-fn dock_pen_rects(h: &Harness<'_, NocturneApp>, dock: ToolbarDock) -> Vec<Rect> {
-    let bar = tool_bar(h);
+fn case_pen_slots(h: &Harness<'_, NocturneApp>) -> Vec<(Rect, bool)> {
+    let case = tool_bar(h);
     let ppp = h.ctx.pixels_per_point();
-    let names: Vec<_> =
-        h.state().pen_rack().iter().enumerate().map(|(i, nib)| format!("{} {}, {}", nib.tool.label(), i + 1, nib.colour.hex())).collect();
-    let mut rects: Vec<Rect> = h
-        .query_all(egui_kittest::kittest::by())
-        .filter_map(|node| {
-            let label = node.accesskit_node().label()?;
-            if !names.iter().any(|name| name == label.trim()) {
-                return None;
-            }
-            let b = node.accesskit_node().bounding_box()?;
-            let rect = Rect::from_min_max(pos2(b.x0 as f32 / ppp, b.y0 as f32 / ppp), pos2(b.x1 as f32 / ppp, b.y1 as f32 / ppp));
-            if !rect.is_positive() || !bar.expand(2.0).contains(rect.center()) {
-                return None;
-            }
-            assert!(rect.width() >= 43.5 && rect.height() >= 43.5, "a dock pen has a full touch target: {rect:?}");
-            let active = node.accesskit_node().toggled() == Some(Toggled::True);
-            Some(nib_visual_rect(Rect::from_center_size(rect.center(), nib_slot_size(dock)), dock, active))
+    h.state()
+        .pen_rack()
+        .iter()
+        .enumerate()
+        .map(|(i, nib)| {
+            let name = format!("{} {}, {}", nib.tool.label(), i + 1, nib.colour.hex());
+            let (rect, active) = h
+                .query_all_by_role(Role::Button)
+                .find_map(|node| {
+                    let ak = node.accesskit_node();
+                    if ak.label().as_deref() != Some(name.as_str()) {
+                        return None;
+                    }
+                    let b = ak.bounding_box()?;
+                    let rect = Rect::from_min_max(pos2(b.x0 as f32 / ppp, b.y0 as f32 / ppp), pos2(b.x1 as f32 / ppp, b.y1 as f32 / ppp));
+                    case.expand(1.0).contains_rect(rect).then_some((rect, ak.toggled() == Some(Toggled::True)))
+                })
+                .unwrap_or_else(|| panic!("{name} must be accessible inside the floating case"));
+            assert!(rect.width() >= 43.5 && rect.height() >= 43.5, "a pen has a full touch target: {rect:?}");
+            (rect, active)
         })
-        .collect();
-    rects.sort_by(|a, b| if dock.is_vertical() { a.center().y.total_cmp(&b.center().y) } else { a.center().x.total_cmp(&b.center().x) });
-    rects
+        .collect()
+}
+
+fn open_case(h: &mut Harness<'_, NocturneApp>) {
+    if let Some(launcher) = named(h, "Open pencil case") {
+        click(h, launcher.center());
+    }
+    assert!(area(h, "studio-apple-pencil-pill").is_some());
+    assert!(area(h, "studio-pencil-minimized").is_none());
 }
 
 fn open_tool_settings(h: &mut Harness<'_, NocturneApp>) {
-    let dots = in_rect(h, "Tool settings", tool_bar(h)).or_else(|| named(h, "Tool settings")).expect("Tool settings button").center();
+    open_case(h);
+    let dots = in_rect(h, "More drawing tools", tool_bar(h)).expect("More drawing tools on the case").center();
     click(h, dots);
+    let popup = area(h, "studio-floating-pencils-popover").expect("More drawing tools opened");
+    let settings = in_rect(h, "Tool settings", popup).expect("Tool settings under More drawing tools").center();
+    click(h, settings);
     assert!(area(h, "studio-tool-settings").is_some(), "Tool Settings modal opened");
 }
 
@@ -197,21 +210,43 @@ fn manhattan(a: Color32, b: Color32) -> u32 {
     u32::from(a.r().abs_diff(b.r())) + u32::from(a.g().abs_diff(b.g())) + u32::from(a.b().abs_diff(b.b()))
 }
 
-fn topmost_non_panel_y(img: &image::RgbaImage, bar: Rect, slot: Rect, panel: Color32, ppp: f32) -> u32 {
-    let x0 = ((slot.center().x - 7.0) * ppp).round().max(0.0) as u32;
-    let x1 = ((slot.center().x + 7.0) * ppp).round().min((img.width().saturating_sub(1)) as f32) as u32;
-    let y0 = ((bar.min.y + 3.0) * ppp).round().max(0.0) as u32;
-    let y1 = ((bar.max.y - 3.0) * ppp).round().min((img.height().saturating_sub(1)) as f32) as u32;
-    for y in y0..=y1 {
-        for x in x0..=x1 {
-            let p = img.get_pixel(x, y);
-            let px = Color32::from_rgb(p[0], p[1], p[2]);
-            if manhattan(px, panel) >= 45 {
-                return y;
+fn ink_pixels(img: &image::RgbaImage, slot: Rect, ppp: f32, matches: impl Fn(&image::Rgba<u8>) -> bool) -> Vec<(u32, u32)> {
+    let x = (slot.left() * ppp).ceil().max(0.0) as u32..(slot.right() * ppp).floor().min(img.width() as f32) as u32;
+    let y = (slot.top() * ppp).ceil().max(0.0) as u32..(slot.bottom() * ppp).floor().min(img.height() as f32) as u32;
+    let mut pixels = Vec::new();
+    for y in y {
+        for x in x.clone() {
+            if matches(img.get_pixel(x, y)) {
+                pixels.push((x, y));
             }
         }
     }
-    panic!("no non-panel pen pixel found in slot {slot:?} inside bar {bar:?}");
+    pixels
+}
+
+fn red_ink(px: &image::Rgba<u8>) -> bool {
+    // White highlights must not count as ink, even at full saturation.
+    px[0].saturating_sub(px[1]) >= 45 && px[0].saturating_sub(px[2]) >= 45
+}
+
+fn red_tip(img: &image::RgbaImage, slot: Rect, edge: ToolbarDock, ppp: f32) -> f32 {
+    ink_pixels(img, slot, ppp, red_ink)
+        .into_iter()
+        .map(|(x, y)| match edge {
+            ToolbarDock::Bottom => -(y as f32),
+            ToolbarDock::Top => y as f32,
+            ToolbarDock::Left => x as f32,
+            ToolbarDock::Right => -(x as f32),
+        })
+        .max_by(f32::total_cmp)
+        .unwrap_or_else(|| panic!("{edge:?} case must paint a red pen in {slot:?}"))
+        / ppp
+}
+
+fn render_case(h: &mut Harness<'_, NocturneApp>) -> image::RgbaImage {
+    h.input_mut().events.push(egui::Event::PointerGone);
+    steps(h, 2);
+    support::gpu::render(h).expect("render the pencil case without hover or tooltip")
 }
 
 fn save_visual_png(img: &image::RgbaImage, filename: &str) {
@@ -233,6 +268,7 @@ fn floating_header_never_overlaps_page_title_across_docks_search_and_rtl() {
 
     for dock in ToolbarDock::ALL {
         run(&mut h, "ui.toolbar_dock", &[("edge", dock.id())]);
+        open_case(&mut h);
         let view = h.state().page_view_rect().expect("page view rect");
         assert!(view.min.y < 24.0, "{dock:?}: borderless canvas starts near top of window, got {}", view.min.y);
         let header_pill_rect = header_pill(&h);
@@ -288,70 +324,54 @@ fn floating_header_never_overlaps_page_title_across_docks_search_and_rtl() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// 2. Active pen inward elevation across all four dock edges, slot switching, and Eraser reset.
+// 2. Painted inward elevation on every edge, stable hit targets, and Eraser reset.
 // ---------------------------------------------------------------------------------------------
 
 #[test]
-fn active_pen_is_elevated_inward_relative_to_inactive_pens_on_every_edge() {
+fn active_pen_artwork_moves_inward_on_every_edge_while_its_hit_target_stays_put() {
     const { assert!(ACTIVE_NIB_RAISE >= 8.0) };
-    let sample_slot = Rect::from_min_size(pos2(100.0, 200.0), vec2(28.0, 42.0));
-    let raised = nib_visual_rect(sample_slot, ToolbarDock::Bottom, true);
-    let recessed = nib_visual_rect(sample_slot, ToolbarDock::Bottom, false);
-    assert!(raised.min.y <= recessed.min.y - 8.0, "nib_visual_rect shifts active pen inward: {raised:?} vs {recessed:?}");
+    let (_tmp, mut h, _page) = studio_with_title("p6-active-elevation", "Harmonic Oscillator Notes", true);
+    h.state_mut().set_theme(Theme::DEFAULT);
+    let ppp = h.ctx.pixels_per_point();
 
-    let (_tmp, mut h, _page) = studio_with_title("p6-active-elevation", "Harmonic Oscillator Notes", false);
-    h.state_mut().ribbon_act_for_test(ribbon::Act::InkPen(0));
-    steps(&mut h, 3);
+    for edge in ToolbarDock::ALL {
+        run(&mut h, "ui.toolbar_dock", &[("edge", edge.id())]);
+        open_case(&mut h);
+        let slots = case_pen_slots(&h);
+        assert!(slots.len() >= 3, "{edge:?}: the case contains the pen rack");
+        let red = slots[1].0;
+        let black = slots[0].0;
+        click(&mut h, red.center());
+        let active = case_pen_slots(&h);
+        assert!(active[1].1 && active.iter().filter(|(_, chosen)| *chosen).count() == 1, "only the red pen is selected");
+        let active_img = render_case(&mut h);
+        let picked = red_tip(&active_img, red, edge, ppp);
 
-    for dock in ToolbarDock::ALL {
-        run(&mut h, "ui.toolbar_dock", &[("edge", dock.id())]);
-        let rects = dock_pen_rects(&h, dock);
-        assert!(rects.len() >= 3, "{dock:?}: expected pen rack on dock, found {}", rects.len());
-        let active = rects[0];
-        for (idx, other) in rects[1..].iter().enumerate() {
-            match dock {
-                ToolbarDock::Bottom => {
-                    assert!(active.min.y <= other.min.y - 8.0, "Bottom slot {}: active {active:?} vs inactive {other:?}", idx + 1);
-                }
-                ToolbarDock::Top => {
-                    assert!(active.max.y >= other.max.y + 8.0, "Top slot {}: active {active:?} vs inactive {other:?}", idx + 1);
-                }
-                ToolbarDock::Left => {
-                    assert!(active.max.x >= other.max.x + 8.0, "Left slot {}: active {active:?} vs inactive {other:?}", idx + 1);
-                }
-                ToolbarDock::Right => {
-                    assert!(active.min.x <= other.min.x - 8.0, "Right slot {}: active {active:?} vs inactive {other:?}", idx + 1);
-                }
-            }
-        }
-    }
+        click(&mut h, black.center());
+        let switched = case_pen_slots(&h);
+        assert!(switched[0].1 && switched.iter().filter(|(_, chosen)| *chosen).count() == 1, "only the black pen is selected");
+        assert!(active.iter().zip(&switched).all(|((a, _), (b, _))| a == b), "{edge:?}: artwork moves inside stable touch targets");
+        let inactive_img = render_case(&mut h);
+        let rest = red_tip(&inactive_img, red, edge, ppp);
+        assert!(picked - rest >= 8.0, "{edge:?}: painted red tip moves inward by at least 8pt ({picked} vs {rest})");
 
-    // Tap the second pen on the bottom dock: slot 1 rises >= 8pt while slot 0 recesses flush.
-    run(&mut h, "ui.toolbar_dock", &[("edge", "bottom")]);
-    let initial = dock_pen_rects(&h, ToolbarDock::Bottom);
-    click(&mut h, initial[1].center());
-    let after_second = dock_pen_rects(&h, ToolbarDock::Bottom);
-    assert!(after_second[1].min.y <= after_second[0].min.y - 8.0, "second pen is now raised: {:?}", &after_second[..3]);
-    assert!(after_second[1].min.y <= after_second[2].min.y - 8.0, "second pen rises above third: {:?}", &after_second[..3]);
-    assert!((after_second[0].min.y - after_second[2].min.y).abs() < 0.5, "first pen recessed back in line with inactive pens");
-
-    // Switch to Eraser: zero pens remain elevated.
-    let eraser =
-        labelled(&h, |l| l.starts_with("Switch between the eraser") || l.eq_ignore_ascii_case("Eraser")).expect("Eraser button on dock").center();
-    click(&mut h, eraser);
-    assert_eq!(h.state().inspect(&h.ctx)["ink"]["pointer"], "erase");
-    let while_erasing = dock_pen_rects(&h, ToolbarDock::Bottom);
-    for (idx, r) in while_erasing[1..].iter().enumerate() {
-        assert!((while_erasing[0].min.y - r.min.y).abs() < 0.5, "with Eraser active, slot {} should sit flush: {:?}", idx + 1, while_erasing);
+        click(&mut h, red.center());
+        let eraser = in_rect(&h, "Eraser", tool_bar(&h)).expect("Eraser button in the case").center();
+        click(&mut h, eraser);
+        assert_eq!(h.state().inspect(&h.ctx)["ink"]["pointer"], "erase");
+        assert!(case_pen_slots(&h).iter().all(|(_, chosen)| !chosen), "Eraser puts every pen down");
+        let erased_img = render_case(&mut h);
+        assert!((red_tip(&erased_img, red, edge, ppp) - rest).abs() <= 1.0, "{edge:?}: Eraser returns the red tip to its resting position");
+        assert_eq!(h.state().ink_stroke_count(), 0, "switching tools through overlapping chrome leaves the paper untouched");
     }
 }
 
 // ---------------------------------------------------------------------------------------------
-// 3. All-theme WCAG contrast and offscreen Lavapipe GPU upright colour-banded pixel verification.
+// 3. All-theme contrast and offscreen verification of the ceramic tray pen.
 // ---------------------------------------------------------------------------------------------
 
 #[test]
-fn upright_nibs_pass_all_themes_and_render_banded_upright_pixels() {
+fn nib_colours_pass_all_themes_and_the_tray_renders_a_banded_ceramic_pen() {
     let themes = Theme::all();
     assert_eq!(themes.len(), 26);
     for theme in themes {
@@ -369,54 +389,39 @@ fn upright_nibs_pass_all_themes_and_render_banded_upright_pixels() {
 
     let (_tmp, mut h, _page) = studio_with_title("p6-upright-gpu", "Harmonic Oscillator Notes", true);
     run(&mut h, "ui.toolbar_dock", &[("edge", "bottom")]);
-    // Select Theme::DEFAULT (Light) and slot 1 (red pen #d02121 on fresh rack) so active pen has unmistakable red ink bands.
+    open_case(&mut h);
     h.state_mut().set_theme(Theme::DEFAULT);
-    h.state_mut().ribbon_act_for_test(ribbon::Act::InkPen(1));
-    steps(&mut h, 3);
+    let slots = case_pen_slots(&h);
+    let red = slots[1].0;
+    click(&mut h, red.center());
+    assert!(case_pen_slots(&h)[1].1);
+    save_visual_png(&render_case(&mut h), "d6_bottom_dock_upright_nibs.png");
 
-    let img = support::gpu::render(&mut h).expect("Lavapipe offscreen render of bottom dock");
-    save_visual_png(&img, "d6_bottom_dock_upright_nibs.png");
-
+    // Sample the resting red pen so its coloured selection ring does not count as ink.
+    click(&mut h, slots[0].0.center());
+    assert!(!case_pen_slots(&h)[1].1);
+    let img = render_case(&mut h);
     let ppp = h.ctx.pixels_per_point();
-    let bar = tool_bar(&h);
-    let rects = dock_pen_rects(&h, ToolbarDock::Bottom);
-    let (active_rect, inactive_rect) = (rects[1], rects[2]);
-    let light_tokens = Theme::DEFAULT.tokens();
-    let red_colors = nib_colors_for_theme(&light_tokens, h.state().pen_rack()[1].colour, true);
-
-    let active_top_y = topmost_non_panel_y(&img, bar, active_rect, light_tokens.panel, ppp);
-    let inactive_top_y = topmost_non_panel_y(&img, bar, inactive_rect, light_tokens.panel, ppp);
-    assert!(active_top_y + 7 <= inactive_top_y, "active pen topmost pixel y={active_top_y} must sit >= 7px higher than inactive y={inactive_top_y}");
-
-    // Check upright anatomy inside active red pen: red ink at upper tip and lower barrel band,
-    // separated by neutral barrel cone in the middle.
-    let is_red_ink = |px: Color32| px.r() >= px.g().saturating_add(45) && px.r() >= px.b().saturating_add(45);
-    let cx0 = ((active_rect.center().x - 6.0) * ppp).round().max(0.0) as u32;
-    let cx1 = ((active_rect.center().x + 6.0) * ppp).round().min((img.width().saturating_sub(1)) as f32) as u32;
-    let sample_band = |v_low: f32, v_high: f32| -> Vec<Color32> {
-        let y_top = ((active_rect.max.y - v_high * active_rect.height()) * ppp).floor().max(0.0) as u32;
-        let y_bot = ((active_rect.max.y - v_low * active_rect.height()) * ppp).ceil().min((img.height().saturating_sub(1)) as f32) as u32;
-        let mut out = Vec::new();
-        for y in y_top..=y_bot {
-            for x in cx0..=cx1 {
-                let p = img.get_pixel(x, y);
-                out.push(Color32::from_rgb(p[0], p[1], p[2]));
-            }
-        }
-        out
+    let mut red_rows = std::collections::BTreeMap::new();
+    for (_, y) in ink_pixels(&img, red, ppp, red_ink) {
+        *red_rows.entry(y).or_insert(0_u32) += 1;
+    }
+    let rows: Vec<_> = red_rows.keys().copied().collect();
+    let &[tip_end, band_start] = rows.windows(2).max_by_key(|pair| pair[1] - pair[0]).expect("red tip and red band have painted pixels") else {
+        panic!("expected a pair of rows");
     };
-    assert!(sample_band(0.80, 0.99).into_iter().any(is_red_ink), "upper writing tip must contain ink-coloured pixels");
-    assert!(sample_band(0.14, 0.35).into_iter().any(is_red_ink), "lower barrel colour band must contain ink-coloured pixels");
+    assert!(band_start - tip_end >= 3, "a ceramic gap separates the coloured tip and band: {red_rows:?}");
+    let tip_width = red_rows.range(..=tip_end).map(|(_, width)| *width).max().expect("coloured writing tip");
+    let band_width = red_rows.range(band_start..).map(|(_, width)| *width).max().expect("coloured barrel band");
+    assert!(band_width > tip_width, "the ceramic barrel is wider than the tapered writing tip");
 
-    let mid_x = (active_rect.center().x * ppp).round() as u32;
-    let mid_y = ((active_rect.max.y - 0.50 * active_rect.height()) * ppp).round() as u32;
-    let mid_p = img.get_pixel(mid_x, mid_y);
-    let mid_px = Color32::from_rgb(mid_p[0], mid_p[1], mid_p[2]);
-    assert!(
-        !is_red_ink(mid_px) && manhattan(mid_px, red_colors.barrel_fill) <= 45,
-        "neutral cone/barrel at v=0.50 ({mid_px:?}) must separate upper tip from lower colour band (expected ~{:?})",
-        red_colors.barrel_fill
-    );
+    let mid_x = (red.center().x * ppp).round() as u32;
+    let mid_y = tip_end.midpoint(band_start);
+    let mid = img.get_pixel(mid_x, mid_y);
+    let mid_colour = Color32::from_rgb(mid[0], mid[1], mid[2]);
+    let light = Theme::DEFAULT.tokens();
+    let ceramic = mix(light.editor, light.surface_elevated, 0.30);
+    assert!(!red_ink(mid) && manhattan(mid_colour, ceramic) <= 45, "the gap is the ceramic body ({mid_colour:?}, expected {ceramic:?})");
 
     if std::env::var_os("NOCTURNE_UI_VISUAL_DIR").is_some() {
         run(&mut h, "ui.toolbar_dock", &[("edge", "top")]);
@@ -444,9 +449,10 @@ fn upright_nibs_pass_all_themes_and_render_banded_upright_pixels() {
 // ---------------------------------------------------------------------------------------------
 
 #[test]
-fn picture_and_math_ocr_are_configurable_dock_tools_with_deterministic_actions() {
+fn picture_and_math_ocr_are_configurable_case_shortcuts_with_deterministic_actions() {
     let (_tmp, mut h, _page) = studio_with_title("p6-dock-picture-ocr", "Harmonic Oscillator Notes", false);
     run(&mut h, "ui.toolbar_dock", &[("edge", "bottom")]);
+    open_case(&mut h);
 
     run(&mut h, "ink.configure_tools", &[("tools", "picture,math_ocr,-shapes")]);
     let saved_roster = h.state().session().studio_options().roster.write();
@@ -461,9 +467,14 @@ fn picture_and_math_ocr_are_configurable_dock_tools_with_deterministic_actions()
 
     // Picture and Math OCR can be enabled or hidden in the tool roster.
     open_tool_settings(&mut h);
-    let tools = reveal(&mut h, "Tools on the bar");
+    let tools = reveal(&mut h, "Pencil case tools");
     click(&mut h, tools);
-    let _ = reveal(&mut h, "Picture");
+    let picture = reveal(&mut h, "Picture");
+    click(&mut h, picture);
+    assert!(h.state().session().studio_options().roster.write().contains("-picture"));
+    let picture = reveal(&mut h, "Picture");
+    click(&mut h, picture);
+    assert!(h.state().session().studio_options().roster.write().starts_with("picture,math_ocr,"));
     let _ = reveal(&mut h, "Math OCR");
     let close = named(&h, "Close").expect("Close button in Tool Settings").center();
     click(&mut h, close);

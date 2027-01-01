@@ -337,13 +337,17 @@ and are not verified for every sync tool.
   hidden state, including history, deleted pages and earlier backups.
 - Recycled pages, sections and groups are moved into the notebook's hidden
   `.nocturne/recycle-bin` folder. Restore returns an item to its original path and refuses
-  to overwrite a new item there. Emptying an entry permanently deletes it. Deleting a
-  whole notebook also deletes its local history, backups and recycle bin.
+  to overwrite a new item there. Emptying an entry permanently deletes it.
+- A deleted library notebook moves as one folder to
+  `.nocturne-notebook-trash/<receipt>/<original folder name>` under the library root.
+  The original folder name remains reserved until restore or permanent deletion.
+  Restore refuses an occupied location. Permanent deletion also removes the notebook's
+  history, backups and page recycle bin. The hidden folder stays local to the device.
 - A page kept as a template (Insert > Page Templates) is a copy of the page's folder, without
   its subpages and its hidden `.nocturne` folder, in `.nocturne/templates/<name>/` in the
   notebooks folder. A page made from it is a copy of that folder with new ids, put last in
   the section, with no title yet. Built-in templates are not stored there.
-- Deletes are confined to Nocturne nodes inside a notebook.
+- Whole-notebook deletion is limited to direct children of the library folder.
 
 ## 10. What this format does not define yet
 

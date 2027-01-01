@@ -103,8 +103,20 @@ impl ProofFolds {
         // Prefer the empty margin and use the trailing edge in a narrow pane.
         let row = ui.available_rect_before_wrap();
         let clip = ui.clip_rect();
-        let center_x = if row.left() - clip.left() >= 46. { row.left() - 24. } else { row.right().min(clip.right()) - 22. };
-        let c = egui::pos2(center_x, row.top() + 17.);
+        let mut c = egui::pos2(row.left() - 24., row.top() + 17.);
+        // A left-hand pencil case can occupy an otherwise generous gutter.
+        // Leave the proof accessible without moving text relative to the ink.
+        let target = egui::Rect::from_center_size(c, egui::Vec2::splat(44.));
+        let obstructed = ui.ctx().memory(|memory| {
+            memory
+                .areas()
+                .visible_layer_ids()
+                .iter()
+                .any(|layer| layer.order == egui::Order::Foreground && memory.area_rect(layer.id).is_some_and(|rect| rect.intersects(target)))
+        });
+        if row.left() - clip.left() < 46. || obstructed {
+            c.x = row.right().min(clip.right()) - 22.;
+        }
         let rect = egui::Rect::from_center_size(c, egui::Vec2::splat(44.));
         let button = ui.interact(rect, ui.make_persistent_id(id), egui::Sense::click());
         button.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, ui.is_enabled(), folded, label));

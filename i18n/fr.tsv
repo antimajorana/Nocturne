@@ -821,6 +821,8 @@
 @id	ui.paper_lines	Lignes et grilles
 @id	ui.paper_title	Modèle
 @id	ui.paper_default	Papier par défaut
+@id	ui.paper_follow_theme	Suivre le thème
+@id	ui.paper_default_hint	S’applique aux nouvelles pages et aux pages existantes sur cet appareil. Les pages qui ont leur propre couleur la conservent.
 @id	ui.canvas_hide_map	Masquer la mini-carte
 @id	ui.canvas_lock	Verrouiller le zoom
 @id	ui.canvas_unlock	Déverrouiller le zoom
@@ -887,7 +889,7 @@
 @id	ui.pdf_beside	Nouvelle note à côté du document
 @id	ui.pdf_unmark	Effacer le surlignage de cette feuille
 @id	ui.pdf_blank_result	Aucune page correspondante
-@id	ui.pdf_highlight_help	Sélectionnez le texte à copier ou à surligner. Le surlignage reste dans ce lecteur sur cet appareil.
+@id	ui.pdf_highlight_help	Sélectionnez le texte à copier ou à surligner. Les surlignages sont conservés sur cet appareil et inclus dans le PDF annoté exporté.
 @id	ui.pdf_copied	Texte PDF copié
 @id	ui.pdf_text_error	Impossible de rendre une note saisie. Raccourcissez-la ou divisez-la en blocs pour l’exporter.
 @id	ui.pdf_ink_forget	Oublier les transcriptions
@@ -897,7 +899,7 @@
 @id	ui.library.selected_count	Pages sélectionnées · {count}
 @id	ui.pdf_select_all	Sélectionner tout le texte
 @id	ui.pdf_one_stroke	1 trait
-@id	ui.pdf_ink_hint	Chaque feuille est exportée avec les traits et le texte simple situés dans le cadre. Le PDF original reste intact.
+@id	ui.pdf_ink_hint	Le PDF exporté comprend les traits et le texte du cadre ainsi que les surlignages du lecteur. Les passages difficiles à situer sont ajoutés en commentaire. L’original reste intact.
 @id	ui.research.equation	Équation
 @id	ui.research.heading	Titre
 @id	ui.research.definition	Définition
@@ -989,7 +991,7 @@
 @id	ui.recovery.deleted	Sauvegarde supprimée.
 @id	ui.recovery.exported	Exporté vers {file}
 @id	ui.recovery.kept	Copie distincte créée dans {name}
-@id	ui.recovery.backup_hint	Les sauvegardes incluent les pages, l’encre et les pièces jointes. Elles sont conservées dans le carnet et supprimées avec lui. La restauration crée une copie distincte.
+@id	ui.recovery.backup_hint	Les sauvegardes incluent les pages, les traits et les pièces jointes. Elles restent dans le carnet, même dans la corbeille. La restauration crée une copie distincte.
 @id	ui.recovery.create	Sauvegarder
 @id	ui.recovery.daily	Sauvegarder chaque jour à l’ouverture. Conserver les sept dernières.
 @id	ui.recovery.manual	Manuelle
@@ -1187,12 +1189,17 @@
 @id	ui.folio.language	Langue
 @id	ui.folio.no_matches	Aucun résultat
 @id	ui.folio.notebook_safety	Sécurité des blocs-notes
-@id	ui.folio.pen_dock	Palette de stylos
+@id	ui.folio.pen_dock	Trousse à crayons
+@id	ui.move_tool_bar	Déplacer la trousse à crayons
+@id	ui.edge_top	Haut
+@id	ui.edge_bottom	Bas
+@id	ui.edge_left	Gauche
+@id	ui.edge_right	Droite
 @id	ui.folio.portrait	Portrait
 @id	ui.folio.quick_actions	Actions rapides de l’en-tête
 @id	ui.folio.search_commands	Rechercher des commandes
 @id	ui.folio.search_settings	Rechercher dans les paramètres
-@id	ui.folio.split_view	Vue scindée / fenêtre étroite
+@id	ui.folio.split_view	Vue scindée
 @id	ui.folio.workspace_layout	Disposition de l’espace de travail
 @id	ui.canvas_letter_portrait	Lettre US portrait
 @id	ui.canvas_letter_landscape	Lettre US paysage
@@ -1217,3 +1224,18 @@
 @id	ui.minimap	Carte
 @id	ui.ocr_recognition_heading	Reconnaissance de l’écriture manuscrite et des équations
 @id	ui.pens_and_colours	Stylos et couleurs
+@id	ui.tools_on_the_bar	Outils de la trousse
+@id	ui.trash	Corbeille
+@id	ui.trash.notebooks	Carnets supprimés
+@id	ui.trash.move	Placer « {title} » dans la corbeille ?
+@id	ui.trash.hint	Restaurez ce carnet, ses sauvegardes et ses pages supprimées depuis la corbeille de la bibliothèque.
+@id	ui.trash.external	Ce carnet se trouve hors de la bibliothèque. Vous pouvez le retirer des éléments récents sans supprimer ses fichiers.
+@id	ui.trash.purge	Le carnet, ses sauvegardes et ses pages supprimées seront définitivement effacés de cet appareil. Une copie dans le nuage peut réapparaître à la synchronisation.
+@id	ui.trash.collision	Un carnet utilise déjà ce dossier. Déplacez-le avant de restaurer celui-ci.
+@id	ui.scratchpad_resume	Reprendre le brouillon
+@id	ui.scratchpad_recovered	Brouillon récupéré
+@id	ui.scratchpad_draft_unreadable	Impossible d’ouvrir ce brouillon. Le fichier d’origine est intact.
+@id	ui.scratchpad_draft_failed	Impossible de mettre à jour le brouillon local. {error}
+@id	ui.reference_changed	Source modifiée
+@id	ui.reference_refresh_page	Actualiser la page entière
+@id	ui.layout_hint	Touchez une commande dans l’aperçu pour la déplacer.

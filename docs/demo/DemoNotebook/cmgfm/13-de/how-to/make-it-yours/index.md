@@ -12,9 +12,15 @@ tags: []
 
 Öffnen Sie **… > Einstellungen > Thema**. Wählen Sie ein Farbfeld aus 13 Paletten mit je einer hellen und dunklen Version für 26 Kombinationen. Aktivieren Sie die Systemeinstellung für hell oder dunkel, um den Modus automatisch zu wechseln.
 
-Öffnen Sie **… > Seitenfarbe und Vorlage** und wählen Sie eine unabhängige Papierfarbe, auch als eigener RGB-Wert, und eines von neun Layouts. Wenden Sie die Farbe an oder wählen Sie das Standardpapier für die Designfarbe.
+Öffnen Sie **… > Einstellungen > Standardpapier**, wählen Sie **Benutzerdefinierte Farbe**, legen Sie einen RGB-Farbwert fest und wählen Sie **Speichern**. Diese Einstellung gilt für neue und vorhandene Seiten auf diesem Gerät. Seiten mit einer eigenen Farbe behalten diese. Zum Zurücksetzen wählen Sie **Thema übernehmen** und dann **Speichern**. Für eine einzelne Seite öffnen Sie **… > Seitenfarbe und Vorlage** und wählen ein Farbfeld oder **Benutzerdefinierte Farbe** und anschließend **Farbe anwenden**. Mit dem Farbfeld **Standardpapier** übernimmt die Seite wieder die Geräteeinstellung. Im selben Bereich stehen neun Layouts zur Auswahl.
 
 Wählen Sie unter **Einstellungen > Arbeitsbereichslayout** die **Schnellaktionen der Kopfzeile** aus. Unter **Lesen und Barrierefreiheit** können Sie **PDF-Darstellung** anpassen.
+
+## Schwebende Bedienelemente
+
+Öffnen Sie **… > Einstellungen > Arbeitsbereichslayout**. Wählen Sie **Hochformat**, **Querformat** oder **Geteilte Ansicht**. Wählen Sie unter **Stiftetui** den oberen, unteren, linken oder rechten Rand. Wählen Sie anschließend **Speichern**.
+
+Ziehen Sie den eingeklappten Stift oder den Griff des geöffneten Etuis, um es zu verschieben. Tippen Sie auf den Griff, um das **Arbeitsbereichslayout** zu öffnen. Zeichenverhalten und Stiftfarben finden Sie in den **Werkzeugeinstellungen**. In schmalen Fenstern wird die Karte automatisch eingeklappt. Tippen Sie auf **Karte**, um sie zu öffnen.
 
 ## Farben für Notizbücher und Abschnitte
 
@@ -26,6 +32,8 @@ Farben, sichtbar auf dem Symbol und am Rand der Zeile. Jede Gruppe in diesem Not
 Öffnen Sie **… > Ansicht** für Seitenquelltext und Zoom. Suchen Sie über die schwebende Kopfzeile. Wählen Sie **… > Fokus**, um die Bedienelemente auszublenden, und wählen Sie **Fokus beenden** oder drücken Sie **Esc** zum Beenden. Unter **Alle Befehle > Ansicht** finden Sie Linien und die Option, den Titel auszublenden.
 
 ## Dort öffnen, wo Sie aufgehört haben
+
+Tippen Sie in der Bibliothek einmal auf eine Seitenkarte oder ihren Titel, um die Seite zu öffnen. Zum Ändern des Titels wählen Sie **Umbenennen** im Menü **…** der Karte.
 
 Nocturne öffnet die Seite wieder, auf der Sie geschlossen haben, mit den Abschnitten darüber
 ausgeklappt.

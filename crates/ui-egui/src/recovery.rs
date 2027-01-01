@@ -18,6 +18,8 @@ use std::{
 #[path = "recovery/history.rs"]
 mod history;
 pub(super) use history::VersionView;
+#[path = "recovery/resume.rs"]
+mod resume;
 #[path = "recovery/view.rs"]
 mod view;
 
@@ -53,6 +55,7 @@ struct Results {
     root: PathBuf,
     archives: Vec<backups::Backup>,
     conflicts: Vec<conflicts::Conflict>,
+    conflicts_current: bool,
     comparison: Option<(String, String, String)>,
     check: Option<nocturne_store::check::Report>,
 }
@@ -60,9 +63,15 @@ struct Job {
     root: PathBuf,
     rx: mpsc::Receiver<io::Result<Outcome>>,
     publishing: bool,
+    scan_invalidated: bool,
 }
 #[derive(Default)]
 pub(super) struct State {
+    journal: resume::Journal,
+    pub(super) sync_pending: bool,
+    /// Notebook IDs stay pending when closed or renamed. Only an open
+    /// notebook can be a destination for the review button.
+    pending_review: BTreeSet<String>,
     job: Option<Job>,
     results: Results,
     next_auto: Option<Instant>,
@@ -71,6 +80,39 @@ pub(super) struct State {
     message: Option<(String, bool)>,
 }
 impl State {
+    pub(super) fn has_pending_conflicts(&self) -> bool {
+        !self.pending_review.is_empty()
+    }
+
+    pub(super) fn pending_notebook<'a>(&self, session: &'a nocturne_engine::Session) -> Option<&'a PathBuf> {
+        if !self.has_pending_conflicts() {
+            return None;
+        }
+        session.tree().iter().find(|book| self.pending_review.contains(&book.info.id)).map(|book| &book.path)
+    }
+
+    pub(super) fn has_pending_conflicts_for(&self, session: &nocturne_engine::Session, root: &Path) -> bool {
+        session.tree().iter().any(|book| book.path == root && self.pending_review.contains(&book.info.id))
+    }
+
+    fn update_review(&mut self, p: &Panel, session: &nocturne_engine::Session) {
+        if self.results.conflicts_current
+            && self.results.root == p.root
+            && let Some(book) = session.tree().iter().find(|book| book.path == p.root)
+        {
+            if self.results.conflicts.iter().all(|row| p.reviewed.contains(&row.digest)) {
+                self.pending_review.remove(&book.info.id);
+            } else {
+                self.pending_review.insert(book.info.id.clone());
+            }
+            self.persist_review(session);
+        }
+    }
+
+    pub(super) fn working_on(&self, path: &Path) -> bool {
+        self.job.as_ref().is_some_and(|job| job.root == path)
+    }
+
     pub(super) fn publishing(&self) -> bool {
         self.job.as_ref().is_some_and(|job| job.publishing)
     }
@@ -190,10 +232,50 @@ impl NocturneApp {
         }
     }
 
+    pub(super) fn note_sync_conflicts(&mut self, paths: &[String]) {
+        // A transfer covers the entire library, even notebooks put away
+        // locally. Resolve each affected root once and never scan its pages.
+        let roots: BTreeSet<_> = paths
+            .iter()
+            .filter_map(|path| {
+                let std::path::Component::Normal(name) = Path::new(path).components().next()? else { return None };
+                Some(self.session.root().join(name))
+            })
+            .collect();
+        for root in roots {
+            let id = self.session.tree().iter().find(|book| book.path == root).map(|book| book.info.id.clone()).or_else(|| {
+                if !std::fs::symlink_metadata(&root).is_ok_and(|m| m.is_dir()) {
+                    return None;
+                }
+                nocturne_store::tree::read_node(&root).filter(|n| n.kind == nocturne_store::NodeKind::Notebook).map(|n| n.id)
+            });
+            let Some(id) = id.filter(|id| !id.is_empty()) else { continue };
+            self.recovery.pending_review.insert(id);
+            // A scan started before this transfer cannot clear the new alert.
+            if self.recovery.results.root == root {
+                self.recovery.results.conflicts_current = false;
+            }
+            if let Some(job) = &mut self.recovery.job
+                && job.root == root
+            {
+                job.scan_invalidated = true;
+            }
+            if let Some(Dialog::Recovery(panel)) = &mut self.dialog
+                && panel.tab == Tab::Conflicts
+                && panel.root == root
+            {
+                panel.refresh = true;
+            }
+        }
+        self.recovery.persist_review(&self.session);
+    }
+
     pub(super) fn open_recovery(&mut self, review: bool) {
         let last_sync = self.recovery_sync_summary();
-        let mut panel = Panel { tab: if review { Tab::Conflicts } else { Tab::Backups }, last_sync, ..Panel::default() };
-        self.set_recovery_book(&mut panel, self.recovery_root());
+        let pending = self.recovery.pending_notebook(&self.session);
+        let tab = if review || pending.is_some() { Tab::Conflicts } else { Tab::Backups };
+        let mut panel = Panel { tab, last_sync, ..Panel::default() };
+        self.set_recovery_book(&mut panel, pending.cloned().unwrap_or_else(|| self.recovery_root()));
         self.dialog = Some(Dialog::Recovery(Box::new(panel)));
     }
 
@@ -219,6 +301,7 @@ impl NocturneApp {
         match self.session.settings.set(&key, &text) {
             Ok(()) => {
                 p.reviewed = set;
+                self.recovery.update_review(p, &self.session);
                 self.recovery.results.comparison = None;
             }
             Err(e) => self.recovery_error(e),
@@ -258,7 +341,7 @@ impl NocturneApp {
             self.recovery_error(e);
             return;
         }
-        self.recovery.job = Some(Job { root: root.to_owned(), rx, publishing });
+        self.recovery.job = Some(Job { root: root.to_owned(), rx, publishing, scan_invalidated: false });
         ctx.request_repaint();
     }
 
@@ -298,6 +381,7 @@ impl NocturneApp {
             Err(mpsc::TryRecvError::Disconnected) => Err(io::Error::other(tl_id!("ui.recovery.interrupted"))),
         };
         let root = job.root.clone();
+        let scan_invalidated = job.scan_invalidated;
         self.recovery.job = None;
         if matches!(result, Ok(Outcome::Created(true) | Outcome::Skipped)) {
             self.recovery.checked_today.insert(root.clone());
@@ -318,8 +402,12 @@ impl NocturneApp {
                 None
             }
             Ok(O::Scan(rows)) => {
-                if current {
+                if current && !scan_invalidated {
                     self.recovery.results.conflicts = rows;
+                    self.recovery.results.conflicts_current = true;
+                    if let Some(Dialog::Recovery(p)) = &self.dialog {
+                        self.recovery.update_review(p, &self.session);
+                    }
                     self.recovery.results.comparison = None;
                 }
                 None
@@ -372,7 +460,7 @@ impl NocturneApp {
                 };
                 self.session.refresh();
                 self.library_grid.invalidate_all();
-                self.sync_dirty_since_last = true;
+                self.recovery.mark_sync_pending(&self.session.settings);
                 self.last_local_edit_at = Some(Instant::now());
                 Some(crate::i18n::format_message_id("ui.recovery.kept", &[("name", &self.shown(&path))]))
             }
@@ -418,6 +506,135 @@ mod tests {
             app.poll_recovery(ctx);
         }
         assert!(!app.status_is_error, "{}", app.status);
+    }
+
+    fn wait_for_sync(app: &mut NocturneApp, ctx: &Context) {
+        let start = Instant::now();
+        while app.sync_job.is_some() {
+            assert!(start.elapsed() < Duration::from_secs(30));
+            std::thread::sleep(Duration::from_millis(5));
+            app.poll_sync(ctx);
+        }
+    }
+
+    fn restart(app: &NocturneApp) -> NocturneApp {
+        let session = nocturne_engine::Session::new(app.session.root(), app.session.settings.clone()).expect("reopen library");
+        NocturneApp::new(session)
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    #[test]
+    fn offline_edits_survive_restart_and_only_retire_after_a_completed_drive_sync() {
+        let (tmp, mut app, sample) = setup();
+        let zip = tmp.path().join("library.zip");
+        let ctx = Context::default();
+        nocturne_engine::sync::DriveFile::create(&zip, app.session.root()).expect("document");
+        let config = serde_json::json!({"command":"sync.configure","params":{"provider":"google_drive","sync_file":zip}});
+        app.control_method(&ctx, "engine.execute", &config).expect("connect");
+        let offline = tmp.path().join("unavailable.zip");
+        std::fs::rename(&zip, &offline).expect("disconnect document");
+        app.set_body("Edited offline\n");
+        app.save_page_now();
+        assert_eq!(page::load_page(&sample.md_page).expect("saved locally").body, "Edited offline\n");
+        let mut app = restart(&app);
+        assert!(app.recovery.sync_pending, "unsent edits must survive quitting the app");
+        app.sync_now(&ctx);
+        wait_for_sync(&mut app, &ctx);
+        assert!(app.folio.sync_failure.is_some(), "the document is unavailable");
+        let mut app = restart(&app);
+        assert!(app.recovery.sync_pending, "failed transfers must not clear the pending status");
+        std::fs::rename(&offline, &zip).expect("reconnect document");
+        let other = nocturne_engine::Session::new(&tmp.path().join("other"), app.session.settings.clone()).expect("another root");
+        assert!(!NocturneApp::new(other).recovery.sync_pending, "do not leak status across libraries");
+        app.sync_now(&ctx);
+        assert!(restart(&app).recovery.sync_pending, "starting the worker does not acknowledge the edits");
+        wait_for_sync(&mut app, &ctx);
+        assert!(app.folio.sync_failure.is_none(), "{}", app.status);
+        assert!(!restart(&app).recovery.sync_pending, "the successful transfer acknowledged all changes");
+        app.open_page(&sample.md_page);
+        app.set_body("Another pending edit\n");
+        app.save_page_now();
+        app.sync_now(&ctx);
+        app.set_body("Changed while the transfer is running\n");
+        app.save_page_now();
+        wait_for_sync(&mut app, &ctx);
+        assert!(restart(&app).recovery.sync_pending, "a live edit during sync needs the next transfer");
+    }
+
+    #[test]
+    fn closing_a_notebook_hides_but_preserves_new_and_existing_conflict_alerts() {
+        let (_tmp, mut app, sample) = setup();
+        app.close_to_library();
+        let book = super::super::params(&[("path", &sample.notebook.to_string_lossy())]);
+        let page = super::super::params(&[("path", &sample.md_page.to_string_lossy())]);
+        app.run("notebook.close", &book).expect("close notebook");
+        let conflict = sample.md_page.join("index.conflict-123456.md");
+        std::fs::copy(sample.md_page.join("index.md"), &conflict).expect("copy delivered to a closed notebook");
+        let relative = conflict.strip_prefix(app.session.root()).expect("within library").to_string_lossy().to_string();
+        app.note_sync_conflicts(&[relative]);
+        assert!(app.recovery.has_pending_conflicts());
+        assert!(app.recovery.pending_notebook(&app.session).is_none(), "no dead-end action on a closed notebook");
+        let mut app = restart(&app);
+        app.run("notebook.open", &book).expect("open notebook");
+        assert_eq!(app.recovery.pending_notebook(&app.session), Some(&sample.notebook));
+        app.run("notebook.close", &book).expect("close again");
+        app.note_sync_conflicts(&[]);
+        let mut app = restart(&app);
+        app.run("open.page", &page).expect("reopen through page");
+        assert!(!app.recovery.sync_pending, "navigation must never queue uploads");
+        app.open_recovery(false);
+        let Some(Dialog::Recovery(panel)) = app.dialog else { panic!("review") };
+        assert!(panel.tab == Tab::Conflicts);
+        assert_eq!(panel.root, sample.notebook);
+    }
+
+    #[test]
+    fn pending_marker_precedes_autosave_acknowledgement() {
+        let (_tmp, mut app, sample) = setup();
+        app.set_body("Autosaved changes\n");
+        app.save_in_background();
+        assert!(restart(&app).recovery.sync_pending, "relaunch before the UI drains the worker");
+        app.take_saves(true);
+        assert_eq!(page::load_page(&sample.md_page).expect("local page").body, "Autosaved changes\n");
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    #[test]
+    fn control_sync_acknowledges_local_edits_only_on_success() {
+        let (tmp, mut app, _) = setup();
+        let zip = tmp.path().join("library.zip");
+        let ctx = Context::default();
+        let sync = serde_json::json!({"command":"sync.now"});
+        app.set_body("Local edit\n");
+        assert!(app.control_method(&ctx, "engine.execute", &sync).is_err());
+        assert!(restart(&app).recovery.sync_pending);
+        nocturne_engine::sync::DriveFile::create(&zip, app.session.root()).expect("document");
+        let config = serde_json::json!({"command":"sync.configure","params":{"provider":"google_drive","sync_file":zip}});
+        app.control_method(&ctx, "engine.execute", &config).expect("connect");
+        app.control_method(&ctx, "engine.execute", &sync).expect("sync");
+        assert!(!restart(&app).recovery.sync_pending);
+    }
+
+    #[test]
+    fn conflict_status_returns_on_launch_until_every_copy_is_reviewed() {
+        let (_tmp, mut app, sample) = setup();
+        let conflict = sample.md_page.join("index.conflict-123456.md");
+        std::fs::copy(sample.md_page.join("index.md"), &conflict).expect("conflict copy");
+        let relative = conflict.strip_prefix(app.session.root()).expect("within library").to_string_lossy().to_string();
+        app.note_sync_conflicts(&[relative]);
+        let mut app = restart(&app);
+        assert!(app.recovery.has_pending_conflicts_for(&app.session, &sample.notebook));
+        app.open_recovery(false);
+        let Some(Dialog::Recovery(mut p)) = app.dialog.take() else { panic!("review") };
+        assert!(p.tab == Tab::Conflicts);
+        let ctx = Context::default();
+        app.start_recovery(&ctx, &p.root, Task::Scan);
+        complete(&mut app, &ctx);
+        let digest = app.recovery.results.conflicts[0].digest.clone();
+        app.mark_reviewed(&mut p, digest.clone(), true);
+        assert!(!restart(&app).recovery.has_pending_conflicts());
+        app.mark_reviewed(&mut p, digest, false);
+        assert!(restart(&app).recovery.has_pending_conflicts(), "undoing a review must restore the warning");
     }
 
     #[test]
@@ -470,17 +687,83 @@ mod tests {
     }
 
     #[test]
+    fn new_sync_conflicts_outlive_an_older_scan_and_review() {
+        let (_t, mut app, sample) = setup();
+        let ctx = Context::default();
+        let a = sample.md_page.join("index.conflict-123457.md");
+        std::fs::write(&a, "First copy").expect("first conflict");
+        app.open_recovery(true);
+        let Some(Dialog::Recovery(mut p)) = app.dialog.take() else { panic!("review") };
+        app.start_recovery(&ctx, &p.root, Task::Scan);
+        complete(&mut app, &ctx);
+        let first = app.recovery.results.conflicts[0].digest.clone();
+        app.start_recovery(&ctx, &p.root, Task::Scan);
+        let b = sample.md_page.join("index.conflict-123458.md");
+        std::fs::write(&b, "Another edit").expect("second conflict");
+        p.refresh = false;
+        app.dialog = Some(Dialog::Recovery(p));
+        app.note_sync_conflicts(&[b.strip_prefix(app.session.root()).expect("in library").to_string_lossy().to_string()]);
+        complete(&mut app, &ctx);
+        let Some(Dialog::Recovery(mut p)) = app.dialog.take() else { panic!("review") };
+        assert!(p.refresh);
+        app.mark_reviewed(&mut p, first.clone(), true);
+        assert!(app.recovery.has_pending_conflicts());
+        app.start_recovery(&ctx, &p.root, Task::Scan);
+        complete(&mut app, &ctx);
+        let next = app.recovery.results.conflicts.iter().find(|row| row.digest != first).expect("latest copy").digest.clone();
+        app.mark_reviewed(&mut p, next, true);
+        assert!(!app.recovery.has_pending_conflicts());
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    #[test]
+    fn a_running_sync_keeps_its_destination_until_the_result_is_applied() {
+        let (tmp, mut app, _) = setup();
+        let zip = tmp.path().join("library.zip");
+        let ctx = Context::default();
+        nocturne_engine::sync::DriveFile::create(&zip, app.session.root()).expect("document");
+        let config = serde_json::json!({"command":"sync.configure","params":{"provider":"google_drive","sync_file":zip}});
+        app.control_method(&ctx, "engine.execute", &config).expect("connect");
+        app.sync_now(&ctx);
+        let off = serde_json::json!({"command":"sync.configure","params":{"provider":"off"}});
+        assert_eq!(app.control_method(&ctx, "engine.execute", &off), Err(tl_id!("ui.recovery.working").to_owned()));
+        wait_for_sync(&mut app, &ctx);
+        assert!(app.folio.sync_failure.is_none(), "{}", app.status);
+        app.control_method(&ctx, "engine.execute", &off).expect("disconnect after completion");
+    }
+
+    #[test]
+    fn a_failed_sync_keeps_local_edits_pending_after_reconfiguration() {
+        let (_t, mut app, _) = setup();
+        let ctx = Context::default();
+        app.recovery.sync_pending = true;
+        app.sync_now(&ctx);
+        wait_for_sync(&mut app, &ctx);
+        assert!(app.folio.sync_failure.is_some());
+        assert!(app.recovery.sync_pending);
+        let off = serde_json::json!({"command":"sync.configure","params":{"provider":"off"}});
+        app.control_method(&ctx, "engine.execute", &off).expect("change settings");
+        assert!(app.recovery.sync_pending);
+    }
+
+    #[test]
     fn marking_a_conflict_is_local_and_changes_to_the_copy_reopen_review() {
         let (_t, mut app, sample) = setup();
         let conflict = sample.md_page.join("index.conflict-123456.md");
         std::fs::copy(sample.md_page.join("index.md"), &conflict).expect("conflict copy");
-        app.open_recovery(true);
+        let relative = conflict.strip_prefix(app.session.root()).expect("within library").to_string_lossy().to_string();
+        app.note_sync_conflicts(&[relative]);
+        app.note_sync_conflicts(&[]);
+        assert!(app.recovery.has_pending_conflicts(), "another sync must not clear a review");
+        app.open_recovery(false);
         let Some(Dialog::Recovery(mut p)) = app.dialog.take() else { panic!("expected conflict review") };
+        assert!(p.tab == Tab::Conflicts && conflict.starts_with(&p.root));
         let ctx = Context::default();
         app.start_recovery(&ctx, &p.root, Task::Scan);
         complete(&mut app, &ctx);
         let id = app.recovery.results.conflicts[0].digest.clone();
         app.mark_reviewed(&mut p, id.clone(), true);
+        assert!(!app.recovery.has_pending_conflicts());
         app.open_recovery(true);
         let Some(Dialog::Recovery(p)) = app.dialog.take() else { panic!("review") };
         assert!(p.reviewed.contains(&id));

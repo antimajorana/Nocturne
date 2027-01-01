@@ -4,7 +4,7 @@ use super::floating_layout::{CASE_PADDING, CaseLayout, POPOVER_PADDING, RackLayo
 use super::{draw_tool_popovers, edge};
 use crate::icons::{self, Icon};
 use crate::ribbon::{Act, Pointer, View};
-use crate::tablet_chrome::{STUDIO_TARGET as TARGET, paint_studio_btn_chrome, studio_icon_btn, studio_more_btn};
+use crate::tablet_chrome::{STUDIO_TARGET as TARGET, paint_studio_btn_chrome, studio_icon_btn};
 use crate::tablet_nibs::{case_nib_pose, paint_case_nib};
 use crate::theme::{RADIUS_POPUP, Tokens};
 use egui::{Context, CornerRadius, Id, Order, Rect, Sense, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2};
@@ -33,7 +33,7 @@ enum Page {
     Shapes,
 }
 
-/// Draws the launcher, case, and its transient page at the chosen bottom corner of the page view.
+/// Draws the launcher, case, and its transient page on the chosen edge of the page view.
 #[allow(clippy::too_many_arguments)]
 pub fn show_floating_pencils(
     ctx: &Context,
@@ -49,7 +49,8 @@ pub fn show_floating_pencils(
     let mut overlays = PencilOverlay::default();
     let roster = studio.roster;
     let pens = if has_tool(roster, DockTool::Pens) { view.rack.len() } else { 0 };
-    let Some(layout) = CaseLayout::new(view_rect, right_clearance, bottom_clearance, pens, studio.left_handed) else {
+    let Some(layout) = CaseLayout::new(view_rect, right_clearance, bottom_clearance, pens, studio.toolbar_dock, has_tool(roster, DockTool::History))
+    else {
         return (acts, overlays);
     };
     let options = crate::app::folio::options(ctx);
@@ -88,9 +89,9 @@ pub fn show_floating_pencils(
             && before == page
             && let Some(open) = page
         {
+            let grid = TileGrid::new(ctx, open, layout, roster, view, t);
             let height = match open {
-                Page::Insert => 156.0,
-                Page::More => 270.0,
+                Page::Insert | Page::More => grid.height(),
                 Page::Shapes => 152.0,
                 Page::Nib(_) => 370.0,
                 Page::Eraser => 250.0,
@@ -105,7 +106,7 @@ pub fn show_floating_pencils(
                 if !motion {
                     content.style_mut().scroll_animation = egui::style::ScrollAnimation::none();
                 }
-                draw_page(&mut content, open, roster, view, settings_open, motion, t, &mut page, &mut acts);
+                draw_page(&mut content, open, &grid, view, settings_open, motion, t, &mut page, &mut acts);
             });
         }
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
@@ -123,16 +124,7 @@ pub fn show_floating_pencils(
     } else {
         page = None;
         surface(ctx, edge::LAUNCHER_ID, face, radius, false, t, |ui| {
-            acts.extend(edge::launcher_control(
-                ui,
-                Id::unique(TOGGLE),
-                view_rect,
-                layout.launcher(),
-                ToolbarDock::Bottom,
-                layout.can_expand(),
-                view,
-                t,
-            ));
+            acts.extend(edge::launcher_control(ui, Id::unique(TOGGLE), view_rect, layout.launcher(), layout.edge, layout.can_expand(), view, t));
         });
     }
     if was_expanded && !expanded {
@@ -155,16 +147,17 @@ pub fn show_floating_pencils(
 }
 
 pub(super) fn surface(ctx: &Context, id: &str, rect: Rect, radius: u8, popup: bool, t: &Tokens, show: impl FnOnce(&mut Ui)) {
+    let options = crate::app::folio::options(ctx);
     egui::Area::new(Id::unique(id))
         .order(Order::Foreground)
         .fixed_pos(rect.min)
         .default_size(rect.size())
         .movable(false)
         .constrain(false)
-        .fade_in(false)
+        .fade_in(popup && !options.reduce_motion && !options.low_power && ctx.global_style().animation_time > 0.)
         .show(ctx, |ui| {
             ui.set_min_size(rect.size());
-            let radius = CornerRadius::same(radius);
+            let radius = CornerRadius::same(if popup { t.radius(radius) } else { radius });
             let shadow = if popup { t.shadow_popup() } else { t.shadow_floating() };
             ui.painter().add(shadow.as_shape(rect, radius));
             ui.painter().rect(rect, radius, crate::app::folio::surface(ui.ctx(), t), Stroke::new(1.0, t.border_subtle), StrokeKind::Inside);
@@ -231,32 +224,59 @@ fn draw_case(
     acts: &mut Vec<Act>,
 ) -> bool {
     ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
-    let footer_layout =
-        if layout.left_handed { egui::Layout::right_to_left(egui::Align::Center) } else { egui::Layout::left_to_right(egui::Align::Center) };
     if layout.rack == RackLayout::Tray {
-        show_pen_rack(ui, layout, roster, view, t, motion, page, acts);
-        return ui
-            .with_layout(footer_layout, |ui| {
-                draw_history(ui, view, t, acts);
-                draw_quick_tools(ui, roster, view, t, page, acts);
+        if layout.edge == ToolbarDock::Bottom {
+            show_pen_rack(ui, layout, roster, view, t, motion, page, acts);
+        }
+        let close = ui
+            .horizontal(|ui| {
+                if layout.history && layout.rack_extent >= TARGET * 8.0 {
+                    draw_history(ui, view, t, acts);
+                }
+                draw_quick_tools(ui, layout, roster, view, t, page, acts);
                 draw_page_buttons(ui, t, page);
-                draw_footer(ui, view_rect, t, page, acts)
+                ui.add_space((ui.available_width() - 2. * TARGET).max(0.));
+                draw_footer(ui, layout.edge, view_rect, t, page, acts)
             })
             .inner;
+        if layout.edge == ToolbarDock::Top {
+            show_pen_rack(ui, layout, roster, view, t, motion, page, acts);
+        }
+        return close;
     }
     let mut draw = |ui: &mut Ui| {
-        ui.horizontal(|ui| draw_history(ui, view, t, acts));
+        if layout.history {
+            if layout.slim {
+                draw_history(ui, view, t, acts);
+            } else {
+                ui.horizontal(|ui| draw_history(ui, view, t, acts));
+            }
+        }
         show_pen_rack(ui, layout, roster, view, t, motion, page, acts);
-        ui.horizontal(|ui| draw_quick_tools(ui, roster, view, t, page, acts));
-        ui.horizontal(|ui| draw_page_buttons(ui, t, page));
+        if layout.slim {
+            draw_quick_tools(ui, layout, roster, view, t, page, acts);
+            draw_page_buttons(ui, t, page);
+        } else {
+            ui.horizontal(|ui| draw_quick_tools(ui, layout, roster, view, t, page, acts));
+            ui.horizontal(|ui| draw_page_buttons(ui, t, page));
+        }
     };
     if layout.rack == RackLayout::ScrollingCase {
-        let room = ui.available_height() - TARGET;
+        let room = ui.available_height() - if layout.slim { 2. * TARGET } else { TARGET };
         egui::ScrollArea::vertical().id_salt("short-pencil-case").animated(motion).max_height(room).min_scrolled_height(TARGET).show(ui, draw);
     } else {
         draw(ui);
     }
-    ui.with_layout(footer_layout, |ui| draw_footer(ui, view_rect, t, page, acts)).inner
+    if layout.slim {
+        draw_footer(ui, layout.edge, view_rect, t, page, acts)
+    } else {
+        let footer = if layout.edge == ToolbarDock::Left {
+            egui::Layout::right_to_left(egui::Align::Center)
+        } else {
+            egui::Layout::left_to_right(egui::Align::Center)
+        };
+        ui.with_layout(footer, |ui| draw_footer(ui, layout.edge, view_rect, t, page, acts)).inner
+    }
 }
 
 fn draw_history(ui: &mut Ui, view: &View<'_>, t: &Tokens, acts: &mut Vec<Act>) {
@@ -268,26 +288,53 @@ fn draw_history(ui: &mut Ui, view: &View<'_>, t: &Tokens, acts: &mut Vec<Act>) {
     }
 }
 
-fn draw_quick_tools(ui: &mut Ui, roster: DockRoster, view: &View<'_>, t: &Tokens, page: &mut Option<Page>, acts: &mut Vec<Act>) {
-    if has_tool(roster, DockTool::Eraser) {
-        if studio_icon_btn(ui, Icon::Eraser, view.pointer == Pointer::Erase, true, crate::tl_id!("ui.eraser"), t).clicked() {
-            if view.pointer == Pointer::Erase {
+// Two configurable shortcuts live on the case. In the narrowest horizontal
+// layouts, move any that do not fit to More without changing the saved order.
+fn shortcuts(layout: CaseLayout, roster: DockRoster) -> impl Iterator<Item = DockTool> {
+    let count = if layout.rack != RackLayout::Tray || layout.rack_extent >= 6. * TARGET {
+        2
+    } else if layout.rack_extent >= 5. * TARGET {
+        1
+    } else {
+        0
+    };
+    roster
+        .all()
+        .into_iter()
+        .filter_map(|(tool, shown)| shown.then_some(tool))
+        .filter(|tool| !matches!(tool, DockTool::History | DockTool::Pens | DockTool::Write))
+        .take(count)
+}
+
+fn draw_quick_tools(ui: &mut Ui, layout: CaseLayout, roster: DockRoster, view: &View<'_>, t: &Tokens, page: &mut Option<Page>, acts: &mut Vec<Act>) {
+    for tool in shortcuts(layout, roster) {
+        let (icon, label, active, action) = match tool {
+            DockTool::Eraser => (Icon::Eraser, crate::tl_id!("ui.eraser"), view.pointer == Pointer::Erase, Act::InkPointer(Pointer::Erase)),
+            DockTool::Lasso => (Icon::Lasso, crate::tl_id!("ui.lasso_select"), view.pointer == Pointer::Lasso, Act::InkPointer(Pointer::Lasso)),
+            DockTool::Select => (Icon::Pointer, crate::tl_id!("ui.select"), view.pointer == Pointer::Pick, Act::InkPointer(Pointer::Pick)),
+            DockTool::Shapes => (
+                Icon::Shapes,
+                crate::tl_id!("ui.shapes"),
+                matches!(view.pointer, Pointer::Shape(_)),
+                Act::InkPointer(Pointer::Shape(Shape::Rectangle)),
+            ),
+            DockTool::Picture => (Icon::Picture, crate::tl_id!("ui.dock_insert_picture"), false, Act::AddPicture),
+            DockTool::MathOcr => (Icon::Equation, crate::tl_id!("ui.dock_math_ocr"), false, Act::DockMathOcr),
+            _ => continue,
+        };
+        if studio_icon_btn(ui, icon, active, true, label, t).clicked() {
+            if tool == DockTool::Eraser && active {
                 toggle_page(page, Page::Eraser);
+            } else if tool == DockTool::Shapes {
+                if !active {
+                    acts.push(action);
+                }
+                toggle_page(page, Page::Shapes);
             } else {
                 *page = None;
-                acts.push(Act::InkPointer(Pointer::Erase));
+                acts.push(action);
             }
         }
-    } else {
-        ui.add_space(TARGET);
-    }
-    if has_tool(roster, DockTool::Lasso) {
-        if studio_icon_btn(ui, Icon::Lasso, view.pointer == Pointer::Lasso, true, crate::tl_id!("ui.lasso_select"), t).clicked() {
-            *page = None;
-            acts.push(Act::InkPointer(Pointer::Lasso));
-        }
-    } else {
-        ui.add_space(TARGET);
     }
 }
 
@@ -295,26 +342,22 @@ fn draw_page_buttons(ui: &mut Ui, t: &Tokens, page: &mut Option<Page>) {
     if studio_icon_btn(ui, Icon::Plus, *page == Some(Page::Insert), true, crate::tl_id!("ui.pencils.insert"), t).clicked() {
         toggle_page(page, Page::Insert);
     }
-    let more = studio_more_btn(ui, *page == Some(Page::More), crate::tl_id!("ui.pencils.more"), t);
-    if more.gained_focus() {
-        more.scroll_to_me(None);
-    }
-    if more.clicked() {
+    if studio_icon_btn(ui, Icon::ToolGrid, *page == Some(Page::More), true, crate::tl_id!("ui.pencils.more"), t).clicked() {
         toggle_page(page, Page::More);
     }
 }
 
-fn draw_footer(ui: &mut Ui, view_rect: Rect, t: &Tokens, page: &mut Option<Page>, acts: &mut Vec<Act>) -> bool {
-    let (destination, tapped) = edge::dock_grip(ui, view_rect, true, t);
+fn draw_footer(ui: &mut Ui, dock: ToolbarDock, view_rect: Rect, t: &Tokens, page: &mut Option<Page>, acts: &mut Vec<Act>) -> bool {
+    let (destination, tapped) = edge::dock_grip(ui, view_rect, dock.is_vertical(), t);
     if let Some(destination) = destination {
         *page = None;
         acts.push(Act::ToolbarDock(destination));
     } else if tapped {
         *page = None;
-        acts.push(Act::ToggleToolSettings);
+        acts.push(Act::PencilPlacement);
     }
     let (_, rect) = ui.allocate_space(egui::Vec2::splat(TARGET));
-    edge::close_at(ui, Id::unique(TOGGLE), rect, ToolbarDock::Bottom, t)
+    edge::close_at(ui, Id::unique(TOGGLE), rect, dock, t)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -358,7 +401,7 @@ fn show_pen_rack(
 
 fn draw_pens(ui: &mut Ui, layout: CaseLayout, view: &View<'_>, t: &Tokens, motion: bool, page: &mut Option<Page>, acts: &mut Vec<Act>) {
     let tray = layout.rack == RackLayout::Tray;
-    let slot = vec2(if tray { TARGET } else { 2.0 * TARGET }, TARGET);
+    let slot = vec2(if tray || layout.slim { TARGET } else { 2.0 * TARGET }, TARGET);
     for (i, &nib) in view.rack.iter().enumerate() {
         let selected = view.pointer == Pointer::Draw && view.nib == i;
         let (rect, response) = ui.allocate_exact_size(slot, Sense::click());
@@ -373,8 +416,8 @@ fn draw_pens(ui: &mut Ui, layout: CaseLayout, view: &View<'_>, t: &Tokens, motio
         let picked = animate(ui.ctx(), response.id.with("case-picked"), selected, motion, 0.14);
         let hover = animate(ui.ctx(), response.id.with("case-hover"), response.hovered(), motion, 0.09);
         let lift = picked + 0.4 * hover * (1.0 - picked);
-        let (nib_rect, direction) = case_nib_pose(rect, tray, layout.left_handed, lift);
-        paint_case_nib(&ui.painter().with_clip_rect(rect), nib_rect, direction, nib, t);
+        let nib_rect = case_nib_pose(rect, layout.edge, lift);
+        paint_case_nib(&ui.painter().with_clip_rect(rect), nib_rect, layout.edge, nib, t);
         if response.long_touched() {
             *page = None;
             acts.push(Act::PencilWheel);
@@ -392,6 +435,7 @@ fn draw_pens(ui: &mut Ui, layout: CaseLayout, view: &View<'_>, t: &Tokens, motio
 #[derive(Clone)]
 enum TileAction {
     Command(Act),
+    Eraser,
     Shapes,
 }
 
@@ -412,23 +456,75 @@ impl Tile {
     }
 }
 
-#[allow(clippy::cast_precision_loss, clippy::too_many_arguments)]
-fn draw_page(
-    ui: &mut Ui,
-    open: Page,
-    roster: DockRoster,
-    view: &View<'_>,
-    settings_open: bool,
-    motion: bool,
-    t: &Tokens,
-    page: &mut Option<Page>,
-    acts: &mut Vec<Act>,
-) {
+const TILE_GAP: f32 = 6.0;
+const LABEL_TOP: f32 = 36.0;
+
+struct TileGrid {
+    tiles: Vec<Tile>,
+    columns: usize,
+    size: egui::Vec2,
+    history: bool,
+    settings_height: f32,
+}
+
+impl TileGrid {
+    /// Measure translated labels before positioning the popover. Adding or removing a
+    /// shortcut should neither crop the last row nor leave an empty row behind it.
+    #[allow(clippy::cast_precision_loss)]
+    fn new(ctx: &Context, open: Page, layout: CaseLayout, roster: DockRoster, view: &View<'_>, t: &Tokens) -> Self {
+        let tiles = page_tiles(open, layout, roster, view);
+        let width = layout.popover(0.).width() - 2. * POPOVER_PADDING;
+        let columns = if width >= 240. {
+            3
+        } else if width >= 152. {
+            2
+        } else {
+            1
+        };
+        let w = ((width + TILE_GAP) / columns as f32 - TILE_GAP).max(TARGET);
+        let h = ctx.fonts_mut(|f| {
+            tiles
+                .iter()
+                .map(|tile| {
+                    let label = f.layout(tile.label.to_owned(), egui::FontId::proportional(13.), t.text, w - 8.);
+                    LABEL_TOP + label.size().y + 8.
+                })
+                .fold(64., f32::max)
+        });
+        let history = open == Page::More && layout.history && layout.rack == RackLayout::Tray && layout.rack_extent < TARGET * 8.;
+        let settings_height = if open == Page::More {
+            let text =
+                ctx.fonts_mut(|f| f.layout(crate::tl_id!("ui.tool_settings").to_owned(), egui::FontId::proportional(16.), t.text, width - 69.));
+            (text.size().y + 10.).max(TARGET)
+        } else {
+            0.
+        };
+        Self { tiles, columns, size: vec2(w, h.ceil()), history, settings_height }
+    }
+
+    #[allow(clippy::cast_precision_loss)]
+    fn height(&self) -> f32 {
+        let rows = self.tiles.len().div_ceil(self.columns) as f32;
+        let history = if self.history { TARGET + TILE_GAP } else { 0. };
+        let settings = if self.settings_height > 0. { self.settings_height + TILE_GAP } else { 0. };
+        2. * POPOVER_PADDING + rows * (self.size.y + TILE_GAP) - TILE_GAP + history + settings
+    }
+}
+
+fn page_tiles(open: Page, layout: CaseLayout, roster: DockRoster, view: &View<'_>) -> Vec<Tile> {
+    let on_case = |tool| shortcuts(layout, roster).any(|s| s == tool);
     let mut tiles = Vec::new();
     match open {
         Page::More => {
-            for tool in roster.shown() {
+            for tool in roster.shown().filter(|&tool| !on_case(tool)) {
                 match tool {
+                    DockTool::Eraser => tiles.push(Tile {
+                        icon: Icon::Eraser,
+                        label: crate::tl_id!("ui.eraser"),
+                        active: view.pointer == Pointer::Erase,
+                        action: TileAction::Eraser,
+                    }),
+                    DockTool::Lasso => tiles.push(Tile::pointer(Icon::Lasso, crate::tl_id!("ui.lasso_select"), Pointer::Lasso, view.pointer)),
                     DockTool::Write => tiles.push(Tile::pointer(Icon::CaretLtr, crate::tl_id!("ui.text"), Pointer::Write, view.pointer)),
                     DockTool::Select => tiles.push(Tile::pointer(Icon::Pointer, crate::tl_id!("ui.select"), Pointer::Pick, view.pointer)),
                     DockTool::Shapes => tiles.push(Tile {
@@ -446,14 +542,9 @@ fn draw_page(
                 Tile { active: view.space_tool, ..Tile::command(Icon::InsertSpace, crate::tl_id!("ui.pencils.space"), Act::InsertSpaceTool) },
             );
             tiles.push(Tile::command(Icon::Pen, crate::tl_id!("ui.pencil_wheel.title"), Act::PencilWheel));
-            // Compact case layouts use this tile to keep insert tools reachable.
-            tiles.push(Tile {
-                active: view.finger_drawing,
-                ..Tile::command(Icon::Hand, crate::tl_id!("ui.draw_with_finger"), Act::ToggleFingerDrawing)
-            });
         }
         Page::Insert => {
-            if has_tool(roster, DockTool::Picture) {
+            if has_tool(roster, DockTool::Picture) && !on_case(DockTool::Picture) {
                 tiles.push(Tile::command(Icon::Picture, crate::tl_id!("ui.pictures"), Act::AddPicture));
             }
             tiles.extend([
@@ -464,6 +555,25 @@ fn draw_page(
                 Tile::command(Icon::Calendar, crate::tl_id!("ui.date"), Act::Insert("date")),
             ]);
         }
+        Page::Nib(_) | Page::Eraser | Page::Shapes => {}
+    }
+    tiles
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_page(
+    ui: &mut Ui,
+    open: Page,
+    grid: &TileGrid,
+    view: &View<'_>,
+    settings_open: bool,
+    motion: bool,
+    t: &Tokens,
+    page: &mut Option<Page>,
+    acts: &mut Vec<Act>,
+) {
+    match open {
+        Page::More | Page::Insert => {}
         Page::Nib(i) => {
             draw_tool_popovers(ui, view, t, ui.available_size(), &mut Some(i), false, false, acts);
             return;
@@ -473,37 +583,35 @@ fn draw_page(
             return;
         }
     }
-    ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+    ui.spacing_mut().item_spacing = vec2(TILE_GAP, TILE_GAP);
     let settings = |ui: &mut Ui| {
-        let button = egui::Button::new(crate::tl_id!("ui.tool_settings")).selected(settings_open);
-        ui.add_sized(vec2(ui.available_width(), TARGET), button).clicked()
+        ui.add_enabled_ui(!settings_open, |ui| crate::tablet_chrome::button_row(ui, Icon::Settings, crate::tl_id!("ui.tool_settings"), t, true)).inner
     };
     let has_settings = open == Page::More;
-    let pin_settings = has_settings && ui.available_height() >= 3.0 * TARGET;
-    let room = if pin_settings { ui.available_height() - TARGET - 8.0 } else { ui.available_height() };
+    let pin_settings = has_settings && ui.available_height() >= grid.settings_height + grid.size.y + TILE_GAP;
+    let room = if pin_settings { ui.available_height() - grid.settings_height - TILE_GAP } else { ui.available_height() };
     let selected_settings = egui::ScrollArea::vertical()
         .id_salt("grid")
         .animated(motion)
         .max_height(room)
         .show(ui, |ui| {
-            let available = ui.available_width();
-            let cols = if available >= 3.0 * TARGET + 8.0 {
-                3
-            } else if available >= 2.0 * TARGET + 4.0 {
-                2
-            } else {
-                1
-            };
-            let gaps = 4.0 * (cols as f32 - 1.0);
-            let width = ((available - gaps) / cols as f32).max(TARGET);
-            for row in tiles.chunks(cols) {
+            if grid.history {
+                ui.horizontal(|ui| draw_history(ui, view, t, acts));
+            }
+            for row in grid.tiles.chunks(grid.columns) {
                 ui.horizontal(|ui| {
                     for tile in row {
-                        if tile_button(ui, tile, width, t) {
+                        if tile_button(ui, tile, grid.size, t) {
                             *page = match &tile.action {
                                 TileAction::Command(act) => {
                                     acts.push(act.clone());
                                     None
+                                }
+                                TileAction::Eraser => {
+                                    if view.pointer != Pointer::Erase {
+                                        acts.push(Act::InkPointer(Pointer::Erase));
+                                    }
+                                    Some(Page::Eraser)
                                 }
                                 TileAction::Shapes => {
                                     if !matches!(view.pointer, Pointer::Shape(_)) {
@@ -525,18 +633,18 @@ fn draw_page(
     }
 }
 
-fn tile_button(ui: &mut Ui, tile: &Tile, width: f32, t: &Tokens) -> bool {
-    let (rect, response) = ui.allocate_exact_size(vec2(width, 62.0), Sense::click());
+fn tile_button(ui: &mut Ui, tile: &Tile, size: egui::Vec2, t: &Tokens) -> bool {
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, tile.active, tile.label));
     if response.gained_focus() {
         response.scroll_to_me(None);
     }
-    ui.painter().rect_filled(rect, RADIUS_POPUP, t.panel);
+    ui.painter().rect_filled(rect, t.radius(crate::theme::RADIUS_CARD), t.panel);
     paint_studio_btn_chrome(ui, rect, &response, tile.active, true, t);
     let center = rect.center_top() + vec2(0.0, 19.0);
-    icons::paint(ui.painter(), Rect::from_center_size(center, vec2(20.0, 20.0)), tile.icon, if tile.active { t.accent } else { t.text });
-    let label = ui.painter().layout(tile.label.to_owned(), egui::FontId::proportional(11.0), t.text, width - 8.0);
-    let label_top = rect.top() + 34.0;
+    icons::paint(ui.painter(), Rect::from_center_size(center, vec2(22.0, 22.0)), tile.icon, if tile.active { t.accent_text } else { t.text });
+    let label = ui.painter().layout(tile.label.to_owned(), egui::FontId::proportional(13.0), t.text, size.x - 8.0);
+    let label_top = rect.top() + LABEL_TOP;
     ui.painter().with_clip_rect(rect.shrink(2.0)).galley(pos2(rect.center().x - label.size().x * 0.5, label_top), label, t.text);
     response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tile.label).clicked()
 }
@@ -571,7 +679,7 @@ mod tests {
                 screen,
                 0.0,
                 0.0,
-                StudioOptions::default(),
+                StudioOptions { toolbar_dock: ToolbarDock::Right, ..Default::default() },
                 false,
                 &view,
                 &crate::theme::Theme::DEFAULT.tokens(),
@@ -630,7 +738,7 @@ mod tests {
     #[test]
     fn the_face_morphs_in_one_foreground_area_and_motion_preferences_settle_it_immediately() {
         let ctx = Context::default();
-        let layout = CaseLayout::new(SCREEN, 0.0, 0.0, rack::fresh().len(), false).unwrap();
+        let layout = CaseLayout::new(SCREEN, 0.0, 0.0, rack::fresh().len(), ToolbarDock::Right, true).unwrap();
         for _ in 0..3 {
             assert_eq!(frame(&ctx, true, vec![]).1.case, Some(layout.launcher()));
         }
@@ -664,15 +772,15 @@ mod tests {
     }
     #[test]
     fn left_handed_case_and_popover_mirror_inside_view() {
-        let right = CaseLayout::new(SCREEN, 0.0, 0.0, rack::fresh().len(), false).unwrap();
-        let left = CaseLayout::new(SCREEN, 0.0, 0.0, rack::fresh().len(), true).unwrap();
+        let right = CaseLayout::new(SCREEN, 0.0, 0.0, rack::fresh().len(), ToolbarDock::Right, true).unwrap();
+        let left = CaseLayout::new(SCREEN, 0.0, 0.0, rack::fresh().len(), ToolbarDock::Left, true).unwrap();
         assert!((left.body().left() - (SCREEN.width() - right.body().right())).abs() < 0.01);
         assert!((left.launcher().left() - (SCREEN.width() - right.launcher().right())).abs() < 0.01);
         assert!(left.popover(370.0).left() > left.body().right());
         assert!(SCREEN.contains_rect(left.popover(370.0)));
         for size in [vec2(320.0, 568.0), vec2(568.0, 242.0), vec2(460.0, 162.0)] {
             let view = Rect::from_min_size(pos2(10.0, 15.0), size);
-            let layout = CaseLayout::new(view, 8.0, 6.0, rack::fresh().len(), true).unwrap();
+            let layout = CaseLayout::new(view, 8.0, 6.0, rack::fresh().len(), ToolbarDock::Left, true).unwrap();
             assert!(view.contains_rect(layout.launcher()));
             assert!(view.contains_rect(layout.body()));
             assert!(view.contains_rect(layout.popover(370.0)));
@@ -688,7 +796,8 @@ mod tests {
             (vec2(1280.0, 720.0), RackLayout::Sleeve),
         ] {
             let view = Rect::from_min_size(pos2(10.0, 15.0), size);
-            let layout = CaseLayout::new(view, 8.0, 6.0, rack::fresh().len(), false).unwrap();
+            let edge = if expected == RackLayout::Tray { ToolbarDock::Bottom } else { ToolbarDock::Right };
+            let layout = CaseLayout::new(view, 8.0, 6.0, rack::fresh().len(), edge, true).unwrap();
             assert!(layout.can_expand(), "the case expands at {size:?}");
             assert!(layout.rack == expected, "the case adapts to {size:?}");
             assert!(layout.rack_extent >= TARGET);

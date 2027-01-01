@@ -74,13 +74,13 @@ fn more_lists_deleted_entries_from_multiple_notebooks_while_viewing_recents() {
 
     click_button(&mut h, "Recents (0)");
     click_button(&mut h, "More...");
-    h.query_all_by_label("Deleted pages").find(|node| node.rect().min.x > 300.0).expect("Deleted pages menu item").click();
+    h.query_all_by_label("Trash").find(|node| node.rect().min.x > 300.0).expect("Deleted pages menu item").click();
     h.run_steps(4);
     assert_eq!(h.query_all_by_label("Field Notebook").count(), 1);
     assert_eq!(h.query_all_by_label("Research Notebook").count(), 1);
     click_button(&mut h, "Close");
     click_button(&mut h, "Observations (0)");
-    click_button(&mut h, "Deleted pages");
+    click_button(&mut h, "Trash");
 
     let draft = h.get_by_label("Field Draft").rect();
     let restore = h
@@ -111,7 +111,7 @@ fn compact_drawer_can_restore_from_favourites_after_cancelling_permanent_delete(
     let favourites = h.get_by_label("Favourites (0)").rect().center();
     pointer_click(&mut h, favourites);
     click_button(&mut h, "Notebooks");
-    let deleted = h.get_by_label("Deleted pages").rect();
+    let deleted = h.get_by_label("Trash").rect();
     assert!(deleted.height() >= 44.0);
     pointer_click(&mut h, deleted.center());
 
@@ -150,6 +150,29 @@ fn canvas_more_can_restore_a_page_in_another_open_notebook() {
     let deleted = h.get_by_label("Deleted pages").rect().center();
     pointer_click(&mut h, deleted);
     assert_eq!(h.query_all_by_label("Field Draft").count(), 1);
+    click_button(&mut h, "Restore");
+    assert_restored(&h, &page, &id);
+}
+
+#[test]
+fn notebook_trash_survives_restart_and_restores_the_only_notebook_with_its_deleted_pages() {
+    let temp = TempDir::new("library-trash-empty");
+    let mut first = session(&temp);
+    let (page, id) = deleted_page(&mut first, "Travel", "Plans", "Route");
+    run(&mut first, "notebook.trash", &[("path", "travel")]);
+    drop(first);
+    let mut h = library(session(&temp), 390.0);
+    click_button(&mut h, "Notebooks");
+    let trash = h.get_by_label("Trash").rect().center();
+    pointer_click(&mut h, trash);
+    let _ = h.get_by_label("Deleted notebooks");
+    let _ = h.get_by_label("Travel");
+    click_button(&mut h, "Delete permanently");
+    assert!(h.query_all_by_label_contains("its backups and its deleted pages").next().is_some());
+    click_button(&mut h, "Cancel");
+    click_button(&mut h, "Restore");
+    let _ = h.get_by_label("Route");
+    assert!(!page.exists(), "recycled pages are still in the restored notebook's bin");
     click_button(&mut h, "Restore");
     assert_restored(&h, &page, &id);
 }

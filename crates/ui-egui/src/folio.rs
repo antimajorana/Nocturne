@@ -7,18 +7,22 @@ use crate::{
 use egui::{Context, Id, Ui};
 use nocturne_engine::ToolbarDock;
 use nocturne_engine::folio::{Corner, FolioOptions, Paper, WorkspaceLayout};
+use nocturne_model::PaperColor;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 #[derive(Default)]
 pub(super) struct State {
     pub options: FolioOptions,
+    pub default_paper: Option<PaperColor>,
+    paper_draft: PaperDraft,
     pub active_layout: Option<WorkspaceLayout>,
     pub sync_failure: Option<String>,
     pub pending_before_sync: bool,
     section: Option<Section>,
     query: String,
     profile: Option<WorkspaceLayout>,
+    layout_item: LayoutItem,
     writing_until: Option<Instant>,
     quiet_until: Option<Instant>,
     zoom: Option<ZoomTransition>,
@@ -30,10 +34,28 @@ struct ZoomTransition {
     started: Option<f64>,
 }
 
+/// Keep the last swatch while the user compares it to the theme.
+#[derive(Default)]
+struct PaperDraft {
+    follow_theme: bool,
+    custom: Option<PaperColor>,
+}
+
+impl PaperDraft {
+    fn colour(&self) -> Option<PaperColor> {
+        self.custom.filter(|_| !self.follow_theme)
+    }
+}
+
 impl State {
     pub fn load(settings: &nocturne_store::Settings) -> Self {
-        Self { options: FolioOptions::load(settings), ..Self::default() }
+        Self { options: FolioOptions::load(settings), default_paper: nocturne_engine::folio::default_paper(settings), ..Self::default() }
     }
+    pub(super) fn publish_paper(&self, data: &mut egui::util::IdTypeMap, settings_open: bool) {
+        let colour = if settings_open && self.section == Some(Section::DefaultPaper) { self.paper_draft.colour() } else { self.default_paper };
+        data.insert_temp(Id::new("folio-default-paper"), colour);
+    }
+
     pub fn hide_tools(&mut self, ctx: &Context, enabled: bool, writing: bool) -> bool {
         const DELAY: Duration = Duration::from_millis(650);
         let now = Instant::now();
@@ -100,6 +122,16 @@ impl State {
     }
 }
 
+pub(super) fn saved_paper(dir: &Path) -> Option<PaperColor> {
+    nocturne_store::page::appearance(dir).ok().and_then(|(_, c)| c.as_deref().and_then(PaperColor::parse))
+}
+
+/// Resolve at paint time only. Neither an inherited colour nor a live
+/// preference preview belongs in the page metadata or thumbnail cache.
+pub(crate) fn paper_colour(ctx: &Context, page: Option<PaperColor>) -> Option<PaperColor> {
+    page.or_else(|| ctx.data(|d| d.get_temp::<Option<PaperColor>>(Id::new("folio-default-paper"))).flatten())
+}
+
 pub(crate) fn options(ctx: &Context) -> FolioOptions {
     ctx.data(|d| d.get_temp(Id::new("folio-options"))).unwrap_or_default()
 }
@@ -144,19 +176,37 @@ fn layout_label(layout: WorkspaceLayout) -> &'static str {
     }
 }
 
-fn preview(ui: &mut Ui, draft: FolioOptions, dock: Option<ToolbarDock>, left_handed: bool, t: &crate::theme::Tokens) {
-    let (page, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 92.0), egui::Sense::hover());
-    let paper = crate::pictures::printout_sample(t, draft.paper);
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash, Debug)]
+enum LayoutItem {
+    #[default]
+    Pens,
+    Header,
+    Map,
+}
+
+impl LayoutItem {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Pens => tl_id!("ui.folio.pen_dock"),
+            Self::Header => tl_id!("ui.folio.header"),
+            Self::Map => tl_id!("ui.minimap"),
+        }
+    }
+}
+
+fn preview(ui: &mut Ui, paper: egui::Color32, draft: FolioOptions, dock: ToolbarDock, t: &crate::theme::Tokens, item: Option<&mut LayoutItem>) {
+    let interactive = item.is_some();
+    let (page, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), if interactive { 154. } else { 92. }), egui::Sense::hover());
     let p = ui.painter_at(page);
     p.rect(page, 8, paper, (1.0, t.border), egui::StrokeKind::Inside);
-    let inner = page.shrink(8.0);
+    let inner = page.shrink(if interactive { 19. } else { 8. });
     let header = anchor(draft.header);
     let map = anchor(draft.map);
     use crate::icons::{self, Icon};
     use egui::{Color32, Rect, Vec2, vec2};
     let actions = [
         (true, Icon::PageStack),
-        (true, Icon::Plus),
+        (true, Icon::AddPage),
         (true, Icon::Search),
         (draft.quick_undo, Icon::Undo),
         (draft.quick_redo, Icon::Redo),
@@ -164,10 +214,19 @@ fn preview(ui: &mut Ui, draft: FolioOptions, dock: Option<ToolbarDock>, left_han
         (draft.quick_settings, Icon::Settings),
     ];
     let count = actions.iter().filter(|(visible, _)| *visible).count();
-    let header_w = (12. * count as f32 + 8.).min(inner.width() * 0.39);
+    let header_w = (12. * count as f32 + 8.).min(inner.width() * 0.35);
     let header = header.anchor_size(header.pos_in_rect(&inner), vec2(header_w, 15.0));
-    let map = map
-        .anchor_size(map.pos_in_rect(&if draft.header == draft.map { inner.shrink2(egui::vec2(0.0, 19.0)) } else { inner }), egui::vec2(28.0, 15.0));
+    // When the header and map share a corner, reserve a separate row for
+    // the map. A vertical pencil case on this edge gets the centre slot.
+    let same = draft.header == draft.map;
+    let map_area = if same && interactive {
+        inner.shrink2(vec2(if dock.is_vertical() { 56. } else { 0. }, 48.))
+    } else if same {
+        inner.shrink2(vec2(0., 19.))
+    } else {
+        inner
+    };
+    let map = map.anchor_size(map.pos_in_rect(&map_area), vec2(28.0, 15.0));
     // Give each control the same visual cues as its full-size counterpart.
     let fg = if crate::theme::contrast(paper, Color32::BLACK) > 4.5 { Color32::BLACK } else { Color32::WHITE };
     let ink = crate::theme::mix(paper, fg, 0.36);
@@ -175,6 +234,38 @@ fn preview(ui: &mut Ui, draft: FolioOptions, dock: Option<ToolbarDock>, left_han
     for (i, ratio) in [0.55, 1., 0.78].into_iter().enumerate() {
         let start = origin + vec2(0., 10. * i as f32);
         p.line_segment([start, start + vec2((inner.width() * 0.36).min(120.) * ratio, 0.)], (if i == 0 { 3. } else { 1.5 }, ink));
+    }
+    let center = match dock {
+        ToolbarDock::Top => inner.center_top() + vec2(0., 5.),
+        ToolbarDock::Bottom => inner.center_bottom() - vec2(0., 5.),
+        ToolbarDock::Left => inner.left_center() + vec2(5., 0.),
+        ToolbarDock::Right => inner.right_center() - vec2(5., 0.),
+    };
+    let pen_size = if dock.is_vertical() { vec2(10., 33.) } else { vec2(54., 10.) };
+    let pens = Rect::from_center_size(center, pen_size);
+    if let Some(selected) = item {
+        for (part, rect) in [(LayoutItem::Pens, pens), (LayoutItem::Header, header), (LayoutItem::Map, map)] {
+            let hit = Rect::from_center_size(rect.center(), rect.size().max(Vec2::splat(44.)));
+            let response = ui.interact(hit, ui.id().with(part), egui::Sense::click());
+            response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, *selected == part, part.label()));
+            if response.gained_focus() {
+                response.scroll_to_me(None);
+            }
+            if response.clicked() {
+                *selected = part;
+            }
+            if *selected == part || response.hovered() || response.has_focus() {
+                let colour = if *selected == part { t.accent_text } else { t.muted };
+                p.rect(
+                    rect.expand(5.),
+                    t.radius(9),
+                    t.surface_elevated,
+                    (if response.has_focus() { 3. } else { 1.8 }, colour),
+                    egui::StrokeKind::Inside,
+                );
+            }
+            response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(part.label());
+        }
     }
     for rect in [header, map] {
         p.rect(rect, t.radius(5), t.surface_elevated, (1.0, t.border), egui::StrokeKind::Inside);
@@ -185,32 +276,40 @@ fn preview(ui: &mut Ui, draft: FolioOptions, dock: Option<ToolbarDock>, left_han
         icons::paint(&p, Rect::from_center_size(at, Vec2::splat(pitch.min(10.))), icon, t.text);
     }
     p.rect(Rect::from_center_size(map.center(), vec2(13., 7.)), 1, t.row_selected, (1., t.accent_text), egui::StrokeKind::Inside);
-    let Some(dock) = dock else {
-        let mut center = if left_handed { inner.left_bottom() + vec2(8., -8.) } else { inner.right_bottom() - vec2(8., 8.) };
-        for rect in [header, map] {
-            if rect.expand(9.).contains(center) {
-                center.y = rect.top() - 11.;
-            }
-        }
-        p.circle(center, 8., t.surface_elevated, (1., t.border));
-        icons::paint(&p, Rect::from_center_size(center, Vec2::splat(11.)), Icon::Pen, t.text);
-        return;
-    };
-    let center = match dock {
-        ToolbarDock::Top => inner.center_top() + vec2(0., 5.),
-        ToolbarDock::Bottom => inner.center_bottom() - vec2(0., 5.),
-        ToolbarDock::Left => inner.left_center() + vec2(5., 0.),
-        ToolbarDock::Right => inner.right_center() - vec2(5., 0.),
-    };
-    let pen_size = if dock.is_vertical() { vec2(10., 33.) } else { vec2(54., 10.) };
-    p.rect(Rect::from_center_size(center, pen_size), 5, t.surface_elevated, (1., t.border), egui::StrokeKind::Inside);
+    p.rect(pens, 5, t.surface_elevated, (1., t.border), egui::StrokeKind::Inside);
     for (i, colour) in [t.text, t.accent_text, t.link].into_iter().enumerate() {
         let delta = if dock.is_vertical() { vec2(0., 9.) } else { vec2(14., 0.) };
         p.circle_filled(center + delta * (i as f32 - 1.), 2.5, colour);
     }
 }
 
-pub(super) fn search_matches(query: &str, labels: &[&str]) -> bool {
+/// Briefly tint the existing title rule on navigation. Neither the text nor the ink
+/// moves or dims, and a reload of the same page does not replay the transition.
+pub(super) fn title_rule(ctx: &Context, path: &Path, t: &crate::theme::Tokens) -> egui::Color32 {
+    let key = Id::new("folio-title-rule");
+    let page = Id::new(path);
+    let now = ctx.input(|i| i.time);
+    let opts = options(ctx);
+    let motion = !opts.reduce_motion && !opts.low_power && ctx.global_style().animation_time > 0.;
+    let start = ctx.data_mut(|d| {
+        let start = match d.get_temp::<(Id, Option<f64>)>(key) {
+            Some((previous, _)) if previous != page && motion => Some(now),
+            Some((_, start)) if motion => start.filter(|at| now - at < 0.18),
+            _ => None,
+        };
+        d.insert_temp(key, (page, start));
+        start
+    });
+    let Some(at) = start else {
+        return t.faint;
+    };
+    ctx.request_repaint();
+    #[allow(clippy::cast_possible_truncation)]
+    let remaining = (1. - (now - at) / 0.18).clamp(0., 1.) as f32;
+    t.faint.lerp_to_gamma(t.accent_text, 0.55 * remaining * remaining)
+}
+
+pub(crate) fn search_matches(query: &str, labels: &[&str]) -> bool {
     let text = labels.join(" ").to_lowercase();
     query.split_whitespace().all(|word| text.contains(&word.to_lowercase()))
 }
@@ -222,6 +321,7 @@ enum Section {
     Paper,
     Reading,
     Interface,
+    DefaultPaper,
 }
 
 impl Section {
@@ -231,6 +331,7 @@ impl Section {
             Self::Quick => tl_id!("ui.folio.quick_actions"),
             Self::Paper => tl_id!("ui.folio.paper"),
             Self::Reading => tl_id!("ui.folio.reading"),
+            Self::DefaultPaper => tl_id!("ui.paper_default"),
             Self::Interface => tl_id!("ui.folio.general_settings"),
         }
     }
@@ -310,9 +411,25 @@ fn settings_index(ui: &mut Ui, query: &mut String, page: bool, t: &crate::theme:
     row(ui, Icon::Sun, tl_id!("ui.theme"), &[], Action(ribbon::Act::OpenThemes));
     row(
         ui,
+        Icon::Page,
+        Section::DefaultPaper.title(),
+        &[tl_id!("ui.page_colour"), tl_id!("ui.paper_custom_colour"), tl_id!("ui.paper_follow_theme"), "RGB"],
+        Destination::Section(Section::DefaultPaper),
+    );
+    row(
+        ui,
         Icon::Map,
         Section::Layout.title(),
-        &[tl_id!("ui.folio.header"), tl_id!("ui.minimap"), tl_id!("ui.folio.portrait"), tl_id!("ui.folio.landscape"), tl_id!("ui.folio.split_view")],
+        &[
+            tl_id!("ui.folio.header"),
+            tl_id!("ui.minimap"),
+            tl_id!("ui.folio.portrait"),
+            tl_id!("ui.folio.landscape"),
+            tl_id!("ui.folio.split_view"),
+            tl_id!("ui.floating_pencils"),
+            tl_id!("ui.folio.pen_dock"),
+            tl_id!("ui.tool_bar_position"),
+        ],
         Destination::Section(Section::Layout),
     );
     let mut options = FolioOptions::default();
@@ -325,21 +442,7 @@ fn settings_index(ui: &mut Ui, query: &mut String, page: bool, t: &crate::theme:
         row(ui, Icon::Page, Section::Paper.title(), &paper_options().map(|(_, label)| label), Destination::Section(Section::Paper));
     }
     if page {
-        row(
-            ui,
-            Icon::Pen,
-            tl_id!("ui.tool_settings"),
-            &[
-                tl_id!("ui.floating_pencils"),
-                tl_id!("ui.folio.pen_dock"),
-                tl_id!("ui.writing_gestures"),
-                tl_id!("ui.pens_and_colours"),
-                tl_id!("ui.ocr_recognition_heading"),
-                tl_id!("ui.draw_with_finger"),
-                tl_id!("ui.hold_to_straighten"),
-            ],
-            Action(ribbon::Act::ToggleToolSettings),
-        );
+        row(ui, Icon::Pen, tl_id!("ui.tool_settings"), &crate::tool_settings::search_labels(), Action(ribbon::Act::ToggleToolSettings));
     }
     if query.trim().is_empty() {
         crate::modal::hairline(ui, t);
@@ -370,21 +473,57 @@ fn paper_options() -> [(Paper, &'static str); 4] {
     ]
 }
 
-fn layout_controls(ui: &mut Ui, draft: &mut FolioOptions, profile: &mut WorkspaceLayout, t: &crate::theme::Tokens) {
-    ui.horizontal_wrapped(|ui| {
-        for value in [WorkspaceLayout::Portrait, WorkspaceLayout::Landscape, WorkspaceLayout::Split] {
-            if crate::tool_settings::choice(ui, layout_label(value), *profile == value, t) {
-                *profile = value;
+fn layout_profiles(ui: &mut Ui, profile: &mut WorkspaceLayout, t: &crate::theme::Tokens) {
+    let profiles = [WorkspaceLayout::Portrait, WorkspaceLayout::Landscape, WorkspaceLayout::Split];
+    let count = if ui.available_width() >= 244. { 3 } else { 1 };
+    for row in profiles.chunks(count) {
+        ui.columns(count, |cells| {
+            for (cell, &value) in cells.iter_mut().zip(row) {
+                let w = cell.available_width();
+                if crate::tool_settings::sized_choice(cell, layout_label(value), *profile == value, Some(w), t) {
+                    *profile = value;
+                }
             }
-        }
+        });
+    }
+    ui.add_space(6.);
+}
+
+fn layout_controls(ui: &mut Ui, draft: &mut FolioOptions, profile: WorkspaceLayout, item: LayoutItem, base: ToolbarDock, t: &crate::theme::Tokens) {
+    let resolved = draft.resolved(profile);
+    let selected = draft.placement_mut(profile);
+    ui.columns(2, |columns| {
+        let w = columns[0].available_width();
+        let position = match item {
+            LayoutItem::Pens => crate::tool_settings::edge_label(selected.pens.map(ToolbarDock::from).unwrap_or(base)),
+            LayoutItem::Header => corner_label(resolved.header),
+            LayoutItem::Map => corner_label(resolved.map),
+        };
+        let caption = format!("{} · {position}", item.label());
+        columns[0].add_sized(egui::vec2(w, 44.), egui::Label::new(egui::RichText::new(caption).color(t.strong).strong().size(14.)).wrap());
+        columns[1].allocate_ui_with_layout(egui::vec2(w, 44.), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if touch_button(ui, tl_id!("ui.folio.reset"), ButtonKind::Secondary, true, t).clicked() {
+                *selected = Default::default();
+            }
+        });
     });
-    let resolved = draft.resolved(*profile);
-    let selected = draft.placement_mut(*profile);
-    for (title, option, current) in
-        [(tl_id!("ui.folio.header"), &mut selected.header, resolved.header), (tl_id!("ui.minimap"), &mut selected.map, resolved.map)]
-    {
-        ui.add_space(6.);
-        ui.strong(title);
+    ui.add_space(4.);
+    if item == LayoutItem::Pens {
+        let edge = selected.pens.map(ToolbarDock::from).unwrap_or(base);
+        let edges = [ToolbarDock::Top, ToolbarDock::Bottom, ToolbarDock::Left, ToolbarDock::Right];
+        let columns = if ui.available_width() >= 280. { 4 } else { 2 };
+        for row in edges.chunks(columns) {
+            ui.columns(columns, |cells| {
+                for (cell, &choice) in cells.iter_mut().zip(row) {
+                    let width = cell.available_width();
+                    if crate::tool_settings::sized_choice(cell, crate::tool_settings::edge_label(choice), edge == choice, Some(width), t) {
+                        selected.pens = Some(choice.into());
+                    }
+                }
+            });
+        }
+    } else {
+        let (option, current) = if item == LayoutItem::Header { (&mut selected.header, resolved.header) } else { (&mut selected.map, resolved.map) };
         let columns = if ui.available_width() >= 400. { 4 } else { 2 };
         let corners = [Corner::TopLeft, Corner::TopRight, Corner::BottomLeft, Corner::BottomRight];
         for pair in corners.chunks(columns) {
@@ -398,10 +537,6 @@ fn layout_controls(ui: &mut Ui, draft: &mut FolioOptions, profile: &mut Workspac
             });
         }
     }
-    if touch_button(ui, tl_id!("ui.folio.reset"), ButtonKind::Secondary, true, t).clicked() {
-        selected.header = None;
-        selected.map = None;
-    }
 }
 
 fn group_heading(ui: &mut Ui, section: Section, t: &crate::theme::Tokens) {
@@ -409,6 +544,10 @@ fn group_heading(ui: &mut Ui, section: Section, t: &crate::theme::Tokens) {
     crate::modal::hairline(ui, t);
     ui.add_space(6.);
     ui.label(egui::RichText::new(section.title()).color(t.strong).strong().size(14.5));
+}
+
+fn reset_paper_picker(ctx: &Context) {
+    ctx.data_mut(|d| d.remove::<(nocturne_ink::Rgb, String)>(Id::unique("folio-paper-picker").with("hex-state")));
 }
 
 impl NocturneApp {
@@ -420,6 +559,74 @@ impl NocturneApp {
             return true;
         }
         false
+    }
+
+    fn default_paper_settings(&mut self, ctx: &Context) -> bool {
+        let t = self.tokens;
+        let profile = layout(ctx);
+        let options = self.folio.options.resolved(profile);
+        let dock = options.placement(profile).pens.map(Into::into).unwrap_or_else(|| self.base_pencil_edge());
+        let draft = &mut self.folio.paper_draft;
+        let valid = std::cell::Cell::new(true);
+        let response =
+            Modal::new("default-paper", Section::DefaultPaper.title()).closable(false).width(416.).max_height_fraction(0.94).show_with_footer(
+                ctx,
+                &t,
+                |ui| {
+                    ctx.memory_mut(|m| m.set_modal_layer(ui.layer_id()));
+                    ui.spacing_mut().interact_size.y = crate::tablet_chrome::STUDIO_TARGET;
+                    ui.label(egui::RichText::new(tl_id!("ui.paper_default_hint")).size(14.).color(t.text));
+                    ui.add_space(6.);
+                    ui.columns(2, |cols| {
+                        for (col, (label, inherit)) in
+                            cols.iter_mut().zip([(tl_id!("ui.paper_follow_theme"), true), (tl_id!("ui.paper_custom_colour"), false)])
+                        {
+                            let same = draft.follow_theme == inherit;
+                            let width = col.available_width();
+                            if crate::tool_settings::sized_choice(col, label, same, Some(width), &t) && !same {
+                                draft.follow_theme = inherit;
+                                reset_paper_picker(ctx);
+                            }
+                        }
+                    });
+                    ui.add_space(6.);
+                    let colour = crate::theme::page_wash(&t, draft.colour());
+                    if draft.follow_theme || ui.ctx().content_rect().height() >= 710. {
+                        preview(ui, colour, options, dock, &t, None);
+                        ui.add_space(6.);
+                    }
+                    if !draft.follow_theme {
+                        let current = nocturne_ink::Rgb(colour.r(), colour.g(), colour.b());
+                        let (changed, ok) = crate::ink_color::show_rgb_picker_checked(ui, Id::unique("folio-paper-picker"), current, &t);
+                        valid.set(ok);
+                        if let Some(c) = changed {
+                            draft.custom = Some(PaperColor::Rgb(c.0, c.1, c.2));
+                        }
+                        if !ok {
+                            ui.colored_label(t.warn, tl_id!("ui.paper_invalid_hex"));
+                        }
+                    }
+                },
+                |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        let cancel = touch_button(ui, tl_id!("ui.cancel"), ButtonKind::Secondary, true, &t).clicked();
+                        let save = touch_button(ui, tl_id!("ui.save"), ButtonKind::Primary, valid.get(), &t).clicked();
+                        (cancel, save)
+                    })
+                    .inner
+                },
+            );
+        let (_, (cancel, save)) = response.inner;
+        if cancel || response.closed || response.backdrop_clicked {
+            self.folio.section = None;
+        } else if save && valid.get() {
+            let colour = draft.colour().map_or_else(|| "theme".to_owned(), PaperColor::id);
+            if self.run("ui.default_paper", &super::params(&[("colour", &colour)])).is_some() {
+                self.folio.default_paper = self.folio.paper_draft.colour();
+                return false;
+            }
+        }
+        true
     }
 
     fn interface_settings(&mut self, ctx: &Context) -> bool {
@@ -458,10 +665,27 @@ impl NocturneApp {
         true
     }
 
+    pub(super) fn open_pencil_placement(&mut self) {
+        self.open_canvas_settings();
+        self.folio.section = Some(Section::Layout);
+    }
+
+    pub(super) fn base_pencil_edge(&self) -> ToolbarDock {
+        let options = self.session.studio_options();
+        if self.session.has_docked_tools() {
+            options.toolbar_dock
+        } else if options.left_handed {
+            ToolbarDock::Left
+        } else {
+            ToolbarDock::Right
+        }
+    }
+
     pub(super) fn open_canvas_settings(&mut self) {
         self.folio.section = None;
         self.folio.query.clear();
         self.folio.profile = None;
+        self.folio.layout_item = LayoutItem::Pens;
         self.dialog = Some(Dialog::CanvasSettings(self.folio.options));
     }
 
@@ -478,21 +702,34 @@ impl NocturneApp {
             return match response.inner {
                 None => true,
                 Some(Destination::Section(section)) => {
+                    if section == Section::DefaultPaper {
+                        let base = self.tokens.editor;
+                        self.folio.paper_draft = PaperDraft {
+                            follow_theme: self.folio.default_paper.is_none(),
+                            custom: self.folio.default_paper.or(Some(PaperColor::Rgb(base.r(), base.g(), base.b()))),
+                        };
+                        reset_paper_picker(ctx);
+                    }
                     self.folio.section = Some(section);
                     true
                 }
                 Some(Destination::Action(action)) => {
+                    if matches!(action, ribbon::Act::ToggleToolSettings) {
+                        crate::tool_settings::open_search_result(ctx, &self.folio.query);
+                    }
                     self.ribbon_act(action);
                     false
                 }
             };
         };
+        if section == Section::DefaultPaper {
+            return self.default_paper_settings(ctx);
+        }
         if section == Section::Interface {
             return self.interface_settings(ctx);
         }
         let mut profile = self.folio.profile.unwrap_or_else(|| layout(ctx));
-        let studio = self.session.studio_options();
-        let base_dock = self.session.has_docked_tools().then_some(studio.toolbar_dock);
+        let base_dock = self.base_pencil_edge();
         let response =
             Modal::new(("canvas-preferences", section), section.title()).width(470.).closable(false).max_height_fraction(0.94).show_with_footer(
                 ctx,
@@ -500,19 +737,29 @@ impl NocturneApp {
                 |ui| {
                     ctx.memory_mut(|m| m.set_modal_layer(ui.layer_id()));
                     ui.spacing_mut().item_spacing = egui::vec2(4., 2.);
+                    if section == Section::Layout {
+                        layout_profiles(ui, &mut profile, &t);
+                        ui.label(egui::RichText::new(tl_id!("ui.layout_hint")).color(t.muted).size(13.5));
+                        ui.add_space(6.);
+                    }
                     if section != Section::Reading {
-                        let dock = draft.placement(profile).pens.map(Into::into).or(base_dock);
-                        preview(ui, draft.resolved(profile), dock, studio.left_handed, &t);
+                        let dock = draft.placement(profile).pens.map(Into::into).unwrap_or(base_dock);
+                        let fill = if section == Section::Paper {
+                            crate::pictures::printout_sample(&t, draft.paper)
+                        } else {
+                            crate::theme::page_wash(&t, self.folio.default_paper)
+                        };
+                        preview(ui, fill, draft.resolved(profile), dock, &t, (section == Section::Layout).then_some(&mut self.folio.layout_item));
                         ui.add_space(8.);
                     }
                     if section == Section::Layout {
-                        layout_controls(ui, draft, &mut profile, &t);
+                        layout_controls(ui, draft, profile, self.folio.layout_item, base_dock, &t);
                     }
-                    if matches!(section, Section::Layout | Section::Quick) {
+                    if section == Section::Quick || (section == Section::Layout && self.folio.layout_item == LayoutItem::Header) {
                         if section == Section::Layout {
                             group_heading(ui, Section::Quick, &t);
                         }
-                        let columns = if ui.available_width() >= 360. { 2 } else { 1 };
+                        let columns = if ui.available_width() >= 288. { 2 } else { 1 };
                         for row in Section::Quick.switches(draft).chunks_mut(columns) {
                             ui.columns(columns, |cols| {
                                 for (col, (label, field)) in cols.iter_mut().zip(row) {
@@ -522,7 +769,7 @@ impl NocturneApp {
                                 }
                             });
                         }
-                    } else {
+                    } else if section != Section::Layout {
                         if section == Section::Reading {
                             for (label, field) in section.switches(draft) {
                                 if crate::tool_settings::switch(ui, label, *field, &t).clicked() {
@@ -620,7 +867,7 @@ impl NocturneApp {
                         image_revision: 0,
                         title: String::new(),
                         paper: None,
-                        page_colour: None,
+                        page_colour: saved_paper(dir),
                         aspect,
                         lines: Vec::new(),
                         strokes,
@@ -659,6 +906,7 @@ impl NocturneApp {
                         ui.label(text);
                         if let Some(thumb) = thumb {
                             let (clip, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 158.0), egui::Sense::hover());
+                            let t = crate::theme::paper_tokens(&t, paper_colour(ctx, thumb.page_colour));
                             ui.painter().rect_filled(clip, 8.0, t.editor);
                             crate::library_thumbs::paint_thumb_strokes(&ui.painter_at(clip), clip.shrink(5.0), thumb, t.theme.mode.is_dark());
                         }
@@ -841,7 +1089,7 @@ mod tests {
         for corner in [Corner::TopLeft, Corner::TopRight, Corner::BottomLeft, Corner::BottomRight] {
             let pivot = anchor(corner);
             let header = pivot.anchor_size(pivot.pos_in_rect(&room.shrink(12.)), vec2(282., 48.));
-            let free = crate::minimap::clear_controls(room, Some(header), Some(pen), corner);
+            let free = crate::minimap::clear_controls(room, Some(header), Some(pen), corner, false);
             let chip = pivot.anchor_size(pivot.pos_in_rect(&free.shrink(12.)), vec2(94., 44.));
             assert!(room.contains_rect(chip) && !chip.intersects(header) && !chip.intersects(pen), "{corner:?}");
         }
@@ -1035,6 +1283,58 @@ mod tests {
     }
 
     #[test]
+    fn search_opens_the_matching_tool_group_and_clears_the_previous_group() {
+        use egui_kittest::kittest::Queryable;
+        let (_tmp, app, _) = app("folio-tools-search");
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(vec2(840., 740.))
+            .with_accessibility_check(false)
+            .build_ui_state(|ui, app: &mut NocturneApp| app.show(ui), app);
+        for (query, expected) in
+            [("left-handed", "Left-handed layout"), ("pencil case tools", "Move Eraser earlier"), ("draw with finger", "Draw with finger")]
+        {
+            h.state_mut().open_canvas_settings();
+            h.run_steps(4);
+            h.get_by_label("Search settings").click();
+            h.run_steps(3);
+            h.input_mut().events.push(egui::Event::Text(query.into()));
+            h.run_steps(4);
+            h.get_by_label("Tool settings").click();
+            h.run_steps(6);
+            assert!(h.query_by_label(expected).is_some(), "{query} should lead to {expected}");
+            if query == "draw with finger" {
+                assert!(h.query_by_label("Move Eraser earlier").is_none());
+            }
+            h.key_press(egui::Key::Escape);
+            h.run_steps(4);
+        }
+    }
+
+    #[test]
+    fn title_transition_respects_motion_preferences_and_does_not_repeat_on_a_reload() {
+        let ctx = egui::Context::default();
+        let t = crate::theme::Theme::DEFAULT.tokens();
+        let sample = |path: &str, time| {
+            let mut rule = t.faint;
+            ctx.run_ui(egui::RawInput { time: Some(time), ..Default::default() }, |ui| {
+                rule = title_rule(ui.ctx(), Path::new(path), &t);
+            })
+            .textures_delta
+            .clear();
+            rule
+        };
+        assert_eq!(sample("one", 0.), t.faint);
+        assert_ne!(sample("two", 1.), t.faint);
+        assert_eq!(sample("two", 1.3), t.faint);
+        assert_eq!(sample("two", 1.4), t.faint);
+        for (reduce_motion, low_power, start) in [(true, false, 2.), (false, true, 4.)] {
+            ctx.data_mut(|d| d.insert_temp(Id::new("folio-options"), FolioOptions { reduce_motion, low_power, ..Default::default() }));
+            assert_eq!(sample("one", start), t.faint);
+            assert_eq!(sample("two", start + 1.), t.faint);
+        }
+    }
+
+    #[test]
     fn settings_search_reaches_floating_pencils_by_keyboard() {
         use egui_kittest::kittest::Queryable;
         let (_tmp, mut app, _) = app("folio-keyboard");
@@ -1048,16 +1348,18 @@ mod tests {
         h.run_steps(3);
         h.input_mut().events.push(egui::Event::Text("floating".into()));
         h.run_steps(4);
-        h.get_by_label("Tool settings").focus();
+        h.get_by_label("Workspace layout").focus();
         h.run_steps(3);
         h.key_press(egui::Key::Enter);
         h.run_steps(6);
-        assert!(h.state().tool_settings_open);
+        assert_eq!(h.state().folio.section, Some(Section::Layout));
         assert!(h.query_by_label("Library view").is_none());
-        assert!(h.get_by_label("Floating").rect().height() >= 44.);
+        for edge in ["Top", "Bottom", "Left", "Right"] {
+            assert!(h.get_by_label(edge).rect().height() >= 44.);
+        }
         h.key_press(egui::Key::Escape);
         h.run_steps(3);
-        assert!(!h.state().tool_settings_open);
+        assert_ne!(h.state().folio.section, Some(Section::Layout));
     }
 
     #[test]

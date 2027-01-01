@@ -1,6 +1,9 @@
 //! Pointer and persistence checks for the Studio library using the real app and notebook store.
 
-use egui::{Event, Key, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton, Pos2, TouchDeviceId, TouchId, TouchPhase, accesskit::Role, vec2};
+use egui::{
+    Color32, Event, Key, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton, Pos2, Shape, TouchDeviceId, TouchId, TouchPhase,
+    accesskit::Role, pos2, vec2,
+};
 use egui_kittest::{Harness, kittest::Queryable};
 use nocturne_engine::{LibraryView, Output, Params, Session};
 use nocturne_store::{Settings, testing::TempDir};
@@ -67,6 +70,152 @@ fn pointer_click(h: &mut Harness<'_, NocturneApp>, pos: Pos2, button: PointerBut
         h.step();
     }
     h.run_steps(4);
+}
+
+fn press_touch(h: &mut Harness<'_, NocturneApp>, pos: Pos2) {
+    let touch = Event::Touch { device_id: TouchDeviceId(1), id: TouchId(1), phase: TouchPhase::Start, pos, force: None };
+    let button = Event::PointerButton { pos, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE };
+    h.input_mut().events.extend([Event::PointerMoved(pos), touch, button]);
+    h.step();
+}
+
+fn release_touch(h: &mut Harness<'_, NocturneApp>, pos: Pos2) {
+    let touch = Event::Touch { device_id: TouchDeviceId(1), id: TouchId(1), phase: TouchPhase::End, pos, force: None };
+    let button = Event::PointerButton { pos, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE };
+    h.input_mut().events.extend([touch, button, Event::PointerGone]);
+    h.run_steps(4);
+}
+
+fn hold_touch(h: &mut Harness<'_, NocturneApp>, pos: Pos2) {
+    h.input_mut().time = Some(2.0);
+    press_touch(h, pos);
+    h.input_mut().time = Some(2.9);
+    h.run_steps(4);
+}
+
+fn page_title_at(h: &Harness<'_, NocturneApp>) -> Pos2 {
+    let card = h.get_by_label("Field Survey").rect();
+    let actions = h.get_by_label("Page actions for Field Survey").rect();
+    let point = pos2(card.left() + 16.0, actions.top() + 16.0);
+    assert!(card.contains(point) && !actions.contains(point));
+    point
+}
+
+#[test]
+fn a_single_touch_on_the_page_card_title_opens_the_page() {
+    for width in [390.0, 1180.0] {
+        let temp = TempDir::new("library-tap-title");
+        let mut session = start_session(&temp);
+        populate(&mut session);
+        let mut h = library(NocturneApp::new(session), width);
+        let pos = page_title_at(&h);
+        press_touch(&mut h, pos);
+        release_touch(&mut h, pos);
+        assert_eq!(h.state().title(), Some("Field Survey"), "tap the caption at {width} points");
+    }
+}
+
+#[test]
+fn the_title_selects_the_page_and_its_ellipsis_still_opens_rename() {
+    let temp = TempDir::new("library-title-select-and-rename");
+    let mut session = start_session(&temp);
+    let (page, _) = populate(&mut session);
+    let mut h = library(NocturneApp::new(session), 390.0);
+    h.get_by_label("Select pages").click();
+    h.run_steps(4);
+
+    let pos = page_title_at(&h);
+    press_touch(&mut h, pos);
+    release_touch(&mut h, pos);
+    assert_eq!(h.state().title(), None);
+    assert!(h.query_by_label("Move to section").is_some());
+
+    let actions = h.get_by_label("Page actions for Field Survey").rect().center();
+    press_touch(&mut h, actions);
+    release_touch(&mut h, actions);
+    assert_eq!(h.state().title(), None);
+    assert!(h.query_by_label("Move to section").is_some());
+    h.get_by_label("Rename").click();
+    h.run_steps(4);
+    let name = h.query_all_by_role(Role::TextInput).last().expect("rename field");
+    assert_eq!(name.value().as_deref(), Some("Field Survey"));
+    name.set_text_value_accesskit("Renamed survey");
+    h.run_steps(4);
+    h.query_all_by_label("Rename").last().expect("confirm rename").click();
+    h.run_steps(4);
+    assert_eq!(nocturne_store::tree::read_node(&page).expect("renamed page").title, "Renamed survey");
+    assert_eq!(h.state().title(), None);
+}
+
+#[test]
+fn accessible_page_card_activation_opens_the_page() {
+    let temp = TempDir::new("library-accessible-open");
+    let mut session = start_session(&temp);
+    populate(&mut session);
+    let mut h = library(NocturneApp::new(session), 390.0);
+    h.get_by_label("Field Survey").click_accesskit();
+    h.run_steps(4);
+    assert_eq!(h.state().title(), Some("Field Survey"));
+}
+
+#[test]
+fn the_device_paper_colour_tints_inherited_thumbnails_and_touch_previews_only() {
+    use nocturne_ui_egui::theme::Theme;
+
+    let temp = TempDir::new("library-paper-colour");
+    let mut session = start_session(&temp);
+    let (inherited, _) = populate(&mut session);
+    let section = inherited.parent().expect("section").to_string_lossy();
+    let explicit = path_command(&mut session, "node.create", &[("parent", &section), ("kind", "page"), ("title", "Explicit paper")]);
+    nocturne_store::page::set_appearance(&explicit, None, Some("#F8DCAF")).expect("explicit paper");
+    drop(session);
+
+    let fill_at = |h: &Harness<'_, NocturneApp>, point: Pos2| {
+        h.output()
+            .shapes
+            .iter()
+            .rev()
+            .find_map(|clipped| match &clipped.shape {
+                Shape::Rect(shape) if shape.fill != Color32::TRANSPARENT && shape.rect.contains(point) && clipped.clip_rect.contains(point) => {
+                    Some(shape.fill)
+                }
+                _ => None,
+            })
+            .expect("a painted fill")
+    };
+
+    let theme = Theme::DEFAULT;
+    let default_paper = Color32::from_rgb(23, 45, 79);
+    let explicit_paper = Color32::from_rgb(248, 220, 175);
+    let mut previous_background = None;
+    for (setting, expected) in [("#172D4F", default_paper), ("theme", theme.tokens().editor)] {
+        let mut session = start_session(&temp);
+        session.run("ui.default_paper", &Params::from([("colour".into(), setting.into())])).expect("set device paper");
+        let mut app = NocturneApp::new(session);
+        app.set_theme(theme);
+        let mut h = library(app, 1200.0);
+        let card = h.get_by_label("Field Survey").rect();
+        assert_eq!(fill_at(&h, card.center()), expected);
+        assert_eq!(fill_at(&h, h.get_by_label("Explicit paper").rect().center()), explicit_paper);
+        let background = fill_at(&h, pos2(card.left() + 5.0, card.center().y));
+        if let Some(previous) = previous_background.replace(background) {
+            assert_eq!(background, previous, "device paper must not tint the card background");
+        }
+
+        if setting != "theme" {
+            hold_touch(&mut h, card.center());
+            assert!(h.query_by_label("Move page").is_some());
+            assert!(
+                h.output().shapes.iter().any(|clipped| matches!(
+                    &clipped.shape,
+                    Shape::Rect(shape) if shape.fill == default_paper && shape.rect.left() >= card.right() && shape.rect.width() > card.width()
+                        && clipped.clip_rect.contains(shape.rect.center())
+                )),
+                "the long-press preview should use the device paper colour"
+            );
+        }
+    }
+    assert_eq!(nocturne_store::page::appearance(&inherited).expect("page appearance").1, None);
 }
 
 #[test]
@@ -211,6 +360,9 @@ fn tab_and_shift_tab_scroll_through_page_cards() {
     let preceding = h.get_by_label("Survey 04");
     assert!(preceding.is_focused());
     assert!(preceding.rect().top() >= 0.0 && preceding.rect().bottom() <= 720.0);
+    h.key_press(Key::Enter);
+    h.run_steps(4);
+    assert_eq!(h.state().title(), Some("Survey 04"));
 }
 
 #[test]
@@ -221,17 +373,9 @@ fn a_stationary_touch_opens_the_page_menu_and_lifting_keeps_it_open() {
     let mut h = library(NocturneApp::new(session), 390.0);
     let body = h.get_by_label("Field Survey").rect();
     let pos = Pos2::new(body.center().x, body.min.y + 55.0);
-    let touch = |phase| Event::Touch { device_id: TouchDeviceId(1), id: TouchId(1), phase, pos, force: None };
-    let button = |pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
-
-    h.input_mut().time = Some(2.0);
-    h.input_mut().events.extend([Event::PointerMoved(pos), touch(TouchPhase::Start), button(true)]);
-    h.step();
-    h.input_mut().time = Some(2.9);
-    h.run_steps(4);
+    hold_touch(&mut h, pos);
     assert_eq!(h.query_all_by_label("Move page").count(), 1);
-    h.input_mut().events.extend([touch(TouchPhase::End), button(false), Event::PointerGone]);
-    h.run_steps(4);
+    release_touch(&mut h, pos);
     assert_eq!(h.query_all_by_label("Move page").count(), 1);
 
     h.input_mut().events.push(Event::Key { key: Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE });

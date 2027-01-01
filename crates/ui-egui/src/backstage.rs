@@ -32,7 +32,8 @@ pub enum Act {
     OpenRecent(std::path::PathBuf),
     /// Forget a notebook in the known notebooks list without touching its files.
     RemoveRecent(std::path::PathBuf),
-    /// Ask for confirmation before deleting a notebook from disk.
+    Trash,
+    /// Ask for confirmation before moving a library notebook to Trash.
     DeleteRecent(std::path::PathBuf, String),
     SetTelemetryLevel(String),
     SetUiLanguage(String),
@@ -338,9 +339,14 @@ fn open_page(ui: &mut Ui, recent: &[Node], folder: &str, show_path: &dyn Fn(&std
         });
         ui.add_space(20.0);
     }
-    if modal::secondary_button(ui, crate::tl_id!("ui.kdrive_sync_open_btn"), t).clicked() {
-        acts.push(Act::OpenCloudSync);
-    }
+    ui.horizontal_wrapped(|ui| {
+        if modal::secondary_button(ui, crate::tl_id!("ui.kdrive_sync_open_btn"), t).clicked() {
+            acts.push(Act::OpenCloudSync);
+        }
+        if modal::secondary_button(ui, crate::tl_id!("ui.trash"), t).clicked() {
+            acts.push(Act::Trash);
+        }
+    });
     ui.add_space(12.0);
     ui.label(egui::RichText::new(crate::tl_id!("ui.recently_opened")).size(16.0).color(t.strong));
     ui.add_space(8.0);

@@ -51,9 +51,8 @@ pub struct StagedSync {
     manifest_page_ids: BTreeMap<String, String>,
     downloads: Vec<StagedDownload>,
     local_trashes: Vec<StagedLocalTrash>,
-    page_guards: BTreeSet<String>,
+    page_guards: BTreeMap<String, drive::PageGuard>,
     local_moves: Vec<(String, String)>,
-    move_guards: BTreeMap<String, String>,
     pub report: SyncReport,
     pub discovered_drive_id: Option<u64>,
 }
@@ -202,6 +201,26 @@ pub fn stage_sync(
     )
 }
 
+/// A whole notebook stays local to Trash. Keep its remote files and baseline
+/// intact until it is restored. A changed remote copy needs an explicit review
+/// before a move or download can resurrect it in the active library.
+fn trashed_notebooks(root: &Path) -> Result<BTreeSet<String>, SyncError> {
+    Ok(nocturne_store::notebook_trash::reserved_names(root)
+        .map_err(|error| SyncError::SafetyRefused(error.to_string()))?
+        .into_iter()
+        .filter(|name| !is_excluded_rel_path(name))
+        .collect())
+}
+
+fn in_trash<'a>(rel: &'a str, trash: &BTreeSet<String>) -> Option<&'a str> {
+    let name = rel.split('/').next()?;
+    trash.contains(name).then_some(name)
+}
+
+fn restore_before_sync(name: &str) -> SyncError {
+    SyncError::SafetyRefused(format!("The notebook {name} changed while in Trash. Restore it from the library's Trash, then sync again."))
+}
+
 fn is_recycled_rel_path(rel: &str, recycled_prefixes: &BTreeSet<String>) -> bool {
     recycled_prefixes.iter().any(|pfx| rel == pfx || rel.starts_with(&format!("{pfx}/")))
 }
@@ -231,6 +250,19 @@ fn stage_sync_into_dir(
     all_paths.extend(local_files.keys().cloned());
     all_paths.extend(remote_files.keys().cloned());
     all_paths.extend(baseline.keys().cloned());
+
+    let trash = trashed_notebooks(local_root)?;
+    if !trash.is_empty() {
+        for rel in &all_paths {
+            if let Some(name) = in_trash(rel, &trash)
+                && (local_files.contains_key(rel)
+                    || remote_files.get(rel).map(|r| r.fingerprint()) != baseline.get(rel).map(|b| b.remote_fingerprint.clone()))
+            {
+                return Err(restore_before_sync(name));
+            }
+        }
+        all_paths.retain(|rel| in_trash(rel, &trash).is_none());
+    }
 
     // Pre-scan deletion circuit breakers BEFORE performing any remote upload or delete!
     // Explicitly recycled items in `<notebook>/.nocturne/recycle-bin` always trash their remote
@@ -504,9 +536,8 @@ fn stage_sync_into_dir(
         manifest_page_ids: BTreeMap::new(),
         downloads,
         local_trashes: planned_local_deletes,
-        page_guards: BTreeSet::new(),
+        page_guards: BTreeMap::new(),
         local_moves: Vec::new(),
-        move_guards: BTreeMap::new(),
         report,
         discovered_drive_id,
     })
@@ -575,15 +606,15 @@ pub fn apply_staged_sync_observing_moves(
     mut moved: impl FnMut(&str, &str),
 ) -> Result<SyncReport, SyncError> {
     guard_pending_restores(&staged.local_root, None)?;
-    let now = unix_now_secs();
-    for rel in &staged.page_guards {
-        if !local_path_for(&staged.local_root, rel)?.is_file() {
-            return Err(SyncError::SafetyRefused("A page moved during sync. Sync again to include the new location.".into()));
+    let trash = trashed_notebooks(&staged.local_root)?;
+    for rel in staged.downloads.iter().map(|d| d.rel_path.as_str()).chain(staged.local_moves.iter().map(|(_, to)| to.as_str())) {
+        if let Some(name) = in_trash(rel, &trash) {
+            return Err(restore_before_sync(name));
         }
     }
-    for (rel, expected) in &staged.move_guards {
-        let source = local_path_for(&staged.local_root, rel)?;
-        drive::guard_move_source(&source, rel, expected)?;
+    let now = unix_now_secs();
+    for (rel, guard) in &staged.page_guards {
+        guard.check(&local_path_for(&staged.local_root, rel)?, rel)?;
     }
     // A receiving device moves the whole directory, including local-only files.
     // Preflight every move before touching the first one. Downloads are then

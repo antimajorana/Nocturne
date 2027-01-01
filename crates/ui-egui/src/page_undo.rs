@@ -277,7 +277,7 @@ impl NocturneApp {
                 return false;
             }
             self.library_grid.invalidate_all();
-            self.sync_dirty_since_last = true;
+            self.recovery.mark_sync_pending(&self.session.settings);
             self.last_local_edit_at = Some(Instant::now());
             if let Some(notice) = self.page_undo.as_mut() {
                 notice.changes.pop();

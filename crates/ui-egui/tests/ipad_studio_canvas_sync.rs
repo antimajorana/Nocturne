@@ -119,7 +119,7 @@ fn paste_prioritizes_editable_ink_over_its_picture_on_another_page() {
 }
 
 #[test]
-fn scratchpad_draws_in_memory_then_saves_only_its_own_strokes() {
+fn scratchpad_saves_only_its_own_strokes() {
     let (_tmp, _, app, page) = make_ipad_app("tablet-scratchpad");
     let mut h = harness(app);
     draw_ink(&mut h);
@@ -156,6 +156,81 @@ fn scratchpad_draws_in_memory_then_saves_only_its_own_strokes() {
     assert!(nocturne_store::page::load_page(&saved).expect("scratchpad page").body.contains("ink.svg"));
     assert_eq!(std::fs::read(page.join("index.md")).expect("source body"), source_body);
     assert_eq!(std::fs::read(page.join("ink.svg")).expect("source ink"), source_ink);
+}
+
+#[test]
+fn scratchpad_recovers_completed_strokes_after_restart_and_forgets_discarded_or_saved_drafts() {
+    let (tmp, _, app, page) = make_ipad_app("tablet-scratchpad-restart");
+    let source = std::fs::read(page.join("index.md")).expect("source");
+    let reopen = || {
+        let session = Session::new(&tmp.path().join("notebooks"), Settings::at(tmp.path().join("cfg/settings.toml"))).expect("relaunch");
+        harness(NocturneApp::new(session))
+    };
+    let draw = |h: &mut Harness<'_, NocturneApp>| {
+        let start = h.state().page_view_rect().expect("view").center();
+        pointer(h, start, Some(true));
+        pointer(h, start + vec2(45.0, 20.0), None);
+        pointer(h, start + vec2(90.0, 35.0), Some(false));
+        h.run();
+    };
+    let mut h = harness(app);
+    let ctx = h.ctx.clone();
+    h.state_mut().toggle_scratchpad(&ctx);
+    h.run();
+    draw(&mut h);
+    // Drop without calling save or close, as when the OS stops the app.
+    drop(h);
+    // A cold launch can also target another notebook through a shortcut.
+    // Its scratchpad must stay empty, and closing it must leave the first one intact.
+    let other_settings = Settings::at(tmp.path().join("cfg/settings.toml"));
+    let root = tmp.path().join("notebooks");
+    let other = nocturne_store::ops::create_notebook(&root, "Other", None, &other_settings).expect("other notebook");
+    let section = nocturne_store::ops::create_node(&other, "Notes", nocturne_model::NodeKind::Section, None, &other_settings).expect("section");
+    let page_two = nocturne_store::ops::create_node(&section, "Other note", nocturne_model::NodeKind::Page, None, &other_settings).expect("page");
+    let mut other_app = NocturneApp::new(Session::new(&root, other_settings).expect("separate launch"));
+    other_app.open_path(&page_two.to_string_lossy());
+    let mut second = harness(other_app);
+    assert!(!second.state().scratchpad_active());
+    let ctx = second.ctx.clone();
+    second.state_mut().toggle_scratchpad(&ctx);
+    second.run();
+    assert!(second.query_by_label("Scratchpad recovered").is_none());
+    second.state_mut().discard_scratchpad(&ctx);
+    assert!(!second.state().scratchpad_active());
+    second.state_mut().open_path(&page.to_string_lossy());
+    drop(second);
+    let mut h = reopen();
+    assert!(h.state().scratchpad_active());
+    h.get_by_label("Scratchpad recovered");
+    assert_eq!(std::fs::read(page.join("index.md")).expect("source"), source);
+    assert!(!page.join("ink.svg").exists(), "no draft ink belongs to the original page");
+    assert!(!nocturne_store::tree::child_dirs(page.parent().expect("section")).iter().any(|dir| dir != &page));
+    draw(&mut h);
+    h.state_mut().save_page_now(); // Native background notification drains the draft writer.
+    drop(h);
+    let mut h = reopen();
+    assert!(h.state().scratchpad_active());
+    let ctx = h.ctx.clone();
+    h.state_mut().save_scratchpad(&ctx);
+    drop(h);
+    let mut h = reopen();
+    assert!(!h.state().scratchpad_active(), "saving retires the draft");
+    let saved = nocturne_store::tree::child_dirs(page.parent().expect("section")).into_iter().find(|dir| dir != &page).expect("saved page");
+    assert_eq!(nocturne_store::page::load_ink_drawing(&saved).expect("editable draft ink").strokes.len(), 2);
+
+    let ctx = h.ctx.clone();
+    h.state_mut().toggle_scratchpad(&ctx);
+    h.run();
+    draw(&mut h);
+    draw(&mut h);
+    h.state_mut().discard_scratchpad(&ctx);
+    h.run();
+    let discard = h.query_all_by_label("Discard scratchpad").last().expect("confirm").rect().center();
+    pointer(&mut h, discard, Some(true));
+    pointer(&mut h, discard, Some(false));
+    h.run();
+    drop(h);
+    assert!(!reopen().state().scratchpad_active(), "a late write cannot bring back discarded work");
 }
 
 #[test]
@@ -1182,4 +1257,131 @@ fn custom_paper_changes_only_on_apply_and_preserves_its_page_on_return() {
     assert_eq!(nocturne_store::page::appearance(&page).expect("draft").1.as_deref(), Some("#000000"));
     click_label(&mut h, "Apply colour");
     assert_eq!(nocturne_store::page::appearance(&page).expect("applied").1.as_deref(), Some("#E6F2FF"));
+}
+
+fn choose_default_paper(h: &mut Harness<'_, NocturneApp>) {
+    click_label(h, "More...");
+    click_label(h, "Settings");
+    click_label(h, "Default paper");
+}
+
+fn enter_default_hex(h: &mut Harness<'_, NocturneApp>, value: &str) {
+    let id = egui::Id::unique("folio-paper-picker").with("hex-input");
+    h.ctx.memory_mut(|m| m.request_focus(id));
+    h.run_steps(3);
+    for pressed in [true, false] {
+        h.input_mut().events.push(egui::Event::Key {
+            key: egui::Key::A,
+            physical_key: Some(egui::Key::A),
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::COMMAND,
+        });
+    }
+    h.input_mut().events.push(egui::Event::Text(value.into()));
+    h.run_steps(4);
+}
+
+fn canvas_shows(h: &Harness<'_, NocturneApp>, colour: egui::Color32) -> bool {
+    let center = h.ctx.content_rect().center();
+    h.output().shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.fill == colour && r.rect.contains(center) && r.rect.width() > 0.7 * h.ctx.content_rect().width()))
+}
+
+#[test]
+fn device_paper_previews_cancels_and_survives_theme_and_page_switches() {
+    use egui::Color32;
+    use nocturne_model::PaperColor;
+    use nocturne_ui_egui::theme::{Accent, Mode, Theme};
+    let (temp, _, app, page) = make_ipad_app("paper-default");
+    let file = nocturne_store::tree::page_file(&page).expect("page file").1;
+    let original = std::fs::read(&file).expect("page bytes");
+    let mut h = harness(app);
+    let inherited = Color32::from_rgb(0x17, 0x29, 0x37);
+    let global = || nocturne_engine::folio::default_paper(&Settings::at(temp.path().join("cfg/settings.toml")));
+    choose_default_paper(&mut h);
+    click_label(&mut h, "Custom colour");
+    enter_default_hex(&mut h, "#172937");
+    assert!(canvas_shows(&h, inherited));
+    assert_eq!(global(), None);
+    click_label(&mut h, "Follow theme");
+    assert!(!canvas_shows(&h, inherited));
+    click_label(&mut h, "Custom colour");
+    assert!(canvas_shows(&h, inherited));
+    click_label(&mut h, "Cancel");
+    assert!(!canvas_shows(&h, inherited));
+    click_label(&mut h, "Default paper");
+    click_label(&mut h, "Custom colour");
+    enter_default_hex(&mut h, "#not-rgb");
+    click_label(&mut h, "Save");
+    assert_eq!(global(), None);
+    assert!(h.query_by_label("Follow theme").is_some());
+    enter_default_hex(&mut h, "#172937");
+    click_label(&mut h, "Save");
+    assert_eq!(global(), Some(PaperColor::Rgb(0x17, 0x29, 0x37)));
+    for (mode, accent) in [(Mode::Dark, Accent::Obsidian), (Mode::Light, Accent::Notion)] {
+        h.state_mut().set_theme(Theme { mode, accent });
+        h.run_steps(5);
+        assert!(canvas_shows(&h, inherited));
+        assert_eq!(h.state().theme(), Theme { mode, accent });
+    }
+    assert_eq!(std::fs::read(&file).expect("page unchanged"), original);
+    drop(h);
+    let settings = Settings::at(temp.path().join("cfg/settings.toml"));
+    let session = Session::new(&temp.path().join("notebooks"), settings).expect("reopen");
+    let other = nocturne_store::ops::create_node(
+        page.parent().expect("section"),
+        "Second",
+        nocturne_model::NodeKind::Page,
+        Some(nocturne_model::PageFormat::Html),
+        &session.settings,
+    )
+    .expect("new page");
+    let mut app = NocturneApp::new(session);
+    app.open_path(&other.to_string_lossy());
+    let mut h = harness(app);
+    assert!(canvas_shows(&h, inherited));
+    h.state_mut().ribbon_act_for_test(ribbon::Act::PageColour(Some(PaperColor::Rgb(245, 224, 177))));
+    h.run_steps(5);
+    assert!(canvas_shows(&h, Color32::from_rgb(245, 224, 177)));
+    h.state_mut().open_path(&page.to_string_lossy());
+    h.run_steps(6);
+    assert!(canvas_shows(&h, inherited));
+    h.state_mut().open_path(&other.to_string_lossy());
+    h.run_steps(6);
+    assert!(canvas_shows(&h, Color32::from_rgb(245, 224, 177)));
+    click_label(&mut h, "More...");
+    click_label(&mut h, "Page colour and template");
+    click_label(&mut h, "Default paper");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(4);
+    assert!(canvas_shows(&h, inherited));
+    assert_eq!(nocturne_store::page::appearance(&other).expect("inherit").1, None);
+    choose_default_paper(&mut h);
+    click_label(&mut h, "Follow theme");
+    click_label(&mut h, "Save");
+    assert_eq!(global(), None);
+    assert!(!canvas_shows(&h, inherited));
+    assert_eq!(std::fs::read(&file).expect("original page"), original);
+}
+
+#[test]
+fn default_paper_is_reachable_in_split_view_and_back_discards_the_preview() {
+    let (_temp, _, app, _) = make_ipad_app("paper-narrow");
+    let mut h = harness(app);
+    h.set_size(vec2(375., 690.));
+    h.run_steps(5);
+    choose_default_paper(&mut h);
+    for title in ["Follow theme", "Custom colour", "Save", "Cancel"] {
+        let rect = h.get_by_label(title).rect();
+        assert!(rect.height() >= 44. && h.ctx.content_rect().contains_rect(rect), "{title} {rect:?}");
+    }
+    click_label(&mut h, "Custom colour");
+    enter_default_hex(&mut h, "#CEF2FF");
+    let custom = egui::Color32::from_rgb(206, 242, 255);
+    assert!(canvas_shows(&h, custom));
+    assert!(h.state_mut().system_back());
+    h.run_steps(5);
+    assert!(h.query_by_label("Search settings").is_some());
+    assert!(!canvas_shows(&h, custom));
+    assert_eq!(nocturne_engine::folio::default_paper(&h.state().session().settings), None);
 }

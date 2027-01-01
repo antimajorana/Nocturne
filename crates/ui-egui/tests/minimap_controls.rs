@@ -7,7 +7,7 @@ use nocturne_ui_egui::{
 
 const FOLD: &str = "Fold the canvas minimap";
 const EXPAND: &str = "Expand the canvas minimap";
-const MAP: &str = "Canvas minimap: tap or drag to move the view across the page";
+const MAP: &str = "Map · Fit All Content";
 
 #[derive(Default)]
 struct MapState {
@@ -129,17 +129,17 @@ fn touch_and_screen_reader_activation_find_the_last_ink() {
     let mut h = harness(vec2(1024., 768.), Theme::DEFAULT);
     h.state_mut().ink.push([12., 120., 160., 170.]);
     h.run_steps(4);
-    let at = h.get_by_label(MAP).rect().center();
+    let at = h.get_by_label("Map · Last stroke").rect().center();
     for _ in 0..2 {
         touch(&mut h, TouchPhase::Start, at);
         touch(&mut h, TouchPhase::End, at);
     }
     assert_eq!(h.state().jumps, 1);
     assert_no_pan(&h);
-    h.get_by_label(MAP).click_accesskit();
+    h.get_by_label("Map · Last stroke").click_accesskit();
     h.run_steps(3);
     assert_eq!(h.state().jumps, 2);
-    h.get_by_label(MAP).focus();
+    h.get_by_label("Map · Last stroke").focus();
     h.step();
     h.key_press(Key::Enter);
     h.run_steps(3);

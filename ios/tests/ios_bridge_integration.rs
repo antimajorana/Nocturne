@@ -12,8 +12,9 @@ use nocturne_ios::gestures::{
 use nocturne_ios::keyboard::compute_soft_keyboard_state;
 use nocturne_ios::pencil::{PencilBridgeState, PencilCommand, PencilPreferredAction, PencilSqueezePhase};
 use nocturne_ios::text_input::{
-    TextDocumentModel, TextEditCommand, caret_rect_or_fallback, dispatch_pending_text_commands, dispatch_pending_text_commands_with_context,
-    indirect_scribble_target_rect, lock_arrow_focus_if_ready, should_route_ime_to_egui, split_insert_text_commands,
+    TextDocumentModel, TextEditAction, TextEditCommand, caret_rect_or_fallback, dispatch_pending_text_commands,
+    dispatch_pending_text_commands_with_context, indirect_scribble_target_rect, lock_arrow_focus_if_ready, push_key_press_release, route_ime_to_egui,
+    split_insert_text_commands, utf16_len,
 };
 use nocturne_model::NodeKind;
 use nocturne_store::{Node, Settings, testing::TempDir};
@@ -560,6 +561,136 @@ fn drain_queue_with_focus_lock(ctx: &egui::Context, app: &mut NocturneApp, queue
 }
 
 #[test]
+fn native_page_selection_targets_mixed_script_clusters_before_paste_and_typing() {
+    let (_dir, mut app, clip) = make_test_app("ios-native-page-selection");
+    let ctx = egui::Context::default();
+    let start = "Start שָׁ ";
+    focus_block_zero(&ctx, &mut app);
+    app.apply_platform_edit_action(PlatformEditAction::SelectAll);
+    app.insert_platform_text(&format!("{start}👩‍💻 123 end"));
+    step_app_frame(&ctx, &mut app, egui::RawInput::default());
+
+    let mut doc = TextDocumentModel::new();
+    let (target, field) = app.platform_text_document(&ctx, false).expect("body text and selection");
+    doc.sync_platform_document(&target, &field.text, field.selection, false);
+    assert_eq!(doc.text(), format!("{start}👩‍💻 123 end"));
+    let emoji = utf16_len(start);
+    let select = doc.select_platform_range(emoji + 1, emoji + 3).expect("select the whole emoji");
+    let mut queue = VecDeque::from([select]);
+    drain_queue_with_focus_lock(&ctx, &mut app, &mut queue);
+    assert_eq!(doc.selected_text(), "👩‍💻");
+    assert_eq!(app.selected_text_for_platform(), "👩‍💻");
+
+    *clip.0.borrow_mut() = Some("Pasted".into());
+    queue.push_back(TextEditCommand::EditAction(TextEditAction::Paste));
+    drain_queue_with_focus_lock(&ctx, &mut app, &mut queue);
+    let (target, field) = app.platform_text_document(&ctx, false).expect("updated body");
+    doc.sync_platform_document(&target, &field.text, field.selection, false);
+    assert_eq!(doc.text(), format!("{start}Pasted 123 end"));
+
+    // The UTF-16 position between a Hebrew letter and its marks also snaps to a whole glyph.
+    let hebrew = utf16_len("Start ");
+    queue.extend(doc.select_platform_range(hebrew + 1, hebrew + 2));
+    queue.extend(doc.insert_text("שלום"));
+    drain_queue_with_focus_lock(&ctx, &mut app, &mut queue);
+    assert_eq!(first_block_text(&app).as_deref(), Some("Start שלום Pasted 123 end"));
+
+    // A replacement at a different location uses logical offsets, even to the other side of RTL text.
+    let (target, field) = app.platform_text_document(&ctx, false).expect("updated selection");
+    doc.sync_platform_document(&target, &field.text, field.selection, false);
+    queue.extend(doc.replace_range(0, utf16_len("Start"), "Finish"));
+    drain_queue_with_focus_lock(&ctx, &mut app, &mut queue);
+    assert_eq!(first_block_text(&app).as_deref(), Some("Finish שלום Pasted 123 end"));
+
+    let (target, field) = app.platform_text_document(&ctx, false).expect("body after replacement");
+    doc.sync_platform_document(&target, &field.text, field.selection, false);
+    queue.extend(doc.insert_text("👩‍💻"));
+    queue.extend(doc.delete_backward());
+    drain_queue_with_focus_lock(&ctx, &mut app, &mut queue);
+    assert_eq!(first_block_text(&app).as_deref(), Some("Finish שלום Pasted 123 end"));
+}
+
+#[test]
+fn native_page_selection_preserves_offsets_when_the_text_window_is_trimmed() {
+    let (_dir, mut app, _clip) = make_test_app("ios-native-trimmed-selection");
+    let ctx = egui::Context::default();
+    let prefix = "x".repeat(4200);
+    focus_block_zero(&ctx, &mut app);
+    app.apply_platform_edit_action(PlatformEditAction::SelectAll);
+    app.insert_platform_text(&format!("{prefix}😀 tail"));
+    step_app_frame(&ctx, &mut app, egui::RawInput::default());
+
+    let mut doc = TextDocumentModel::new();
+    let (target, field) = app.platform_text_document(&ctx, false).expect("body text");
+    doc.sync_platform_document(&target, &field.text, field.selection, false);
+    assert!(doc.text().len() < field.text.len());
+    let start = doc.utf16_len() - utf16_len("😀 tail");
+    let mut queue = VecDeque::new();
+    queue.extend(doc.select_platform_range(start, start));
+    queue.extend(doc.insert_text("!"));
+    drain_queue_with_focus_lock(&ctx, &mut app, &mut queue);
+    assert_eq!(first_block_text(&app), Some(format!("{prefix}!😀 tail")));
+
+    let (target, field) = app.platform_text_document(&ctx, false).expect("updated body");
+    doc.sync_platform_document(&target, &field.text, field.selection, false);
+    queue.extend(doc.select_platform_range(1, 2));
+    queue.extend(doc.insert_text("Never redirect this edit"));
+    app.open_link_dialog();
+    step_app_frame(&ctx, &mut app, egui::RawInput::default());
+    drain_queue_with_focus_lock(&ctx, &mut app, &mut queue);
+    assert_eq!(first_block_text(&app), Some(format!("{prefix}!😀 tail")));
+}
+
+#[test]
+fn native_egui_field_selection_orders_typing_paste_and_marked_text() {
+    let (_dir, mut app, _clip) = make_test_app("ios-native-field-selection");
+    let ctx = egui::Context::default();
+    focus_block_zero(&ctx, &mut app);
+    let mut search = egui::RawInput::default();
+    push_key_press_release(&mut search.events, egui::Key::F, egui::Modifiers::COMMAND);
+    step_app_frame_with_shell_ime(&ctx, &mut app, search);
+    step_app_frame_with_shell_ime(&ctx, &mut app, egui::RawInput::default());
+    let (target, field) = app.platform_text_document(&ctx, true).expect("Search owns the keyboard");
+    assert!(field.text.is_empty());
+    let mut doc = TextDocumentModel::new();
+    doc.sync_platform_document(&target, &field.text, field.selection, false);
+    let mut queue = VecDeque::from(doc.insert_text("abc😀def"));
+    queue.extend(doc.select_platform_range(4, 5));
+    queue.push_back(TextEditCommand::EditAction(TextEditAction::Paste));
+    let mut preedit = false;
+    let mut focus_wait = 0;
+    for _ in 0..4 {
+        let mut frame = egui::RawInput::default();
+        let repaint =
+            dispatch_pending_text_commands_with_context(Some(&ctx), &mut focus_wait, &mut queue, true, &mut preedit, &mut app, &mut frame, || {
+                Some("!".into())
+            });
+        step_app_frame_with_shell_ime(&ctx, &mut app, frame);
+        if !repaint {
+            break;
+        }
+    }
+    assert!(queue.is_empty());
+    let (target, field) = app.platform_text_document(&ctx, true).expect("updated Search value");
+    assert_eq!(field.text, "abc!def");
+    assert_eq!(first_block_text(&app).as_deref(), Some("Start"));
+
+    doc.sync_platform_document(&target, &field.text, field.selection, false);
+    queue.extend(doc.select_platform_range(1, 1));
+    queue.push_back(doc.set_marked_text(Some("你呢"), (2, 2)));
+    queue.extend(doc.select_platform_range(1, 2));
+    assert_eq!(doc.marked_range_utf16(), Some((1, 3)));
+    queue.extend(doc.unmark_text());
+    let mut frame = egui::RawInput::default();
+    assert!(!dispatch_pending_text_commands_with_context(Some(&ctx), &mut focus_wait, &mut queue, true, &mut preedit, &mut app, &mut frame, || None));
+    step_app_frame_with_shell_ime(&ctx, &mut app, frame);
+    assert!(!preedit);
+    let (_, field) = app.platform_text_document(&ctx, true).expect("Search after composition");
+    assert_eq!(field.text, "a你呢bc!def");
+    assert_eq!(first_block_text(&app).as_deref(), Some("Start"));
+}
+
+#[test]
 fn order_middle_dialog_blocks_native_gesture_while_ink_overlay_does_not() {
     let (_dir, mut app, _clip) = make_test_app("ios-bridge-order-middle");
     let ctx = egui::Context::default();
@@ -754,18 +885,8 @@ fn step_app_frame_with_shell_ime(ctx: &egui::Context, app: &mut NocturneApp, mut
         app.show(ui);
         let inner_ctx = ui.ctx().clone();
         ime_cursor_rect = inner_ctx.output_mut(|o| o.ime.take().map(|ime| ime.cursor_rect));
-        egui_wants_ime = should_route_ime_to_egui(ime_cursor_rect, app.keyboard_caret_rect(), app.page_rect(), &inner_ctx);
-        if egui_wants_ime {
-            copied_texts = inner_ctx.output(|o| {
-                o.commands
-                    .iter()
-                    .filter_map(|cmd| match cmd {
-                        egui::OutputCommand::CopyText(text) => Some(text.clone()),
-                        _ => None,
-                    })
-                    .collect()
-            });
-        }
+        egui_wants_ime = route_ime_to_egui(app.title_is_focused(), ime_cursor_rect, app.keyboard_caret_rect(), app.page_rect(), &inner_ctx);
+        copied_texts = inner_ctx.output(|o| nocturne_ios::pasteboard_codec::copy_commands_to_forward(&o.commands));
     });
     out.textures_delta.clear();
     (ime_cursor_rect, egui_wants_ime, copied_texts)
@@ -821,7 +942,8 @@ fn shell_ui_ime_routing_preserves_edit_menu_selection_copy_and_routes_external_w
     app.apply_platform_edit_action(PlatformEditAction::Copy);
     assert_eq!(clip.0.borrow().as_deref(), Some("Start"));
 
-    // 2. Steady-state Page Title (frame 1 fallback cr == page_rect & frame 2 localized) keeps egui_wants_ime == false.
+    // 2. The title is an egui field. Route its copy through the same command path as the shell.
+    ctx.set_os(egui::os::OperatingSystem::IOS);
     let title_pos = text_bounds(&ctx, &mut app, "Scratch").center();
     let mut title_click = egui::RawInput::default();
     title_click.events.push(egui::Event::PointerMoved(title_pos));
@@ -837,16 +959,20 @@ fn shell_ui_ime_routing_preserves_edit_menu_selection_copy_and_routes_external_w
         pressed: false,
         modifiers: egui::Modifiers::NONE,
     });
-    let (_ime_title_f1, wants_ime_title_f1, _) = step_app_frame_with_shell_ime(&ctx, &mut app, title_click);
-    assert!(!wants_ime_title_f1, "page title frame 1 (cr == page_rect fallback) must keep egui_wants_ime == false");
+    step_app_frame_with_shell_ime(&ctx, &mut app, title_click);
     let (ime_title, wants_ime_title, _) = step_app_frame_with_shell_ime(&ctx, &mut app, egui::RawInput::default());
-    assert!(ime_title.is_some(), "expected page title TextEdit to populate PlatformOutput.ime");
-    assert!(!wants_ime_title, "steady-state page title must keep egui_wants_ime == false");
-    app.apply_platform_edit_action(PlatformEditAction::SelectAll);
-    let selected_title = if wants_ime_title { String::new() } else { app.selected_text_for_platform() };
-    assert_eq!(selected_title, "Scratch");
-    app.apply_platform_edit_action(PlatformEditAction::Copy);
-    assert_eq!(clip.0.borrow().as_deref(), Some("Scratch"));
+    assert!(ime_title.is_some() && wants_ime_title, "the native title document belongs to the focused egui text box");
+    let (target, field) = app.platform_text_document(&ctx, true).expect("focused title");
+    let layout = nocturne_ui_egui::app::platform_text::PlatformTextLayout::take(&ctx, &target, &field.text).expect("rendered title");
+    let mut doc = TextDocumentModel::new();
+    doc.sync_platform_document(&target, &field.text, field.selection, false);
+    let geometry = nocturne_ios::text_input::geometry::TextGeometry::from_layout(&doc, &layout, 1.0).expect("title geometry");
+    assert_eq!(geometry.selection(0, doc.utf16_len()).len(), 1);
+    let mut copy_title = egui::RawInput::default();
+    nocturne_ios::text_input::push_edit_action_to_egui(&mut copy_title.events, PlatformEditAction::SelectAll, None);
+    nocturne_ios::text_input::push_edit_action_to_egui(&mut copy_title.events, PlatformEditAction::Copy, None);
+    let (_, _, copied) = step_app_frame_with_shell_ime(&ctx, &mut app, copy_title);
+    assert_eq!(copied, ["Scratch"]);
 
     // 3. Re-focus block 0, then trigger top-bar Search (`Cmd+F`) -> ed.caret stays parked, Search floats over the canvas -> egui_wants_ime == true.
     focus_block_zero(&ctx, &mut app);
@@ -1265,4 +1391,161 @@ fn scrolled_page_view_rect_and_foreground_pill_do_not_steal_or_poison_native_ges
         ),
         "2-finger pinch with one finger in the margin and one on the canvas must begin"
     );
+}
+
+fn render_keyboard_snapshot(
+    ctx: &egui::Context,
+    app: &mut NocturneApp,
+    text: &str,
+    scale: f32,
+) -> (TextDocumentModel, nocturne_ios::text_input::geometry::TextGeometry) {
+    use nocturne_ios::text_input::geometry::TextGeometry;
+    use nocturne_ui_egui::app::platform_text::PlatformTextLayout;
+    focus_block_zero(ctx, app);
+    ctx.set_os(egui::os::OperatingSystem::IOS);
+    app.apply_platform_edit_action(PlatformEditAction::SelectAll);
+    app.insert_platform_text(text);
+    for _ in 0..2 {
+        step_app_frame(ctx, app, egui::RawInput::default());
+    }
+    let (target, field) = app.platform_text_document(ctx, false).expect("focused page block");
+    assert_eq!(field.text, text);
+    let mut doc = TextDocumentModel::new();
+    doc.sync_platform_document(&target, &field.text, field.selection, false);
+    let layout = PlatformTextLayout::take(ctx, &target, &field.text).expect("rendered layout for the focused block");
+    let geometry = TextGeometry::from_layout(&doc, &layout, scale).expect("keyboard geometry");
+    assert!(PlatformTextLayout::take(ctx, &target, &field.text).is_none(), "a frame cannot be replayed");
+    (doc, geometry)
+}
+
+#[test]
+fn native_selection_follows_wrapped_rows_and_scribble_targets_the_touched_column() {
+    let (_dir, mut app, _) = make_test_app("ios-native-wrapped-selection");
+    let ctx = egui::Context::default();
+    let text = "column ".repeat(110);
+    let (mut doc, geometry) = render_keyboard_snapshot(&ctx, &mut app, &text, 1.5);
+    let pieces = geometry.selection(2, doc.utf16_len());
+    assert!(pieces.len() > 2, "expected several wrapped text rows");
+    assert!(pieces[0].contains_start && !pieces[0].contains_end);
+    assert!(pieces.last().is_some_and(|p| p.contains_end && !p.contains_start));
+    assert!(pieces.windows(2).all(|pair| pair[0].rect.top() < pair[1].rect.top()));
+    let first = geometry.caret(2).expect("first row caret");
+    let last = geometry.caret(doc.utf16_len()).expect("last row caret");
+    let rendered = app.keyboard_caret_rect().expect("rendered cursor");
+    assert!((last.left() - rendered.left() * 1.5).abs() < 1.0, "native cursor {last:?}, egui cursor {rendered:?}");
+    assert!((last.top() - rendered.top() * 1.5).abs() < 1.0);
+    assert!(first.top() < last.top());
+    let below = geometry.vertical(2, 1).expect("move down one row");
+    assert!(below > 2 && below < doc.utf16_len());
+    let second = geometry.caret(below).expect("second row caret");
+    assert_eq!(second.top(), pieces[1].rect.top());
+    assert_eq!(geometry.vertical(below, -1), Some(2));
+    assert_eq!(geometry.closest(second.left_center(), None), Some(below));
+    assert_eq!(geometry.closest(first.left_center(), Some((4, 8))), Some(4));
+    let view = pieces[1].rect;
+    assert_eq!(geometry.visible_bounds(view), Some(view));
+    assert!(geometry.visible_bounds(Rect::NOTHING).is_none());
+    let mut queued = VecDeque::new();
+    queued.extend(doc.select_platform_range(below, below));
+    queued.extend(doc.insert_text("here"));
+    assert!(!geometry.matches(&doc), "a pending keystroke invalidates the old geometry");
+    drain_queue_with_focus_lock(&ctx, &mut app, &mut queued);
+    let mut expected = text;
+    expected.insert_str(below, "here");
+    assert_eq!(first_block_text(&app).as_deref(), Some(expected.as_str()));
+}
+
+#[test]
+fn native_keyboard_moves_by_visual_graphemes_and_hit_tests_rtl_runs() {
+    let (_dir, mut app, _) = make_test_app("ios-native-rtl-geometry");
+    let ctx = egui::Context::default();
+    let text = "Start שלום end";
+    let (doc, geometry) = render_keyboard_snapshot(&ctx, &mut app, text, 1.0);
+    let rtl = geometry.selection(6, 10);
+    assert_eq!(rtl.len(), 1);
+    assert!(rtl[0].rtl && rtl[0].contains_start && rtl[0].contains_end);
+    assert!(rtl[0].rect.width() > 10.0);
+    assert_eq!(geometry.horizontal_endpoint((6, 10), false), Some(10));
+    assert_eq!(geometry.horizontal_endpoint((6, 10), true), Some(6));
+    assert_eq!(geometry.horizontal(8, -1), Some(9));
+    assert_eq!(geometry.horizontal(8, 1), Some(7));
+    let first = geometry.caret(7).expect("RTL caret");
+    let second = geometry.caret(8).expect("RTL caret");
+    assert!(first.left() > second.left());
+    let point = first.left_center().lerp(second.left_center(), 0.5);
+    assert_eq!(geometry.character_at(point), Some((7, 8)));
+    assert_eq!(geometry.closest(first.left_center(), None), Some(7));
+    assert!(geometry.selection(0, doc.utf16_len()).iter().any(|r| !r.rtl));
+}
+
+#[test]
+fn native_geometry_keeps_utf16_offsets_relative_to_the_clipped_window() {
+    let (_dir, mut app, _) = make_test_app("ios-native-window-geometry");
+    let ctx = egui::Context::default();
+    let text = format!("{}abc👩‍💻de\u{301}f", "content ".repeat(540));
+    let (doc, geometry) = render_keyboard_snapshot(&ctx, &mut app, &text, 1.0);
+    assert!(doc.text().len() < text.len());
+    let emoji = doc.utf16_len() - utf16_len("👩‍💻de\u{301}f");
+    let after_emoji = emoji + utf16_len("👩‍💻");
+    assert_eq!(doc.move_graphemes(emoji, 1), Some(after_emoji));
+    assert_eq!(doc.move_graphemes(after_emoji, -1), Some(emoji));
+    assert_eq!(geometry.horizontal(emoji, 1), Some(after_emoji));
+    let pieces = geometry.selection(emoji, after_emoji);
+    let mid = pieces.first().expect("emoji bounds").rect.center();
+    assert_eq!(geometry.character_at(mid), Some((emoji, after_emoji)));
+    assert_eq!(geometry.horizontal(after_emoji + 1, 1), Some(after_emoji + 3));
+}
+
+#[test]
+fn native_interior_window_keeps_navigation_and_replacement_on_both_sides() {
+    use nocturne_ios::text_input::geometry::TextGeometry;
+    use nocturne_ui_egui::app::platform_text::PlatformTextLayout;
+    let (_dir, mut app, _) = make_test_app("ios-native-interior-window");
+    let ctx = egui::Context::default();
+    let mut text = "abcde ".repeat(1500);
+    render_keyboard_snapshot(&ctx, &mut app, &text, 1.0);
+    let (target, field) = app.platform_text_document(&ctx, false).expect("body");
+    assert!(app.apply_platform_text_selection(Some(&ctx), &target, 0, &field.text, 9000, (4500, 4500)));
+    for _ in 0..2 {
+        step_app_frame(&ctx, &mut app, egui::RawInput::default());
+    }
+    let (target, field) = app.platform_text_document(&ctx, false).expect("interior selection");
+    assert_eq!(field.selection, (4500, 4500));
+    let mut doc = TextDocumentModel::new();
+    doc.sync_platform_document(&target, &field.text, field.selection, false);
+    assert_eq!(doc.selection_utf16(), (2048, 2048));
+    assert_eq!(doc.text(), &text[2452..6548]);
+    let layout = PlatformTextLayout::take(&ctx, &target, &field.text).expect("interior layout");
+    let geometry = TextGeometry::from_layout(&doc, &layout, 1.0).expect("interior geometry");
+    assert_eq!(geometry.horizontal(2048, -1), Some(2047));
+    assert_eq!(geometry.horizontal(2048, 1), Some(2049));
+    assert!(geometry.vertical(2048, 1).is_some_and(|at| at > 2048 && at < 4096));
+    let mut queue = VecDeque::from(doc.replace_range(2048, 2049, "🎉"));
+    drain_queue_with_focus_lock(&ctx, &mut app, &mut queue);
+    text.replace_range(4500..4501, "🎉");
+    assert_eq!(first_block_text(&app).as_deref(), Some(text.as_str()));
+}
+
+fn check_visual_walk(geometry: &nocturne_ios::text_input::geometry::TextGeometry, offsets: &[usize]) {
+    for pair in offsets.windows(2) {
+        assert_eq!(geometry.horizontal(pair[0], 1), Some(pair[1]), "right from {}", pair[0]);
+        assert_eq!(geometry.horizontal(pair[1], -1), Some(pair[0]), "left from {}", pair[1]);
+    }
+    assert_eq!(geometry.horizontal(offsets[0], -1), None);
+    assert_eq!(geometry.horizontal(*offsets.last().expect("last"), 1), None);
+    assert_eq!(geometry.horizontal(offsets[0], offsets.len() as isize - 1), offsets.last().copied());
+}
+
+#[test]
+fn native_visual_walk_is_reversible_through_mixed_and_wrapped_rtl_text() {
+    let (_dir, mut app, _) = make_test_app("ios-native-mixed-walk");
+    let ctx = egui::Context::default();
+    let (_, geometry) = render_keyboard_snapshot(&ctx, &mut app, "Start שלום end", 1.0);
+    check_visual_walk(&geometry, &[0, 1, 2, 3, 4, 5, 10, 9, 8, 7, 6, 11, 12, 13, 14]);
+
+    let (_dir, mut app, _) = make_test_app("ios-native-wrapped-rtl-walk");
+    let ctx = egui::Context::default();
+    let (doc, geometry) = render_keyboard_snapshot(&ctx, &mut app, &"שלום עולם ".repeat(50), 1.0);
+    assert!(geometry.caret(0).expect("start").top() < geometry.caret(doc.utf16_len()).expect("end").top());
+    check_visual_walk(&geometry, &(0..=doc.utf16_len()).rev().collect::<Vec<_>>());
 }

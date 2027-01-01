@@ -1,27 +1,38 @@
-//! iPad Studio UX v2, phase 3: a tool bar that sits on any edge and carries the tools chosen
-//! for it, a Tool Settings screen, and a page with no bar across its top.
+//! iPad Studio UX v2, phase 3: a floating pencil case on any edge, its configurable tools,
+//! and a borderless page under a floating header.
 //!
 //! Each test drives the real `NocturneApp`. Nothing is mocked.
 
 use egui::os::OperatingSystem;
-use egui::{Pos2, Rect, pos2, vec2};
+use egui::{Event, Pos2, Rect, TouchDeviceId, TouchId, TouchPhase, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use nocturne_engine::folio::{DockEdge, FolioOptions, WorkspaceLayout};
 use nocturne_engine::{Session, ToolbarDock};
 use nocturne_store::Settings;
 use nocturne_store::testing::TempDir;
 use nocturne_ui_egui::NocturneApp;
+use nocturne_ui_egui::ribbon::Act;
 use nocturne_ui_egui::tablet_chrome::nearest_dock;
 
 const SCREEN: egui::Vec2 = vec2(1180.0, 820.0);
+const GRIP: &str = "Move pencil case";
+const MORE: &str = "More drawing tools";
+const CASE: &str = "studio-apple-pencil-pill";
+const POPOVER: &str = "studio-floating-pencils-popover";
 
 fn studio(name: &str) -> (TempDir, Harness<'static, NocturneApp>) {
+    studio_with_folio(name, FolioOptions::default())
+}
+
+fn studio_with_folio(name: &str, options: FolioOptions) -> (TempDir, Harness<'static, NocturneApp>) {
     let tmp = TempDir::new(name);
     let settings = Settings::at(tmp.path().join("cfg/settings.toml"));
     settings.set("privacy_welcome_seen", "true").expect("welcome seen");
     settings.set_default_format(nocturne_model::PageFormat::Cmgfm).expect("cmgfm default");
     let mut session = Session::new(&tmp.path().join("notebooks"), settings).expect("session");
     session.run("notebook.create", &[("name".into(), "Field Notes".into())].into_iter().collect()).expect("create notebook");
+    session.run("ui.folio", &options.params()).expect("set the header shortcuts");
     let page = session.page_to_show("field-notes").expect("first page");
     let mut app = NocturneApp::new(session);
     app.open_path(&page.to_string_lossy());
@@ -75,48 +86,166 @@ fn click(h: &mut Harness<'_, NocturneApp>, at: Pos2) {
 }
 
 fn area(h: &Harness<'_, NocturneApp>, id: &str) -> Option<Rect> {
-    h.ctx.memory(|m| m.area_rect(egui::Id::unique(id)))
+    let id = egui::Id::unique(id);
+    h.ctx.memory(|m| m.areas().visible_layer_ids().iter().any(|layer| layer.id == id).then(|| m.area_rect(id)).flatten())
 }
 
 fn tool_bar(h: &Harness<'_, NocturneApp>) -> Rect {
-    area(h, "studio-apple-pencil-pill").expect("the tool bar is on the page")
+    area(h, CASE).expect("the floating pencil case is on the page")
+}
+
+fn click_named(h: &mut Harness<'_, NocturneApp>, label: &str) {
+    let at = named(h, label).unwrap_or_else(|| panic!("expected {label}")).center();
+    click(h, at);
+}
+
+fn open_case(h: &mut Harness<'_, NocturneApp>) {
+    if let Some(launcher) = named(h, "Open pencil case") {
+        click(h, launcher.center());
+    }
+    assert!(area(h, CASE).is_some(), "the case expands");
+    assert!(area(h, "studio-pencil-minimized").is_none(), "there is one pencil surface");
+}
+
+fn open_more_tools(h: &mut Harness<'_, NocturneApp>) -> Rect {
+    open_case(h);
+    if !area(h, POPOVER).is_some_and(|rect| any_in(h, "Tool settings", rect)) {
+        click_named(h, MORE);
+    }
+    area(h, POPOVER).expect("the More drawing tools panel opens")
+}
+
+fn open_placement(h: &mut Harness<'_, NocturneApp>) {
+    open_case(h);
+    click_named(h, GRIP);
+    assert!(named(h, "Landscape").is_some(), "the grip opens Workspace layout");
+    assert!(area(h, "studio-tool-settings").is_none());
+}
+
+fn edge_gap(bar: Rect, view: Rect, edge: ToolbarDock) -> f32 {
+    match edge {
+        ToolbarDock::Bottom => view.bottom() - bar.bottom(),
+        ToolbarDock::Top => bar.top() - view.top(),
+        ToolbarDock::Left => bar.left() - view.left(),
+        ToolbarDock::Right => view.right() - bar.right(),
+    }
+}
+
+fn draw_history_sample(h: &mut Harness<'_, NocturneApp>) {
+    h.state_mut().set_finger_drawing(true);
+    h.state_mut().ribbon_act_for_test(Act::InkPen(0));
+    steps(h, 4);
+    let center = h.state().page_view_rect().expect("canvas").center();
+    for (number, y) in [0.0, 40.0].into_iter().enumerate() {
+        let touch = |phase, pos| Event::Touch { device_id: TouchDeviceId(1), id: TouchId(number as u64 + 1), phase, pos, force: None };
+        let start = center + vec2(-30.0, y);
+        h.input_mut().events.extend([touch(TouchPhase::Start, start), Event::PointerMoved(start), button(true, start)]);
+        h.step();
+        for x in [-15.0, 0.0, 15.0, 30.0] {
+            let at = center + vec2(x, y + x / 4.0);
+            h.input_mut().events.extend([touch(TouchPhase::Move, at), Event::PointerMoved(at)]);
+            h.step();
+        }
+        let end = center + vec2(30.0, y + 7.5);
+        h.input_mut().events.extend([touch(TouchPhase::End, end), button(false, end), Event::PointerGone]);
+        steps(h, 4);
+    }
+    assert_eq!(h.state().ink_stroke_count(), 2);
 }
 
 // ---------------------------------------------------------------------------------------------
-// 3A. The tool bar on any edge.
+// 3A. The floating pencil case on any edge.
 // ---------------------------------------------------------------------------------------------
 
 #[test]
-fn the_tool_bar_sits_on_the_edge_it_is_given_and_runs_along_it() {
+fn the_floating_case_runs_along_each_edge_and_keeps_history_in_one_place() {
     let (_tmp, mut h) = studio("p3-dock-edges");
-    let view = h.state().page_view_rect().expect("the page view");
     for dock in ToolbarDock::ALL {
         run(&mut h, "ui.toolbar_dock", &[("edge", dock.id())]);
+        open_case(&mut h);
         let bar = tool_bar(&h);
-        assert!(Rect::from_min_size(Pos2::ZERO, SCREEN).contains_rect(bar), "{dock:?}: the bar is on the screen: {bar:?}");
-        let gap = match dock {
-            ToolbarDock::Bottom => view.max.y - bar.max.y,
-            ToolbarDock::Top => bar.min.y - view.min.y,
-            ToolbarDock::Left => bar.min.x - view.min.x,
-            ToolbarDock::Right => view.max.x - bar.max.x,
-        };
-        assert!((0.0..=80.0).contains(&gap), "{dock:?}: the bar is against its edge, {gap} points from it ({bar:?} in {view:?})");
+        let view = h.state().page_view_rect().expect("the page view");
+        assert!(Rect::from_min_size(Pos2::ZERO, SCREEN).contains_rect(bar), "{dock:?}: the case is on screen: {bar:?}");
+        let gap = edge_gap(bar, view, dock);
+        assert!((0.0..=80.0).contains(&gap), "{dock:?}: the case is {gap} points from its edge ({bar:?} in {view:?})");
         if dock.is_vertical() {
-            assert!(bar.height() > bar.width() * 2.0, "{dock:?}: the bar runs down the page: {bar:?}");
+            assert!(bar.height() > bar.width() * 2.0, "{dock:?}: the sleeve runs down the page: {bar:?}");
         } else {
-            assert!(bar.width() > bar.height() * 2.0, "{dock:?}: the bar runs across the page: {bar:?}");
+            assert!(bar.width() > bar.height() * 2.0, "{dock:?}: the tray runs across the page: {bar:?}");
         }
-        let actions = area(&h, "folio-actions").expect("wide Folio header actions");
-        assert!(any_in(&h, "Undo", actions), "{dock:?}: Undo is available in the header");
-        assert!(any_in(&h, "Redo", actions), "{dock:?}: Redo is available in the header");
-        assert!(!any_in(&h, "Undo", bar), "{dock:?}: drawing history has one visible location");
-        assert!(any_in(&h, "Put the pointer back to the words and the caret", bar), "{dock:?}: Write is contained in the dock");
+        for label in ["Undo", "Redo", "Eraser", "Lasso select", "Insert on page", MORE, GRIP, "Close pencil case"] {
+            let target = named(&h, label).unwrap_or_else(|| panic!("{dock:?}: missing {label}"));
+            assert!(bar.expand(1.0).contains_rect(target), "{dock:?}: {label} is inside the case");
+            assert!(target.width() >= 44.0 && target.height() >= 44.0, "{dock:?}: {label} has a 44-point hit target");
+        }
+        let header = area(&h, "studio-header-pill").expect("the header is visible");
+        for label in ["Undo", "Redo"] {
+            assert!(!any_in(&h, label, header), "{dock:?}: {label} appears only in the open case");
+            assert!(!area(&h, "folio-actions").is_some_and(|actions| any_in(&h, label, actions)));
+        }
+        assert!(!any_in(&h, "Text", bar) && !any_in(&h, "Shapes", bar));
         if !dock.is_vertical() {
-            let grip = named(&h, "Move the tool bar").expect("dock grip");
-            let write = named(&h, "Put the pointer back to the words and the caret").expect("write action");
-            assert!((grip.center().y - write.center().y).abs() <= 1.0, "{dock:?}: dock lane and drag grip share a baseline");
+            let grip = named(&h, GRIP).expect("case grip");
+            let more = named(&h, MORE).expect("more drawing tools");
+            assert!((grip.center().y - more.center().y).abs() <= 1.0, "{dock:?}: tray controls share a baseline");
         }
+
+        let popup = open_more_tools(&mut h);
+        assert!(!popup.intersects(bar), "{dock:?}: More leaves the case accessible");
+        for label in ["Text", "Shapes", "Tool settings"] {
+            assert!(any_in(&h, label, popup), "{dock:?}: {label} is available in More drawing tools");
+        }
+        for label in ["Undo", "Redo", "Eraser", "Lasso select"] {
+            assert!(!any_in(&h, label, popup), "{dock:?}: {label} has no duplicate in More");
+        }
+        click_named(&mut h, "Shapes");
+        assert!(named(&h, "Rectangle").is_some(), "Shapes opens the actual shape choices");
+        open_more_tools(&mut h);
+        click_named(&mut h, "Text");
+        assert_eq!(h.state().inspect(&h.ctx)["ink"]["pointer"], "write");
+        assert!(area(&h, POPOVER).is_none());
     }
+}
+
+#[test]
+fn the_page_menu_supplies_history_when_it_hides_the_open_case() {
+    let (_tmp, mut h) = studio("p3-page-menu-hidden-history");
+    open_case(&mut h);
+    draw_history_sample(&mut h);
+    assert!(any_in(&h, "Undo", tool_bar(&h)));
+    for roster in ["history", "-history"] {
+        run(&mut h, "ink.configure_tools", &[("tools", roster)]);
+        assert_eq!(named(&h, "Undo").is_some(), roster == "history");
+        click_named(&mut h, "More...");
+        assert!(area(&h, CASE).is_none(), "the canvas menu takes over from the pencil case");
+        assert_eq!(h.query_all_by_label("Undo").count(), 1, "{roster}: Undo is reachable in the page menu");
+        assert_eq!(h.query_all_by_label("Redo").count(), 1, "{roster}: Redo is reachable in the page menu");
+        click_named(&mut h, "Undo");
+        assert_eq!(h.state().ink_stroke_count(), 1);
+        click_named(&mut h, "More...");
+        click_named(&mut h, "Redo");
+        assert_eq!(h.state().ink_stroke_count(), 2);
+    }
+}
+
+#[test]
+fn the_page_menu_supplies_only_history_missing_from_the_header() {
+    let (_tmp, mut h) = studio_with_folio("p3-page-menu-single-history-pin", FolioOptions { quick_redo: false, ..Default::default() });
+    open_case(&mut h);
+    draw_history_sample(&mut h);
+    click_named(&mut h, "Close pencil case");
+    let actions = area(&h, "folio-actions").expect("pinned header shortcuts beside the folded case");
+    assert!(any_in(&h, "Undo", actions));
+    assert!(named(&h, "Redo").is_none());
+    click_named(&mut h, "Undo");
+    assert_eq!(h.state().ink_stroke_count(), 1);
+    click_named(&mut h, "More...");
+    assert_eq!(h.query_all_by_label("Undo").count(), 1, "the pinned Undo stays in the header");
+    assert!(any_in(&h, "Undo", actions));
+    assert_eq!(h.query_all_by_label("Redo").count(), 1, "the page menu supplies the unpinned Redo");
+    assert!(!any_in(&h, "Redo", actions));
+    click_named(&mut h, "Redo");
+    assert_eq!(h.state().ink_stroke_count(), 2);
 }
 
 #[test]
@@ -126,12 +255,13 @@ fn the_minimap_is_top_right_and_keeps_clear_of_the_tool_bar() {
     assert!(expanded.width() > 160.0 && expanded.height() > 108.0);
     h.state_mut().ribbon_act_for_test(nocturne_ui_egui::ribbon::Act::ToggleMinimap);
     steps(&mut h, 4);
-    assert!(named(&h, "Canvas minimap: tap or drag to move the view across the page").is_none());
+    assert!(named(&h, "Map · Fit All Content").is_none());
     h.state_mut().ribbon_act_for_test(nocturne_ui_egui::ribbon::Act::ToggleMinimap);
     steps(&mut h, 4);
     let view = h.state().page_view_rect().expect("the page view");
     for dock in ToolbarDock::ALL {
         run(&mut h, "ui.toolbar_dock", &[("edge", dock.id())]);
+        open_case(&mut h);
         let (map, bar) = (area(&h, "infinite-canvas-minimap").expect("the minimap"), tool_bar(&h));
         assert!(map.center().x > view.center().x && map.center().y < view.center().y, "{dock:?}: the minimap is top right: {map:?} in {view:?}");
         assert!(!map.intersects(bar), "{dock:?}: the minimap {map:?} does not lie under the tool bar {bar:?}");
@@ -150,7 +280,8 @@ fn a_bar_let_go_near_an_edge_lands_on_that_edge() {
     let (_tmp, mut h) = studio("p3-dock-drag");
     run(&mut h, "ui.toolbar_dock", &[("edge", "bottom")]);
     let view = h.state().page_view_rect().expect("the page view");
-    let grip = named(&h, "Move the tool bar").expect("the bar has a grip").center();
+    open_case(&mut h);
+    let grip = named(&h, GRIP).expect("the case has a grip").center();
     let target = pos2(view.min.x + 30.0, view.center().y);
     h.input_mut().events.extend([egui::Event::PointerMoved(grip), button(true, grip)]);
     h.step();
@@ -166,21 +297,23 @@ fn a_bar_let_go_near_an_edge_lands_on_that_edge() {
 }
 
 #[test]
-fn the_bar_carries_the_tools_chosen_for_it_in_the_order_chosen() {
+fn the_case_carries_the_shortcuts_chosen_for_it_in_order() {
     let (_tmp, mut h) = studio("p3-roster");
     run(&mut h, "ui.toolbar_dock", &[("edge", "bottom")]);
+    open_case(&mut h);
     let x_of = |h: &Harness<'_, NocturneApp>, name: &str| named(h, name).map(|r| r.center().x);
-    let eraser_x = |h: &Harness<'_, NocturneApp>| labelled(h, |l| l.starts_with("Switch between the eraser")).map(|r| r.center().x);
-    let (lasso, shapes) = (x_of(&h, "Lasso select").expect("lasso"), x_of(&h, "Shapes").expect("shapes"));
-    assert!(lasso < shapes, "the lasso comes before the shapes on a fresh bar");
+    let (eraser, lasso) = (x_of(&h, "Eraser").expect("eraser"), x_of(&h, "Lasso select").expect("lasso"));
+    assert!(eraser < lasso, "the eraser comes before the lasso on a fresh case");
+    assert!(x_of(&h, "Shapes").is_none(), "Shapes starts in More drawing tools");
 
     run(&mut h, "ink.configure_tools", &[("tools", "shapes,-lasso,-history")]);
-    assert_eq!(x_of(&h, "Lasso select"), None, "a hidden tool is off the bar");
-    assert!(!any_in(&h, "Undo", tool_bar(&h)), "hidden history leaves the dock");
-    let (shapes, eraser) = (x_of(&h, "Shapes").expect("shapes"), eraser_x(&h).expect("eraser"));
+    assert!(x_of(&h, "Lasso select").is_none(), "a hidden tool leaves the case");
+    assert!(!any_in(&h, "Undo", tool_bar(&h)), "hidden history leaves the case");
+    let (shapes, eraser) = (x_of(&h, "Shapes").expect("promoted Shapes"), x_of(&h, "Eraser").expect("eraser"));
     assert!(shapes < eraser, "the shapes were put first");
-    assert!(named(&h, "Tool settings").is_some(), "the way to Tool Settings is always there");
-    let _ = click;
+    let more = open_more_tools(&mut h);
+    assert!(any_in(&h, "Tool settings", more), "the way to Tool Settings is always there");
+    assert!(!any_in(&h, "Shapes", more) && !any_in(&h, "Lasso select", more));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -188,72 +321,92 @@ fn the_bar_carries_the_tools_chosen_for_it_in_the_order_chosen() {
 // ---------------------------------------------------------------------------------------------
 
 fn open_tool_settings(h: &mut Harness<'_, NocturneApp>) {
-    if let Some(launcher) = named(h, "Open pencil case") {
-        click(h, launcher.center());
-        let tools = named(h, "More drawing tools").expect("tools menu");
-        click(h, tools.center());
-    }
-    let more = named(h, "Tool settings").expect("the more tools button on the case").center();
-    click(h, more);
-    assert!(area(h, "studio-tool-settings").is_some(), "more tools opens Tool Settings");
+    let popup = open_more_tools(h);
+    assert!(any_in(h, "Tool settings", popup), "More drawing tools contains Tool Settings");
+    assert!(!any_in(h, "Draw with finger", popup), "the drawing preference belongs in Tool settings");
+    click_named(h, "Tool settings");
+    assert!(area(h, "studio-tool-settings").is_some(), "More drawing tools opens Tool Settings");
 }
 
 #[test]
-fn tool_settings_holds_the_switches_the_eraser_and_the_bars_edge() {
+fn tool_settings_holds_the_drawing_switches_and_eraser_choices() {
     let (_tmp, mut h) = studio("p3-settings-switches");
     assert_eq!(named(&h, "Draw with finger"), None, "the switch is not out on the page");
     open_tool_settings(&mut h);
-
-    let finger = named(&h, "Draw with finger").expect("Draw with finger").center();
-    click(&mut h, finger);
+    click_named(&mut h, "Draw with finger");
     assert!(h.state().is_finger_drawing());
-
     assert!(h.state().session().ink_options().hold_to_straighten);
-    let straighten = named(&h, "Hold 2 seconds to snap a line or square").expect("hold to snap").center();
-    click(&mut h, straighten);
+    click_named(&mut h, "Hold 2 seconds to snap a line or square");
     assert!(!h.state().session().ink_options().hold_to_straighten);
-
-    let pixel = named(&h, "Pixel eraser").expect("the eraser's kinds").center();
-    click(&mut h, pixel);
+    click_named(&mut h, "Pixel eraser");
     assert_eq!(h.state().session().ink_options().eraser_kind, nocturne_engine::EraserKind::Pixel);
-
-    let left = named(&h, "Left").expect("the bar's edges").center();
-    click(&mut h, left);
-    assert_eq!(h.state().session().studio_options().toolbar_dock, ToolbarDock::Left);
-    assert!(area(&h, "studio-tool-settings").is_some(), "the screen stays open while its choices are made");
-
-    let close = named(&h, "Close").expect("a way out").center();
-    click(&mut h, close);
-    steps(&mut h, 2);
-    assert_eq!(named(&h, "Draw with finger"), None, "Close puts the screen away");
+    assert!(area(&h, "studio-tool-settings").is_some(), "the sheet stays open while its choices are made");
+    assert!(named(&h, "Left").is_none(), "placement lives in Workspace layout");
+    click_named(&mut h, "Close");
+    assert!(named(&h, "Draw with finger").is_none(), "Close puts the sheet away");
 }
 
 #[test]
-fn phone_tool_settings_blocks_the_minimap_and_keeps_each_edge_in_reach() {
+fn the_grip_opens_workspace_layout_and_saves_an_edge_for_each_profile() {
+    let (_tmp, mut h) = studio("p3-placement-profiles");
+    open_placement(&mut h);
+    let profiles = [
+        ("Landscape", "Left", WorkspaceLayout::Landscape, DockEdge::Left, SCREEN),
+        ("Portrait", "Top", WorkspaceLayout::Portrait, DockEdge::Top, vec2(820.0, 1180.0)),
+        ("Split View", "Right", WorkspaceLayout::Split, DockEdge::Right, vec2(390.0, 768.0)),
+    ];
+    for (profile, edge, ..) in profiles {
+        click_named(&mut h, profile);
+        click_named(&mut h, edge);
+    }
+    let saved = FolioOptions::load(&h.state().session().settings);
+    assert!(profiles.into_iter().all(|(_, _, profile, _, _)| saved.placement(profile).pens.is_none()), "the preview edits a draft");
+    click_named(&mut h, "Save");
+    let saved = FolioOptions::load(&h.state().session().settings);
+    for (_, _, profile, edge, size) in profiles {
+        assert_eq!(saved.placement(profile).pens, Some(edge));
+        h.set_size(size);
+        steps(&mut h, 5);
+        let case = tool_bar(&h);
+        let view = h.state().page_view_rect().expect("page view");
+        let gap = edge_gap(case, view, ToolbarDock::from(edge));
+        assert!((0.0..=90.0).contains(&gap), "{profile:?}: the saved edge is used: {case:?} in {view:?}");
+    }
+}
+
+#[test]
+fn phone_tool_settings_blocks_the_minimap_and_workspace_layout_keeps_all_edges_in_reach() {
     let (_tmp, mut h) = studio("p3-settings-phone");
     h.set_size(vec2(390.0, 768.0));
-    run(&mut h, "view.minimap", &[("mode", "collapsed")]);
+    steps(&mut h, 4);
+    // A visible tablet map folds automatically rather than disappearing in a narrow pane.
+    click_named(&mut h, "Expand the canvas minimap");
+    click_named(&mut h, "Fold the canvas minimap");
+    let map = named(&h, "Expand the canvas minimap").expect("the folded minimap has a touch target");
+    let map_layer = h.ctx.layer_id_at(map.center()).expect("the map receives input before Tool Settings opens");
+    assert_eq!(map_layer.id, egui::Id::unique("infinite-canvas-minimap"));
     open_tool_settings(&mut h);
+    assert_ne!(h.ctx.layer_id_at(map.center()), Some(map_layer));
+    click_named(&mut h, "Close");
+    assert!(named(&h, "Draw with finger").is_none());
+    assert!(named(&h, "Expand the canvas minimap").is_some(), "the folded minimap returns when Tool Settings closes");
 
-    let area = area(&h, "infinite-canvas-minimap").expect("the minimap still has a position");
-    assert_ne!(h.ctx.layer_id_at(area.center()).map(|layer| layer.id), Some(egui::Id::unique("infinite-canvas-minimap")));
-
-    let floating = named(&h, "Floating").expect("floating placement");
+    open_placement(&mut h);
+    let screen = Rect::from_min_size(Pos2::ZERO, vec2(390.0, 768.0));
     for label in ["Bottom", "Top", "Left", "Right"] {
         let edge = named(&h, label).expect("edge placement");
-        assert_eq!(edge.center().y, floating.center().y, "{label} fits beside Floating at 390pt");
+        assert!(screen.contains_rect(edge) && edge.width() >= 44.0 && edge.height() >= 44.0, "{label} fits with a touch target at 390pt");
+        click_named(&mut h, label);
     }
-
-    let close = named(&h, "Close").expect("close tool settings").center();
-    click(&mut h, close);
-    assert!(named(&h, "Draw with finger").is_none());
+    click_named(&mut h, "Save");
+    assert_eq!(FolioOptions::load(&h.state().session().settings).placement(WorkspaceLayout::Split).pens, Some(DockEdge::Right));
 }
 
 #[test]
 fn tool_settings_hides_and_reorders_the_tools_on_the_bar() {
     let (_tmp, mut h) = studio("p3-settings-roster");
     open_tool_settings(&mut h);
-    let tools = reveal(&mut h, "Tools on the bar");
+    let tools = reveal(&mut h, "Pencil case tools");
     click(&mut h, tools);
     let lasso = reveal(&mut h, "Lasso");
     click(&mut h, lasso);
@@ -393,16 +546,19 @@ fn an_open_page_reaches_the_top_of_the_screen_under_a_small_floating_header() {
     steps(&mut h, 2);
     assert!(h.state().focused_text_field(&h.ctx).is_some(), "the direct search action opens and focuses the search field");
 
-    // A tool bar docked along the top sits under the header, not across it.
+    // The top-edge case sits below the header.
+    click_named(&mut h, "Clear search");
     run(&mut h, "ui.toolbar_dock", &[("edge", "top")]);
+    open_case(&mut h);
     let (header, bar) = (area(&h, "studio-header-pill").expect("header"), tool_bar(&h));
     assert!(!header.intersects(bar), "the header {header:?} and the tool bar {bar:?} do not overlap");
 }
 
 #[test]
-fn narrow_studio_preserves_header_actions_and_the_drawing_dock() {
+fn narrow_studio_preserves_header_actions_and_the_scrolling_pencil_tray() {
     let (_tmp, mut h) = studio("p3-responsive-header");
     run(&mut h, "ui.toolbar_dock", &[("edge", "bottom")]);
+    open_case(&mut h);
     for width in [320.0, 400.0, 480.0, 820.0] {
         h.set_size(vec2(width, 720.0));
         steps(&mut h, 5);
@@ -425,6 +581,31 @@ fn narrow_studio_preserves_header_actions_and_the_drawing_dock() {
                 }),
                 "the narrow dock shows a horizontal scrollbar"
             );
+            let rack = h.state().pen_rack();
+            let last = rack.last().expect("stock pens");
+            let label = format!("{} {}, {}", last.tool.label(), rack.len(), last.colour.hex());
+            let over = dock.center_top() + vec2(0., 30.);
+            h.input_mut().events.extend([
+                egui::Event::PointerMoved(over),
+                egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: vec2(-140.0, 0.0),
+                    phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Wheel,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ]);
+            steps(&mut h, 5);
+            let last = named(&h, &label).expect("last pen remains accessible when the tray scrolls");
+            assert!(dock.contains_rect(last), "scrolling brings the last pen into the tray: {last:?} in {dock:?}");
+            click(&mut h, last.center());
+            assert_eq!(h.state().session().ink_tool_state().rack_index, h.state().pen_rack().len() - 1);
+            let more = open_more_tools(&mut h);
+            for label in ["Undo", "Redo"] {
+                assert!(any_in(&h, label, more), "{label} is reachable from the narrow tray");
+                assert!(!any_in(&h, label, dock) && !any_in(&h, label, header), "{label} has one location at 320pt");
+            }
+            click_named(&mut h, MORE);
         }
     }
 }
@@ -466,6 +647,7 @@ fn a_dialog_over_the_page_does_not_move_the_page() {
 fn every_colour_added_in_tool_settings_is_on_the_bar() {
     let (_tmp, mut h) = studio("p3-all-pens-on-bar");
     run(&mut h, "ui.toolbar_dock", &[("edge", "bottom")]);
+    open_case(&mut h);
     let on_bar = |h: &Harness<'_, NocturneApp>| {
         let bar = tool_bar(h);
         h.state()
@@ -501,8 +683,12 @@ fn a_bar_dragged_by_a_finger_lands_where_the_finger_lifted() {
     let (_tmp, mut h) = studio("p3-dock-drag-touch");
     run(&mut h, "ui.toolbar_dock", &[("edge", "bottom")]);
     let view = h.state().page_view_rect().expect("the page view");
-    let grip = named(&h, "Move the tool bar").expect("the bar has a grip").center();
+    open_case(&mut h);
+    let grip = named(&h, GRIP).expect("the case has a grip").center();
     let target = pos2(view.center().x, view.min.y + 90.0);
+    h.state_mut().set_finger_drawing(true);
+    h.state_mut().ribbon_act_for_test(nocturne_ui_egui::ribbon::Act::InkPen(0));
+    steps(&mut h, 3);
     let touch = |phase, pos| egui::Event::Touch { device_id: egui::TouchDeviceId(0), id: egui::TouchId(5), phase, pos, force: None };
     h.input_mut().events.extend([touch(egui::TouchPhase::Start, grip), egui::Event::PointerMoved(grip), button(true, grip)]);
     h.step();
@@ -514,8 +700,27 @@ fn a_bar_dragged_by_a_finger_lands_where_the_finger_lifted() {
     h.input_mut().events.extend([touch(egui::TouchPhase::End, target), button(false, target), egui::Event::PointerGone]);
     steps(&mut h, 3);
     assert_eq!(h.state().session().studio_options().toolbar_dock, ToolbarDock::Top);
-    // And a bar down the left edge keeps clear of the header.
+    assert_eq!(h.state().ink_stroke_count(), 0, "the case owns the touch from grip to release");
+    // And a case down the left edge keeps clear of the header.
     run(&mut h, "ui.toolbar_dock", &[("edge", "left")]);
     let (header, bar) = (area(&h, "studio-header-pill").expect("header"), tool_bar(&h));
     assert!(!header.intersects(bar), "the header {header:?} and a left bar {bar:?} do not overlap");
+}
+
+#[test]
+fn preview_selects_one_layout_group_and_cancel_discards_every_change() {
+    let (_tmp, mut h) = studio("p3-layout-preview");
+    open_placement(&mut h);
+    let before = FolioOptions::load(&h.state().session().settings);
+    assert!(named(&h, "Top left").is_none());
+    for name in ["Page controls", "Map", "Pencil case"] {
+        let rect = named(&h, name).expect("select a preview control");
+        assert!(rect.width() >= 44. && rect.height() >= 44.);
+        click_named(&mut h, name);
+        assert_eq!(named(&h, "Top left").is_some(), name != "Pencil case");
+        assert_eq!(h.query_by_label("Header quick actions").is_some(), name == "Page controls");
+        click_named(&mut h, if name == "Pencil case" { "Left" } else { "Bottom right" });
+    }
+    click_named(&mut h, "Cancel");
+    assert_eq!(before, FolioOptions::load(&h.state().session().settings));
 }

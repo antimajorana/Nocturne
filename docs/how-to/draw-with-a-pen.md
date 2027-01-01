@@ -1,7 +1,7 @@
 # Draw with a pen
 
-Pick a pen from the floating drawing toolbar, then write anywhere on the page. A stylus can
-draw over text, pictures, or open space.
+Tap the round pen to open the floating pencil case. Pick a pen and write anywhere on the
+page. A stylus can draw over text, pictures or open space.
 
 ## Write on it
 
@@ -35,9 +35,12 @@ disturb the words under it. They are two layers on one sheet.
 The rack is yours to arrange, and it is remembered between runs.
 
 Open **Tool settings > Pens and colours** to select a pen, change its colour or thickness,
-or add and remove colours for a tool. Select the pen already in hand on the toolbar to open
+or add and remove colours for a tool. Select the pen already in hand in the pencil case to open
 its controls directly. To rearrange the full rack, use **More… > All commands > Draw** and
 right-click a tool.
+
+Drag the folded pen or the expanded grip to move the case. Tap the grip to set the position
+in **Workspace layout**. See [Make it yours](make-it-yours.md#controls-around-the-page).
 
 ## Sensitivity
 

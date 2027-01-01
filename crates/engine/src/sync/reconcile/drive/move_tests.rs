@@ -1,9 +1,14 @@
 use super::super::apply_staged_sync;
 use super::{DriveFile, StagedSync, SyncReport, stage_drive_sync};
-use crate::{Output, Session};
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+use crate::Params;
+use crate::{Output, Session, sync::manifest::scan_local_tree};
 use nocturne_ink::{Dab, Drawing, Stroke, svg};
 use nocturne_model::{NodeKind, PageFormat};
 use nocturne_store::{Settings, ops, page, testing::TempDir, tree};
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -53,6 +58,46 @@ fn transfer(session: &mut Session, command: &str) -> PathBuf {
     };
     assert_eq!(path, session.root().join(DESTINATION_PAGE));
     path
+}
+
+fn run(session: &mut Session, command: &str, values: &[(&str, &str)]) -> Output {
+    let args = values.iter().map(|(key, value)| ((*key).into(), (*value).into())).collect();
+    session.run(command, &args).unwrap_or_else(|error| panic!("{command}: {error}"))
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+fn connect(session: &mut Session, archive: &Path) {
+    run(session, "sync.configure", &[("provider", "google_drive"), ("sync_file", archive.to_str().expect("archive path"))]);
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+fn sync_now(session: &mut Session) -> Value {
+    let Output::Json(report) = run(session, "sync.now", &[]) else { panic!("expected a sync report") };
+    assert_eq!(report["conflicts"], json!([]), "{report}");
+    report
+}
+
+fn recycle_page(session: &mut Session, path: &str) -> String {
+    let Output::Text(receipt) = run(session, "node.delete", &[("path", path), ("receipt", "true")]) else { panic!("expected a recycle receipt") };
+    receipt
+}
+
+fn file_hashes(session: &Session) -> BTreeMap<String, String> {
+    scan_local_tree(session.root(), None).expect("scan files").into_iter().map(|(path, file)| (path, file.sha256)).collect()
+}
+
+fn page_locations(session: &Session) -> BTreeMap<String, PathBuf> {
+    let mut pending = tree::load_notebooks(session.root());
+    let mut pages = BTreeMap::new();
+    while let Some(node) = pending.pop() {
+        if node.info.kind == NodeKind::Page {
+            assert!(!node.info.id.is_empty(), "missing ID at {}", node.path.display());
+            let rel = node.path.strip_prefix(session.root()).expect("page inside library");
+            assert!(pages.insert(node.info.id, rel.to_owned()).is_none(), "duplicate page ID at {}", rel.display());
+        }
+        pending.extend(node.children);
+    }
+    pages
 }
 
 fn ink(end_x: f32) -> String {
@@ -139,6 +184,168 @@ fn a_move_with_attachments_subpages_and_edited_ink_survives_sync_and_relaunch() 
 }
 
 #[test]
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+fn offline_cross_notebook_move_delete_and_restore_converge_after_reconnect() {
+    for format in PageFormat::ALL {
+        let test = TempDir::new("drive-offline-move-delete-restore");
+        let (mut sender, mut receiver, _) = prepare_devices(&test, format);
+        let archive = test.path().join("Nocturne.zip");
+        connect(&mut sender, &archive);
+        connect(&mut receiver, &archive);
+        let mut expected = page_locations(&sender);
+        assert_eq!(expected.len(), 3, "parent, child and unrelated page");
+        assert_eq!(page_locations(&receiver), expected);
+        let parent = node_id(&sender.root().join(SOURCE_PAGE));
+        let child = node_id(&sender.root().join(SOURCE_PAGE).join(SUBPAGE));
+
+        run(&mut sender, "sync.configure", &[("provider", "off")]);
+        let moved = transfer(&mut sender, "node.move");
+        save_edit(&moved, format, "Sender revised the field plan offline");
+        let sender_body = page::load_page(&moved).expect("sender body").body;
+        let revised_ink = ink(510.0);
+        fs::write(moved.join("ink.svg"), &revised_ink).expect("edit moved ink offline");
+        assert!(sender.run("sync.now", &Params::new()).is_err(), "disconnected device cannot publish");
+        assert_no_source(&sender);
+        assert_eq!(page_locations(&receiver), expected, "receiver still has the original locations");
+
+        let receiver_page = receiver.root().join(SOURCE_PAGE);
+        save_edit(&receiver_page.join(SUBPAGE), format, "Receiver revised the subpage before reconnect");
+        let receiver_body = page::load_page(&receiver_page.join(SUBPAGE)).expect("receiver body").body;
+        fs::write(receiver_page.join(ATTACHMENT), b"receiver revised the attachment").expect("edit original attachment");
+        sync_now(&mut receiver);
+        drop(sender);
+        let mut sender = open_device(&test, "sender");
+        connect(&mut sender, &archive);
+        let moved_paths = json!([[SOURCE_PAGE, DESTINATION_PAGE]]);
+        assert_eq!(sync_now(&mut sender)["moved_remote"], moved_paths);
+        assert_eq!(sync_now(&mut receiver)["moved_local"], moved_paths);
+        expected.insert(parent.clone(), PathBuf::from(DESTINATION_PAGE));
+        expected.insert(child.clone(), Path::new(DESTINATION_PAGE).join(SUBPAGE));
+        for device in [&sender, &receiver] {
+            assert_no_source(device);
+            assert_eq!(page_locations(device), expected);
+            let moved = device.root().join(DESTINATION_PAGE);
+            let plan = page::load_page(&moved).expect("moved plan");
+            assert_eq!((plan.format, plan.body.as_str()), (format, sender_body.as_str()));
+            assert_eq!(page::load_page(&moved.join(SUBPAGE)).expect("moved subpage").body, receiver_body);
+            assert_eq!(fs::read(moved.join(ATTACHMENT)).expect("updated attachment"), b"receiver revised the attachment");
+            assert_eq!(fs::read_to_string(moved.join("ink.svg")).expect("updated ink"), revised_ink);
+            assert_eq!(page::load_ink_drawing(&moved).expect("editable ink").strokes.len(), 1);
+        }
+        let converged = file_hashes(&sender);
+        assert_eq!(file_hashes(&receiver), converged);
+        let shared = fs::read(&archive).expect("shared revision");
+
+        let receipt = recycle_page(&mut receiver, DESTINATION_PAGE);
+        let mut remaining = expected.clone();
+        remaining.remove(&parent);
+        remaining.remove(&child);
+        drop(receiver);
+        let mut receiver = open_device(&test, "receiver");
+        for _ in 0..2 {
+            let report = sync_now(&mut receiver);
+            for field in ["uploaded", "downloaded", "moved_local", "moved_remote", "trashed_local", "trashed_remote"] {
+                assert_eq!(report[field], json!([]), "{field} after local recycle: {report}");
+            }
+            assert_no_source(&receiver);
+            assert_eq!(page_locations(&receiver), remaining);
+            assert!(!receiver.root().join(DESTINATION_PAGE).exists());
+        }
+        assert_eq!(fs::read(&archive).expect("shared revision after recycle"), shared);
+        assert_eq!(page_locations(&sender), expected);
+        let Output::Recycled(items) = run(&mut receiver, "recycle.list", &[("notebook", "destination")]) else { panic!("expected recycle items") };
+        assert_eq!(items.len(), 1);
+        assert_eq!((&items[0].id, items[0].count), (&receipt, 2));
+        run(&mut receiver, "recycle.restore", &[("notebook", "destination"), ("id", &receipt)]);
+        let Output::Recycled(items) = run(&mut receiver, "recycle.list", &[("notebook", "destination")]) else { panic!("expected recycle items") };
+        assert!(items.is_empty(), "restored item left the recycle bin");
+        assert_eq!(file_hashes(&receiver), converged, "restore preserved every synced file");
+
+        // The restored page still participates in sync under its original ID.
+        save_edit(&receiver.root().join(DESTINATION_PAGE), format, "Receiver revised the restored page");
+        let index = format!("{DESTINATION_PAGE}/{}", format.file_name());
+        assert_eq!(sync_now(&mut receiver)["uploaded"], json!([index]));
+        assert_eq!(sync_now(&mut sender)["downloaded"], json!([index]));
+        let settled_archive = fs::read(&archive).expect("converged archive");
+        assert_ne!(settled_archive, shared);
+        for device in [&mut sender, &mut receiver] {
+            let report = sync_now(device);
+            for field in ["uploaded", "downloaded", "moved_local", "moved_remote", "trashed_local", "trashed_remote"] {
+                assert_eq!(report[field], json!([]), "{field} after restore: {report}");
+            }
+            assert_no_source(device);
+            assert_eq!(page_locations(device), expected);
+        }
+        assert_eq!(file_hashes(&sender), file_hashes(&receiver));
+        assert_eq!(fs::read(&archive).expect("unchanged converged archive"), settled_archive);
+    }
+}
+
+#[test]
+fn a_page_moved_and_recycled_offline_stays_deleted_until_restored_at_its_new_location() {
+    for format in PageFormat::ALL {
+        let test = TempDir::new("drive-offline-move-then-recycle");
+        let (mut sender, receiver, doc) = prepare_devices(&test, format);
+        let original = page_locations(&sender);
+        let original_files = file_hashes(&sender);
+        let shared = fs::read(test.path().join("Nocturne.zip")).expect("shared revision");
+        let moved = transfer(&mut sender, "node.move");
+        save_edit(&moved, format, "Offline edit before recycling");
+        let receipt = recycle_page(&mut sender, DESTINATION_PAGE);
+        sync(&sender, &doc);
+        assert_no_source(&sender);
+        assert!(!sender.root().join(DESTINATION_PAGE).exists());
+        assert_eq!(fs::read(test.path().join("Nocturne.zip")).expect("shared revision after recycle"), shared);
+        assert_eq!(file_hashes(&receiver), original_files);
+        run(&mut sender, "recycle.restore", &[("notebook", "destination"), ("id", &receipt)]);
+        let expected = [(SOURCE_PAGE.to_owned(), DESTINATION_PAGE.to_owned())];
+        assert_eq!(sync(&sender, &doc).moved_remote, expected);
+        assert_eq!(sync(&receiver, &doc).moved_local, expected);
+        assert_no_source(&receiver);
+        assert_eq!(page_locations(&receiver).len(), original.len());
+        assert_eq!(page_locations(&receiver), page_locations(&sender));
+        assert!(page::load_page(&receiver.root().join(DESTINATION_PAGE)).expect("restored page").body.contains("Offline edit before recycling"));
+        assert_eq!(file_hashes(&receiver), file_hashes(&sender));
+    }
+}
+
+#[test]
+fn a_moved_recycled_page_and_a_remote_edit_wait_for_restore_without_duplication() {
+    for format in PageFormat::ALL {
+        let test = TempDir::new("drive-offline-move-recycle-and-remote-edit");
+        let (mut sender, receiver, doc) = prepare_devices(&test, format);
+        let moved = transfer(&mut sender, "node.move");
+        save_edit(&moved, format, "Offline page revision");
+        let receipt = recycle_page(&mut sender, DESTINATION_PAGE);
+        fs::write(receiver.root().join(SOURCE_PAGE).join(ATTACHMENT), b"receiver revision").expect("edit remote attachment");
+        sync(&receiver, &doc);
+        let archive = test.path().join("Nocturne.zip");
+        let shared = fs::read(&archive).expect("remote edit reached the archive");
+
+        let result = stage_drive_sync(sender.root(), &sender.settings, &doc, None, None);
+        assert!(
+            matches!(result, Err(crate::sync::SyncError::SafetyRefused(message)) if message.contains(SOURCE_PAGE) && message.contains("Deleted pages"))
+        );
+        assert_no_source(&sender);
+        assert!(!sender.root().join(DESTINATION_PAGE).exists());
+        assert_eq!(fs::read(&archive).expect("remote edit still intact"), shared);
+
+        run(&mut sender, "recycle.restore", &[("notebook", "destination"), ("id", &receipt)]);
+        let expected = [(SOURCE_PAGE.to_owned(), DESTINATION_PAGE.to_owned())];
+        assert_eq!(sync(&sender, &doc).moved_remote, expected);
+        assert_eq!(sync(&receiver, &doc).moved_local, expected);
+        assert_eq!(page_locations(&receiver), page_locations(&sender));
+        assert_eq!(file_hashes(&receiver), file_hashes(&sender));
+        for device in [&sender, &receiver] {
+            assert_no_source(device);
+            let page = device.root().join(DESTINATION_PAGE);
+            assert!(page::load_page(&page).expect("restored offline edit").body.contains("Offline page revision"));
+            assert_eq!(fs::read(page.join(ATTACHMENT)).expect("preserved receiver edit"), b"receiver revision");
+        }
+    }
+}
+
+#[test]
 fn a_synced_cross_notebook_move_can_be_undone_without_a_duplicate_after_relaunch() {
     for format in PageFormat::ALL {
         let test = TempDir::new("drive-move-undo-relaunch");
@@ -208,28 +415,121 @@ fn a_copy_keeps_both_pages_and_sync_still_restores_an_ordinary_missing_page() {
 }
 
 #[test]
-fn a_recycled_page_stays_deleted_locally_until_its_remote_subtree_changes() {
+fn a_remote_edit_or_move_waits_for_explicit_restore_of_a_recycled_page() {
     for format in PageFormat::ALL {
-        let test = TempDir::new("drive-recycled-page");
-        let (sender, receiver, doc) = prepare_devices(&test, format);
-        let original_id = node_id(&sender.root().join(SOURCE_PAGE));
-        nocturne_store::recycle::delete(&receiver.root().join("source"), &receiver.root().join(SOURCE_PAGE)).expect("recycle page");
-        for _ in 0..2 {
-            sync(&receiver, &doc);
-            assert_no_source(&receiver);
+        for moved in [false, true] {
+            let test = TempDir::new("drive-recycled-page");
+            let (mut sender, mut receiver, doc) = prepare_devices(&test, format);
+            let original_id = node_id(&sender.root().join(SOURCE_PAGE));
+            save_edit(&receiver.root().join(SOURCE_PAGE).join(SUBPAGE), format, "Offline subpage edit");
+            let receipt = recycle_page(&mut receiver, SOURCE_PAGE);
+            for _ in 0..2 {
+                sync(&receiver, &doc);
+                assert_no_source(&receiver);
+            }
+            let fresh = open_device(&test, "fresh");
+            sync(&fresh, &doc);
+            assert_eq!(node_id(&fresh.root().join(SOURCE_PAGE)), original_id);
+            drop(receiver);
+
+            let destination = if moved {
+                transfer(&mut sender, "node.move");
+                DESTINATION_PAGE
+            } else {
+                fs::write(sender.root().join(SOURCE_PAGE).join(ATTACHMENT), b"new remote attachment").expect("edit remote attachment");
+                SOURCE_PAGE
+            };
+            sync(&sender, &doc);
+            let archive = test.path().join("Nocturne.zip");
+            let revision = fs::read(&archive).expect("remote revision");
+            let mut receiver = open_device(&test, "receiver");
+            for _ in 0..2 {
+                let result = stage_drive_sync(receiver.root(), &receiver.settings, &doc, None, None);
+                assert!(matches!(result, Err(crate::sync::SyncError::SafetyRefused(message))
+                    if message.contains(SOURCE_PAGE) && message.contains(destination) && message.contains("Deleted pages")));
+                assert_no_source(&receiver);
+                assert!(!receiver.root().join(DESTINATION_PAGE).exists());
+                assert_eq!(fs::read(&archive).expect("unchanged archive"), revision);
+            }
+
+            run(&mut receiver, "recycle.restore", &[("notebook", "source"), ("id", &receipt)]);
+            let report = sync(&receiver, &doc);
+            assert!(report.conflicts.is_empty(), "{report:?}");
+            let restored = receiver.root().join(destination);
+            if moved {
+                assert_no_source(&receiver);
+                assert_eq!(report.moved_local, [(SOURCE_PAGE.to_owned(), DESTINATION_PAGE.to_owned())]);
+            } else {
+                assert_eq!(fs::read(restored.join(ATTACHMENT)).expect("attachment"), b"new remote attachment");
+            }
+            assert_eq!(node_id(&restored), original_id);
+            assert!(page::load_page(&restored).is_ok());
+            assert!(page::load_page(&restored.join(SUBPAGE)).expect("restored subpage").body.contains("Offline subpage edit"));
+            assert!(sync(&sender, &doc).conflicts.is_empty());
+            assert_eq!(page_locations(&receiver), page_locations(&sender));
+            assert_eq!(file_hashes(&receiver), file_hashes(&sender));
         }
-        let fresh = open_device(&test, "fresh");
-        sync(&fresh, &doc);
-        assert_eq!(node_id(&fresh.root().join(SOURCE_PAGE)), original_id);
-        fs::write(sender.root().join(SOURCE_PAGE).join(ATTACHMENT), b"new remote attachment").expect("edit remote attachment");
+    }
+}
+
+#[test]
+fn a_recycled_section_keeps_both_revisions_when_a_page_moves_and_changes_on_drive() {
+    for format in PageFormat::ALL {
+        let test = TempDir::new("drive-recycled-section");
+        let (mut sender, mut receiver, doc) = prepare_devices(&test, format);
+        save_edit(&receiver.root().join(SOURCE_PAGE), format, "Local draft");
+        let receipt = recycle_page(&mut receiver, SOURCE_SECTION);
+        let moved = transfer(&mut sender, "node.move");
+        save_edit(&moved, format, "Remote draft");
         sync(&sender, &doc);
-        sync(&receiver, &doc);
-        let restored = receiver.root().join(SOURCE_PAGE);
-        assert_eq!(node_id(&restored), original_id);
-        assert!(page::load_page(&restored).is_ok());
-        assert!(page::load_page(&restored.join(SUBPAGE)).is_ok());
-        assert_eq!(fs::read(restored.join(ATTACHMENT)).expect("attachment"), b"new remote attachment");
+
+        let result = stage_drive_sync(receiver.root(), &receiver.settings, &doc, None, None);
+        assert!(matches!(result, Err(crate::sync::SyncError::SafetyRefused(message))
+            if message.contains(DESTINATION_PAGE) && message.contains(&format!("Restore {SOURCE_SECTION} from Deleted pages"))));
+        assert!(!receiver.root().join(SOURCE_SECTION).exists());
+        assert!(!receiver.root().join(DESTINATION_PAGE).exists());
+
+        run(&mut receiver, "recycle.restore", &[("notebook", "source"), ("id", &receipt)]);
+        let report = sync(&receiver, &doc);
+        assert_conflict_at_destination(&receiver, &report, "Local draft", "Remote draft");
+        assert_eq!(page_locations(&receiver), page_locations(&sender));
         assert!(sync(&receiver, &doc).conflicts.is_empty());
+        assert_eq!(crate::conflicts::list(&receiver.root().join("destination")).expect("saved conflict").len(), 1);
+    }
+}
+
+#[test]
+fn a_replacement_page_cannot_inherit_a_recycled_pages_files() {
+    for format in PageFormat::ALL {
+        let test = TempDir::new("drive-recycled-path-collision");
+        let (sender, mut receiver, doc) = prepare_devices(&test, format);
+        let id = node_id(&sender.root().join(SOURCE_PAGE));
+        let receipt = recycle_page(&mut receiver, SOURCE_PAGE);
+        let replacement = ops::create_node(&receiver.root().join(SOURCE_SECTION), "Plan", NodeKind::Page, None, &receiver.settings)
+            .expect("reuse the original folder");
+        let new_id = node_id(&replacement);
+        assert_ne!(id, new_id);
+        let before = file_hashes(&receiver);
+        let archive = test.path().join("Nocturne.zip");
+        let revision = fs::read(&archive).expect("last good revision");
+        let result = stage_drive_sync(receiver.root(), &receiver.settings, &doc, None, None);
+        assert!(matches!(result, Err(crate::sync::SyncError::SafetyRefused(message)) if message.contains(SOURCE_PAGE) && message.contains("Move")));
+        assert_eq!(file_hashes(&receiver), before);
+        assert_eq!(fs::read(&archive).expect("protected shared copy"), revision);
+
+        let new_location = transfer(&mut receiver, "node.move");
+        assert!(sync(&receiver, &doc).conflicts.is_empty());
+        assert_no_source(&receiver);
+        run(&mut receiver, "recycle.restore", &[("notebook", "source"), ("id", &receipt)]);
+        assert!(sync(&receiver, &doc).conflicts.is_empty());
+        assert!(sync(&sender, &doc).conflicts.is_empty());
+        assert_eq!(node_id(&replacement), id);
+        assert_eq!(node_id(&new_location), new_id);
+        assert_eq!(fs::read(replacement.join(ATTACHMENT)).expect("original files"), b"background information");
+        assert!(!new_location.join(ATTACHMENT).exists());
+        assert!(!new_location.join(SUBPAGE).exists());
+        assert_eq!(page_locations(&receiver), page_locations(&sender));
+        assert_eq!(file_hashes(&receiver), file_hashes(&sender));
     }
 }
 
@@ -237,7 +537,7 @@ fn a_recycled_page_stays_deleted_locally_until_its_remote_subtree_changes() {
 fn an_old_recycle_entry_does_not_suppress_a_different_page_at_the_same_path() {
     for format in PageFormat::ALL {
         let test = TempDir::new("drive-recycled-path-reused");
-        let (_, receiver, doc) = prepare_devices(&test, format);
+        let (_, receiver, _) = prepare_devices(&test, format);
         let original = receiver.root().join(SOURCE_PAGE);
         let original_id = node_id(&original);
         nocturne_store::recycle::delete(&receiver.root().join("source"), &original).expect("recycle original page");
@@ -246,6 +546,8 @@ fn an_old_recycle_entry_does_not_suppress_a_different_page_at_the_same_path() {
         assert_eq!(replacement, original);
         let replacement_id = node_id(&replacement);
         assert_ne!(replacement_id, original_id);
+        // Start a new archive containing just the replacement, leaving the old archive intact.
+        let doc = DriveFile::create(&test.path().join("Replacement.zip"), receiver.root()).expect("fresh sync document");
         sync(&receiver, &doc);
         // A filesystem removal has no recycle entry for this newer page.
         fs::remove_dir_all(&replacement).expect("remove replacement outside Nocturne");
@@ -268,6 +570,40 @@ fn a_receivers_concurrent_page_edit_conflicts_at_the_new_path() {
         assert_conflict_at_destination(&receiver, &report, "Receiver kept editing", "Sender edited after moving");
         assert!(sync(&receiver, &doc).conflicts.is_empty(), "the same revision should not create another conflict");
         assert_no_source(&receiver);
+    }
+}
+
+#[test]
+fn replacing_or_creating_a_page_during_download_cannot_mix_its_files() {
+    for format in PageFormat::ALL {
+        let test = TempDir::new("drive-download-page-collision");
+        let (sender, mut receiver, doc) = prepare_devices(&test, format);
+        let remote = sender.root().join(SOURCE_PAGE);
+        fs::write(remote.join(ATTACHMENT), b"remote change").expect("change remote attachment");
+        sync(&sender, &doc);
+
+        let incoming = stage(&receiver, &doc);
+        recycle_page(&mut receiver, SOURCE_PAGE);
+        let section = receiver.root().join(SOURCE_SECTION);
+        let replacement = ops::create_node(&section, "Plan", NodeKind::Page, None, &receiver.settings).expect("reuse the original folder");
+        assert_ne!(node_id(&remote), node_id(&replacement));
+        let before = file_hashes(&receiver);
+        assert!(matches!(apply_staged_sync(incoming, &receiver.settings), Err(crate::sync::SyncError::SafetyRefused(_))));
+        assert_eq!(file_hashes(&receiver), before);
+        assert!(!replacement.join(ATTACHMENT).exists());
+
+        // On a first sync the incoming page had no local index to check.
+        let fresh = open_device(&test, "fresh");
+        let incoming = stage(&fresh, &doc);
+        let notebook = ops::create_notebook(fresh.root(), "Source", Some(format), &fresh.settings).expect("local notebook");
+        let section = ops::create_node(&notebook, "Notes", NodeKind::Section, None, &fresh.settings).expect("local section");
+        let local = ops::create_node(&section, "Plan", NodeKind::Page, None, &fresh.settings).expect("new independent page");
+        let before = file_hashes(&fresh);
+        assert!(matches!(apply_staged_sync(incoming, &fresh.settings), Err(crate::sync::SyncError::SafetyRefused(_))));
+        assert_eq!(file_hashes(&fresh), before);
+        assert!(!local.join(ATTACHMENT).exists());
+        assert!(matches!(stage_drive_sync(fresh.root(), &fresh.settings, &doc, None, None),
+            Err(crate::sync::SyncError::SafetyRefused(message)) if message.contains(SOURCE_PAGE)));
     }
 }
 
@@ -528,5 +864,77 @@ fn unfinished_page_restore_blocks_staging_and_apply_until_recovered() {
         let report = sync(&receiver, &doc);
         assert!(report.conflicts.is_empty());
         assert!(page::load_page(&local).expect("remote page").body.contains("Remote work"));
+    }
+}
+
+#[test]
+fn notebook_trash_keeps_the_shared_copy_and_blocks_resurrection() {
+    let temp = TempDir::new("drive-notebook-trash");
+    let (mut owner, other, doc) = prepare_devices(&temp, PageFormat::Cmgfm);
+    let Output::Text(id) = run(&mut owner, "notebook.trash", &[("path", "source")]) else { panic!("receipt") };
+    let src = owner.root().join("source");
+    fs::write(owner.root().join("destination/local.txt"), b"new").expect("unrelated change");
+    assert_eq!(sync(&owner, &doc).uploaded, ["destination/local.txt"]);
+    assert!(!src.exists());
+    let fresh = open_device(&temp, "fresh");
+    sync(&fresh, &doc);
+    assert!(fresh.root().join(SOURCE_PAGE).join("index.md").is_file());
+    assert!(nocturne_store::notebook_trash::list(fresh.root()).expect("trash").is_empty());
+    sync(&other, &doc);
+    fs::write(other.root().join("source/edit.txt"), b"edit").expect("edit");
+    sync(&other, &doc);
+    let error = stage_drive_sync(owner.root(), &owner.settings, &doc, None, None).expect_err("requires review");
+    assert!(error.to_string().contains("Trash"), "{error}");
+    assert!(!src.exists());
+    run(&mut owner, "notebook.restore", &[("id", &id)]);
+    sync(&owner, &doc);
+    assert_eq!(fs::read(src.join("edit.txt")).expect("download"), b"edit");
+}
+
+#[test]
+fn notebook_trash_cannot_be_undone_by_an_in_flight_download() {
+    let temp = TempDir::new("drive-notebook-trash-race");
+    let (mut owner, other, doc) = prepare_devices(&temp, PageFormat::Html);
+    fs::write(other.root().join("source/late.txt"), b"late").expect("edit");
+    sync(&other, &doc);
+    let pending = stage(&owner, &doc);
+    run(&mut owner, "notebook.trash", &[("path", "source")]);
+    assert!(apply_staged_sync(pending, &owner.settings).is_err());
+    assert!(!owner.root().join("source").exists());
+    assert_eq!(nocturne_store::notebook_trash::list(owner.root()).expect("trash").len(), 1);
+}
+
+#[test]
+fn trashing_the_destination_before_sync_never_downloads_the_moved_page_into_its_old_notebook() {
+    for format in PageFormat::ALL {
+        let temp = TempDir::new("drive-move-then-trash-book");
+        let (mut owner, other, doc) = prepare_devices(&temp, format);
+        let moved = transfer(&mut owner, "node.move");
+        save_edit(&moved, format, "Offline revision");
+        let Output::Text(id) = run(&mut owner, "notebook.trash", &[("path", "destination")]) else { panic!("receipt") };
+        // An unchanged copy at the old location must not block unrelated work.
+        fs::write(owner.root().join("source/local.txt"), b"local").expect("unrelated change");
+        assert_eq!(sync(&owner, &doc).uploaded, ["source/local.txt"]);
+        assert_no_source(&owner);
+        assert!(!moved.exists());
+        fs::write(other.root().join(SOURCE_PAGE).join(ATTACHMENT), b"remote").expect("remote edit");
+        sync(&other, &doc);
+        let prior = fs::read(temp.path().join("Nocturne.zip")).expect("remote archive");
+        let error = stage_drive_sync(owner.root(), &owner.settings, &doc, None, None).expect_err("restore required");
+        assert!(matches!(error, crate::sync::SyncError::SafetyRefused(message) if message.contains("destination") && message.contains("Trash")));
+        assert_eq!(fs::read(temp.path().join("Nocturne.zip")).expect("preserved archive"), prior);
+        assert_no_source(&owner);
+        run(&mut owner, "notebook.restore", &[("id", &id)]);
+        let expected = [(SOURCE_PAGE.to_owned(), DESTINATION_PAGE.to_owned())];
+        assert_eq!(sync(&owner, &doc).moved_remote, expected);
+        assert_eq!(sync(&other, &doc).moved_local, expected);
+        assert_eq!(page_locations(&owner), page_locations(&other));
+        assert_eq!(file_hashes(&owner), file_hashes(&other));
+        for device in [&owner, &other] {
+            assert_no_source(device);
+            let restored = device.root().join(DESTINATION_PAGE);
+            assert!(page::load_page(&restored).expect("page").body.contains("Offline revision"));
+            assert_eq!(fs::read(restored.join(ATTACHMENT)).expect("attachment"), b"remote");
+        }
     }
 }

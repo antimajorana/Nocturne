@@ -1,7 +1,9 @@
 //! Replace raster printouts with original page content when it can be imported safely.
-use super::Sheet;
+use super::{Sheet, highlights};
+use crate::reading::ReadingPage;
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
-use std::collections::{BTreeMap, HashSet};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -188,12 +190,19 @@ fn import(doc: &mut Document, source: &Document, page: ObjectId, target: ObjectI
     let page = doc.get_object_mut(target).ok()?.as_dict_mut().ok()?;
     let resources = page.get_mut(b"Resources").ok()?.as_dict_mut().ok()?;
     let xobjects = resources.get_mut(b"XObject").ok()?.as_dict_mut().ok()?;
+    // The raster writer owns one private image per sheet. Free each one
+    // immediately as its original form takes over, even on long documents.
+    let raster = xobjects.get(b"Print").ok()?.as_reference().ok()?;
     xobjects.set("Print", Object::Reference(form));
+    doc.objects.remove(&raster);
     Some(())
 }
 
-pub(super) fn replace(bytes: &[u8], folder: &Path, sheets: &[Sheet]) -> Option<Vec<u8>> {
-    let mut doc = Document::load_mem(bytes).ok()?;
+pub(super) fn replace(raster: impl Read, folder: &Path, sheets: &[Sheet], marks: &HashMap<String, ReadingPage>, margin: f32) -> Option<Document> {
+    if !sheets.iter().any(|sheet| crate::reading::original_page(folder, &sheet.src).is_some()) {
+        return None;
+    }
+    let mut doc = Document::load_from(raster).ok()?;
     let pages: Vec<_> = doc.get_pages().into_values().collect();
     if pages.len() != sheets.len() {
         return None;
@@ -207,12 +216,21 @@ pub(super) fn replace(bytes: &[u8], folder: &Path, sheets: &[Sheet]) -> Option<V
         }
     }
     let mut changed = false;
+    let mut pending = sheets.iter().filter(|sheet| marks.contains_key(&sheet.src)).count();
     for (path, targets) in sources {
-        if !path.metadata().is_ok_and(|metadata| metadata.len() <= 64 * 1024 * 1024) {
+        // Hash, import and position selections against a single bounded snapshot,
+        // even if the original file is being replaced by a sync provider.
+        const LIMIT: u64 = 64 * 1024 * 1024;
+        let Ok(file) = std::fs::File::open(&path) else { continue };
+        if !file.metadata().is_ok_and(|metadata| metadata.len() <= LIMIT) {
             continue;
         }
-        let Some(digest) = crate::reading::source_digest(&path) else { continue };
-        let Ok(mut source) = Document::load(&path) else { continue };
+        let mut bytes = Vec::new();
+        if file.take(LIMIT + 1).read_to_end(&mut bytes).is_err() || bytes.len() as u64 > LIMIT {
+            continue;
+        }
+        let digest: [u8; 32] = Sha256::digest(&bytes).into();
+        let Ok(mut source) = Document::load_mem(&bytes) else { continue };
         if !crate::reading::supports_original(&source) {
             continue;
         }
@@ -225,22 +243,26 @@ pub(super) fn replace(bytes: &[u8], folder: &Path, sheets: &[Sheet]) -> Option<V
         // between a form and resources imported by a subsequent page.
         doc.max_id = source.max_id;
         let source_pages = source.get_pages();
+        let geometry = targets.iter().any(|(sheet, _, _)| marks.contains_key(&sheet.src)).then(|| highlights::open(bytes)).flatten();
         for (sheet, number, target) in targets {
             if crate::reading::matches_printout(folder, &sheet.src, &digest)
                 && let Some(&page) = source_pages.get(&number)
             {
                 changed |= import(&mut doc, &source, page, target).is_some();
+                if let Some(reading) = marks.get(&sheet.src) {
+                    highlights::annotate(&mut doc, target, reading, geometry.as_ref(), margin)?;
+                    pending -= 1;
+                    changed = true;
+                }
             }
         }
     }
-    if !changed {
+    if !changed || pending > 0 {
         return None;
     }
     // Discard the raster XObjects replaced by forms, while preserving fallback pages.
     doc.prune_objects();
-    let mut result = Vec::new();
-    doc.save_to(&mut result).ok()?;
-    Some(result)
+    Some(doc)
 }
 
 #[cfg(test)]
@@ -295,8 +317,7 @@ mod tests {
         }
         let raster_path = folder.join("raster.pdf");
         super::super::write_pdf(&mut File::create(&raster_path).unwrap(), &sheets, &paths, &[], &[], 0.0).unwrap();
-        let output = replace(&fs::read(raster_path).unwrap(), folder, &sheets).expect("import");
-        let output = Document::load_mem(&output).unwrap();
+        let output = replace(File::open(raster_path).unwrap(), folder, &sheets, &HashMap::new(), 0.0).expect("import");
         let mut print_objects = Vec::new();
         for id in output.get_pages().into_values() {
             let page = output.get_dictionary(id).unwrap();

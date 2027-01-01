@@ -21,6 +21,8 @@ or `cargo xtask demo both` to request both explicitly. Each can be run alone:
 
 ## What is tested, and how
 
+See [Large notebooks and handwriting](performance.md) for reproducible desktop benchmarks and checks on a physical iPad.
+
 | Level | Where | What it proves |
 |---|---|---|
 | Unit tests | in each crate (`#[cfg(test)]`) | Pure logic: names, slugs, Markdown and HTML conversion, TeX parsing and layout, settings, ids, time, themes, the control transport. |

@@ -812,6 +812,12 @@
 @id	ui.paper_lines	लाइनें और ग्रिड
 @id	ui.paper_title	टेम्पलेट
 @id	ui.paper_default	डिफ़ॉल्ट कागज़
+@id	ui.paper_follow_theme	थीम के अनुसार
+@id	ui.paper_default_hint	इस डिवाइस पर नए और मौजूदा पृष्ठों पर लागू होता है। जिन पृष्ठों का अपना रंग है, उनका रंग नहीं बदलेगा।
+@id	ui.paper_custom_colour	कस्टम रंग
+@id	ui.paper_hex_colour	रंग का हेक्स कोड
+@id	ui.paper_invalid_hex	रंग का मान्य हेक्स कोड डालें।
+@id	ui.paper_apply_colour	रंग लागू करें
 @id	ui.canvas_hide_map	छोटा नक्शा छिपाएँ
 @id	ui.canvas_lock	ज़ूम स्तर लॉक करें
 @id	ui.canvas_unlock	ज़ूम स्तर अनलॉक करें
@@ -869,10 +875,15 @@
 @id	ui.folio.notebook_safety	नोटबुक सुरक्षा
 @id	ui.folio.opaque	पारदर्शिता कम करें
 @id	ui.folio.original	मूल
-@id	ui.folio.pen_dock	पेन डॉक
+@id	ui.folio.pen_dock	पेंसिल केस
+@id	ui.move_tool_bar	पेंसिल केस खिसकाएँ
+@id	ui.edge_top	ऊपर
+@id	ui.edge_bottom	नीचे
+@id	ui.edge_left	बाएँ
+@id	ui.edge_right	दाएँ
 @id	ui.folio.portrait	पोर्ट्रेट
 @id	ui.folio.reset	लेआउट रीसेट करें
-@id	ui.folio.split_view	स्प्लिट व्यू / संकरी विंडो
+@id	ui.folio.split_view	स्प्लिट व्यू
 @id	ui.folio.warm	गर्म
 @id	ui.folio.zoom	ज़ूम करने के लिए खाली कागज़ पर दो बार टैप करें
 @id	ui.hold_to_straighten	रेखा या वर्ग सीधा करने के लिए 2 सेकंड रोकें
@@ -885,3 +896,21 @@
 @id	ui.folio.bl	नीचे बाएँ
 @id	ui.folio.br	नीचे दाएँ
 @id	ui.folio.backup	अंतिम सत्यापित बैकअप
+@id	ui.tools_on_the_bar	पेंसिल केस के टूल
+@id	ui.trash	ट्रैश
+@id	ui.trash.notebooks	हटाई गई नोटबुक
+@id	ui.trash.move	“{title}” को ट्रैश में ले जाएँ?
+@id	ui.trash.hint	लाइब्रेरी के ट्रैश से इस नोटबुक को इसके बैकअप और हटाए गए पेजों समेत वापस ला सकते हैं।
+@id	ui.trash.external	यह नोटबुक लाइब्रेरी से बाहर है। इसकी फ़ाइलें सुरक्षित रखते हुए इसे हाल ही में खोली गई नोटबुक की सूची से हटा सकते हैं।
+@id	ui.trash.purge	इस डिवाइस से नोटबुक, उसके बैकअप और हटाए गए पेज हमेशा के लिए मिट जाएँगे। सिंक करने पर क्लाउड में मौजूद कॉपी फिर दिखाई दे सकती है।
+@id	ui.trash.collision	कोई दूसरी नोटबुक इस फ़ोल्डर का इस्तेमाल कर रही है। पहले उसे दूसरी जगह ले जाएँ, फिर इस नोटबुक को वापस लाएँ।
+@id	ui.scratchpad_resume	स्क्रैचपैड पर काम जारी रखें
+@id	ui.scratchpad_recovered	स्क्रैचपैड वापस मिल गया
+@id	ui.scratchpad_draft_unreadable	स्क्रैचपैड का यह ड्राफ़्ट नहीं खुल सका। मूल फ़ाइल सुरक्षित है।
+@id	ui.scratchpad_draft_failed	इस डिवाइस पर स्क्रैचपैड का ड्राफ़्ट अपडेट नहीं हो सका। {error}
+@id	ui.reference_changed	स्रोत बदल गया है
+@id	ui.reference_refresh_page	पूरा पेज रीफ़्रेश करें
+@id	ui.layout_hint	जिस कंट्रोल को खिसकाना है उसे प्रीव्यू में टैप करें।
+@id	ui.pdf_ink_hint	रूपरेखा के अंदर की लिखावट और टाइप किए गए नोट्स के साथ रीडर के हाइलाइट भी एक्सपोर्ट होते हैं। जिन अंशों की जगह तय नहीं हो पाती, वे PDF में टिप्पणियों के रूप में जुड़ते हैं। मूल फ़ाइल नहीं बदलती।
+@id	ui.pdf_highlight_help	टेक्स्ट को कॉपी या हाइलाइट करने के लिए चुनें। हाइलाइट इस डिवाइस पर सहेजे जाते हैं और टिप्पणियों वाली PDF में भी एक्सपोर्ट होते हैं।
+@id	ui.recovery.backup_hint	बैकअप में पेज, लिखावट और अटैचमेंट शामिल हैं। ट्रैश में जाने पर भी बैकअप इसी नोटबुक में रहते हैं। बैकअप वापस लाने पर एक अलग कॉपी बनती है।

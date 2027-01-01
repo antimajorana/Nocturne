@@ -118,29 +118,53 @@ pub fn show(
 }
 
 /// Keep the full viewport for coordinate conversion while making space for floating controls.
-pub(crate) fn clear_controls(mut room: Rect, header: Option<Rect>, pen: Option<Rect>, corner: nocturne_engine::folio::Corner) -> Rect {
+pub(crate) fn clear_controls(room: Rect, header: Option<Rect>, pen: Option<Rect>, corner: nocturne_engine::folio::Corner, folded: bool) -> Rect {
     let anchor = crate::app::folio::anchor(corner);
     let at = anchor.pos_in_rect(&room);
     let top = at.y <= room.center().y;
     let left = at.x <= room.center().x;
-    let reserved = Vec2::new(MAP_W + 24.0, MAP_W * 0.75 + 24.0);
-    for block in [pen, header].into_iter().flatten() {
-        if !anchor.anchor_size(anchor.pos_in_rect(&room), reserved).intersects(block) {
-            continue;
-        }
-        if block.height() > block.width() && room.width() > block.width() + TOGGLE_SIZE + 20.0 {
-            if left {
-                room.min.x = room.min.x.max(block.max.x + 4.0);
-            } else {
-                room.max.x = room.max.x.min(block.min.x - 4.0);
+    let narrow = room.width() < 600. || room.height() < 400.;
+    // Allocate an exact square for the icon on narrow sheets. Try the requested
+    // corner first, then slide along either axis just enough to clear the controls.
+    let panel = if folded {
+        vec2(if narrow { TOGGLE_SIZE } else { MAP_W }, TOGGLE_SIZE)
+    } else {
+        let w = (room.width() * 0.15).clamp(110., MAP_W);
+        vec2(w, w * 0.75)
+    };
+    let size = (panel + Vec2::splat(24.)).min(room.size());
+    let initial = anchor.anchor_size(at, size);
+    let mut xs = vec![initial.left()];
+    let mut ys = vec![initial.top()];
+    for block in [header, pen].into_iter().flatten() {
+        xs.extend([block.left() - size.x, block.right()]);
+        ys.extend([block.top() - size.y, block.bottom()]);
+    }
+    xs.push(if left { room.right() - size.x } else { room.left() });
+    ys.push(if top { room.bottom() - size.y } else { room.top() });
+    let header_bottom = header.filter(|r| r.center().y < room.center().y).map_or(room.top(), |h| h.bottom());
+    // A horizontal tray on the top edge moves the title down with it.
+    let title_start =
+        pen.filter(|p| p.width() > p.height() && p.center().y < room.center().y).map_or(header_bottom, |p| p.bottom().max(header_bottom));
+    if narrow && !folded {
+        ys.push(title_start + 52.);
+    }
+    let mut best = None;
+    for y in ys {
+        for &x in &xs {
+            let frame = Rect::from_min_size(pos2(x, y), size);
+            let hit = frame.shrink(8.);
+            if !room.expand(0.5).contains_rect(frame) || [header, pen].into_iter().flatten().any(|r| r.intersects(hit)) {
+                continue;
             }
-        } else if top {
-            room.min.y = room.min.y.max(block.max.y + 4.0);
-        } else {
-            room.max.y = room.max.y.min(block.min.y - 4.0);
+            let covers_title = narrow && hit.bottom() > title_start + 5. && hit.top() < title_start + 55.;
+            let distance = frame.min.distance(initial.min) + if covers_title { room.size().length() * 2. } else { 0. };
+            if best.is_none_or(|(score, _)| distance < score) {
+                best = Some((distance, frame));
+            }
         }
     }
-    room
+    best.map_or(initial, |(_, r)| r)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -198,7 +222,10 @@ pub(crate) fn show_in(
                     let world = ctx.data(|d| d.get_temp::<Rect>(drag_world_id)).unwrap_or(live_world);
 
                     let (map_rect, resp) = ui.allocate_exact_size(vec2(panel_w, panel_h), Sense::click_and_drag());
-                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, crate::tl_id!("ui.minimap_canvas_tip")));
+                    let action = if stroke_bounds.is_empty() { crate::tl_id!("ui.fit_all_content") } else { crate::tl_id!("ui.last_stroke") };
+                    let label = format!("{} · {action}", crate::tl_id!("ui.minimap"));
+                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
+                    ctx.accesskit_node_builder(resp.id, |node| node.set_description(crate::tl_id!("ui.minimap_canvas_tip")));
                     let painter = ui.painter_at(map_rect);
                     painter.rect_filled(map_rect, 12, tokens.editor.gamma_multiply(0.94));
                     let outline = if resp.has_focus() {
@@ -228,7 +255,7 @@ pub(crate) fn show_in(
                     }
                     let ink_fill = tokens.text.gamma_multiply(0.45);
                     let overview = overview_ink(ctx, stroke_bounds, s);
-                    for &[x0, y0, x1, y1] in overview.as_deref().unwrap_or(stroke_bounds) {
+                    for &[x0, y0, x1, y1] in overview.as_deref().map_or(stroke_bounds, Vec::as_slice) {
                         let sr = Rect::from_min_max(pos2(x0, y0), pos2(x1.max(x0 + 2.0), y1.max(y0 + 2.0)));
                         if sr.is_finite() {
                             let mut mr = rect_to_map(sr);
@@ -302,40 +329,45 @@ pub(crate) fn show_in(
     out
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 struct Overview {
     scale: f32,
-    bounds: std::sync::Arc<[[f32; 4]]>,
-    marks: std::sync::Arc<[[f32; 4]]>,
+    bounds: Vec<[f32; 4]>,
+    cells: std::collections::BTreeMap<(i32, i32), [f32; 4]>,
+    // Large strokes retain insertion order at the start, followed by cells in key order.
+    large: usize,
+    marks: std::sync::Arc<Vec<[f32; 4]>>,
 }
 
-/// Repainting on every stylus sample must not group thousands of marks again.
-/// Compare all bounds, including after erasing or opening a different page of the same size.
-fn overview_ink(ctx: &Context, bounds: &[[f32; 4]], scale: f32) -> Option<std::sync::Arc<[[f32; 4]]>> {
+/// A new pen stroke normally just appends to the previous page. Check the entire
+/// prefix so edits, erases, undo and page switches can never reuse stale geometry.
+fn overview_ink(ctx: &Context, bounds: &[[f32; 4]], scale: f32) -> Option<std::sync::Arc<Vec<[f32; 4]>>> {
+    let id = egui::Id::unique("minimap-overview");
     if bounds.len() < 80 || !scale.is_finite() || scale <= 0. {
+        ctx.data_mut(|d| d.remove::<Overview>(id));
         return None;
     }
-    let id = egui::Id::unique("minimap-overview");
-    if let Some(last) = ctx.data(|d| d.get_temp::<Overview>(id))
-        && last.scale == scale
-        && last.bounds.as_ref() == bounds
-    {
-        return Some(last.marks);
-    }
-    let marks = std::sync::Arc::<[[f32; 4]]>::from(simplified_ink(bounds, scale));
-    ctx.data_mut(|d| d.insert_temp(id, Overview { scale, bounds: bounds.into(), marks: marks.clone() }));
-    Some(marks)
+    Some(ctx.data_mut(|d| {
+        let last = d.get_temp_mut_or_default::<Overview>(id);
+        if last.scale != scale || !bounds.starts_with(&last.bounds) {
+            *last = Overview { scale, ..Default::default() };
+        }
+        let added = &bounds[last.bounds.len()..];
+        if !added.is_empty() {
+            let marks = std::sync::Arc::make_mut(&mut last.marks);
+            marks.truncate(last.large);
+            group_ink(added, scale, marks, &mut last.cells);
+            last.large = marks.len();
+            marks.extend(last.cells.values().copied());
+            last.bounds.extend_from_slice(added);
+        }
+        last.marks.clone()
+    }))
 }
 
-/// Merge tiny, dense strokes into map-space cells while retaining larger marks.
 /// The grid is anchored in page coordinates, so it remains stable while panning.
-fn simplified_ink(bounds: &[[f32; 4]], scale: f32) -> Vec<[f32; 4]> {
-    if bounds.len() < 80 || !scale.is_finite() || scale <= 0.0 {
-        return bounds.to_vec();
-    }
+fn group_ink(bounds: &[[f32; 4]], scale: f32, visible: &mut Vec<[f32; 4]>, cells: &mut std::collections::BTreeMap<(i32, i32), [f32; 4]>) {
     let cell = (3.0 / scale).clamp(1.0, 10000.0);
-    let mut cells = std::collections::BTreeMap::<(i32, i32), [f32; 4]>::new();
-    let mut visible = Vec::new();
     for &b in bounds {
         if !b.iter().all(|v| v.is_finite()) {
             continue;
@@ -356,8 +388,6 @@ fn simplified_ink(bounds: &[[f32; 4]], scale: f32) -> Vec<[f32; 4]> {
             })
             .or_insert(b);
     }
-    visible.extend(cells.into_values());
-    visible
 }
 
 fn chip_width(label: &Galley) -> f32 {
@@ -400,15 +430,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn incremental_overview_agrees_with_a_fresh_map_after_append_undo_edit_and_zoom() {
+        let ctx = Context::default();
+        let check = |ink: &[[f32; 4]], scale| {
+            let fresh = overview_ink(&Context::default(), ink, scale).expect("fresh");
+            let cached = overview_ink(&ctx, ink, scale).expect("cached");
+            assert_eq!(cached, fresh);
+        };
+        let mut ink = vec![[0.0, 0.0, 1.0, 1.0]; 100];
+        check(&ink, 0.1);
+        for b in [[60., 2., 62., 5.], [1., 1., 6., 4.], [1., 1., 100., 90.], [-3., -1., -1., -1.]] {
+            ink.push(b);
+            check(&ink, 0.1);
+        }
+        check(&ink, 1.0);
+        ink.truncate(102);
+        check(&ink, 1.0);
+        ink[7] = [200., 2., 210., 20.];
+        check(&ink, 1.0);
+    }
+
+    #[test]
     fn dense_tiny_ink_is_grouped_without_losing_large_strokes() {
         let mut ink = vec![[0.0, 0.0, 1.0, 1.0]; 100];
         ink.push([10.0, 10.0, 100.0, 100.0]);
-        let overview = simplified_ink(&ink, 0.1);
-        assert_eq!(overview.len(), 2);
-        assert!(overview.contains(&[10.0, 10.0, 100.0, 100.0]));
-        assert_eq!(simplified_ink(&ink[..10], 0.1).len(), 10);
         let ctx = Context::default();
         let initial = overview_ink(&ctx, &ink, 0.1).expect("dense");
+        assert_eq!(initial.len(), 2);
+        assert!(initial.contains(&[10.0, 10.0, 100.0, 100.0]));
         let again = overview_ink(&ctx, &ink, 0.1).expect("same");
         assert!(std::sync::Arc::ptr_eq(&initial, &again));
         ink[0] = [120., 150., 200., 200.];

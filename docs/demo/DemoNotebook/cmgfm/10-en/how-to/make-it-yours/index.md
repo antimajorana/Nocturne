@@ -12,9 +12,15 @@ tags: []
 
 Open **… > Settings > Theme**. Choose a swatch from 13 palettes, each with light and dark versions, for 26 combinations. Turn on **Follow the system light or dark setting** to switch modes automatically.
 
-Open **… > Page colour and template** to choose an independent paper colour, including a custom RGB colour, and use **Canvas layout** in the same panel to choose one of nine layouts. Use **Apply colour** to save the colour or **Default paper** to follow the theme.
+Open **… > Settings > Default paper**, choose **Custom colour**, pick an RGB colour and select **Save**. This applies to new and existing pages on this device. Pages with their own colour keep it. To reset the device default, choose **Follow theme** and select **Save**. For one page, open **… > Page colour and template** and select a swatch, or choose **Custom colour** and then **Apply colour**. Select the **Default paper** swatch to use the device setting again. Use **Canvas layout** in the same panel to choose one of nine layouts.
 
 In **Settings**, open **Workspace layout** to choose **Header quick actions**. Open **Reading and accessibility** to change **PDF appearance**.
+
+## Floating controls
+
+Open **… > Settings > Workspace layout** and choose **Portrait**, **Landscape** or **Split View**. Under **Pencil case**, choose **Top**, **Bottom**, **Left** or **Right**, then select **Save**.
+
+Drag the folded pen or the expanded case's grip to move it. Tap the grip to open **Workspace layout**. Set drawing behaviour and pen colours in **Tool settings**. In narrow windows, the map folds automatically. Tap **Map** to expand it.
 
 ## Colours for notebooks and sections
 
@@ -26,6 +32,8 @@ icon and on the edge of the row. The groups in this notebook each have one.
 Open **… > View** for page source and zoom. Search from the floating header. Choose **… > Focus** to hide controls and choose **Exit focus** or press **Escape** to exit. Use **All commands > View** for rule lines and hiding the title.
 
 ## Opening where you left off
+
+In the library, tap a page card or its title once to open the page. To change the title, choose **Rename** in the card's **…** menu.
 
 Nocturne reopens the page you closed on, with the sections above it expanded.
 

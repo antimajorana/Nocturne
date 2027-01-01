@@ -812,6 +812,12 @@
 @id	ui.paper_lines	שורות ורשתות
 @id	ui.paper_title	תבנית
 @id	ui.paper_default	נייר ברירת מחדל
+@id	ui.paper_follow_theme	לפי ערכת הנושא
+@id	ui.paper_default_hint	חל על דפים חדשים וקיימים במכשיר הזה. דפים עם צבע משלהם שומרים עליו.
+@id	ui.paper_custom_colour	צבע מותאם אישית
+@id	ui.paper_hex_colour	קוד צבע הקסדצימלי
+@id	ui.paper_invalid_hex	יש להזין קוד צבע הקסדצימלי תקין.
+@id	ui.paper_apply_colour	החלת הצבע
 @id	ui.canvas_hide_map	הסתרת המפה הממוזערת
 @id	ui.canvas_lock	נעילת רמת התצוגה
 @id	ui.canvas_unlock	שחרור נעילת רמת התצוגה
@@ -869,10 +875,15 @@
 @id	ui.folio.notebook_safety	בטיחות המחברת
 @id	ui.folio.opaque	הפחתת שקיפות
 @id	ui.folio.original	מקורי
-@id	ui.folio.pen_dock	סרגל העטים
+@id	ui.folio.pen_dock	קלמר
+@id	ui.move_tool_bar	הזזת הקלמר
+@id	ui.edge_top	למעלה
+@id	ui.edge_bottom	למטה
+@id	ui.edge_left	משמאל
+@id	ui.edge_right	מימין
 @id	ui.folio.portrait	לאורך
 @id	ui.folio.reset	איפוס הפריסה
-@id	ui.folio.split_view	תצוגה מפוצלת / חלון צר
+@id	ui.folio.split_view	תצוגה מפוצלת
 @id	ui.folio.warm	חם
 @id	ui.folio.zoom	הקשה כפולה על נייר ריק לשינוי התקריב
 @id	ui.hold_to_straighten	החזקה למשך 2 שניות ליישור קו או ריבוע
@@ -885,3 +896,21 @@
 @id	ui.folio.bl	למטה משמאל
 @id	ui.folio.br	למטה מימין
 @id	ui.folio.backup	גיבוי אחרון שאומת
+@id	ui.tools_on_the_bar	כלים בקלמר
+@id	ui.trash	סל המיחזור
+@id	ui.trash.notebooks	מחברות שנמחקו
+@id	ui.trash.move	להעביר את ״{title}״ לסל המיחזור?
+@id	ui.trash.hint	אפשר לשחזר את המחברת יחד עם הגיבויים והדפים שנמחקו דרך סל המיחזור בספרייה.
+@id	ui.trash.external	המחברת נמצאת מחוץ לספרייה. אפשר להסיר אותה מרשימת המחברות האחרונות בלי למחוק את הקבצים שלה.
+@id	ui.trash.purge	המחברת, הגיבויים שלה והדפים שנמחקו יימחקו לצמיתות מהמכשיר הזה. עותק שנשמר בענן עשוי לחזור בסנכרון הבא.
+@id	ui.trash.collision	מחברת אחרת כבר משתמשת בתיקייה הזו. יש להעביר אותה תחילה ואז לשחזר את המחברת הזו.
+@id	ui.scratchpad_resume	המשך העבודה בדף הטיוטה
+@id	ui.scratchpad_recovered	דף הטיוטה שוחזר
+@id	ui.scratchpad_draft_unreadable	לא ניתן לפתוח את הטיוטה הזו. הקובץ המקורי נשאר ללא שינוי.
+@id	ui.scratchpad_draft_failed	לא ניתן לעדכן את העותק המקומי של דף הטיוטה. {error}
+@id	ui.reference_changed	המקור השתנה
+@id	ui.reference_refresh_page	רענון הדף כולו
+@id	ui.layout_hint	כדי להזיז פקד, יש להקיש עליו בתצוגה המקדימה.
+@id	ui.pdf_ink_hint	הייצוא כולל דיו והערות מוקלדות בתוך המסגרת וגם הדגשות מתצוגת הקריאה. קטעים שלא ניתן למקם יהפכו לתגובות בקובץ ה-PDF. הקובץ המקורי נשאר ללא שינוי.
+@id	ui.pdf_highlight_help	יש לבחור טקסט כדי להעתיק או להדגיש אותו. ההדגשות נשמרות במכשיר הזה ונכללות בייצוא קובצי PDF עם הערות.
+@id	ui.recovery.backup_hint	הגיבויים כוללים דפים, דיו וקבצים מצורפים. הם נשארים בתוך המחברת גם בסל המיחזור. השחזור יוצר עותק נפרד.

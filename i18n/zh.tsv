@@ -815,6 +815,12 @@
 @id	ui.paper_lines	横线和网格
 @id	ui.paper_title	模板
 @id	ui.paper_default	默认纸张
+@id	ui.paper_follow_theme	跟随主题
+@id	ui.paper_default_hint	适用于此设备上的新页面和现有页面。已单独设置颜色的页面会保留原有颜色。
+@id	ui.paper_custom_colour	自定义颜色
+@id	ui.paper_hex_colour	十六进制颜色代码
+@id	ui.paper_invalid_hex	请输入有效的十六进制颜色代码。
+@id	ui.paper_apply_colour	应用颜色
 @id	ui.canvas_hide_map	隐藏小地图
 @id	ui.canvas_lock	锁定缩放比例
 @id	ui.canvas_unlock	解锁缩放比例
@@ -872,10 +878,15 @@
 @id	ui.folio.notebook_safety	笔记本安全
 @id	ui.folio.opaque	降低透明度
 @id	ui.folio.original	原始
-@id	ui.folio.pen_dock	画笔停靠栏
+@id	ui.folio.pen_dock	笔盒
+@id	ui.move_tool_bar	移动笔盒
+@id	ui.edge_top	顶部
+@id	ui.edge_bottom	底部
+@id	ui.edge_left	左侧
+@id	ui.edge_right	右侧
 @id	ui.folio.portrait	纵向
 @id	ui.folio.reset	重置布局
-@id	ui.folio.split_view	分屏视图 / 窄窗口
+@id	ui.folio.split_view	分屏视图
 @id	ui.folio.warm	暖色
 @id	ui.folio.zoom	双击空白纸张进行缩放
 @id	ui.hold_to_straighten	停留 2 秒以修正直线或正方形
@@ -888,3 +899,21 @@
 @id	ui.folio.bl	左下
 @id	ui.folio.br	右下
 @id	ui.folio.backup	上次验证的备份
+@id	ui.tools_on_the_bar	笔盒工具
+@id	ui.trash	回收站
+@id	ui.trash.notebooks	已删除的笔记本
+@id	ui.trash.move	将“{title}”移到回收站？
+@id	ui.trash.hint	可从资料库的回收站恢复此笔记本，包括备份和已删除的页面。
+@id	ui.trash.external	此笔记本位于资料库之外。你可以从“最近打开”中移除它，文件会保留。
+@id	ui.trash.purge	这将从此设备永久删除该笔记本、备份和已删除的页面。同步后，云端副本可能会重新出现。
+@id	ui.trash.collision	其他笔记本正在使用此文件夹。请先移走该笔记本，再恢复此笔记本。
+@id	ui.scratchpad_resume	继续使用草稿纸
+@id	ui.scratchpad_recovered	已恢复草稿纸
+@id	ui.scratchpad_draft_unreadable	无法打开这份草稿。原文件保持不变。
+@id	ui.scratchpad_draft_failed	无法更新此设备上的草稿。{error}
+@id	ui.reference_changed	源页面已更改
+@id	ui.reference_refresh_page	刷新整个页面
+@id	ui.layout_hint	轻点预览中要移动的控件。
+@id	ui.pdf_ink_hint	导出边框内的手写笔迹和键入的笔记，以及阅读器中的高亮内容。无法定位的段落会作为 PDF 批注保存。原文件保持不变。
+@id	ui.pdf_highlight_help	选择文本即可复制或高亮。高亮内容保存在此设备上，导出带批注的 PDF 时也会包含这些内容。
+@id	ui.recovery.backup_hint	备份包括页面、笔迹和附件。即使移入回收站，备份也会保留在此笔记本中。恢复备份时会创建单独的副本。

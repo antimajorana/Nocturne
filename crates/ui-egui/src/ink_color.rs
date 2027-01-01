@@ -56,6 +56,7 @@ fn show_rgb_picker_inner(ui: &mut Ui, id: Id, current: Rgb, t: &Tokens, strict: 
                 // Top row: live colour preview swatch + editable monospace `#rrggbb` readout.
                 let mut hex_edited = false;
                 let mut hex_has_focus = false;
+                let hex_width = if strict { (ui.available_width() - 50.0).max(64.0) } else { 86.0 };
                 ui.horizontal_wrapped(|ui| {
                     let (sw_rect, _) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::hover());
                     let sw_radius = CornerRadius::same(RADIUS_CONTROL);
@@ -65,10 +66,12 @@ fn show_rgb_picker_inner(ui: &mut Ui, id: Id, current: Rgb, t: &Tokens, strict: 
                     let hex_resp = ui.add(
                         egui::TextEdit::singleline(&mut hex_buf)
                             .id(hex_edit_id)
-                            .desired_width(if strict { (ui.available_width() - 12.0).max(64.0) } else { 86.0 })
+                            .desired_width(hex_width)
+                            .vertical_align(egui::Align::Center)
                             .font(egui::TextStyle::Monospace)
                             .hint_text(crate::tl_id!("ui.paper_hex_colour")),
                     );
+                    ui.ctx().accesskit_node_builder(hex_resp.id, |node| node.set_label(crate::tl_id!("ui.paper_hex_colour")));
                     hex_has_focus = hex_resp.has_focus();
                     if hex_resp.changed() {
                         hex_edited = true;
@@ -83,18 +86,18 @@ fn show_rgb_picker_inner(ui: &mut Ui, id: Id, current: Rgb, t: &Tokens, strict: 
                 let mut sliders_changed = false;
                 ui.horizontal(|ui| {
                     // i18n-exempt: RGB channel initial.
-                    ui.label(RichText::new("R").monospace().strong().color(t.text));
-                    sliders_changed |= ui.add(egui::Slider::new(&mut r, 0..=255)).changed();
+                    let label = ui.label(RichText::new("R").monospace().strong().color(t.text));
+                    sliders_changed |= ui.add(egui::Slider::new(&mut r, 0..=255)).labelled_by(label.id).changed();
                 });
                 ui.horizontal(|ui| {
                     // i18n-exempt: RGB channel initial.
-                    ui.label(RichText::new("G").monospace().strong().color(t.text));
-                    sliders_changed |= ui.add(egui::Slider::new(&mut g, 0..=255)).changed();
+                    let label = ui.label(RichText::new("G").monospace().strong().color(t.text));
+                    sliders_changed |= ui.add(egui::Slider::new(&mut g, 0..=255)).labelled_by(label.id).changed();
                 });
                 ui.horizontal(|ui| {
                     // i18n-exempt: RGB channel initial.
-                    ui.label(RichText::new("B").monospace().strong().color(t.text));
-                    sliders_changed |= ui.add(egui::Slider::new(&mut b, 0..=255)).changed();
+                    let label = ui.label(RichText::new("B").monospace().strong().color(t.text));
+                    sliders_changed |= ui.add(egui::Slider::new(&mut b, 0..=255)).labelled_by(label.id).changed();
                 });
                 if sliders_changed {
                     next = Rgb(r, g, b);

@@ -812,6 +812,12 @@
 @id	ui.paper_lines	السطور والشبكات
 @id	ui.paper_title	القالب
 @id	ui.paper_default	الورق الافتراضي
+@id	ui.paper_follow_theme	اتباع السمة
+@id	ui.paper_default_hint	ينطبق هذا الإعداد على الصفحات الجديدة والحالية على هذا الجهاز. وتحتفظ الصفحات ذات اللون المخصص بلونها.
+@id	ui.paper_custom_colour	لون مخصص
+@id	ui.paper_hex_colour	رمز اللون السداسي العشري
+@id	ui.paper_invalid_hex	أدخل رمزًا سداسيًا عشريًا صالحًا للون.
+@id	ui.paper_apply_colour	تطبيق اللون
 @id	ui.canvas_hide_map	إخفاء الخريطة المصغرة
 @id	ui.canvas_lock	تثبيت مستوى التكبير
 @id	ui.canvas_unlock	إلغاء تثبيت مستوى التكبير
@@ -869,10 +875,15 @@
 @id	ui.folio.notebook_safety	أمان دفتر الملاحظات
 @id	ui.folio.opaque	تقليل الشفافية
 @id	ui.folio.original	الأصلي
-@id	ui.folio.pen_dock	شريط الأقلام
+@id	ui.folio.pen_dock	علبة الأقلام
+@id	ui.move_tool_bar	نقل علبة الأقلام
+@id	ui.edge_top	أعلى
+@id	ui.edge_bottom	أسفل
+@id	ui.edge_left	يسار
+@id	ui.edge_right	يمين
 @id	ui.folio.portrait	عمودي
 @id	ui.folio.reset	إعادة تعيين التخطيط
-@id	ui.folio.split_view	العرض المنقسم / نافذة ضيقة
+@id	ui.folio.split_view	العرض المنقسم
 @id	ui.folio.warm	دافئ
 @id	ui.folio.zoom	انقر مرتين على مساحة فارغة للتكبير
 @id	ui.hold_to_straighten	استمر ثانيتين لتسوية خط أو مربع
@@ -885,3 +896,21 @@
 @id	ui.folio.bl	أسفل اليسار
 @id	ui.folio.br	أسفل اليمين
 @id	ui.folio.backup	آخر نسخة احتياطية تم التحقق منها
+@id	ui.tools_on_the_bar	أدوات المقلمة
+@id	ui.trash	سلة المهملات
+@id	ui.trash.notebooks	الدفاتر المحذوفة
+@id	ui.trash.move	هل تريد نقل «{title}» إلى سلة المهملات؟
+@id	ui.trash.hint	يمكنك استعادة هذا الدفتر مع نسخه الاحتياطية وصفحاته المحذوفة من سلة المهملات في المكتبة.
+@id	ui.trash.external	هذا الدفتر خارج المكتبة. يمكنك إزالته من قائمة الدفاتر الأخيرة دون حذف ملفاته.
+@id	ui.trash.purge	سيُحذف هذا الدفتر ونسخه الاحتياطية وصفحاته المحذوفة نهائيًا من هذا الجهاز. قد تعود نسخة من التخزين السحابي عند المزامنة.
+@id	ui.trash.collision	يستخدم دفتر آخر هذا المجلد. انقله أولًا ثم استعد هذا الدفتر.
+@id	ui.scratchpad_resume	متابعة العمل في المسودة
+@id	ui.scratchpad_recovered	تمت استعادة المسودة
+@id	ui.scratchpad_draft_unreadable	تعذّر فتح هذه المسودة. بقي الملف الأصلي دون تغيير.
+@id	ui.scratchpad_draft_failed	تعذّر تحديث المسودة المحلية. {error}
+@id	ui.reference_changed	تغيّر المصدر
+@id	ui.reference_refresh_page	تحديث الصفحة بأكملها
+@id	ui.layout_hint	اضغط على عنصر تحكم في المعاينة لنقله.
+@id	ui.pdf_ink_hint	يشمل التصدير الحبر والملاحظات المكتوبة بلوحة المفاتيح داخل الإطار، إضافةً إلى النصوص المميّزة في القارئ. تتحول المقاطع التي يتعذّر تحديد موضعها إلى تعليقات في ملف PDF. يبقى الملف الأصلي دون تغيير.
+@id	ui.pdf_highlight_help	حدّد نصًا لنسخه أو تمييزه. تُحفظ التمييزات على هذا الجهاز وتُدرج عند تصدير ملف PDF مع التعليقات التوضيحية.
+@id	ui.recovery.backup_hint	تشمل النسخ الاحتياطية الصفحات والحبر والمرفقات. وتبقى داخل هذا الدفتر حتى في سلة المهملات. تنشئ الاستعادة نسخة منفصلة.

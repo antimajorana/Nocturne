@@ -20,6 +20,10 @@ pub enum Icon {
     Section,
     /// One sheet with a folded corner.
     Page,
+    /// Create a page, distinct from inserting content on a page.
+    AddPage,
+    /// A tray of drawing tools.
+    ToolGrid,
     /// An open folder with a tab.
     Folder,
     Cloud,
@@ -237,6 +241,23 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             line((8.5, 13.0), (15.5, 13.0)),
             line((8.5, 16.5), (15.5, 16.5)),
         ],
+        Icon::AddPage => vec![
+            path(&[(10.0, 21.0), (4.0, 21.0), (4.0, 3.0), (13.0, 3.0), (18.0, 8.0), (18.0, 10.0)]),
+            path(&[(13.0, 3.0), (13.0, 8.0), (18.0, 8.0)]),
+            line((12.0, 17.0), (22.0, 17.0)),
+            line((17.0, 12.0), (17.0, 22.0)),
+        ],
+        Icon::ToolGrid => [(3.0, 3.0), (13.5, 3.0), (3.0, 13.5), (13.5, 13.5)]
+            .into_iter()
+            .map(|(x, y)| {
+                Shape::rect_stroke(
+                    Rect::from_min_max(g.p(x, y), g.p(x + 7.5, y + 7.5)),
+                    egui::CornerRadius::same(2),
+                    stroke,
+                    egui::StrokeKind::Inside,
+                )
+            })
+            .collect(),
         Icon::Cloud => vec![closed(&[
             (6.0, 18.5),
             (4.1, 18.0),
@@ -747,12 +768,14 @@ pub fn paint_moon(painter: &Painter, rect: Rect, color: Color32, behind: Color32
 mod tests {
     use super::*;
 
-    pub const ALL: [Icon; 77] = [
+    pub const ALL: [Icon; 79] = [
         Icon::Notebook,
         Icon::SectionGroup,
         Icon::SectionGroupOpen,
         Icon::Section,
         Icon::Page,
+        Icon::AddPage,
+        Icon::ToolGrid,
         Icon::Folder,
         Icon::Cloud,
         Icon::Bookmark,

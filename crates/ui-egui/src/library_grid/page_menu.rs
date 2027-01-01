@@ -3,7 +3,7 @@
 use super::{FAVOURITES_ROW, LibraryAction, LibraryGrid, LibraryOut, LibraryScope};
 use crate::icons::{self, Icon};
 use crate::library_thumbs::{CachedThumb, find_node, page_dots_id, paint_star, paint_thumb_contents};
-use crate::theme::{Tokens, mix, readable_on};
+use crate::theme::{Tokens, mix, paper_tokens, readable_on};
 use egui::{Align2, Area, Context, FontId, Frame, Id, Modal, Order, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui, UiKind, pos2, vec2};
 use nocturne_engine::{Params, Session};
 use std::path::{Path, PathBuf};
@@ -112,10 +112,11 @@ impl PageMenu {
 
 fn preview_page(ui: &mut Ui, thumb: &CachedThumb, path: &Path, t: &Tokens) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 142.0), Sense::hover());
-    let paper = crate::theme::page_wash(t, thumb.page_colour);
+    let colour = crate::app::folio::paper_colour(ui.ctx(), thumb.page_colour);
+    let paper = paper_tokens(t, colour);
     let sheet = rect.shrink(5.0);
-    ui.painter().rect(sheet, t.radius(6), paper, Stroke::new(1.0, t.border_subtle), StrokeKind::Inside);
-    paint_thumb_contents(ui, sheet, thumb, path, t);
+    ui.painter().rect(sheet, t.radius(6), paper.editor, Stroke::new(1.0, t.border_subtle), StrokeKind::Inside);
+    paint_thumb_contents(ui, sheet, thumb, path, &paper);
     ui.add_space(8.0);
 }
 

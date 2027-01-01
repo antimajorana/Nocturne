@@ -993,7 +993,7 @@
 @id	ui.drive_picker_busy	$$$Finish selecting the previous file in Files.@@@
 @id	ui.drive_saved	$$$Google Drive sync settings saved.@@@
 @id	ui.drive_scope	$$$Sync includes all notebooks in this library. The ZIP file is unencrypted. Missing files are restored and conflicting edits are kept as copies.@@@
-@id	ui.drive_summary	$$$Google Drive finished syncing. Uploaded {up}, downloaded {down}, kept {conflicts} conflict copies.@@@
+@id	ui.drive_summary	$$$Google Drive file checked. Sent {up}, received {down}, conflict copies {conflicts}. Let Drive finish uploading before switching devices.@@@
 @id	ui.drive_unavailable	$$$Drive file sync needs the Files app on iPad or a synced folder on a computer.@@@
 @id	ui.kdrive_advanced_section	$$$Advanced sync options@@@
 @id	ui.kdrive_auto_sync_label	$$$Sync automatically (on launch, resume, and after edits)@@@
@@ -1040,7 +1040,7 @@
 @id	ui.pixel_eraser	$$$Pixel eraser@@@
 @id	ui.eraser_size_named	$$$Eraser size {size}@@@
 @id	ui.tool_settings	$$$Tool settings@@@
-@id	ui.move_tool_bar	$$$Move the tool bar@@@
+@id	ui.move_tool_bar	$$$Move pencil case@@@
 @id	ui.hold_to_straighten	$$$Hold 2 seconds to snap a line or square@@@
 @id	ui.tool_settings_eraser	$$$Eraser@@@
 @id	ui.tool_bar_position	$$$Tool bar position@@@
@@ -1048,7 +1048,7 @@
 @id	ui.edge_top	$$$Top@@@
 @id	ui.edge_left	$$$Left@@@
 @id	ui.edge_right	$$$Right@@@
-@id	ui.tools_on_the_bar	$$$Tools on the bar@@@
+@id	ui.tools_on_the_bar	$$$Pencil case tools@@@
 @id	ui.dock_tool_write	$$$Text@@@
 @id	ui.dock_tool_pens	$$$Pens@@@
 @id	ui.dock_tool_eraser	$$$Eraser@@@
@@ -1200,7 +1200,7 @@
 @id	ui.annotate_pdf	$$$Insert PDF printout@@@
 @id	ui.export_pdf	$$$Export annotated PDF@@@
 @id	ui.pdf_margin	$$$Extra margin on each side@@@
-@id	ui.pdf_ink_hint	$$$Exports each sheet with ink and basic typed notes inside the outline. The original PDF stays unchanged.@@@
+@id	ui.pdf_ink_hint	$$$Exports ink and typed notes inside the outline, plus reader highlights. Passages that can’t be positioned become PDF comments. The original stays unchanged.@@@
 @id	ui.pdf_saved	$$$Annotated PDF saved to {path}@@@
 @id	ui.pdf_not_ready	$$$Wait for all printout pages to load before exporting.@@@
 @id	ui.pdf_section	$$$PDF and files@@@
@@ -1230,6 +1230,8 @@
 @id	ui.paper_lines	$$$Lines and grids@@@
 @id	ui.paper_title	$$$Template@@@
 @id	ui.paper_default	$$$Default paper@@@
+@id	ui.paper_follow_theme	$$$Follow theme@@@
+@id	ui.paper_default_hint	$$$Applies to new and existing pages on this device. Pages with their own colour keep it.@@@
 @id	ui.canvas_hide_map	$$$Hide mini map@@@
 @id	ui.canvas_lock	$$$Lock zoom level@@@
 @id	ui.canvas_unlock	$$$Unlock zoom level@@@
@@ -1296,7 +1298,7 @@
 @id	ui.pdf_beside	$$$New notes beside printout@@@
 @id	ui.pdf_unmark	$$$Clear highlights on this sheet@@@
 @id	ui.pdf_blank_result	$$$No matching pages@@@
-@id	ui.pdf_highlight_help	$$$Select text to copy or highlight it. Highlights stay in this reader on this device.@@@
+@id	ui.pdf_highlight_help	$$$Select text to copy or highlight it. Highlights are saved on this device and included in annotated PDF exports.@@@
 @id	ui.pdf_copied	$$$Copied PDF text@@@
 @id	ui.pdf_text_error	$$$A typed note could not be rendered. Shorten it or split it into smaller blocks to export.@@@
 @id	ui.pdf_ink_forget	$$$Forget ink transcriptions@@@
@@ -1397,7 +1399,7 @@
 @id	ui.recovery.deleted	$$$Backup deleted.@@@
 @id	ui.recovery.exported	$$$Exported to {file}@@@
 @id	ui.recovery.kept	$$$Created a separate copy at {name}@@@
-@id	ui.recovery.backup_hint	$$$Backups include pages, ink and attachments. They stay inside this notebook and are deleted with it. Restore creates a separate copy.@@@
+@id	ui.recovery.backup_hint	$$$Backups include pages, ink and attachments. They stay inside this notebook, even in Trash. Restore creates a separate copy.@@@
 @id	ui.recovery.create	$$$Back up now@@@
 @id	ui.recovery.daily	$$$Back up daily while open. Keep the last seven.@@@
 @id	ui.recovery.manual	$$$Manual@@@
@@ -1595,12 +1597,12 @@
 @id	ui.folio.language	$$$Language@@@
 @id	ui.folio.no_matches	$$$No matches@@@
 @id	ui.folio.notebook_safety	$$$Notebook Safety@@@
-@id	ui.folio.pen_dock	$$$Pen dock@@@
+@id	ui.folio.pen_dock	$$$Pencil case@@@
 @id	ui.folio.portrait	$$$Portrait@@@
 @id	ui.folio.quick_actions	$$$Header quick actions@@@
 @id	ui.folio.search_commands	$$$Search commands@@@
 @id	ui.folio.search_settings	$$$Search settings@@@
-@id	ui.folio.split_view	$$$Split View / narrow window@@@
+@id	ui.folio.split_view	$$$Split View@@@
 @id	ui.folio.workspace_layout	$$$Workspace layout@@@
 @id	ui.canvas_letter_portrait	$$$US Letter portrait@@@
 @id	ui.canvas_letter_landscape	$$$US Letter landscape@@@
@@ -1616,3 +1618,17 @@
 @id	ui.paper_apply_colour	$$$Apply colour@@@
 @id	ui.paper_hex_colour	$$$Hex colour@@@
 @id	ui.paper_invalid_hex	$$$Enter a valid hex colour.@@@
+@id	ui.trash	$$$Trash@@@
+@id	ui.trash.notebooks	$$$Deleted notebooks@@@
+@id	ui.trash.move	$$$Move “{title}” to Trash?@@@
+@id	ui.trash.hint	$$$Restore this notebook, including backups and deleted pages, from Trash in the library.@@@
+@id	ui.trash.external	$$$This notebook is outside the library. You can remove it from Recents without deleting its files.@@@
+@id	ui.trash.purge	$$$This permanently deletes the notebook, its backups and its deleted pages from this device. A copy in cloud storage may return when you sync.@@@
+@id	ui.trash.collision	$$$A notebook already uses this folder. Move it first, then restore this notebook.@@@
+@id	ui.scratchpad_resume	$$$Resume scratchpad@@@
+@id	ui.scratchpad_recovered	$$$Scratchpad recovered@@@
+@id	ui.scratchpad_draft_unreadable	$$$This scratchpad draft could not be opened. The original file is untouched.@@@
+@id	ui.scratchpad_draft_failed	$$$Could not update the local scratchpad draft. {error}@@@
+@id	ui.reference_changed	$$$Source changed@@@
+@id	ui.reference_refresh_page	$$$Refresh full page@@@
+@id	ui.layout_hint	$$$Tap a control in the preview to move it.@@@

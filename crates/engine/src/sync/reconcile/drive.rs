@@ -11,7 +11,7 @@ use crate::sync::manifest::{
     sha256_file, unix_now_secs,
 };
 use nocturne_model::id::new_id;
-use nocturne_store::Settings;
+use nocturne_store::{Settings, tree};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{File, OpenOptions};
@@ -54,11 +54,25 @@ fn check_cancel(cancel: Option<&AtomicBool>) -> Result<(), SyncError> {
     if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) { Err(SyncError::Cancelled) } else { Ok(()) }
 }
 
-pub(super) fn guard_move_source(path: &Path, rel: &str, expected_id: &str) -> Result<(), SyncError> {
-    if !path.is_file() || relocation::read_note_id(path, rel)?.as_deref() != Some(expected_id) {
-        return Err(refused("A page changed while receiving its new location. Sync again."));
+/// The same page may be edited during sync. A replacement page must never
+/// receive the previous page's downloads, even if its folder name matches.
+#[derive(Debug)]
+pub(super) enum PageGuard {
+    Existing(Option<String>),
+    Vacant,
+}
+
+impl PageGuard {
+    pub(super) fn check(&self, path: &Path, rel: &str) -> Result<(), SyncError> {
+        let valid = match self {
+            Self::Existing(id) => path.is_file() && relocation::read_note_id(path, rel)? == *id,
+            Self::Vacant => path.parent().and_then(tree::page_file).is_none(),
+        };
+        if !valid {
+            return Err(refused(&format!("The page at {rel} moved or changed during sync. Sync again to check the new location.")));
+        }
+        Ok(())
     }
-    Ok(())
 }
 
 fn file_outside_notebooks(path: &Path, local_root: &Path) -> Result<(), SyncError> {
@@ -356,65 +370,164 @@ fn record(entry: &Entry, now: u64) -> ManifestEntry {
     }
 }
 
-// Preserve a locally recycled page without deleting anything from the shared archive.
-// This applies only to a whole, previously synchronized subtree that is still
-// byte-for-byte identical remotely. Any remote addition or edit restores the
-// entire subtree, including its unchanged metadata and attachments.
-fn locally_removed_pages(
+// Paths alone cannot identify a page. An old Drive copy must never donate
+// its ink, files or subpages to a new page that reused the same folder.
+// Look at Drive's current paths too, since another device may have moved a
+// page whose only local copy is now in Deleted pages.
+fn protected_pages(
+    root: &Path,
     local: &BTreeMap<String, LocalEntry>,
     remote: &BTreeMap<String, Entry>,
     baseline: &BTreeMap<String, ManifestEntry>,
-    recycled: &BTreeMap<String, Vec<PathBuf>>,
-) -> Vec<String> {
-    let mut candidates: Vec<_> = baseline.keys().filter_map(|rel| relocation::page_path(rel).map(|dir| (format!("{dir}/"), rel))).collect();
-    candidates.sort_unstable();
-    let mut roots: Vec<String> = Vec::new();
-    for (prefix, index) in candidates {
-        if roots.last().is_some_and(|parent| prefix.starts_with(parent)) {
+    moves: &relocation::Alignment,
+    trash: &BTreeSet<String>,
+    cancel: Option<&AtomicBool>,
+) -> Result<Vec<String>, SyncError> {
+    let mut recycled = scan_recycled_items(root);
+    let mut candidates = Vec::new();
+    for (index, entry) in remote {
+        check_cancel(cancel)?;
+        let Some(dir) = relocation::page_path(index) else { continue };
+        let occupied = || {
+            refused(&format!("Different pages use {dir} on this device and in Drive. Move the local page to a different folder, then sync again."))
+        };
+        if let Some(here) = local.get(index) {
+            if here.sha256 != entry.hash
+                && let Some(id) = &entry.note_id
+            {
+                let source = moves.sources.get(index).unwrap_or(index);
+                if relocation::read_note_id(&local_path_for(root, source)?, source)?.is_some_and(|local_id| local_id != *id) {
+                    return Err(occupied());
+                }
+            }
             continue;
         }
-        if !local.range(prefix.clone()..).next().is_some_and(|(key, _)| key.starts_with(&prefix))
-            && remote.get(index).is_some_and(|entry| matches_recycled_page(index, entry, recycled))
-        {
-            roots.push(prefix);
+        let other = if index.ends_with("/index.md") { "index.html" } else { "index.md" };
+        if local.contains_key(&format!("{dir}/{other}")) {
+            return Err(occupied());
+        }
+        if (!recycled.is_empty() || !trash.is_empty()) && super::in_trash(index, trash).is_none() {
+            candidates.push((format!("{dir}/"), index));
         }
     }
-    let mut removed = Vec::new();
-    for prefix in roots {
+
+    // A move into another notebook followed by deleting that notebook can
+    // leave the last shared copy under its old name. Only look inside Trash
+    // when an otherwise downloadable page could be that copy. Include moves
+    // followed by a page deletion, even when its notebook is also in Trash.
+    if !trash.is_empty() && !candidates.is_empty() {
+        for book in nocturne_store::notebook_trash::notebook_roots(root).map_err(|error| refused(&error.to_string()))? {
+            check_cancel(cancel)?;
+            let name = tree::folder_name(&book);
+            if trash.contains(&name) {
+                let roots = recycled.entry(name).or_default();
+                if let Some(receipt) = book.parent() {
+                    roots.extend(scan_recycled_items(receipt).into_values().flatten());
+                }
+                roots.push(book);
+            }
+        }
+    }
+
+    // Sort by directory, so a deleted parent protects its entire subtree.
+    candidates.sort_unstable();
+    let mut removed: Vec<String> = Vec::new();
+    let mut moved_recycled_ids = None;
+    for (prefix, index) in candidates {
+        check_cancel(cancel)?;
+        if removed.last().is_some_and(|parent| prefix.starts_with(parent)) {
+            continue;
+        }
+        let Some(entry) = remote.get(index) else { continue };
+        let receipt = if let Some(path) = matching_receipt(index, entry, &recycled) {
+            path
+        } else if let Some(id) = entry.note_id.as_deref() {
+            // Either device may have moved this page since the last sync.
+            let known_ids = match &mut moved_recycled_ids {
+                Some(ids) => ids,
+                slot @ None => slot.insert(recycled_ids_unique_on_drive(&recycled, remote, cancel)?),
+            };
+            let Some(&path) = known_ids.get(id) else { continue };
+            path
+        } else {
+            continue;
+        };
+        let dir = prefix.trim_end_matches('/');
+        if local.range(prefix.clone()..).next().is_some_and(|(key, _)| key.starts_with(&prefix)) {
+            return Err(refused(&format!(
+                "Local files occupy {dir} in Drive's copy of a deleted page. Move the local files to another folder, then sync again."
+            )));
+        }
         let prior = baseline.range(prefix.clone()..).take_while(|(key, _)| key.starts_with(&prefix));
         let current = remote.range(prefix.clone()..).take_while(|(key, _)| key.starts_with(&prefix));
-        let mut unchanged = true;
-        let mut prior = prior.peekable();
-        let mut current = current.peekable();
-        while let (Some((a, old)), Some((b, new))) = (prior.peek(), current.peek()) {
-            if a != b || old.remote_fingerprint != new.hash {
-                unchanged = false;
-                break;
+        if !prior.map(|(key, old)| (key, &old.remote_fingerprint)).eq(current.map(|(key, new)| (key, &new.hash))) {
+            if trash.contains(receipt) {
+                return Err(super::restore_before_sync(receipt));
             }
-            prior.next();
-            current.next();
+            return Err(refused(&format!(
+                "The page at {dir} in Drive changed or moved. Restore {receipt} from Deleted pages on this device, then sync again."
+            )));
         }
-        if unchanged && prior.next().is_none() && current.next().is_none() {
-            removed.push(prefix);
-        }
+        removed.push(prefix);
     }
-    removed
+    Ok(removed)
 }
 
-fn matches_recycled_page(index: &str, remote: &Entry, recycled: &BTreeMap<String, Vec<PathBuf>>) -> bool {
-    // A folder name can be reused after a deletion. Suppress only the page in
-    // the recycle bin, including when it was recycled with its section.
-    index.match_indices('/').any(|(end, _)| {
-        recycled.get(&index[..end]).is_some_and(|items| {
-            items.iter().any(|item| {
+fn matching_receipt<'a>(index: &str, remote: &Entry, recycled: &'a BTreeMap<String, Vec<PathBuf>>) -> Option<&'a str> {
+    // Match the exact page even when it was recycled with its section.
+    index.match_indices('/').find_map(|(end, _)| {
+        let (receipt, items) = recycled.get_key_value(&index[..end])?;
+        items
+            .iter()
+            .any(|item| {
                 let Some(file) = local_path_for(item, &index[end + 1..]).ok().filter(|file| file.is_file()) else { return false };
                 match &remote.note_id {
                     Some(id) => relocation::read_note_id(&file, index).is_ok_and(|candidate| candidate.as_ref() == Some(id)),
                     None => sha256_file(&file).is_ok_and(|(hash, _)| hash == remote.hash),
                 }
             })
-        })
+            .then_some(receipt.as_str())
     })
+}
+
+// Match moved recycle entries by an unambiguous ID. Read only the page headers
+// and do not descend into assets or links while looking for recycled subpages.
+fn recycled_ids_unique_on_drive<'a>(
+    recycled: &'a BTreeMap<String, Vec<PathBuf>>,
+    remote: &BTreeMap<String, Entry>,
+    cancel: Option<&AtomicBool>,
+) -> Result<BTreeMap<String, &'a str>, SyncError> {
+    let mut remote_ids = BTreeMap::new();
+    for id in remote.values().filter_map(|entry| entry.note_id.as_deref()) {
+        remote_ids.entry(id).and_modify(|unique| *unique = false).or_insert(true);
+    }
+    let mut recycled_ids = BTreeMap::new();
+    let mut pending: Vec<_> = recycled.iter().flat_map(|(path, items)| items.iter().map(move |item| (item.clone(), path.as_str()))).collect();
+    while let Some((dir, receipt)) = pending.pop() {
+        check_cancel(cancel)?;
+        if let Some((format, file)) = tree::page_file(&dir) {
+            if !std::fs::symlink_metadata(&file).is_ok_and(|meta| meta.is_file()) {
+                continue;
+            }
+            let index = format!("/{}", format.file_name());
+            if let Ok(Some(id)) = relocation::read_note_id(&file, &index)
+                && remote_ids.get(id.as_str()) == Some(&true)
+            {
+                recycled_ids.entry(id).and_modify(|path| *path = None).or_insert(Some(receipt));
+            }
+        } else if !std::fs::symlink_metadata(dir.join("_node.toml")).is_ok_and(|meta| meta.is_file()) {
+            continue;
+        }
+        let Ok(entries) = std::fs::read_dir(dir) else { continue };
+        for entry in entries.flatten().filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir())) {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if !name.starts_with('.') && !name.eq_ignore_ascii_case("assets") {
+                pending.push((entry.path(), receipt));
+            }
+        }
+    }
+    Ok(recycled_ids.into_iter().filter_map(|(id, path)| path.map(|path| (id, path))).collect())
 }
 
 /// Compare each page and asset to this device's last shared version. Stage
@@ -455,15 +568,30 @@ pub(super) fn stage_drive_sync(
     let mut downloads = Vec::new();
     let mut all: BTreeSet<_> = local.keys().chain(remote.keys()).chain(baseline.keys()).cloned().collect();
     validate_paths(local_root, &all)?;
+    // Check whole notebooks before page relocation can rewrite any paths.
+    // Unchanged remote copies stay in the shared ZIP for other devices.
+    let trash = super::trashed_notebooks(local_root)?;
+    if !trash.is_empty() {
+        for rel in &all {
+            if let Some(name) = super::in_trash(rel, &trash)
+                && (local.contains_key(rel) || remote.get(rel).map(|r| &r.hash) != baseline.get(rel).map(|b| &b.remote_fingerprint))
+            {
+                return Err(super::restore_before_sync(name));
+            }
+        }
+    }
     let recovered_moves = relocation::recover_completed(local_root, &local, &remote, &mut baseline, &manifest.page_ids, cancel)?;
     let moves = relocation::align(local_root, &mut local, &mut remote, &mut baseline, cancel)?;
     if recovered_moves || !moves.incoming.is_empty() || !moves.outgoing.is_empty() {
         all = local.keys().chain(remote.keys()).chain(baseline.keys()).cloned().collect();
         validate_paths(local_root, &all)?;
     }
-    let removed_pages = locally_removed_pages(&local, &remote, &baseline, &scan_recycled_items(local_root));
+    let removed_pages = protected_pages(local_root, &local, &remote, &baseline, &moves, &trash, cancel)?;
     for rel in all {
         check_cancel(cancel)?;
+        if !trash.is_empty() && super::in_trash(&rel, &trash).is_some() {
+            continue;
+        }
         let preceding = removed_pages.partition_point(|prefix| prefix.as_str() <= rel.as_str());
         if preceding > 0 && rel.starts_with(&removed_pages[preceding - 1]) {
             continue;
@@ -506,7 +634,7 @@ pub(super) fn stage_drive_sync(
             }
         }
     }
-    let page_guards = relocation::guard_pages(&local, &moves, &downloads);
+    let page_guards = relocation::guard_pages(local_root, &local, &moves, &downloads)?;
     report.moved_remote = moves.outgoing;
     if !report.uploaded.is_empty() || !report.moved_remote.is_empty() {
         let updated = stage.dir.join("updated.zip");
@@ -532,7 +660,6 @@ pub(super) fn stage_drive_sync(
         local_trashes: Vec::new(),
         page_guards,
         local_moves: moves.incoming,
-        move_guards: moves.incoming_guards,
         report,
         discovered_drive_id: None,
     })

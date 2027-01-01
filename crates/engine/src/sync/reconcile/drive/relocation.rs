@@ -1,6 +1,6 @@
 //! Align page folders before the regular three-way file merge. A copy gets
 //! new IDs. A move keeps the IDs of a page and all of its descendants.
-use super::{Entry, ManifestEntry, SyncError, check_cancel, local_path_for, refused};
+use super::{Entry, ManifestEntry, PageGuard, SyncError, check_cancel, local_path_for, refused};
 use crate::sync::manifest::LocalEntry;
 use nocturne_formats::{frontmatter, html};
 use std::cmp::Reverse;
@@ -251,20 +251,33 @@ pub(super) fn align(
     Ok(moves)
 }
 
-/// If an open page moved while a download was in flight, retry against
-/// the new path before any old directories are recreated.
-pub(super) fn guard_pages(local: &BTreeMap<String, LocalEntry>, moves: &Alignment, downloads: &[super::StagedDownload]) -> BTreeSet<String> {
-    let mut guards = BTreeSet::new();
+/// Check the identity of every page that will receive a download, including
+/// the parent of an incoming subpage. A completely new page needs a free
+/// destination even if its attachments sort before the index file.
+pub(super) fn guard_pages(
+    root: &Path,
+    local: &BTreeMap<String, LocalEntry>,
+    moves: &Alignment,
+    downloads: &[super::StagedDownload],
+) -> Result<BTreeMap<String, PageGuard>, SyncError> {
+    let mut guards: BTreeMap<_, _> = moves.incoming_guards.iter().map(|(key, id)| (key.clone(), PageGuard::Existing(Some(id.clone())))).collect();
     for dl in downloads {
+        if page_path(&dl.rel_path).is_some() && !local.contains_key(&dl.rel_path) {
+            guards.insert(dl.rel_path.clone(), PageGuard::Vacant);
+        }
         for (i, _) in dl.rel_path.match_indices('/') {
             let dir = &dl.rel_path[..i];
             for index in ["index.html", "index.md"] {
                 let key = format!("{dir}/{index}");
                 if local.contains_key(&key) && page_path(&key).is_some() {
-                    guards.insert(moves.sources.get(&key).cloned().unwrap_or(key));
+                    let source = moves.sources.get(&key).unwrap_or(&key);
+                    if !guards.contains_key(source) {
+                        let id = read_note_id(&local_path_for(root, source)?, source)?;
+                        guards.insert(source.clone(), PageGuard::Existing(id));
+                    }
                 }
             }
         }
     }
-    guards
+    Ok(guards)
 }

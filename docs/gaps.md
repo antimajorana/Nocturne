@@ -71,22 +71,21 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
   input on a physical iPad (`iPad13,16`, iPadOS 26.4.1).
 - **Bridge review and remaining device checks.** The following limitations remain or need
   confirmation on an iPad:
-  - Moving the caret from UIKit (arrow keys on a Magic Keyboard, the trackpad, a tap that
-    UIKit's text system handles) updates only the bridge's own text model:
-    `setSelectedTextRange:` in `text_input.rs` does not move the app's caret. For the page's own
-    caret the bridge's text window is also not reset when the app's caret moves or a paste
-    lands. For a one-line egui field (a dialog's name box, the page title, search) the window
-    is the whole field since 2026-11-20 and follows the app, so a caret moved from UIKit there
-    is put back to where the app has it on the next frame. Switching between the page and such
-    a field starts the window afresh.
+  - UIKit uses the rendered title, active page block or table cell for caret positions,
+    selection rectangles, pointer hit tests, keyboard navigation and Scribble placement.
+    This covers a window of up to 4,096 UTF-16 units. During composition or a pending edit,
+    and for fields without layout information, the bridge falls back to the current caret.
+    Selections across blocks use the page editor's controls. On an iPad, verify trackpad
+    selection, Magic Keyboard arrows, native handles, Scribble and VoiceOver at several
+    interface sizes, especially around line wraps and mixed-direction text.
   - Gesture locations, pan deltas and pinch focal points are converted between UIKit view points
     and egui points using Interface size. The native pan is cancelled and pending movement dropped
     when a Pencil stroke starts. These paths have host tests but need an iPad check, including a
     palm already resting before the Pencil lands. Pinch anchoring accounts for the page column's
     changing margin; its feel and position still need device checks at several zoom levels.
-  - The first-responder request is made when focus is first wanted and is not automatically
-    retried if it fails. A later tap on the focused target can request it again; manual keyboard
-    dismissal is otherwise respected.
+  - The keyboard bridge retries a refused first-responder request once after layout.
+    After manual dismissal, tapping the focused text can summon the keyboard again.
+    Scribble receives a responder only after it has taken focus.
   - The edit menu anchor is converted to UIKit view points, with host tests; placement at different
     Interface sizes needs device verification. Its titles (Cut, Copy, Paste, Select All, Delete)
     are English strings, not i18n ids.
@@ -190,23 +189,29 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
     The Page menu includes Recent pages, Move page and Deleted pages. Recent pages has a switch for tabs.
     The minimap appears on wide drawing canvases. Folding it leaves an expand button.
     Smaller screens can enable the minimap under View in the page menu.
-  - A pinned reference is a snapshot. Replace it to pick up source edits. Split view allows
+  - A pinned reference stays frozen until you refresh it. Refreshing a text selection shows the full source page. Split view allows
     editing on one side at a time. Use Swap pages to edit the other side.
-  - The scratchpad lasts until it is discarded or the app closes. Save it as a new page to keep it.
+  - Native apps keep one local scratchpad draft per notebook beside the device settings.
+    Recovery uses the last completed write. An interrupted stroke or a write still in progress
+    may be missing. Saving as a page or discarding clears the draft. Session-only browser
+    storage cannot restore scratch work after the tab closes.
     Bookmarks and restored view positions are local to the device.
   - Annotated PDF export includes ink and basic typed notes inside sheet bounds and selected margins.
     It imports original PDF pages as forms when possible and falls back to printout images.
-    Study printout provides local extracted text where available, with selectable text and local reader
-    highlights. Highlights are not included in the exported PDF. Writing sheets follow their selected
+    Encrypted PDFs and PDFs with optional layers use the rendered image, without text extraction.
+    Study printout can highlight locally extracted text. Export includes current reader highlights
+    as PDF annotations. When the extracted characters cannot be matched to the rendered page, the
+    selected passages become a PDF comment on that sheet. Writing sheets follow their selected
     sheet in study and export order and are placed separately below existing drawings on the canvas.
   - The Quick Note widget requires app and extension provisioning. The ad-hoc IPA can open
     `nocturne://quick-note` from Shortcuts.
 - **Google Drive sync** uses [a ZIP document](how-to/google-drive.md) in a synced desktop folder or the iPad Files app.
   Android and web builds lack this file picker. An upload on another device is invisible until the provider delivers it.
   The document is unencrypted and covers the notebooks folder. Synced pages with a unique ID can move between
-  notebooks. Copies keep separate IDs. A previously synced, unchanged page in the local
-  recycle bin stays there. A remote edit can restore it. Deletions remain local. A first sync or existing
-  duplicate IDs do not establish which path was original. Keep separate backups and let
+  notebooks. Copies keep separate IDs. Deletions remain local. An unchanged page or notebook in the library's **Trash**
+  stays there. A remote edit or move pauses sync until you restore the item. Different pages using the
+  same folder also pause sync until you move one. A first sync or duplicate IDs cannot establish
+  which path was original. Keep separate backups and let
   Drive finish uploading before switching devices. Live Google Drive and iPad Files access still need device checks.
 - **Infomaniak kDrive sync (`api.infomaniak.com` on desktop and iPadOS) has only been verified against a loopback server in CI.**
   The kDrive REST v2/v3 client and two-phase 3-way reconciler (`crates/engine/src/sync/`) are
@@ -324,11 +329,14 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
   or squares behind every page, and the choice is remembered; the page itself carries no
   setting, so it does not travel with the notebook.
 - **Recovery.** Page history covers text and editable ink. Attachments are included
-  in notebook backups. Backups and Deleted pages live inside the notebook and disappear
-  with it. Keep an exported copy separately. The desktop and iPad builds can export a
+  in notebook backups. Deleting a library notebook moves it to local **Trash** with its
+  backups, history and deleted pages. Permanent deletion removes them all. External
+  notebooks can be closed or removed from Recents. Keep an exported copy separately. The desktop and iPad builds can export a
   ZIP. Android lacks a destination picker. Session-only web storage has no notebook
   backups. The notebook check covers folder structure and naming, not document contents.
-  Conflict review keeps both files and records review status locally.
+  Conflict review keeps both files. The app records pending edits and notebooks awaiting
+  conflict review in local settings. Resetting preferences clears these indicators. Open
+  **Cloud Sync > Review sync conflicts** to check existing files, including older conflicts.
 - **Find Tags is a first pass.** Home > Find Tags opens a Tags Summary beside the page. It lists the
   tagged lines of this page, this section, this notebook or every open notebook, grouped by tag, can
   keep only the To Do items not yet ticked, and takes the caret to a line when it is clicked. It lists
@@ -483,8 +491,9 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
   printouts without modifying files on disk or inverting regular photos. Annotated PDF export
   uses original pages as forms where possible, with printout images as fallback, and combines them
   with ink and basic typed notes in adjustable side margins. Ink stays in page coordinates. Study
-  printout offers locally extracted, selectable and searchable text where available. Highlights stay
-  in the local reader and are not exported. LibreOffice (`soffice`) is still needed on desktop to
+  printout offers locally extracted, selectable and searchable text where available. Reader highlights
+  are stored on this device and travel with annotated PDF exports as highlights or comments.
+  LibreOffice (`soffice`) is still needed on desktop to
   convert Office documents and is unavailable inside the iPadOS sandbox; without a renderer, the
   printout action reports an error rather than creating an incomplete page.
 - **The clipboard carries text, HTML and pictures, through one boundary.** A copied selection

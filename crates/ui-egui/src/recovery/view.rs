@@ -62,9 +62,11 @@ impl NocturneApp {
                     ui.label(tl_id!("ui.kdrive_sync_in_progress"));
                 } else if let Some(summary) = p.last_sync.as_ref() {
                     ui.weak(summary);
-                    if self.sync_dirty_since_last {
+                    if self.recovery.sync_pending {
                         ui.weak(tl_id!("ui.recovery.pending"));
                     }
+                } else if self.recovery.sync_pending && self.sync_has_token == Some(true) {
+                    ui.weak(tl_id!("ui.folio.pending"));
                 } else {
                     ui.weak(tl_id!("ui.folio.nosync"));
                 }

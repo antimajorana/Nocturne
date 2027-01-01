@@ -52,10 +52,15 @@ fn clean_title(title: &str) -> Result<String> {
 /// A folder path under `parent` that does not exist yet, ignoring case, so two
 /// pages titled "Notes" and "notes" never collide on Windows or macOS.
 pub(crate) fn unique_child(parent: &Path, base: &str) -> PathBuf {
-    let taken: HashSet<String> = match fs::read_dir(parent) {
+    unique_child_except(parent, base, Vec::new())
+}
+
+fn unique_child_except(parent: &Path, base: &str, reserved: Vec<String>) -> PathBuf {
+    let mut taken: HashSet<String> = match fs::read_dir(parent) {
         Ok(rd) => rd.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().to_lowercase()).collect(),
         Err(_) => HashSet::new(),
     };
+    taken.extend(reserved.into_iter().map(|n| n.to_lowercase()));
     let mut name = base.to_string();
     let mut n = 2;
     while taken.contains(&name.to_lowercase()) {
@@ -82,7 +87,7 @@ fn node_file(kind: NodeKind, title: &str, id: &str, order: Option<u32>, format: 
 pub fn create_notebook(root: &Path, title: &str, explicit: Option<PageFormat>, settings: &Settings) -> Result<PathBuf> {
     let title = clean_title(title)?;
     fs::create_dir_all(root).map_err(|e| StoreError::io("create", root, e))?;
-    let dir = unique_child(root, &names::slug(&title));
+    let dir = unique_child_except(root, &names::slug(&title), crate::notebook_trash::reserved_names(root)?);
     let (format, _) = effective_format(None, explicit, settings);
     fs::create_dir(&dir).map_err(|e| StoreError::io("create", &dir, e))?;
     if let Err(e) = fs::write(dir.join("_node.toml"), node_file(NodeKind::Notebook, &title, &new_id(), None, Some(format))) {

@@ -812,6 +812,12 @@
 @id	ui.paper_lines	선 및 격자
 @id	ui.paper_title	서식
 @id	ui.paper_default	기본 용지
+@id	ui.paper_follow_theme	테마 따르기
+@id	ui.paper_default_hint	이 기기의 새 페이지와 기존 페이지에 적용됩니다. 별도로 색상을 지정한 페이지는 해당 색상을 유지합니다.
+@id	ui.paper_custom_colour	사용자 정의 색상
+@id	ui.paper_hex_colour	16진수 색상 코드
+@id	ui.paper_invalid_hex	올바른 16진수 색상 코드를 입력하세요.
+@id	ui.paper_apply_colour	색상 적용
 @id	ui.canvas_hide_map	미니맵 숨기기
 @id	ui.canvas_lock	확대 비율 잠금
 @id	ui.canvas_unlock	확대 비율 잠금 해제
@@ -869,10 +875,15 @@
 @id	ui.folio.notebook_safety	노트북 안전
 @id	ui.folio.opaque	투명도 줄이기
 @id	ui.folio.original	원본
-@id	ui.folio.pen_dock	펜 도크
+@id	ui.folio.pen_dock	필통
+@id	ui.move_tool_bar	필통 이동
+@id	ui.edge_top	위
+@id	ui.edge_bottom	아래
+@id	ui.edge_left	왼쪽
+@id	ui.edge_right	오른쪽
 @id	ui.folio.portrait	세로
 @id	ui.folio.reset	레이아웃 초기화
-@id	ui.folio.split_view	분할 보기 / 좁은 창
+@id	ui.folio.split_view	분할 보기
 @id	ui.folio.warm	따뜻하게
 @id	ui.folio.zoom	빈 용지를 두 번 탭하여 확대
 @id	ui.hold_to_straighten	2초 동안 유지하여 선이나 정사각형 보정
@@ -885,3 +896,21 @@
 @id	ui.folio.bl	왼쪽 아래
 @id	ui.folio.br	오른쪽 아래
 @id	ui.folio.backup	마지막으로 확인한 백업
+@id	ui.tools_on_the_bar	필통 도구
+@id	ui.trash	휴지통
+@id	ui.trash.notebooks	삭제된 노트북
+@id	ui.trash.move	“{title}”을(를) 휴지통으로 이동하시겠습니까?
+@id	ui.trash.hint	라이브러리의 휴지통에서 백업과 삭제된 페이지를 포함한 이 노트북을 복원할 수 있습니다.
+@id	ui.trash.external	이 노트북은 라이브러리 외부에 있습니다. 파일을 삭제하지 않고 최근 항목에서 제거할 수 있습니다.
+@id	ui.trash.purge	이 기기에서 노트북과 백업, 삭제된 페이지를 영구적으로 삭제합니다. 동기화하면 클라우드에 있는 사본이 다시 나타날 수 있습니다.
+@id	ui.trash.collision	다른 노트북에서 이미 이 폴더를 사용 중입니다. 해당 노트북을 먼저 이동한 다음 이 노트북을 복원하세요.
+@id	ui.scratchpad_resume	메모장 이어 쓰기
+@id	ui.scratchpad_recovered	메모장을 복구했습니다
+@id	ui.scratchpad_draft_unreadable	메모장 초안을 열 수 없습니다. 원본 파일은 그대로 유지됩니다.
+@id	ui.scratchpad_draft_failed	이 기기의 메모장 초안을 업데이트할 수 없습니다. {error}
+@id	ui.reference_changed	원본이 변경되었습니다
+@id	ui.reference_refresh_page	전체 페이지 새로 고침
+@id	ui.layout_hint	미리보기에서 이동할 버튼을 탭하세요.
+@id	ui.pdf_ink_hint	윤곽선 안의 필기와 입력한 메모, 리더의 강조 표시를 내보냅니다. 위치를 확인할 수 없는 구절은 PDF 주석으로 추가합니다. 원본은 그대로 유지됩니다.
+@id	ui.pdf_highlight_help	텍스트를 선택하여 복사하거나 강조 표시하세요. 강조 표시는 이 기기에 저장되며 주석이 달린 PDF를 내보낼 때 포함됩니다.
+@id	ui.recovery.backup_hint	백업에는 페이지, 필기, 첨부 파일이 포함됩니다. 휴지통으로 이동해도 노트북 안에 보관됩니다. 복원하면 별도의 사본이 만들어집니다.

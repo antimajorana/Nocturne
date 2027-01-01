@@ -26,7 +26,9 @@ Open **… > Settings > Theme**. A swatch chooses a specific light or dark palet
 
 The Notion and Obsidian presets change the rounding of menus, dialogs, toolbars and library controls. The Notion preset also reduces shadows. The presets keep the same touch targets, text metrics and ink coordinates.
 
-**Default paper** follows the interface. An explicit background persists on the page through light and dark mode changes. Named page colours use fixed tints. Exact colours use six-digit RGB values in the existing page colour metadata, quoted in Markdown front matter. The editor picks contrasting text and lines for the paper. Neither choice changes the original ink.
+Under **… > Settings > Default paper**, choose **Follow theme** or **Custom colour** and tap **Save**. This preference stays on your device. It affects both new and existing pages without rewriting notebooks. PDF printouts have separate settings.
+
+A page with its own colour keeps it through light and dark mode changes. Choose **… > Page colour and template > Default paper** to use the device setting again. Named page colours use fixed tints. Exact colours use six-digit RGB values in the existing page colour metadata, quoted in Markdown front matter. The editor picks contrasting text and lines for the paper. Neither choice changes the original ink.
 
 ## How colours, radii, and elevation are made
 

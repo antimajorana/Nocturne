@@ -11,7 +11,7 @@ use nocturne_store::page::Version;
 use nocturne_store::recycle::Recycled;
 use nocturne_store::search::Hit;
 use nocturne_store::tags::Tagged;
-use nocturne_store::{StoreError, assets, check, ops, page, page_templates, recycle, tags, tree};
+use nocturne_store::{StoreError, assets, check, notebook_trash, ops, page, page_templates, recycle, tags, tree};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -199,6 +199,24 @@ fn node_delete(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
     };
     let (count, receipt) = recycle::delete_with_receipt(&notebook, &path)?;
     Ok(if p.get("receipt").is_some_and(|value| value == "true") { Output::Text(receipt) } else { Output::Count(count) })
+}
+
+fn trash_notebook(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    let path = s.root().join(req(p, "path")?);
+    Ok(Output::Text(notebook_trash::trash(s.root(), &path)?))
+}
+
+fn trash_list(s: &mut Session, _: &Params) -> Result<Output, EngineError> {
+    Ok(Output::Recycled(notebook_trash::list(s.root())?))
+}
+
+fn trash_restore(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    Ok(Output::Path(notebook_trash::restore(s.root(), req(p, "id")?)?))
+}
+
+fn trash_purge(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    notebook_trash::purge(s.root(), req(p, "id")?)?;
+    Ok(Output::None)
 }
 
 fn recycle_list(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
@@ -1133,6 +1151,34 @@ name (required): the template's name",
         run: node_delete,
     },
     CommandSpec {
+        id: "notebook.trash",
+        label: "Move a library notebook, its backups and deleted pages to Trash",
+        params: "path (required): a notebook directly in the library",
+        changes_tree: true,
+        run: trash_notebook,
+    },
+    CommandSpec {
+        id: "notebook.trashed",
+        label: "List deleted notebooks in this library",
+        params: "",
+        changes_tree: false,
+        run: trash_list,
+    },
+    CommandSpec {
+        id: "notebook.restore",
+        label: "Restore a notebook from Trash",
+        params: "id (required): a receipt returned by notebook.trashed",
+        changes_tree: true,
+        run: trash_restore,
+    },
+    CommandSpec {
+        id: "notebook.purge",
+        label: "Permanently remove a deleted notebook and its local backups",
+        params: "id (required): a receipt returned by notebook.trashed",
+        changes_tree: true,
+        run: trash_purge,
+    },
+    CommandSpec {
         id: "recycle.list",
         label: "List recycled items in a notebook",
         params: "notebook (required): the notebook whose recycle bin to list",
@@ -1548,6 +1594,13 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
         run: crate::folio::configure,
     },
     CommandSpec {
+        id: "ui.default_paper",
+        label: "Read or update the device's default page colour",
+        params: "colour (optional): theme, #RRGGBB, purple, blue, teal, green, yellow, orange, red, magenta or gray. Omit to read the current preference",
+        changes_tree: false,
+        run: crate::folio::configure_default_paper,
+    },
+    CommandSpec {
         id: "ui.beta_help",
         label: "Open the interactive guide and feedback panel",
         params: "",
@@ -1612,8 +1665,8 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
     },
     CommandSpec {
         id: "ui.toolbar_dock",
-        label: "Use the floating pencil case or dock it to one edge across all window layouts",
-        params: "edge: floating, bottom, top, left, or right",
+        label: "Move the floating pencil case to one edge across all window layouts",
+        params: "edge: top, bottom, left, right, or floating to reset to automatic placement",
         changes_tree: false,
         run: ui_toolbar_dock,
     },
@@ -2010,6 +2063,39 @@ mod tests {
             assert_eq!(json_run(&mut s, "ui.folio", &[("reset", "true")]), default);
             assert_eq!(json_run(&mut s, "ui.pdf_excerpt", &[("kind", "figure")])["kind"], "figure");
             assert!(s.run("ui.pdf_excerpt", &p(&[("kind", "other")])).is_err());
+        }
+
+        #[test]
+        fn default_paper_is_validated_and_persists_outside_the_notebook() {
+            let temp = TempDir::new("command-default-paper");
+            let mut s = session(&temp);
+            s.run("notebook.create", &p(&[("name", "Work")])).expect("notebook");
+            let notebook = file_tree(s.root());
+            let folio = json_run(&mut s, "ui.folio", &[("paper", "warm")]);
+            let before_read = fs::read(s.settings.path()).expect("settings before read");
+            assert_eq!(json_run(&mut s, "ui.default_paper", &[]), json!({"colour": "theme"}));
+            assert_eq!(fs::read(s.settings.path()).expect("settings after read"), before_read);
+
+            assert_eq!(json_run(&mut s, "ui.default_paper", &[("colour", "#09aBef")]), json!({"colour": "#09ABEF"}));
+            let valid_settings = fs::read(s.settings.path()).expect("saved settings");
+            for args in [p(&[("colour", "#abc")]), p(&[("colour", "")]), p(&[("colour", "navy")]), p(&[("colour", "blue"), ("path", "work")])] {
+                assert!(matches!(s.run("ui.default_paper", &args), Err(EngineError::BadParam(_))));
+                assert_eq!(fs::read(s.settings.path()).expect("settings after invalid value"), valid_settings);
+            }
+
+            let mut s = session(&temp);
+            assert_eq!(crate::folio::default_paper(&s.settings), Some(nocturne_model::PaperColor::Rgb(9, 171, 239)));
+            assert_eq!(json_run(&mut s, "ui.default_paper", &[]), json!({"colour": "#09ABEF"}));
+            assert_eq!(json_run(&mut s, "ui.default_paper", &[("colour", " Teal ")]), json!({"colour": "teal"}));
+            assert_eq!(crate::folio::default_paper(&s.settings), Some(nocturne_model::PaperColor::Named(NodeColor::Teal)));
+
+            let mut other_device = Session::new(s.root(), Settings::at(temp.path().join("other-device.toml"))).expect("independent preferences");
+            assert_eq!(json_run(&mut other_device, "ui.default_paper", &[]), json!({"colour": "theme"}));
+            assert_eq!(json_run(&mut s, "ui.default_paper", &[("colour", "theme")]), json!({"colour": "theme"}));
+            let mut s = session(&temp);
+            assert_eq!(crate::folio::default_paper(&s.settings), None);
+            assert_eq!(json_run(&mut s, "ui.folio", &[]), folio);
+            assert_eq!(file_tree(s.root()), notebook);
         }
 
         #[test]
@@ -2738,6 +2824,28 @@ mod tests {
         let mut s = session(&t);
         s.run("notebook.create", &p(&[("name", "Work")])).expect("nb");
         s.run("node.create", &p(&[("parent", "work"), ("kind", "page"), ("title", "P")])).expect("page by relative path");
+    }
+
+    #[test]
+    fn notebook_trash_is_available_after_restart_with_an_empty_library() {
+        let t = TempDir::new("eng-library-trash");
+        let mut s = session(&t);
+        let path = path_of(s.run("notebook.create", &p(&[("name", "Work")])).expect("create"));
+        let original = s.tree().to_vec();
+        let Output::Text(id) = s.run("notebook.trash", &p(&[("path", "work")])).expect("trash") else { panic!("receipt") };
+        assert!(s.tree().is_empty());
+        drop(s);
+        let mut s = session(&t);
+        let Output::Recycled(items) = s.run("notebook.trashed", &Params::new()).expect("list") else { panic!("items") };
+        assert_eq!(items[0].id, id);
+        let hidden = s.root().join(".nocturne-notebook-trash").join(&id).join("work");
+        assert!(s.open_notebook(&hidden).is_err());
+        assert!(s.resolve(&hidden.to_string_lossy()).is_err());
+        assert_eq!(path_of(s.run("notebook.restore", &p(&[("id", &id)])).expect("restore")), path);
+        assert_eq!(s.tree(), original);
+        let Output::Text(id) = s.run("notebook.trash", &p(&[("path", &path.to_string_lossy())])).expect("trash") else { panic!("receipt") };
+        s.run("notebook.purge", &p(&[("id", &id)])).expect("purge");
+        assert!(s.run("notebook.restore", &p(&[("id", &id)])).is_err());
     }
 
     #[test]

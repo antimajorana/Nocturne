@@ -27,6 +27,8 @@ pub(crate) use widgets::{
 
 pub const CARD_MIN_WIDTH: f32 = 154.0;
 pub const CARD_GAP: f32 = 18.0;
+// Even 128 full 240 × 240 printout previews carry over 28 MiB in pixels.
+const RETAINED_PREVIEWS: usize = 128;
 const MAX_THUMB_LINES: usize = 8;
 const MAX_THUMB_STROKES: usize = 200;
 const MAX_PTS_PER_STROKE: usize = 32;
@@ -100,6 +102,7 @@ struct ThumbEntry {
     tree_title: String,
     stamp: Option<ThumbStamp>,
     needs_check: bool,
+    last_used: u64,
 }
 
 /// In-memory thumbnail cache: zero disk I/O in steady state, stamp-checked on bulk invalidation.
@@ -107,23 +110,48 @@ struct ThumbEntry {
 pub struct ThumbCache {
     entries: HashMap<PathBuf, ThumbEntry>,
     builds: usize,
+    clock: u64,
+    visible_window: usize,
 }
 
 impl ThumbCache {
+    /// An unusually tall viewport must fit without evicting its own visible cards.
+    pub(crate) fn set_visible_window(&mut self, count: usize) {
+        self.visible_window = count;
+        self.trim(self.visible_window.max(RETAINED_PREVIEWS));
+    }
+
+    fn trim(&mut self, limit: usize) {
+        while self.entries.len() > limit {
+            let Some((oldest, _)) = self.entries.iter().min_by_key(|(_, entry)| entry.last_used) else { break };
+            let oldest = oldest.clone();
+            self.entries.remove(&oldest);
+        }
+    }
+
     /// A cached preview that can be shown while its next stamp check is deferred.
-    pub(crate) fn cached(&self, page_dir: &Path) -> Option<&CachedThumb> {
-        self.entries.get(page_dir).map(|entry| &entry.thumb)
+    pub(crate) fn cached(&mut self, page_dir: &Path) -> Option<&CachedThumb> {
+        let entry = self.entries.get_mut(page_dir)?;
+        self.clock += 1;
+        entry.last_used = self.clock;
+        Some(&entry.thumb)
     }
     pub(crate) fn needs_work(&self, page_dir: &Path, title: &str) -> bool {
         self.entries.get(page_dir).is_none_or(|entry| entry.needs_check || entry.tree_title != title)
     }
     pub fn get_or_build(&mut self, page_dir: &Path, tree_title: &str) -> &CachedThumb {
         use std::collections::hash_map::Entry;
+        let limit = self.visible_window.max(RETAINED_PREVIEWS);
+        if self.entries.len() >= limit && !self.entries.contains_key(page_dir) {
+            self.trim(limit - 1);
+        }
+        self.clock += 1;
         let make = || ThumbEntry {
             thumb: build_thumb(page_dir, tree_title),
             tree_title: tree_title.to_string(),
             stamp: ThumbStamp::of_page(page_dir),
             needs_check: false,
+            last_used: self.clock,
         };
         match self.entries.entry(page_dir.to_path_buf()) {
             Entry::Occupied(mut occ) => {
@@ -131,6 +159,7 @@ impl ThumbCache {
                 let fresh = e.tree_title == tree_title && (!e.needs_check || matches!(ThumbStamp::of_page(page_dir), Some(s) if Some(s) == e.stamp));
                 if fresh {
                     e.needs_check = false;
+                    e.last_used = self.clock;
                 } else {
                     *e = make();
                     self.builds += 1;
@@ -232,14 +261,11 @@ pub fn normalize_drawing(drawing: &Drawing) -> (f32, Vec<ThumbStroke>) {
     let norm = |x: f32, y: f32| [((x - world.min.x) / ww).clamp(0.0, 1.0), ((y - world.min.y) / wh).clamp(0.0, 1.0)];
     let mut strokes = Vec::new();
     for s in drawing.strokes.iter().take(MAX_THUMB_STROKES) {
-        let finite: Vec<_> = s.dabs.iter().filter(|d| d.x.is_finite() && d.y.is_finite()).collect();
-        if finite.is_empty() {
-            continue;
-        }
-        let mut pts: Vec<[f32; 2]> = finite.iter().step_by((finite.len() / MAX_PTS_PER_STROKE).max(1)).map(|d| norm(d.x, d.y)).collect();
-        if let Some(last) = finite.last().map(|d| norm(d.x, d.y))
-            && pts.last() != Some(&last)
-        {
+        let finite = s.dabs.iter().filter(|d| d.x.is_finite() && d.y.is_finite());
+        let Some(last) = finite.clone().next_back().map(|d| norm(d.x, d.y)) else { continue };
+        let stride = (finite.clone().count() / MAX_PTS_PER_STROKE).max(1);
+        let mut pts: Vec<[f32; 2]> = finite.step_by(stride).map(|d| norm(d.x, d.y)).collect();
+        if pts.last() != Some(&last) {
             pts.push(last);
         }
         strokes.push(ThumbStroke { pts, colour: s.colour, width: s.width, highlighter: s.tool == Tool::Highlighter, opacity: s.opacity });
@@ -271,9 +297,11 @@ pub(crate) fn enclosing_container_path(tree: &[Node], target: &Path) -> Option<P
     std::iter::successors(Some(target), |p| p.parent())
         .find_map(|cand| find_node(tree, cand).filter(|n| n.info.kind != NodeKind::Page).map(|n| n.path.clone()))
 }
-pub(crate) fn collect_pages(node: &Node, out: &mut Vec<(PathBuf, String)>) {
+/// Borrow labels until a page is selected. Large sections can contain thousands
+/// of off-screen pages that never need an owned path or title in the current frame.
+pub(crate) fn collect_pages<'a>(node: &'a Node, out: &mut Vec<(&'a PathBuf, &'a str)>) {
     if node.info.kind == NodeKind::Page {
-        out.push((node.path.clone(), node.info.title.clone()));
+        out.push((&node.path, &node.info.title));
     }
     node.children.iter().for_each(|c| collect_pages(c, out));
 }
@@ -449,6 +477,27 @@ mod tests {
             assert!(row_width <= width + 0.01, "{columns} cards exceed {width} points");
             assert!(size.y >= preview_height + 44.0, "title and management control stay below the preview");
         }
+    }
+
+    #[test]
+    fn preview_cache_bounds_memory_and_keeps_recently_viewed_pages() {
+        let tmp = TempDir::new("library-preview-cache");
+        let mut cache = ThumbCache::default();
+        for i in 0..=RETAINED_PREVIEWS {
+            let page = tmp.path().join(i.to_string());
+            std::fs::create_dir(&page).expect("folder");
+            std::fs::write(page.join("index.md"), "---\ntitle: Printed\n---\n\nPage").expect("page");
+            if i == RETAINED_PREVIEWS {
+                assert!(cache.cached(&tmp.path().join("0")).is_some());
+            }
+            cache.get_or_build(&page, "Printed");
+        }
+        assert_eq!(cache.entries.len(), RETAINED_PREVIEWS);
+        assert!(cache.cached(&tmp.path().join("0")).is_some());
+        assert!(cache.cached(&tmp.path().join("1")).is_none());
+        let rebuilt = cache.get_or_build(&tmp.path().join("1"), "Printed");
+        assert_eq!(rebuilt.title, "Printed");
+        assert_eq!(cache.builds, RETAINED_PREVIEWS + 2);
     }
 
     #[test]
