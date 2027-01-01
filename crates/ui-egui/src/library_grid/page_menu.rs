@@ -2,11 +2,9 @@
 
 use super::{FAVOURITES_ROW, LibraryAction, LibraryGrid, LibraryOut, LibraryScope};
 use crate::icons::{self, Icon};
-use crate::library_thumbs::{CachedThumb, find_node, page_dots_id, paint_star, paint_thumb_lines, paint_thumb_strokes};
+use crate::library_thumbs::{CachedThumb, find_node, page_dots_id, paint_star, paint_thumb_contents};
 use crate::theme::{Tokens, mix, readable_on};
-use egui::{
-    Align2, Area, Color32, Context, FontId, Frame, Id, Modal, Order, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui, UiKind, pos2, vec2,
-};
+use egui::{Align2, Area, Context, FontId, Frame, Id, Modal, Order, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui, UiKind, pos2, vec2};
 use nocturne_engine::{Params, Session};
 use std::path::{Path, PathBuf};
 
@@ -115,21 +113,9 @@ impl PageMenu {
 fn preview_page(ui: &mut Ui, thumb: &CachedThumb, path: &Path, t: &Tokens) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 142.0), Sense::hover());
     let paper = crate::theme::page_wash(t, thumb.page_colour);
-    ui.painter().rect_filled(rect.shrink(5.0), 6.0, paper);
-    let sheet = rect.shrink(11.0);
-    let painter = ui.painter().with_clip_rect(sheet);
-    if let Some(image) = &thumb.printout {
-        let texture = ui.ctx().load_texture_cached(
-            "library-preview-printout",
-            Id::unique(("library-preview-printout", path)),
-            image.clone(),
-            egui::TextureOptions::LINEAR,
-        );
-        painter.image(texture.id(), sheet, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-    } else {
-        paint_thumb_lines(&painter, sheet, thumb, paper, t);
-    }
-    paint_thumb_strokes(&painter, sheet, thumb, crate::theme::luminance(paper) < 0.35);
+    let sheet = rect.shrink(5.0);
+    ui.painter().rect(sheet, t.radius(6), paper, Stroke::new(1.0, t.border_subtle), StrokeKind::Inside);
+    paint_thumb_contents(ui, sheet, thumb, path, t);
     ui.add_space(8.0);
 }
 
@@ -217,7 +203,7 @@ fn menu_row(ui: &mut Ui, choice: Choice, label: &str, icon: Option<Icon>, favour
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-fn paint_trash(painter: &egui::Painter, c: Pos2, colour: Color32) {
+fn paint_trash(painter: &egui::Painter, c: Pos2, colour: egui::Color32) {
     let stroke = Stroke::new(1.5, colour);
     painter.rect_stroke(Rect::from_min_max(c + vec2(-4.5, -2.0), c + vec2(4.5, 6.5)), 1.5, stroke, StrokeKind::Inside);
     painter.line_segment([c + vec2(-6.0, -3.0), c + vec2(6.0, -3.0)], stroke);

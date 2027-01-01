@@ -3,7 +3,8 @@
 use super::{CachedThumb, LibraryAction};
 use crate::{
     icons::{self, Icon},
-    theme::{Tokens, luminance, mix, readable_on},
+    ribbon::{RuleLines, paint_paper},
+    theme::{Tokens, mix, paper_tokens, readable_on},
 };
 use egui::{Align2, Color32, FontId, Id, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use nocturne_ink::Rgb;
@@ -12,12 +13,19 @@ use std::path::Path;
 
 const ROW_HEIGHT: f32 = 44.0;
 
+fn follow_keyboard_focus(ui: &Ui, response: &egui::Response) {
+    if response.gained_focus() && response.interact_pointer_pos().is_none() && !ui.clip_rect().contains_rect(response.rect) {
+        response.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
+    }
+}
+
 pub(crate) fn dots_button(ui: &mut Ui, rect: Rect, id: Id, label: &str, fg: Color32, hover: Color32) -> egui::Response {
     let resp = ui.interact(rect, id, Sense::click());
-    if resp.gained_focus() {
-        resp.scroll_to_me(None);
-    }
+    follow_keyboard_focus(ui, &resp);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, resp.enabled(), label));
+    if !ui.is_rect_visible(rect) {
+        return resp;
+    }
     let painter = ui.painter_at(rect);
     let capsule = Rect::from_center_size(rect.center(), vec2(rect.width().min(32.0), rect.height().min(28.0)));
     if resp.hovered() || resp.is_pointer_button_down_on() {
@@ -93,7 +101,7 @@ pub(crate) fn page_dots_id(path: &Path) -> Id {
 pub(crate) fn draw_page_card(
     ui: &mut Ui,
     meta: (&Path, &str, Option<&str>, bool),
-    thumb: &CachedThumb,
+    thumb: Option<&CachedThumb>,
     geom: (Vec2, f32),
     (t, selected, selecting): (&Tokens, bool, bool),
     drag_paths: Vec<std::path::PathBuf>,
@@ -106,63 +114,59 @@ pub(crate) fn draw_page_card(
     let menu_rect = Rect::from_min_size(pos2(footer.max.x - menu_width, footer.min.y), vec2(menu_width, ROW_HEIGHT));
     let response = ui.interact(rect, Id::unique(("library-page-card", page_dir)), Sense::click_and_drag());
     response.dnd_set_drag_payload(drag_paths);
-    if response.gained_focus() {
-        response.scroll_to_me(None);
-    }
+    follow_keyboard_focus(ui, &response);
     response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, response.enabled(), selected, title));
-    let painter = ui.painter_at(rect);
-    let hover = response.hovered() && !ui.rect_contains_pointer(menu_rect);
-    let preview_bg = if hover || response.is_pointer_button_down_on() { mix(t.editor, t.sidebar, 0.92) } else { mix(t.editor, t.sidebar, 0.58) };
-    painter.rect_filled(preview, 12.0, preview_bg);
-    if selected || response.has_focus() {
-        painter.rect_stroke(preview, 12.0, Stroke::new(2.0, t.accent_text), StrokeKind::Inside);
-    }
-
-    let inset = 11.0_f32.min(preview.width() * 0.12);
-    let page_height = (preview.height() - 2.0 * inset).max(1.0);
-    let page_width = (page_height * 0.76).min((preview.width() - 2.0 * inset).max(1.0));
-    let sheet = Rect::from_center_size(preview.center(), vec2(page_width, page_height));
-    let paper_color = crate::theme::page_wash(t, thumb.page_colour);
-    painter.rect_filled(sheet.translate(vec2(0.0, 2.0)), 4.0, mix(preview_bg, t.border_subtle, 0.45));
-    painter.rect_filled(sheet, 4.0, paper_color);
-    painter.rect_stroke(sheet, 4.0, Stroke::new(1.0, mix(preview_bg, t.border_subtle, 0.56)), StrokeKind::Inside);
-    let sheet_clip = sheet.shrink(6.0_f32.min(sheet.width() * 0.1));
-    let paper = painter.with_clip_rect(sheet_clip.intersect(ui.clip_rect()));
-    paint_paper_rules(&paper, sheet_clip, thumb.paper.as_deref(), t);
-    if let Some(image) = &thumb.printout {
-        let texture = ui.ctx().load_texture_cached(
-            "library-printout",
-            Id::unique(("library-printout", page_dir, thumb.image_revision)),
-            image.clone(),
-            egui::TextureOptions::LINEAR,
-        );
-        paper.image(texture.id(), sheet_clip, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-        paint_thumb_strokes(&paper, sheet_clip, thumb, luminance(paper_color) < 0.35);
-    } else if thumb.lines.is_empty() && thumb.strokes.is_empty() {
-        let icon = Rect::from_center_size(sheet.center(), vec2(23.0, 23.0));
-        icons::paint(&paper, icon, Icon::Page, readable_on(t.muted, paper_color, 3.0, t.is_dark()));
-    } else {
-        paint_thumb_lines(&paper, sheet_clip, thumb, paper_color, t);
-        paint_thumb_strokes(&paper, sheet_clip, thumb, luminance(paper_color) < 0.35);
-    }
-    if favourite && preview.width() >= 60.0 {
-        let mark = Rect::from_center_size(pos2(preview.min.x + 14.0, preview.min.y + 14.0), vec2(15.0, 15.0));
-        painter.circle_filled(mark.center(), 10.0, preview_bg);
-        paint_star(&painter, mark, readable_on(t.accent_text, preview_bg, 4.5, t.is_dark()), true);
-    }
-
-    let title_area = footer.with_min_x(footer.min.x + 2.0).with_max_x(menu_rect.min.x).with_min_y(footer.min.y + 9.0);
-    let height = label(&painter, title_area, title, (15.0, t.text, 2, Align2::LEFT_TOP));
-    if let Some(location) = location.filter(|location| !location.is_empty()) {
-        label(&painter, title_area.with_min_y(title_area.min.y + height + 1.0), location, (11.5, t.muted, 1, Align2::LEFT_TOP));
-    }
-
     let menu_label = crate::i18n::format_message_id("ui.library.page_actions", &[("title", title)]);
     let menu = dots_button(ui, menu_rect, page_dots_id(page_dir), &menu_label, t.muted, t.row_hover);
-    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
-    if hover && title_area.width() < ui.painter().layout_no_wrap(title.to_owned(), FontId::proportional(15.0), t.text).size().x {
-        let _ = response.clone().on_hover_text(title);
+    let title_area = footer.with_min_x(footer.min.x + 2.0).with_max_x(menu_rect.min.x).with_min_y(footer.min.y + 8.0);
+    if ui.is_rect_visible(rect) {
+        let painter = ui.painter_at(rect);
+        let hover = response.hovered() && !ui.rect_contains_pointer(menu_rect);
+        let active = hover || response.is_pointer_button_down_on();
+        let mat = mix(t.editor, t.sidebar, if active { 0.75 } else { 0.43 });
+        let radius = t.radius(12);
+        painter.rect_filled(preview, radius, mat);
+        if selected || response.has_focus() {
+            painter.rect_stroke(preview, radius, Stroke::new(2.0, t.accent_text), StrokeKind::Inside);
+        }
+
+        let inset = 10.0_f32.min(preview.width() * 0.12);
+        let page_height = (preview.height() - 2.0 * inset).max(1.0);
+        let page_width = (page_height * 0.81).min((preview.width() - 2.0 * inset).max(1.0));
+        let sheet = Rect::from_center_size(preview.center(), vec2(page_width, page_height));
+        let paper_color = crate::theme::page_wash(t, thumb.and_then(|thumb| thumb.page_colour));
+        let edge = mix(mat, t.border, 0.25);
+        painter.rect_filled(sheet.translate(vec2(0.0, 2.0)), 4.0, edge);
+        painter.rect_filled(sheet, 4.0, paper_color);
+        painter.rect_stroke(sheet, 4.0, Stroke::new(1.0, edge), StrokeKind::Inside);
+        if let Some(thumb) = thumb {
+            paint_thumb_contents(ui, sheet, thumb, page_dir, t);
+        }
+        if favourite && preview.width() >= 60.0 {
+            let mark = Rect::from_center_size(pos2(preview.min.x + 14.0, preview.min.y + 14.0), vec2(15.0, 15.0));
+            painter.circle_filled(mark.center(), 10.0, mat);
+            paint_star(&painter, mark, readable_on(t.accent_text, mat, 4.5, t.is_dark()), true);
+        }
+        if selecting && preview.width() >= 60.0 {
+            let at = preview.right_top() + vec2(-15.0, 15.0);
+            let fill = if selected { t.btn_primary_bg } else { t.editor };
+            painter.circle(at, 8.0, fill, Stroke::new(1.0, readable_on(t.muted, fill, 3.0, t.is_dark())));
+            if selected {
+                let tick = [vec2(-3.5, 0.0), vec2(-1.0, 2.5), vec2(4.0, -3.0)];
+                painter.add(Shape::line(tick.into_iter().map(|offset| at + offset).collect(), Stroke::new(1.5, t.btn_primary_text)));
+            }
+        }
+
+        let height = label(&painter, title_area, title, (15.0, t.strong, 2, Align2::LEFT_TOP));
+        if let Some(location) = location.filter(|location| !location.is_empty()) {
+            label(&painter, title_area.with_min_y(title_area.min.y + height + 2.0), location, (12.0, t.muted, 1, Align2::LEFT_TOP));
+        }
+
+        if hover && title_area.width() < ui.painter().layout_no_wrap(title.to_owned(), FontId::proportional(15.0), t.strong).size().x {
+            let _ = response.clone().on_hover_text(title);
+        }
     }
+    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
     if selecting && response.clicked() {
         Some(PageCardEvent::Select)
     } else if response.double_clicked() && response.interact_pointer_pos().is_some_and(|p| title_area.contains(p)) {
@@ -208,6 +212,10 @@ pub(crate) fn paint_star(painter: &egui::Painter, rect: Rect, colour: Color32, f
     painter.add(Shape::closed_line(points, Stroke::new(1.5, colour)));
 }
 
+pub(crate) fn sidebar_surface(t: &Tokens) -> Color32 {
+    mix(t.editor, t.sidebar, 0.55)
+}
+
 pub(crate) fn sidebar_pill(
     ui: &mut Ui,
     row: (&Path, &str, Option<usize>),
@@ -219,10 +227,11 @@ pub(crate) fn sidebar_pill(
 ) -> (bool, bool) {
     let ((key, title, count), (active, depth, disclosure)) = (row, layout);
     let (_, outer) = ui.allocate_space(vec2(ui.available_width().max(1.0), ROW_HEIGHT));
-    let indent = (depth as f32 * 15.0).min(38.0).min(outer.width() * 0.18);
+    let indent = (depth as f32 * 13.0).min(29.0).min(outer.width() * 0.18);
     let content = outer.with_min_x(outer.min.x + indent);
-    let disc_w = if menu.is_some() { ROW_HEIGHT.min(content.width() * 0.32) } else { 0.0 };
-    let menu_w = if menu.is_some() { ROW_HEIGHT.min(content.width() * 0.25) } else { 0.0 };
+    let action_width = if menu.is_some() { ROW_HEIGHT.min(content.width() * 0.38) } else { 0.0 };
+    let disc_w = action_width;
+    let menu_w = action_width;
     let main = content.with_min_x(content.min.x + if disclosure.is_some() { disc_w } else { 0.0 }).with_max_x(content.max.x - menu_w);
     let resp = ui.interact(main, Id::unique(("library-pill", key)), Sense::click());
     if resp.gained_focus() {
@@ -238,16 +247,29 @@ pub(crate) fn sidebar_pill(
     }
     let hover = resp.hovered() || resp.is_pointer_button_down_on();
     let painter = ui.painter_at(outer);
+    let surface = sidebar_surface(t);
+    let active_bg = mix(surface, t.accent, if hover { 0.22 } else { 0.14 });
+    let row_bg = if active {
+        active_bg
+    } else if hover {
+        t.row_hover
+    } else {
+        surface
+    };
+    let fg = readable_on(t.text, row_bg, 4.5, t.is_dark());
+    let indicator = readable_on(t.accent_text, row_bg, 4.5, t.is_dark());
     if active || hover {
-        let fill = if active { if hover { t.btn_primary_hover } else { t.btn_primary_bg } } else { t.row_hover };
-        painter.rect_filled(outer.shrink2(vec2(0.0, 3.0)), 9.0, fill);
+        painter.rect_filled(outer.shrink2(vec2(0.0, 3.0)), t.radius(9), row_bg);
     }
-    let fg = if active { t.btn_primary_text } else { t.text };
+    if active {
+        let bar = Rect::from_center_size(pos2(outer.min.x + 2.5, outer.center().y), vec2(3.0, 19.0));
+        painter.rect_filled(bar, 2.0, indicator);
+    }
     if resp.has_focus() {
         if disclosure.is_some() {
             ui.memory_mut(|memory| memory.set_focus_lock_filter(resp.id, egui::EventFilter { horizontal_arrows: true, ..Default::default() }));
         }
-        painter.rect_stroke(main.shrink(1.0), 7.0, Stroke::new(2.0, if active { t.btn_primary_text } else { t.accent_text }), StrokeKind::Inside);
+        painter.rect_stroke(main.shrink(1.0), t.radius(7), Stroke::new(2.0, indicator), StrokeKind::Inside);
     }
 
     let rect = content.with_max_x(main.min.x);
@@ -259,8 +281,8 @@ pub(crate) fn sidebar_pill(
         }
         let enabled = disc.enabled();
         disc.widget_info(move || egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, &label));
-        if disc.hovered() {
-            painter.rect_filled(rect.shrink(2.0), 8.0, if active { t.btn_primary_hover } else { t.row_hover });
+        if disc.hovered() || disc.is_pointer_button_down_on() {
+            painter.rect_filled(rect.shrink(2.0), t.radius(8), t.row_hover);
         }
         if disc.has_focus() {
             painter.rect_stroke(rect.shrink(2.0), 8.0, Stroke::new(2.0, fg), StrokeKind::Inside);
@@ -273,21 +295,19 @@ pub(crate) fn sidebar_pill(
             || (resp.has_focus() && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, arrow)))
     });
 
-    let icon_rect = Rect::from_center_size(pos2(content.min.x + disc_w + 16.0, outer.center().y), vec2(18.0, 18.0));
+    let icon_rect = Rect::from_center_size(pos2(content.min.x + disc_w + 13.0, outer.center().y), vec2(18.0, 18.0));
     match visual {
         SidebarIcon::Icon(icon) => icons::paint(&painter, icon_rect, icon, fg),
         SidebarIcon::Star => paint_star(&painter, icon_rect, fg, false),
         SidebarIcon::Coloured(icon, colour) => {
-            let background = if active { t.btn_primary_bg } else { t.sidebar };
-            let ink = if active { fg } else { colour.map_or(fg, |c| readable_on(c, background, 3.0, t.is_dark())) };
+            let ink = colour.map_or(fg, |c| readable_on(c, row_bg, 3.0, t.is_dark()));
             icons::paint(&painter, icon_rect, icon, ink);
         }
         SidebarIcon::Notebook(colour) => {
             let cover = icon_rect.shrink2(vec2(2.2, 1.5));
-            let background = if active { t.btn_primary_bg } else { t.sidebar };
-            let ink = if active { fg } else { colour.map_or(fg, |c| readable_on(c, background, 3.0, t.is_dark())) };
+            let ink = colour.map_or(fg, |c| readable_on(c, row_bg, 3.0, t.is_dark()));
             let stroke = Stroke::new(1.4, ink);
-            painter.rect_filled(cover, 2.0, mix(background, ink, 0.15));
+            painter.rect_filled(cover, 2.0, mix(row_bg, ink, 0.15));
             painter.rect_stroke(cover, 2.0, stroke, StrokeKind::Inside);
             painter.vline(cover.min.x + 3.5, cover.min.y + 0.5..=cover.max.y - 0.5, stroke);
             painter.line_segment([cover.center() + vec2(0.0, -2.0), cover.center() + vec2(3.0, -2.0)], stroke);
@@ -299,14 +319,7 @@ pub(crate) fn sidebar_pill(
     if let Some((kind, node_count, colour)) = menu {
         let menu_rect = outer.with_min_x(main.max.x);
         let menu_label = format!("{title} — {}", crate::tl_id!("ui.more"));
-        let dots = dots_button(
-            ui,
-            menu_rect,
-            Id::unique(("library-node-menu", key)),
-            &menu_label,
-            fg,
-            if active { t.btn_primary_hover } else { t.row_hover },
-        );
+        let dots = dots_button(ui, menu_rect, Id::unique(("library-node-menu", key)), &menu_label, fg, t.row_hover);
         egui::Popup::menu(&dots).show(|ui| node_menu_items(ui, kind, key, title, node_count, colour, actions));
         resp.context_menu(|ui| node_menu_items(ui, kind, key, title, node_count, colour, actions));
     }
@@ -328,31 +341,44 @@ fn label(painter: &egui::Painter, rect: Rect, text: &str, (size, color, rows, al
     size.y
 }
 
-fn paint_paper_rules(painter: &egui::Painter, clip: Rect, paper: Option<&str>, t: &Tokens) {
-    let Some(paper) = paper.filter(|p| *p != "none") else { return };
-    let (mut y, mut x, stroke) = (clip.min.y + 16.0, clip.min.x + 16.0, Stroke::new(0.7, t.rule_line));
-    while y < clip.max.y {
-        painter.line_segment([pos2(clip.min.x, y), pos2(clip.max.x, y)], stroke);
-        y += 16.0;
+pub(crate) fn paint_thumb_contents(ui: &Ui, sheet: Rect, thumb: &CachedThumb, page_dir: &Path, t: &Tokens) {
+    let t = paper_tokens(t, thumb.page_colour);
+    let clip = sheet.shrink(6.0_f32.min(sheet.width() * 0.1));
+    let painter = ui.painter().with_clip_rect(clip);
+    let rules = thumb.paper.as_deref().and_then(RuleLines::parse);
+    if let Some(rules) = rules {
+        paint_paper(&painter, clip, rules, 0.43, t.rule_line, t.rule_line_strong);
     }
-    if paper.starts_with("grid") || paper == "craft-grid" {
-        while x < clip.max.x {
-            painter.line_segment([pos2(x, clip.min.y), pos2(x, clip.max.y)], stroke);
-            x += 16.0;
-        }
+    if let Some(image) = &thumb.printout {
+        let texture = ui.ctx().load_texture_cached(
+            "library-printout",
+            Id::unique(("library-printout", page_dir, thumb.image_revision)),
+            image.clone(),
+            egui::TextureOptions::LINEAR,
+        );
+        let native = vec2(image.size[0] as f32, image.size[1] as f32);
+        let ratio = (clip.width() / native.x).min(clip.height() / native.y);
+        let printed = Rect::from_center_size(clip.center(), native * ratio);
+        painter.image(texture.id(), printed, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        paint_thumb_strokes(&painter, clip, thumb, t.is_dark());
+        return;
     }
+    let mixed = !thumb.lines.is_empty() && !thumb.strokes.is_empty();
+    let lines = if mixed { clip.with_max_y(clip.min.y + clip.height() * 0.48) } else { clip };
+    let ink = if mixed { clip.with_min_y(lines.max.y) } else { clip };
+    paint_thumb_lines(&painter, lines, thumb, &t);
+    paint_thumb_strokes(&painter, ink, thumb, t.is_dark());
 }
-pub(crate) fn paint_thumb_lines(painter: &egui::Painter, clip: Rect, thumb: &CachedThumb, paper: Color32, t: &Tokens) {
-    let strong = readable_on(t.text, paper, 4.5, t.is_dark());
-    let muted = readable_on(t.muted, paper, 4.5, t.is_dark());
-    let (mut y, body_col) = (clip.min.y + 4.0, if thumb.strokes.is_empty() { strong } else { muted });
+
+fn paint_thumb_lines(painter: &egui::Painter, clip: Rect, thumb: &CachedThumb, t: &Tokens) {
+    let mut y = clip.min.y + 4.0;
     for line in thumb.lines.iter().take(6) {
-        if y + 11.0 > clip.max.y {
+        if y + 12.0 > clip.max.y {
             break;
         }
-        let col = if line.heading { strong } else { body_col };
+        let col = if line.heading { t.strong } else { t.text };
         let width = (clip.width() - 8.0).max(1.0);
-        let mut job = egui::text::LayoutJob::simple(line.text.clone(), FontId::proportional(if line.heading { 10.5 } else { 9.2 }), col, width);
+        let mut job = egui::text::LayoutJob::simple(line.text.clone(), FontId::proportional(if line.heading { 12.0 } else { 10.5 }), col, width);
         job.wrap.max_rows = 2;
         let galley = painter.layout_job(job);
         let height = galley.size().y;
@@ -360,7 +386,7 @@ pub(crate) fn paint_thumb_lines(painter: &egui::Painter, clip: Rect, thumb: &Cac
             break;
         }
         painter.galley(pos2(clip.min.x + 4.0, y), galley, col);
-        y += height + 1.0;
+        y += height + if line.heading { 3.0 } else { 2.0 };
     }
 }
 pub(crate) fn paint_thumb_strokes(painter: &egui::Painter, clip: Rect, thumb: &CachedThumb, dark_page: bool) {
