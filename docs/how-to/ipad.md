@@ -5,20 +5,20 @@ Folio is the shared layout on iPad, Android and PC. It opens automatically, even
 ## Find your way around
 
 - Choose a notebook or section in the library. On a wide screen, tap the three lines beside the title to hide or show the notebook list. On a small screen, tap **Notebooks**. Tap **Handwrite** for a blank canvas, **Type** for a text note or **Import** to bring in a file.
-- Tap a thumbnail preview to open a page. Hold it to preview the page, tap **…** for page actions, or double-tap its title to rename it. Use **Add to favourites** to keep a page in the **Favourites** list on this device.
+- To change a notebook cover, open the notebook and tap **Edit cover** beside its title. Tap a thumbnail preview to open a page. Hold it to preview the page, tap **…** for page actions, or double-tap its title to rename it. Use **Add to favourites** to keep a page in the **Favourites** list on this device.
 - In the floating page controls, the back arrow returns to the library. The stacked pages open **Notebook tools**, **+** adds a page and the magnifying glass opens search. You can also search with **Ctrl+F** or **Cmd+F**.
 - Tap **… > Recent pages** to switch notes without leaving the canvas. The current page is highlighted. Look under the title for its notebook and section. Turn on **Recent page tabs** here to keep your recent pages across the top of the canvas.
 - In **Recent pages**, the left pair of arrows takes you back and forward through your history. The right pair opens the previous or next page in order. Close a recent tab with its close button. Choose **Reopen closed page** in Recent pages or the library to return to the last closed page. **Ctrl+Shift+T** or **Cmd+Shift+T** also reopens it.
-- Tap **…** for page actions, **File**, **Settings** and **Cloud Sync**. [Connect Google Drive](google-drive.md) or kDrive here. A configured connection is labelled **Sync**.
+- Tap **…** for page actions. The bottom row gives you **File**, **Cloud Sync**, **Settings** and **All commands** from either tab. [Connect Google Drive](google-drive.md) or kDrive here. A configured connection is labelled **Sync**.
 - Choose **View** at the top of the same menu for zoom and page display controls. Find **Theme** and **Tool settings** under **… > Settings**, and **Canvas layout** under **… > Page colour and template**. Tap **Page** to return.
 - Choose **… > All commands** for editing groups such as **Home**, **Insert**, **Draw** and **View**. Use **Search commands** to find common actions available on the current page. Scroll sideways to reach additional commands. Press **Ctrl+F1** to toggle the panel, or use **Close commands**. It starts closed each time you open the app.
-- Adjust the interface size in **… > Settings > General settings**. Use **Tab** and **Shift+Tab** to move between controls, **Enter** to activate a focused button and **Escape** to dismiss a popup. See [Make it yours](make-it-yours.md) for themes and layout choices.
+- Change the language and interface size in **… > Settings > General settings**. Choose **File options** there for recognition, updates and diagnostics. Use **Tab** and **Shift+Tab** to move between controls, **Enter** to activate a focused button and **Escape** to dismiss a popup. See [Make it yours](make-it-yours.md) for themes and layout choices.
 
 ## Personalize the canvas
 
 Open **… > Settings**. Search for a setting or scroll to **Workspace layout**. Select **Portrait**, **Landscape** or **Split View / narrow window**, then choose the corners for the page controls and map. The preview shows the new positions before you apply them. Each layout can have its own positions. **Reset layout** restores the defaults. Set the pen dock edge and floating position under **… > Settings > Tool settings**.
 
-Under **… > Settings > Header quick actions**, choose which shortcuts appear alongside the page controls. In **Reading and accessibility**, turn on **Quiet the header while reading or writing** to let the extra controls recede during a stroke or while scrolling. Use **Reduce transparency** for solid controls or **Reduce motion** for instant transitions. **Save battery** limits optional previews, animations and image cache size.
+Under **… > Settings > Workspace layout > Header quick actions**, choose which shortcuts appear alongside the page controls. In **Reading and accessibility**, turn on **Quiet the header while reading or writing** to let the extra controls recede during a stroke or while scrolling. Use **Reduce transparency** for solid controls or **Reduce motion** for instant transitions. **Save battery** limits optional previews, animations and image cache size.
 
 In the library, use a notebook's menu and **Edit cover** to change its display title or symbol. Choose a plain cover to keep it simple. Cover choices stay on this device.
 
@@ -73,7 +73,7 @@ Choose **… > Study mode > Cover a step**, then drag a rectangle over a line. R
 
 ## Mark up and study a PDF
 
-A preview of the first sheet appears while the remaining sheets load. Cancel before the import finishes to leave the destination unchanged. Under **… > Settings > PDF appearance**, choose **Warm** or **Night** for reading. **Original** restores the source colours. These adjustments stay off exported pages.
+A preview of the first sheet appears while the remaining sheets load. Cancel before the import finishes to leave the destination unchanged. Under **… > Settings > Reading and accessibility > PDF appearance**, choose **Warm** or **Night** for reading. **Original** restores the source colours. These adjustments stay off exported pages.
 
 1. Choose **Insert PDF printout** and pick a PDF in Files. To start on a new page, share the PDF from Files to Nocturne.
 2. Select a pen or highlighter and write on the printout. Open **Export annotated PDF** to adjust the extra width on each side and choose **Write inside margins**. The outline shows what fits. You can also place basic typed notes within the outline.

@@ -10,6 +10,8 @@ Ouvrez **… > Paramètres > Thème**. Choisissez une pastille parmi 13 palettes
 
 Ouvrez **… > Couleur et modèle de page** pour choisir une couleur de papier indépendante, y compris une couleur RVB personnalisée, et une des neuf dispositions. Appliquez la couleur ou choisissez le papier par défaut pour suivre le thème.
 
+Dans **Paramètres**, ouvrez **Disposition de l'espace de travail** pour choisir les **Actions rapides de l'en-tête**. Pour régler l'affichage des PDF, ouvrez **Lecture et accessibilité > Affichage des PDF**.
+
 ## Des couleurs pour les carnets et les sections
 
 Clic droit sur un carnet, un groupe de sections ou une section, puis **Couleur**. Neuf couleurs,
