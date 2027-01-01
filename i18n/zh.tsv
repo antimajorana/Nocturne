@@ -845,3 +845,46 @@
 @id	ui.library.page_actions	{title} 的页面操作
 @id	ui.deleted_pages	已删除的页面
 @id	ui.no_deleted_pages	没有已删除的页面。
+@id	ui.settings	设置
+@id	ui.folio.reading	阅读和无障碍
+@id	ui.folio.workspace_layout	工作区布局
+@id	ui.folio.quick_actions	页眉快捷操作
+@id	ui.folio.paper	PDF 外观
+@id	ui.tool_settings	工具设置
+@id	ui.folio.general_settings	常规设置
+@id	ui.beta.help	帮助和反馈
+@id	ui.folio.search_settings	搜索设置
+@id	ui.folio.no_matches	没有匹配项
+@id	ui.library_clear_search	清除搜索
+@id	ui.save	保存
+@id	ui.beta.updates	更新
+@id	ui.draw_with_finger	用手指绘画
+@id	ui.fit_all_content	适合所有内容
+@id	ui.folio.adaptive	阅读或书写时淡化页眉
+@id	ui.folio.auto	自动
+@id	ui.folio.energy	节省电池
+@id	ui.folio.header	页面控件
+@id	ui.folio.landscape	横向
+@id	ui.folio.language	语言
+@id	ui.folio.links	打开前预览链接
+@id	ui.folio.motion	减少动态效果
+@id	ui.folio.night	夜间
+@id	ui.folio.notebook_safety	笔记本安全
+@id	ui.folio.opaque	降低透明度
+@id	ui.folio.original	原始
+@id	ui.folio.pen_dock	画笔停靠栏
+@id	ui.folio.portrait	纵向
+@id	ui.folio.reset	重置布局
+@id	ui.folio.split_view	分屏视图 / 窄窗口
+@id	ui.folio.warm	暖色
+@id	ui.folio.zoom	双击空白纸张进行缩放
+@id	ui.hold_to_straighten	停留 2 秒以修正直线或正方形
+@id	ui.minimap	地图
+@id	ui.ocr_recognition_heading	手写和公式识别
+@id	ui.pens_and_colours	画笔和颜色
+@id	ui.writing_gestures	书写和手势
+@id	ui.folio.tl	左上
+@id	ui.folio.tr	右上
+@id	ui.folio.bl	左下
+@id	ui.folio.br	右下
+@id	ui.folio.backup	上次验证的备份

@@ -223,6 +223,26 @@ Beta App Review. The regular iOS IPA workflow continues to produce the SideStore
   routes them through [`IosPasteboard`](src/clipboard.rs) (`UIPasteboard.generalPasteboard`),
   supporting plain text, HTML (`public.html`), and PNG images (`public.png`).
 
+### Physical iPad input checklist
+
+These checks need a device; host tests and simulator smoke tests do not establish their results.
+Record the iPad model, iPadOS version, Pencil model, app build, Interface size and outcome.
+
+- Draw with Pencil alone, then with a palm resting before and during the stroke. Check that the
+  stroke follows the tip and the page does not pan; lift and retry a normal finger pan.
+- Pan and pinch the page, including lifting at the end of movement. Repeat at several Interface
+  sizes and page zoom levels, near page edges and floating controls. Check the zoom anchor.
+- Try Pencil double-tap and, on supported hardware, squeeze with each system preference, including
+  a cancelled squeeze. Check tool and palette actions.
+- Type and edit in the page, title, search and a name dialog with the software keyboard. Try
+  suggestions, autocorrect, multiple languages, dismissal and tapping to reopen. Check docked,
+  floating and split-view keyboard placement.
+- With a hardware keyboard and trackpad, move the caret and selection, type, and copy/paste. Check
+  that the app caret and UIKit selection agree. Try Scribble and the long-press edit menu, including
+  menu placement at a non-default Interface size.
+- Rotate and use Split View or Stage Manager, then repeat representative drawing and keyboard
+  checks. Check VoiceOver focus, labels and switching between VoiceOver and Pencil.
+
 ---
 
 ## 4. Notebooks and Diagnostics in Files > On My iPad > Nocturne

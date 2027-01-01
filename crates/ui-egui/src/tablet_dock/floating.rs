@@ -301,10 +301,7 @@ fn pen_rack(ui: &mut Ui, height: f32, left_handed: bool, view: &View<'_>, t: &To
         for (i, &nib) in view.rack.iter().enumerate() {
             let selected = view.pointer == Pointer::Draw && view.nib == i;
             let (rect, response) = ui.allocate_exact_size(vec2(2.0 * TARGET, TARGET), Sense::click());
-            let colour = nib.colour.hex();
-            let index = (i + 1).to_string();
-            let label =
-                crate::i18n::format_message_id("ui.dock_pen_slot", &[("tool", crate::tl!(nib.tool.label())), ("colour", &colour), ("slot", &index)]);
+            let label = super::pen_slot_label(i, nib);
             response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, &label));
             if response.gained_focus() {
                 response.scroll_to_me(None);

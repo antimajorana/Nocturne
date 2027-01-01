@@ -124,19 +124,14 @@ pub(crate) fn guard_page_restore(dir: &Path) -> io::Result<()> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(e) => return Err(e),
         Ok(metadata) if !metadata.file_type().is_dir() => {
-            return Err(bad(format!(
-                "Cannot inspect page recovery at {}. Open the page to finish recovery before syncing or backing up.",
-                dir.display()
-            )));
+            return Err(bad(format!("Cannot inspect page recovery at {}. Open the page to finish recovery, then try again.", dir.display())));
         }
         Ok(_) => {}
     }
     match fs::symlink_metadata(history.join("restore.toml")) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(e),
-        Ok(_) => {
-            Err(bad(format!("A page restore is unfinished at {}. Open the page to finish recovery before syncing or backing up.", dir.display())))
-        }
+        Ok(_) => Err(bad(format!("A page restore is unfinished at {}. Open the page to finish recovery, then try again.", dir.display()))),
     }
 }
 fn scan(root: &Path) -> io::Result<BTreeMap<String, Record>> {
@@ -477,9 +472,14 @@ fn publish_file(source: &Path, destination: &Path) -> io::Result<()> {
     if fs::hard_link(source, destination).is_ok() {
         return Ok(());
     }
+    let mut input = File::open(source)?;
     let mut output = OpenOptions::new().write(true).create_new(true).open(destination)?;
-    io::copy(&mut File::open(source)?, &mut output)?;
-    output.sync_all()
+    let result = io::copy(&mut input, &mut output).and_then(|_| output.sync_all());
+    drop(output);
+    if result.is_err() {
+        let _ = fs::remove_file(destination);
+    }
+    result
 }
 
 fn map_nodes(node: &tree::Node, ids: &mut BTreeMap<String, String>) -> io::Result<()> {
@@ -673,6 +673,15 @@ pub fn restore_backup(root: &Path, id: &str) -> io::Result<PathBuf> {
 mod tests {
     use super::*;
     use nocturne_store::{Settings, ops, page, testing::TempDir};
+
+    #[test]
+    fn a_missing_backup_source_does_not_create_an_empty_export() {
+        let temp = TempDir::new("backup-export-missing-source");
+        let source = temp.path().join("missing.zip");
+        let destination = temp.path().join("export.zip");
+        assert_eq!(publish_file(&source, &destination).expect_err("missing source").kind(), io::ErrorKind::NotFound);
+        assert!(!destination.exists());
+    }
 
     #[test]
     fn backups_restore_new_ids_and_internal_links_for_both_formats() {

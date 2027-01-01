@@ -1589,6 +1589,7 @@
 @id	ui.folio.edge_bottom	$$$Bottom@@@
 @id	ui.folio.edge_left	$$$Left@@@
 @id	ui.folio.edge_right	$$$Right@@@
+@id	ui.folio.reading	$$$Reading and accessibility@@@
 @id	ui.folio.general_settings	$$$General settings@@@
 @id	ui.folio.landscape	$$$Landscape@@@
 @id	ui.folio.language	$$$Language@@@

@@ -14,6 +14,7 @@ pub(super) struct Alignment {
     // When receiving a move, read local files under the original name until apply.
     pub sources: BTreeMap<String, String>,
     pub incoming: Vec<(String, String)>,
+    pub incoming_guards: BTreeMap<String, String>,
     pub outgoing: Vec<(String, String)>,
 }
 
@@ -26,7 +27,7 @@ pub(super) fn page_path(rel: &str) -> Option<&str> {
 }
 
 // Read only the metadata prefix, including for large imported pages. IDs are never used as paths.
-fn note_id(ids: &mut BTreeMap<String, Option<String>>, path: &Path, rel: &str) -> Result<(), SyncError> {
+pub(super) fn read_note_id(path: &Path, rel: &str) -> Result<Option<String>, SyncError> {
     let mut prefix = Vec::new();
     File::open(path).and_then(|f| f.take(64 * 1024).read_to_end(&mut prefix)).map_err(super::io_err)?;
     let text = String::from_utf8_lossy(&prefix);
@@ -35,7 +36,11 @@ fn note_id(ids: &mut BTreeMap<String, Option<String>>, path: &Path, rel: &str) -
     } else {
         frontmatter::value(&frontmatter::split_front(&text).0, "id")
     };
-    if let Some(id) = id.filter(|v| !v.trim().is_empty()) {
+    Ok(id.filter(|v| !v.trim().is_empty()))
+}
+
+fn note_id(ids: &mut BTreeMap<String, Option<String>>, path: &Path, rel: &str) -> Result<(), SyncError> {
+    if let Some(id) = read_note_id(path, rel)? {
         // Never guess which of two pages with ambiguous IDs to keep.
         ids.entry(id).and_modify(|v| *v = None).or_insert_with(|| Some(rel.to_owned()));
     }
@@ -109,12 +114,12 @@ pub(super) fn align(
         let (here, there) = if incoming { (from, to) } else { (to, from) };
         if !has_files(baseline, to) && !has_files(local, there) && !has_files(remote, here) && in_notebook(local, here) && in_notebook(remote, there)
         {
-            pairs.push((from, to, incoming));
+            pairs.push((from, to, incoming, before, id));
         }
     }
     // Parents sort before their subpages. A single directory move handles the whole subtree.
     pairs.sort_unstable();
-    for (from, to, incoming) in pairs {
+    for (from, to, incoming, before, id) in pairs {
         if !has_files(baseline, from) {
             continue;
         }
@@ -122,6 +127,7 @@ pub(super) fn align(
             return Err(refused("A moved page's destination is already occupied. Check both folders before syncing."));
         }
         if incoming {
+            moves.incoming_guards.insert(before.clone(), id.clone());
             rekey(local, from, to, |key, next| {
                 moves.sources.insert(next.to_owned(), key.to_owned());
             });

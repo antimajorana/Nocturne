@@ -104,6 +104,8 @@ pub fn direction(dir: &Path) -> Result<Option<Dir>> {
 /// Writes the page's direction into its own file, so it travels with the folder.
 /// `None` takes it out again and lets every line decide for itself.
 pub fn set_direction(dir: &Path, want: Option<Dir>) -> Result<()> {
+    let _guard = versions::lock()?;
+    versions::recover_restore(dir)?;
     let (format, file) = page_file(dir).ok_or_else(|| StoreError::NotFound(format!("{} is not a page", dir.display())))?;
     let text = fs::read_to_string(&file).map_err(|e| StoreError::io("read", &file, e))?;
     let out = match (format, want) {
@@ -119,7 +121,7 @@ pub fn set_direction(dir: &Path, want: Option<Dir>) -> Result<()> {
             format!("{front}{rest}")
         }
     };
-    write_atomic(&file, &out)
+    write_atomic_locked(&file, &out)
 }
 
 /// Where older versions kept the boxes: a line in the head or the front matter. Still read, so
@@ -149,6 +151,8 @@ pub fn containers(dir: &Path) -> Result<Vec<Container>> {
 /// must add up to the page's blocks, and a page with markup the block model would drop is
 /// refused rather than rewritten.
 pub fn set_containers(dir: &Path, arrangement: &[Container]) -> Result<()> {
+    let _guard = versions::lock()?;
+    versions::recover_restore(dir)?;
     let (format, file) = page_file(dir).ok_or_else(|| StoreError::NotFound(format!("{} is not a page", dir.display())))?;
     let text = fs::read_to_string(&file).map_err(|e| StoreError::io("read", &file, e))?;
     let body = body_of(format, &text);
@@ -166,8 +170,10 @@ pub fn set_containers(dir: &Path, arrangement: &[Container]) -> Result<()> {
             return Err(StoreError::invalid(format!("the boxes hold {counted} blocks but the page has {}", blocks.len())));
         }
     }
-    save_body(dir, &boxes::write(format, &blocks, wanted))?;
-    clear_old_boxes(dir)
+    let body = boxes::write(format, &blocks, wanted);
+    check_page_size(&body)?;
+    let out = with_body(format, &text, &body, &iso_now());
+    write_atomic_locked(&file, &without_old_boxes(format, &out))
 }
 
 /// The page's file text with the line an older version kept the boxes on taken out of the head
@@ -184,14 +190,6 @@ fn without_old_boxes(format: PageFormat, text: &str) -> String {
         }
         _ => text.to_string(),
     }
-}
-
-/// Takes the older line out of the page's file.
-fn clear_old_boxes(dir: &Path) -> Result<()> {
-    let (format, file) = page_file(dir).ok_or_else(|| StoreError::NotFound(format!("{} is not a page", dir.display())))?;
-    let text = fs::read_to_string(&file).map_err(|e| StoreError::io("read", &file, e))?;
-    let out = without_old_boxes(format, &text);
-    if out == text { Ok(()) } else { write_atomic(&file, &out) }
 }
 
 /// The page file's head as text: the `<head>` of an HTML page, the front matter of a
@@ -462,9 +460,11 @@ pub fn table_columns(dir: &Path) -> Result<tablecols::Widths> {
 
 /// Writes them into the page's own file, beside the arrangement of its boxes.
 pub fn set_table_columns(dir: &Path, widths: &tablecols::Widths) -> Result<()> {
+    let _guard = versions::lock()?;
+    versions::recover_restore(dir)?;
     let (format, file) = page_file(dir).ok_or_else(|| StoreError::NotFound(format!("{} is not a page", dir.display())))?;
     let text = fs::read_to_string(&file).map_err(|e| StoreError::io("read", &file, e))?;
-    write_atomic(&file, &with_table_columns(format, &text, widths))
+    write_atomic_locked(&file, &with_table_columns(format, &text, widths))
 }
 
 fn with_table_columns(format: PageFormat, text: &str, widths: &tablecols::Widths) -> String {
@@ -502,9 +502,11 @@ pub fn justified(dir: &Path) -> Result<justify::Justified> {
 
 /// Writes them into the page's own file, beside the table column widths.
 pub fn set_justified(dir: &Path, marked: &justify::Justified) -> Result<()> {
+    let _guard = versions::lock()?;
+    versions::recover_restore(dir)?;
     let (format, file) = page_file(dir).ok_or_else(|| StoreError::NotFound(format!("{} is not a page", dir.display())))?;
     let text = fs::read_to_string(&file).map_err(|e| StoreError::io("read", &file, e))?;
-    write_atomic(&file, &with_justified(format, &text, marked))
+    write_atomic_locked(&file, &with_justified(format, &text, marked))
 }
 
 fn with_justified(format: PageFormat, text: &str, marked: &justify::Justified) -> String {
@@ -536,14 +538,7 @@ pub fn save_body_with_marks(dir: &Path, body: &str, columns: Option<&tablecols::
     let (format, file) = page_file(dir).ok_or_else(|| StoreError::NotFound(format!("{} is not a page", dir.display())))?;
     let text = fs::read_to_string(&file).map_err(|e| StoreError::io("read", &file, e))?;
     let now = iso_now();
-    let out = match format {
-        PageFormat::Html => html::set_meta(&html::replace_inner(&text, body), "nocturne:updated", &now),
-        PageFormat::Cmgfm => {
-            let (front, _) = frontmatter::split_front(&text);
-            let front = if front.is_empty() { front } else { kv::replace_line(&front, "updated:", &format!("updated: {now}")) };
-            format!("{front}\n{}", body.trim_start_matches('\n'))
-        }
-    };
+    let out = with_body(format, &text, body, &now);
     // A body with its boxes in the text says everything the older line said, so the line goes.
     let mut out = if boxes::read(format, body).1.is_some() { without_old_boxes(format, &out) } else { out };
     if let Some(columns) = columns {
@@ -554,6 +549,17 @@ pub fn save_body_with_marks(dir: &Path, body: &str, columns: Option<&tablecols::
     }
     write_atomic_locked(&file, &out)?;
     Ok(now)
+}
+
+fn with_body(format: PageFormat, text: &str, body: &str, updated: &str) -> String {
+    match format {
+        PageFormat::Html => html::set_meta(&html::replace_inner(text, body), "nocturne:updated", updated),
+        PageFormat::Cmgfm => {
+            let (front, _) = frontmatter::split_front(text);
+            let front = if front.is_empty() { front } else { kv::replace_line(&front, "updated:", &format!("updated: {updated}")) };
+            format!("{front}\n{}", body.trim_start_matches('\n'))
+        }
+    }
 }
 
 /// Writes a file by writing a temporary file next to it and renaming it over the

@@ -22,7 +22,7 @@ Nocturne offers 13 palettes in light and dark modes for 26 combinations.
 
 ## Choosing a theme
 
-Open **… > View > Theme**. A swatch chooses a specific light or dark palette. **Follow the system light or dark setting** keeps the palette and changes its mode as the system changes. Nocturne saves the selection on the device under `theme_mode` and `theme_accent`.
+Open **… > Settings > Theme**. A swatch chooses a specific light or dark palette. **Follow the system light or dark setting** keeps the palette and changes its mode as the system changes. Nocturne saves the selection on the device under `theme_mode` and `theme_accent`.
 
 The Notion and Obsidian presets change the rounding of menus, dialogs, toolbars and library controls. The Notion preset also reduces shadows. The presets keep the same touch targets, text metrics and ink coordinates.
 

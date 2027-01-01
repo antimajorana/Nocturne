@@ -842,3 +842,46 @@
 @id	ui.library.page_actions	{title} 페이지 작업
 @id	ui.deleted_pages	삭제된 페이지
 @id	ui.no_deleted_pages	삭제된 페이지가 없습니다.
+@id	ui.settings	설정
+@id	ui.folio.reading	읽기 및 접근성
+@id	ui.folio.workspace_layout	작업 영역 레이아웃
+@id	ui.folio.quick_actions	헤더 빠른 작업
+@id	ui.folio.paper	PDF 모양
+@id	ui.tool_settings	도구 설정
+@id	ui.folio.general_settings	일반 설정
+@id	ui.beta.help	도움말 및 피드백
+@id	ui.folio.search_settings	설정 검색
+@id	ui.folio.no_matches	일치하는 결과 없음
+@id	ui.library_clear_search	검색 지우기
+@id	ui.save	저장
+@id	ui.beta.updates	업데이트
+@id	ui.draw_with_finger	손가락으로 그리기
+@id	ui.fit_all_content	전체 내용 맞추기
+@id	ui.folio.adaptive	읽거나 쓸 때 헤더 조용히 표시
+@id	ui.folio.auto	자동
+@id	ui.folio.energy	배터리 절약
+@id	ui.folio.header	페이지 컨트롤
+@id	ui.folio.landscape	가로
+@id	ui.folio.language	언어
+@id	ui.folio.links	열기 전에 링크 미리 보기
+@id	ui.folio.motion	움직임 줄이기
+@id	ui.folio.night	야간
+@id	ui.folio.notebook_safety	노트북 안전
+@id	ui.folio.opaque	투명도 줄이기
+@id	ui.folio.original	원본
+@id	ui.folio.pen_dock	펜 도크
+@id	ui.folio.portrait	세로
+@id	ui.folio.reset	레이아웃 초기화
+@id	ui.folio.split_view	분할 보기 / 좁은 창
+@id	ui.folio.warm	따뜻하게
+@id	ui.folio.zoom	빈 용지를 두 번 탭하여 확대
+@id	ui.hold_to_straighten	2초 동안 유지하여 선이나 정사각형 보정
+@id	ui.minimap	지도
+@id	ui.ocr_recognition_heading	손글씨 및 수식 인식
+@id	ui.pens_and_colours	펜과 색상
+@id	ui.writing_gestures	쓰기 및 제스처
+@id	ui.folio.tl	왼쪽 위
+@id	ui.folio.tr	오른쪽 위
+@id	ui.folio.bl	왼쪽 아래
+@id	ui.folio.br	오른쪽 아래
+@id	ui.folio.backup	마지막으로 확인한 백업

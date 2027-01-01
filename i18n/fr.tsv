@@ -1181,6 +1181,7 @@
 @id	ui.folio.edge_bottom	Bas
 @id	ui.folio.edge_left	Gauche
 @id	ui.folio.edge_right	Droite
+@id	ui.folio.reading	Lecture et accessibilité
 @id	ui.folio.general_settings	Paramètres généraux
 @id	ui.folio.landscape	Paysage
 @id	ui.folio.language	Langue
@@ -1207,3 +1208,12 @@
 @id	ui.paper_apply_colour	Appliquer la couleur
 @id	ui.paper_hex_colour	Couleur hexadécimale
 @id	ui.paper_invalid_hex	Saisissez une couleur hexadécimale valide.
+@id	ui.settings	Paramètres
+@id	ui.tool_settings	Paramètres des outils
+@id	ui.library_clear_search	Effacer la recherche
+@id	ui.save	Enregistrer
+@id	ui.draw_with_finger	Dessiner au doigt
+@id	ui.fit_all_content	Ajuster tout le contenu
+@id	ui.minimap	Carte
+@id	ui.ocr_recognition_heading	Reconnaissance de l’écriture manuscrite et des équations
+@id	ui.pens_and_colours	Stylos et couleurs

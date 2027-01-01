@@ -115,8 +115,7 @@ pub fn resolve_squeeze_command(action: PencilPreferredAction, phase: PencilSquee
 /// Accumulates Apple Pencil tap and squeeze events for frame-by-frame draining into `NocturneApp`.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct PencilBridgeState {
-    pending_toggle_eraser: usize,
-    pending_wheel: usize,
+    pending_commands: Vec<PencilCommand>,
     tap_events: u64,
     squeeze_events: u64,
 }
@@ -125,7 +124,7 @@ impl PencilBridgeState {
     /// Creates an empty [`PencilBridgeState`].
     #[must_use]
     pub const fn new() -> Self {
-        Self { pending_toggle_eraser: 0, pending_wheel: 0, tap_events: 0, squeeze_events: 0 }
+        Self { pending_commands: Vec::new(), tap_events: 0, squeeze_events: 0 }
     }
 
     /// Records a double-tap interaction with the system's preferred tap action.
@@ -145,27 +144,36 @@ impl PencilBridgeState {
     }
 
     fn queue(&mut self, command: PencilCommand) {
-        match command {
-            PencilCommand::ToggleEraser => self.pending_toggle_eraser = self.pending_toggle_eraser.saturating_add(1),
-            PencilCommand::OpenWheel => self.pending_wheel = self.pending_wheel.saturating_add(1),
-            PencilCommand::Ignore => {}
+        if command != PencilCommand::Ignore {
+            self.pending_commands.push(command);
         }
+    }
+
+    /// Drains commands in the order UIKit delivered them.
+    pub fn drain_commands(&mut self) -> Vec<PencilCommand> {
+        std::mem::take(&mut self.pending_commands)
     }
 
     /// Drains the number of pending palette actions since the last frame.
     pub fn take_wheel_count(&mut self) -> usize {
-        std::mem::take(&mut self.pending_wheel)
+        self.take_count(PencilCommand::OpenWheel)
     }
 
-    /// Drains and returns the number of queued eraser-toggle commands since the last drain.
+    /// Drains the number of pending eraser-toggle actions since the last frame.
     pub fn take_toggle_eraser_count(&mut self) -> usize {
-        std::mem::take(&mut self.pending_toggle_eraser)
+        self.take_count(PencilCommand::ToggleEraser)
+    }
+
+    fn take_count(&mut self, command: PencilCommand) -> usize {
+        let before = self.pending_commands.len();
+        self.pending_commands.retain(|pending| *pending != command);
+        before - self.pending_commands.len()
     }
 
     /// Returns the number of queued eraser-toggle commands without draining them.
     #[must_use]
-    pub const fn pending_toggle_eraser(&self) -> usize {
-        self.pending_toggle_eraser
+    pub fn pending_toggle_eraser(&self) -> usize {
+        self.pending_commands.iter().filter(|command| **command == PencilCommand::ToggleEraser).count()
     }
 
     /// Returns the total number of tap delegate events observed.
@@ -185,7 +193,7 @@ impl PencilBridgeState {
 pub mod ios {
     //! UIKit `UIPencilInteraction` and `UIPencilInteractionDelegate` bridge.
 
-    use super::{PencilBridgeState, PencilPreferredAction, PencilSqueezePhase};
+    use super::{PencilBridgeState, PencilCommand, PencilPreferredAction, PencilSqueezePhase};
     use objc2::rc::Retained;
     use objc2::runtime::{NSObject, NSObjectProtocol, ProtocolObject};
     use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, available, define_class, msg_send};
@@ -312,14 +320,9 @@ pub mod ios {
             Self { interaction, _delegate: delegate, state }
         }
 
-        /// Drains the palette actions requested by the system since the last frame.
-        pub fn take_wheel_count(&self) -> usize {
-            self.state.try_borrow_mut().map(|mut state| state.take_wheel_count()).unwrap_or(0)
-        }
-
-        /// Drains and returns the number of pending eraser-toggle commands.
-        pub fn take_toggle_eraser_count(&self) -> usize {
-            self.state.try_borrow_mut().map(|mut state| state.take_toggle_eraser_count()).unwrap_or(0)
+        /// Drains the system actions in delivery order since the last frame.
+        pub fn drain_commands(&self) -> Vec<PencilCommand> {
+            self.state.try_borrow_mut().map(|mut state| state.drain_commands()).unwrap_or_default()
         }
     }
 
@@ -369,6 +372,18 @@ mod tests {
         assert_eq!(state.take_wheel_count(), 6);
         assert_eq!(state.take_wheel_count(), 0);
         assert_eq!(state.take_toggle_eraser_count(), 1);
+    }
+
+    #[test]
+    fn mixed_pencil_actions_drain_in_delivery_order() {
+        let mut state = PencilBridgeState::new();
+        state.record_tap(PencilPreferredAction::SwitchEraser);
+        state.record_squeeze(PencilPreferredAction::ShowColorPalette, PencilSqueezePhase::Began);
+        state.record_squeeze(PencilPreferredAction::ShowColorPalette, PencilSqueezePhase::Cancelled);
+        state.record_squeeze(PencilPreferredAction::ShowColorPalette, PencilSqueezePhase::Ended);
+        state.record_tap(PencilPreferredAction::SwitchPrevious);
+        assert_eq!(state.drain_commands(), vec![PencilCommand::ToggleEraser, PencilCommand::OpenWheel, PencilCommand::ToggleEraser]);
+        assert!(state.drain_commands().is_empty());
     }
 
     #[test]

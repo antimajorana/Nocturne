@@ -274,32 +274,59 @@ pub(crate) fn collect_pages(node: &Node, out: &mut Vec<(PathBuf, String)>) {
     node.children.iter().for_each(|c| collect_pages(c, out));
 }
 pub(crate) fn resolve_recents(root: &Path, tree: &[Node], recents: &[PathBuf]) -> Vec<(PathBuf, String)> {
-    let all = all_open_pages(tree);
+    if recents.is_empty() {
+        return Vec::new();
+    }
+    let candidates: Vec<_> = recents.iter().map(|raw| if raw.is_relative() { root.join(raw) } else { raw.clone() }).collect();
+    let wanted: HashSet<&Path> = candidates.iter().map(PathBuf::as_path).collect();
+    let found = matching_open_pages(tree, &wanted);
+    let mut seen = HashSet::new();
+    candidates
+        .into_iter()
+        .filter_map(|path| {
+            let title = found.get(path.as_path())?;
+            seen.insert(path.clone()).then(|| (path, (*title).to_owned()))
+        })
+        .collect()
+}
+pub(crate) fn resolve_search_cards(tree: &[Node], hits: &[PathBuf]) -> Vec<(PathBuf, String)> {
+    if hits.is_empty() {
+        return Vec::new();
+    }
+    let wanted: HashSet<&Path> = hits.iter().map(PathBuf::as_path).collect();
+    let found = matching_open_pages(tree, &wanted);
+    let mut seen = HashSet::new();
     let mut out = Vec::new();
-    for raw in recents {
-        let cand = if raw.is_relative() { root.join(raw) } else { raw.clone() };
-        if let Some(hit) = all.iter().find(|(p, _)| *p == cand)
-            && !out.iter().any(|(p, _)| p == &hit.0)
-        {
-            out.push(hit.clone());
+    for hit in hits {
+        if seen.contains(hit.as_path()) {
+            continue;
+        }
+        let title = found
+            .get(hit.as_path())
+            .map(|title| (*title).to_owned())
+            .or_else(|| nocturne_store::tree::read_node(hit).filter(|info| info.kind == NodeKind::Page).map(|info| info.title));
+        if let Some(title) = title {
+            seen.insert(hit.as_path());
+            out.push((hit.clone(), title));
         }
     }
     out
 }
-pub(crate) fn resolve_search_cards(tree: &[Node], hits: &[PathBuf]) -> Vec<(PathBuf, String)> {
-    let all = all_open_pages(tree);
-    let mut out = Vec::new();
-    for hit in hits {
-        if out.iter().any(|(p, _)| p == hit) {
-            continue;
-        }
-        if let Some(found) = all.iter().find(|(p, _)| p == hit) {
-            out.push(found.clone());
-        } else if let Some(info) = nocturne_store::tree::read_node(hit).filter(|i| i.kind == NodeKind::Page) {
-            out.push((hit.clone(), info.title));
+
+// Only retain requested pages and borrow their titles. In particular, rendering an empty
+// recent list must not allocate a copy of the entire open library on every frame.
+fn matching_open_pages<'a>(tree: &'a [Node], wanted: &HashSet<&Path>) -> HashMap<&'a Path, &'a str> {
+    fn visit<'a>(nodes: &'a [Node], wanted: &HashSet<&Path>, found: &mut HashMap<&'a Path, &'a str>) {
+        for node in nodes {
+            if node.info.kind == NodeKind::Page && wanted.contains(node.path.as_path()) {
+                found.entry(node.path.as_path()).or_insert(node.info.title.as_str());
+            }
+            visit(&node.children, wanted, found);
         }
     }
-    out
+    let mut found = HashMap::new();
+    visit(tree, wanted, &mut found);
+    found
 }
 pub(crate) fn dedup_paths(paths: &mut Vec<PathBuf>) {
     let mut seen = HashSet::new();
@@ -328,11 +355,6 @@ pub(crate) fn resolve_section_parent_for_path(tree: &[Node], scope_path: Option<
             })
         })
         .or_else(|| tree.first().map(|nb| (nb.path.clone(), nb.info.kind)))
-}
-fn all_open_pages(tree: &[Node]) -> Vec<(PathBuf, String)> {
-    let mut pages = Vec::new();
-    tree.iter().for_each(|nb| collect_pages(nb, &mut pages));
-    pages
 }
 fn extract_block_lines(block: &Block, out: &mut Vec<ThumbLine>) {
     let push = |raw: &str, heading: bool, dst: &mut Vec<ThumbLine>| {
@@ -382,6 +404,25 @@ mod tests {
         let (grid_lines, thumb_lines) = (include_str!("library_grid.rs").lines().count(), include_str!("library_thumbs.rs").lines().count());
         assert!((50..600).contains(&grid_lines), "library_grid.rs must stay under 600 lines (got {grid_lines})");
         assert!((50..600).contains(&thumb_lines), "library_thumbs.rs must stay under 600 lines (got {thumb_lines})");
+    }
+
+    #[test]
+    fn recent_and_search_cards_preserve_order_and_deduplicate_large_libraries() {
+        let pages: Vec<_> =
+            (0..5_000).map(|i| sample_node(&format!("/notes/section/page-{i}"), NodeKind::Page, &format!("Page {i}"), Vec::new())).collect();
+        let tree = vec![sample_node("/notes/section", NodeKind::Section, "Section", pages)];
+        let hits = vec![
+            PathBuf::from("/notes/section/page-4999"),
+            PathBuf::from("/notes/section/page-1"),
+            PathBuf::from("/notes/section/page-4999"),
+            PathBuf::from("/missing"),
+        ];
+        let expected = vec![(hits[0].clone(), "Page 4999".to_owned()), (hits[1].clone(), "Page 1".to_owned())];
+        assert_eq!(resolve_search_cards(&tree, &hits), expected);
+        let recents = vec![PathBuf::from("section/page-4999"), hits[1].clone(), hits[0].clone(), PathBuf::from("missing")];
+        assert_eq!(resolve_recents(Path::new("/notes"), &tree, &recents), expected);
+        assert!(resolve_recents(Path::new("/notes"), &tree, &[]).is_empty());
+        assert!(resolve_search_cards(&tree, &[]).is_empty());
     }
 
     #[test]

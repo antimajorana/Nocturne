@@ -281,6 +281,7 @@ struct InkRenderCache {
     content: Option<egui::Rect>,
     view: Option<InkView>,
     shapes: Vec<Option<egui::Shape>>,
+    shape_bytes: usize,
     /// Reuse a prefix of visible screen-space shapes while the pen moves and
     /// the viewport stays still. Translating an Arc-backed mesh copies it.
     placement: Option<(InkView, egui::Rect)>,
@@ -336,6 +337,7 @@ impl InkRenderCache {
         if self.view != Some(geometry_view) {
             self.view = Some(geometry_view);
             self.shapes.clear();
+            self.shape_bytes = 0;
         }
         self.shapes.resize(strokes.len(), None);
         let clip = painter.clip_rect();
@@ -350,7 +352,6 @@ impl InkRenderCache {
             self.placed_bytes = 0;
         }
         self.update_visible(local_clip);
-        let mut held = self.shapes.iter().map(shape_bytes).sum::<usize>();
         const GEOMETRY_BUDGET: usize = 64 * 1024 * 1024;
         // The visible list only grows at its end for an unchanged viewport.
         // Drawing edits other than appending invalidate the entire render cache.
@@ -366,14 +367,14 @@ impl InkRenderCache {
                 } else {
                     geometry_view.stroke_shape(stroke)
                 });
-                held += shape_bytes(shape);
+                self.shape_bytes += shape_bytes(shape);
             }
             let Some(mut placed) = shape.clone() else { continue };
             if view.origin != egui::Pos2::ZERO {
                 placed.translate(view.origin.to_vec2());
                 if stationary && slot == self.placed.len() {
                     let bytes = shape_bytes(shape);
-                    if held + self.placed_bytes + bytes <= GEOMETRY_BUDGET {
+                    if self.shape_bytes + self.placed_bytes + bytes <= GEOMETRY_BUDGET {
                         self.placed.push(placed.clone());
                         self.placed_bytes += bytes;
                     }
@@ -381,19 +382,19 @@ impl InkRenderCache {
             }
             painter.add(placed);
         }
-        self.trim_to(GEOMETRY_BUDGET, held);
+        self.trim_to(GEOMETRY_BUDGET);
     }
 
-    fn trim_to(&mut self, budget: usize, mut held: usize) {
+    fn trim_to(&mut self, budget: usize) {
         // Screen-space copies share the geometry budget and go first. Never
         // discard the original geometry of a stroke that is still in view.
-        if held + self.placed_bytes > budget {
+        if self.shape_bytes + self.placed_bytes > budget {
             self.placed.clear();
             self.placed_bytes = 0;
         }
         let mut visible = self.visible.iter().copied().peekable();
         for (i, shape) in self.shapes.iter_mut().enumerate() {
-            if held <= budget {
+            if self.shape_bytes <= budget {
                 break;
             }
             while visible.peek().is_some_and(|&index| index < i) {
@@ -402,7 +403,7 @@ impl InkRenderCache {
             if visible.peek().is_some_and(|&index| index == i) {
                 continue;
             }
-            held = held.saturating_sub(shape_bytes(shape));
+            self.shape_bytes = self.shape_bytes.saturating_sub(shape_bytes(shape));
             *shape = None;
         }
     }
@@ -2200,6 +2201,10 @@ mod tests {
         assert!(std::sync::Arc::ptr_eq(&first, retained));
         assert!(cache.shapes[1].is_none());
         assert!(cache.shapes[2].is_some());
+        assert_eq!(cache.shape_bytes, cache.shapes.iter().map(shape_bytes).sum::<usize>());
+        strokes.clear();
+        paint(&mut cache, &strokes);
+        assert_eq!(cache.shape_bytes, 0);
     }
 
     #[test]
@@ -2249,7 +2254,8 @@ mod tests {
         let egui::Shape::Mesh(translated) = &cache.placed[0] else { panic!("translated mesh") };
         assert!(((translated.vertices[0].pos.x - first.vertices[0].pos.x) - 30.).abs() < 0.001);
         let held = cache.shapes.iter().map(shape_bytes).sum();
-        cache.trim_to(held, held);
+        cache.trim_to(held);
+        assert_eq!(cache.shape_bytes, cache.shapes.iter().map(shape_bytes).sum::<usize>());
         assert!(cache.placed.is_empty() && cache.shapes.iter().all(Option::is_some));
     }
 
@@ -2259,7 +2265,9 @@ mod tests {
         let shape = egui::Shape::circle_filled(egui::Pos2::ZERO, 3.0, egui::Color32::WHITE);
         cache.shapes = vec![Some(shape.clone()), Some(shape.clone()), Some(shape)];
         cache.visible = vec![1, 2];
-        cache.trim_to(0, cache.shapes.iter().map(shape_bytes).sum());
+        cache.shape_bytes = cache.shapes.iter().map(shape_bytes).sum();
+        cache.trim_to(0);
+        assert_eq!(cache.shape_bytes, cache.shapes.iter().map(shape_bytes).sum::<usize>());
         assert!(cache.shapes[0].is_none());
         assert!(cache.shapes[1].is_some() && cache.shapes[2].is_some());
     }

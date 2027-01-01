@@ -842,3 +842,46 @@
 @id	ui.library.page_actions	Aktionen für {title}
 @id	ui.deleted_pages	Gelöschte Seiten
 @id	ui.no_deleted_pages	Keine gelöschten Seiten.
+@id	ui.settings	Einstellungen
+@id	ui.folio.reading	Lesen und Barrierefreiheit
+@id	ui.folio.workspace_layout	Arbeitsbereichslayout
+@id	ui.folio.quick_actions	Schnellaktionen der Kopfzeile
+@id	ui.folio.paper	PDF-Darstellung
+@id	ui.tool_settings	Werkzeugeinstellungen
+@id	ui.folio.general_settings	Allgemeine Einstellungen
+@id	ui.beta.help	Hilfe und Feedback
+@id	ui.folio.search_settings	Einstellungen durchsuchen
+@id	ui.folio.no_matches	Keine Treffer
+@id	ui.library_clear_search	Suche löschen
+@id	ui.save	Speichern
+@id	ui.beta.updates	Aktualisierungen
+@id	ui.draw_with_finger	Mit dem Finger zeichnen
+@id	ui.fit_all_content	Gesamten Inhalt einpassen
+@id	ui.folio.adaptive	Kopfzeile beim Lesen oder Schreiben beruhigen
+@id	ui.folio.auto	Automatisch
+@id	ui.folio.energy	Akku sparen
+@id	ui.folio.header	Seitensteuerung
+@id	ui.folio.landscape	Querformat
+@id	ui.folio.language	Sprache
+@id	ui.folio.links	Links vor dem Öffnen anzeigen
+@id	ui.folio.motion	Bewegung reduzieren
+@id	ui.folio.night	Nacht
+@id	ui.folio.notebook_safety	Notizbuchsicherheit
+@id	ui.folio.opaque	Transparenz reduzieren
+@id	ui.folio.original	Original
+@id	ui.folio.pen_dock	Stiftleiste
+@id	ui.folio.portrait	Hochformat
+@id	ui.folio.reset	Layout zurücksetzen
+@id	ui.folio.split_view	Geteilte Ansicht / schmales Fenster
+@id	ui.folio.warm	Warm
+@id	ui.folio.zoom	Leere Seite zum Zoomen doppelt antippen
+@id	ui.hold_to_straighten	2 Sekunden halten, um Linie oder Quadrat zu begradigen
+@id	ui.minimap	Karte
+@id	ui.ocr_recognition_heading	Handschrift- und Gleichungserkennung
+@id	ui.pens_and_colours	Stifte und Farben
+@id	ui.writing_gestures	Schreiben und Gesten
+@id	ui.folio.tl	Oben links
+@id	ui.folio.tr	Oben rechts
+@id	ui.folio.bl	Unten links
+@id	ui.folio.br	Unten rechts
+@id	ui.folio.backup	Letzte überprüfte Sicherung

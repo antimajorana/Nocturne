@@ -6,7 +6,7 @@ title: Nach Ihrem Geschmack
 
 ## Designs
 
-Öffnen Sie **… > Ansicht > Design**. Wählen Sie ein Farbfeld aus 13 Paletten mit je einer hellen und dunklen Version für 26 Kombinationen. Aktivieren Sie die Systemeinstellung für hell oder dunkel, um den Modus automatisch zu wechseln.
+Öffnen Sie **… > Einstellungen > Thema**. Wählen Sie ein Farbfeld aus 13 Paletten mit je einer hellen und dunklen Version für 26 Kombinationen. Aktivieren Sie die Systemeinstellung für hell oder dunkel, um den Modus automatisch zu wechseln.
 
 Öffnen Sie **… > Seitenfarbe und Vorlage** und wählen Sie eine unabhängige Papierfarbe, auch als eigener RGB-Wert, und eines von neun Layouts. Wenden Sie die Farbe an oder wählen Sie das Standardpapier für die Designfarbe.
 

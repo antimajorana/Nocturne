@@ -16,6 +16,9 @@ pub(super) struct State {
     pub active_layout: Option<WorkspaceLayout>,
     pub sync_failure: Option<String>,
     pub pending_before_sync: bool,
+    section: Option<Section>,
+    query: String,
+    profile: Option<WorkspaceLayout>,
     writing_until: Option<Instant>,
     quiet_until: Option<Instant>,
     zoom: Option<ZoomTransition>,
@@ -133,15 +136,6 @@ fn corner_label(corner: Corner) -> &'static str {
     }
 }
 
-fn placement(ui: &mut Ui, title: &str, position: &mut Corner) {
-    ui.strong(title);
-    ui.horizontal_wrapped(|ui| {
-        for c in [Corner::TopLeft, Corner::TopRight, Corner::BottomLeft, Corner::BottomRight] {
-            ui.selectable_value(position, c, corner_label(c));
-        }
-    });
-}
-
 fn layout_label(layout: WorkspaceLayout) -> &'static str {
     match layout {
         WorkspaceLayout::Portrait => tl_id!("ui.folio.portrait"),
@@ -150,16 +144,7 @@ fn layout_label(layout: WorkspaceLayout) -> &'static str {
     }
 }
 
-fn dock_label(dock: ToolbarDock) -> &'static str {
-    match dock {
-        ToolbarDock::Top => tl_id!("ui.folio.edge_top"),
-        ToolbarDock::Bottom => tl_id!("ui.folio.edge_bottom"),
-        ToolbarDock::Left => tl_id!("ui.folio.edge_left"),
-        ToolbarDock::Right => tl_id!("ui.folio.edge_right"),
-    }
-}
-
-fn preview(ui: &mut Ui, draft: FolioOptions, dock: ToolbarDock, t: &crate::theme::Tokens) {
+fn preview(ui: &mut Ui, draft: FolioOptions, dock: Option<ToolbarDock>, left_handed: bool, t: &crate::theme::Tokens) {
     let (page, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 92.0), egui::Sense::hover());
     let paper = crate::pictures::printout_sample(t, draft.paper);
     let p = ui.painter_at(page);
@@ -183,13 +168,6 @@ fn preview(ui: &mut Ui, draft: FolioOptions, dock: ToolbarDock, t: &crate::theme
     let header = header.anchor_size(header.pos_in_rect(&inner), vec2(header_w, 15.0));
     let map = map
         .anchor_size(map.pos_in_rect(&if draft.header == draft.map { inner.shrink2(egui::vec2(0.0, 19.0)) } else { inner }), egui::vec2(28.0, 15.0));
-    let center = match dock {
-        ToolbarDock::Top => inner.center_top() + egui::vec2(0.0, 5.0),
-        ToolbarDock::Bottom => inner.center_bottom() - egui::vec2(0.0, 5.0),
-        ToolbarDock::Left => inner.left_center() + egui::vec2(5.0, 0.0),
-        ToolbarDock::Right => inner.right_center() - egui::vec2(5.0, 0.0),
-    };
-    let pen_size = if dock.is_vertical() { egui::vec2(10.0, 33.0) } else { egui::vec2(54.0, 10.0) };
     // Give each control the same visual cues as its full-size counterpart.
     let fg = if crate::theme::contrast(paper, Color32::BLACK) > 4.5 { Color32::BLACK } else { Color32::WHITE };
     let ink = crate::theme::mix(paper, fg, 0.36);
@@ -198,9 +176,8 @@ fn preview(ui: &mut Ui, draft: FolioOptions, dock: ToolbarDock, t: &crate::theme
         let start = origin + vec2(0., 10. * i as f32);
         p.line_segment([start, start + vec2((inner.width() * 0.36).min(120.) * ratio, 0.)], (if i == 0 { 3. } else { 1.5 }, ink));
     }
-    let pens = Rect::from_center_size(center, pen_size);
-    for rect in [header, map, pens] {
-        p.rect(rect, 5, t.surface_elevated, (1.0, t.border), egui::StrokeKind::Inside);
+    for rect in [header, map] {
+        p.rect(rect, t.radius(5), t.surface_elevated, (1.0, t.border), egui::StrokeKind::Inside);
     }
     let pitch = (header_w - 6.) / count as f32;
     for (i, (_, icon)) in actions.into_iter().filter(|(visible, _)| *visible).enumerate() {
@@ -208,6 +185,25 @@ fn preview(ui: &mut Ui, draft: FolioOptions, dock: ToolbarDock, t: &crate::theme
         icons::paint(&p, Rect::from_center_size(at, Vec2::splat(pitch.min(10.))), icon, t.text);
     }
     p.rect(Rect::from_center_size(map.center(), vec2(13., 7.)), 1, t.row_selected, (1., t.accent_text), egui::StrokeKind::Inside);
+    let Some(dock) = dock else {
+        let mut center = if left_handed { inner.left_bottom() + vec2(8., -8.) } else { inner.right_bottom() - vec2(8., 8.) };
+        for rect in [header, map] {
+            if rect.expand(9.).contains(center) {
+                center.y = rect.top() - 11.;
+            }
+        }
+        p.circle(center, 8., t.surface_elevated, (1., t.border));
+        icons::paint(&p, Rect::from_center_size(center, Vec2::splat(11.)), Icon::Pen, t.text);
+        return;
+    };
+    let center = match dock {
+        ToolbarDock::Top => inner.center_top() + vec2(0., 5.),
+        ToolbarDock::Bottom => inner.center_bottom() - vec2(0., 5.),
+        ToolbarDock::Left => inner.left_center() + vec2(5., 0.),
+        ToolbarDock::Right => inner.right_center() - vec2(5., 0.),
+    };
+    let pen_size = if dock.is_vertical() { vec2(10., 33.) } else { vec2(54., 10.) };
+    p.rect(Rect::from_center_size(center, pen_size), 5, t.surface_elevated, (1., t.border), egui::StrokeKind::Inside);
     for (i, colour) in [t.text, t.accent_text, t.link].into_iter().enumerate() {
         let delta = if dock.is_vertical() { vec2(0., 9.) } else { vec2(14., 0.) };
         p.circle_filled(center + delta * (i as f32 - 1.), 2.5, colour);
@@ -219,173 +215,268 @@ pub(super) fn search_matches(query: &str, labels: &[&str]) -> bool {
     query.split_whitespace().all(|word| text.contains(&word.to_lowercase()))
 }
 
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+enum Section {
+    Layout,
+    Quick,
+    Paper,
+    Reading,
+}
+
+impl Section {
+    fn title(self) -> &'static str {
+        match self {
+            Self::Layout => tl_id!("ui.folio.workspace_layout"),
+            Self::Quick => tl_id!("ui.folio.quick_actions"),
+            Self::Paper => tl_id!("ui.folio.paper"),
+            Self::Reading => tl_id!("ui.folio.reading"),
+        }
+    }
+
+    fn switches(self, draft: &mut FolioOptions) -> Vec<(&'static str, &mut bool)> {
+        match self {
+            Self::Reading => vec![
+                (tl_id!("ui.folio.adaptive"), &mut draft.adaptive),
+                (tl_id!("ui.folio.zoom"), &mut draft.smart_zoom),
+                (tl_id!("ui.folio.links"), &mut draft.peek_links),
+                (tl_id!("ui.folio.energy"), &mut draft.low_power),
+                (tl_id!("ui.folio.motion"), &mut draft.reduce_motion),
+                (tl_id!("ui.folio.opaque"), &mut draft.opaque),
+            ],
+            Self::Quick => vec![
+                (tl_id!("ui.undo"), &mut draft.quick_undo),
+                (tl_id!("ui.redo"), &mut draft.quick_redo),
+                (tl_id!("ui.fit_all_content"), &mut draft.quick_fit),
+                (tl_id!("ui.settings"), &mut draft.quick_settings),
+            ],
+            _ => Vec::new(),
+        }
+    }
+}
+
+enum Destination {
+    Section(Section),
+    Action(ribbon::Act),
+    General,
+}
+
+fn settings_index(ui: &mut Ui, query: &mut String, page: bool, t: &crate::theme::Tokens) -> Option<Destination> {
+    use crate::{icons::Icon, tablet_chrome::button_row};
+    use Destination::{Action, General};
+    ui.spacing_mut().interact_size.y = crate::tablet_chrome::STUDIO_TARGET;
+    ui.spacing_mut().item_spacing = egui::vec2(4., 0.);
+    ui.horizontal(|ui| {
+        let has_query = !query.is_empty();
+        let w = ui.available_width() - if has_query { 48. } else { 0. };
+        let edit = ui.add_sized(
+            [w.max(44.), 44.],
+            egui::TextEdit::singleline(query).hint_text(tl_id!("ui.folio.search_settings")).vertical_align(egui::Align::Center),
+        );
+        ui.ctx().accesskit_node_builder(edit.id, |node| node.set_label(tl_id!("ui.folio.search_settings")));
+        if has_query && crate::modal::dismiss_button(ui, tl_id!("ui.library_clear_search"), t).clicked() {
+            query.clear();
+            edit.request_focus();
+        }
+    });
+    ui.add_space(8.);
+    let mut matched = false;
+    let mut destination = None;
+    let mut row = |ui: &mut Ui, icon, title: &'static str, keywords: &[&str], target| {
+        if !query.is_empty() {
+            let mut labels = vec![title];
+            labels.extend_from_slice(keywords);
+            if !search_matches(query, &labels) {
+                return;
+            }
+        }
+        matched = true;
+        if ui.push_id(title, |ui| button_row(ui, icon, title, t, true)).inner {
+            destination = Some(target);
+        }
+    };
+    row(ui, Icon::Sun, tl_id!("ui.theme"), &[], Action(ribbon::Act::OpenThemes));
+    row(
+        ui,
+        Icon::Map,
+        Section::Layout.title(),
+        &[tl_id!("ui.folio.header"), tl_id!("ui.minimap"), tl_id!("ui.folio.portrait"), tl_id!("ui.folio.landscape"), tl_id!("ui.folio.split_view")],
+        Destination::Section(Section::Layout),
+    );
+    let mut options = FolioOptions::default();
+    for (section, icon) in [(Section::Quick, Icon::Bars), (Section::Reading, Icon::Study)] {
+        let keywords: Vec<_> = section.switches(&mut options).into_iter().map(|(label, _)| label).collect();
+        row(ui, icon, section.title(), &keywords, Destination::Section(section));
+    }
+    row(ui, Icon::Page, Section::Paper.title(), &paper_options().map(|(_, label)| label), Destination::Section(Section::Paper));
+    if page {
+        row(
+            ui,
+            Icon::Pen,
+            tl_id!("ui.tool_settings"),
+            &[
+                tl_id!("ui.floating_pencils"),
+                tl_id!("ui.folio.pen_dock"),
+                tl_id!("ui.writing_gestures"),
+                tl_id!("ui.pens_and_colours"),
+                tl_id!("ui.ocr_recognition_heading"),
+                tl_id!("ui.draw_with_finger"),
+                tl_id!("ui.hold_to_straighten"),
+            ],
+            Action(ribbon::Act::ToggleToolSettings),
+        );
+    }
+    if query.is_empty() {
+        crate::modal::hairline(ui, t);
+    } else {
+        row(ui, Icon::Safety, tl_id!("ui.folio.notebook_safety"), &[tl_id!("ui.folio.backup")], Action(ribbon::Act::Recovery));
+        row(ui, Icon::Cloud, tl_id!("ui.beta.updates"), &[], Action(ribbon::Act::BetaUpdates));
+    }
+    row(
+        ui,
+        Icon::Settings,
+        tl_id!("ui.folio.general_settings"),
+        &[tl_id!("ui.folio.language"), tl_id!("ui.interface_size"), tl_id!("ui.default_format")],
+        General,
+    );
+    row(ui, Icon::Help, tl_id!("ui.beta.help"), &[], Action(ribbon::Act::BetaHelp));
+    if !matched {
+        ui.label(tl_id!("ui.folio.no_matches"));
+    }
+    destination
+}
+
+fn paper_options() -> [(Paper, &'static str); 4] {
+    [
+        (Paper::Auto, tl_id!("ui.folio.auto")),
+        (Paper::Original, tl_id!("ui.folio.original")),
+        (Paper::Warm, tl_id!("ui.folio.warm")),
+        (Paper::Night, tl_id!("ui.folio.night")),
+    ]
+}
+
+fn layout_controls(ui: &mut Ui, draft: &mut FolioOptions, profile: &mut WorkspaceLayout, t: &crate::theme::Tokens) {
+    ui.horizontal_wrapped(|ui| {
+        for value in [WorkspaceLayout::Portrait, WorkspaceLayout::Landscape, WorkspaceLayout::Split] {
+            if crate::tool_settings::choice(ui, layout_label(value), *profile == value, t) {
+                *profile = value;
+            }
+        }
+    });
+    let resolved = draft.resolved(*profile);
+    let selected = draft.placement_mut(*profile);
+    for (title, option, current) in
+        [(tl_id!("ui.folio.header"), &mut selected.header, resolved.header), (tl_id!("ui.minimap"), &mut selected.map, resolved.map)]
+    {
+        ui.add_space(6.);
+        ui.strong(title);
+        let columns = if ui.available_width() >= 400. { 4 } else { 2 };
+        let corners = [Corner::TopLeft, Corner::TopRight, Corner::BottomLeft, Corner::BottomRight];
+        for pair in corners.chunks(columns) {
+            ui.columns(columns, |cells| {
+                for (cell, &corner) in cells.iter_mut().zip(pair) {
+                    let width = cell.available_width();
+                    if crate::tool_settings::sized_choice(cell, corner_label(corner), current == corner, Some(width), t) {
+                        *option = Some(corner);
+                    }
+                }
+            });
+        }
+    }
+    if touch_button(ui, tl_id!("ui.folio.reset"), ButtonKind::Secondary, true, t).clicked() {
+        selected.header = None;
+        selected.map = None;
+    }
+}
+
 impl NocturneApp {
     pub(super) fn open_canvas_settings(&mut self) {
+        self.folio.section = None;
+        self.folio.query.clear();
+        self.folio.profile = None;
         self.dialog = Some(Dialog::CanvasSettings(self.folio.options));
     }
 
     pub(super) fn canvas_settings(&mut self, ctx: &Context, draft: &mut FolioOptions) -> bool {
         let t = self.tokens;
-        let mut save = false;
-        let mut reset = false;
-        let mut cancel = false;
-        let mut destination = None;
-        let mut general = false;
-        let query_id = Id::new("folio-settings-query");
-        let profile_id = Id::new("folio-settings-profile");
-        let mut query = ctx.data(|d| d.get_temp::<String>(query_id)).unwrap_or_default();
-        let mut profile = ctx.data(|d| d.get_temp::<WorkspaceLayout>(profile_id)).unwrap_or_else(|| layout(ctx));
-        let base_dock = self.session.studio_options_for(profile == WorkspaceLayout::Landscape).toolbar_dock;
-        let response = Modal::new("canvas-preferences", tl_id!("ui.settings")).width(525.0).max_height_fraction(0.94).show_with_footer(
-            ctx,
-            &t,
-            |ui| {
-                ui.spacing_mut().interact_size.y = 36.0;
-                ui.spacing_mut().item_spacing = egui::vec2(6.0, 5.0);
-                ui.add(egui::TextEdit::singleline(&mut query).hint_text(tl_id!("ui.folio.search_settings")).desired_width(f32::INFINITY));
-                let placement_title = tl_id!("ui.folio.workspace_layout");
-                let paper_title = tl_id!("ui.folio.paper");
-                let quick_title = tl_id!("ui.folio.quick_actions");
-                let show_layout =
-                    search_matches(&query, &[placement_title, tl_id!("ui.folio.header"), tl_id!("ui.minimap"), tl_id!("ui.folio.pen_dock")]);
-                let show_paper =
-                    search_matches(&query, &[paper_title, tl_id!("ui.folio.warm"), tl_id!("ui.folio.night"), tl_id!("ui.folio.original")]);
-                let show_quick =
-                    search_matches(&query, &[quick_title, tl_id!("ui.undo"), tl_id!("ui.redo"), tl_id!("ui.fit_all_content"), tl_id!("ui.settings")]);
-                if show_layout || show_paper || show_quick {
-                    let dock = draft.placement(profile).pens.map_or(base_dock, Into::into);
-                    preview(ui, draft.resolved(profile), dock, &t);
+        let Some(section) = self.folio.section else {
+            let response = Modal::new("canvas-preferences", tl_id!("ui.settings")).width(460.).max_height_fraction(0.94).show(ctx, &t, |ui| {
+                ctx.memory_mut(|m| m.set_modal_layer(ui.layer_id()));
+                settings_index(ui, &mut self.folio.query, self.editor.is_some() && !self.show_source, &t)
+            });
+            if response.closed || response.backdrop_clicked {
+                return false;
+            }
+            return match response.inner {
+                None => true,
+                Some(Destination::Section(section)) => {
+                    self.folio.section = Some(section);
+                    true
                 }
-                if show_layout {
-                    ui.strong(placement_title);
-                    ui.horizontal_wrapped(|ui| {
-                        for value in [WorkspaceLayout::Portrait, WorkspaceLayout::Landscape, WorkspaceLayout::Split] {
-                            ui.selectable_value(&mut profile, value, layout_label(value));
-                        }
-                    });
-                    let resolved = draft.resolved(profile);
-                    let selected = draft.placement_mut(profile);
-                    for (title, option, current) in
-                        [(tl_id!("ui.folio.header"), &mut selected.header, resolved.header), (tl_id!("ui.minimap"), &mut selected.map, resolved.map)]
-                    {
-                        let mut current_value = current;
-                        placement(ui, title, &mut current_value);
-                        if current_value != current {
-                            *option = Some(current_value);
-                        }
+                Some(Destination::Action(action)) => {
+                    self.ribbon_act(action);
+                    false
+                }
+                Some(Destination::General) => {
+                    self.backstage = Some("Options");
+                    false
+                }
+            };
+        };
+        let mut profile = self.folio.profile.unwrap_or_else(|| layout(ctx));
+        let studio = self.session.studio_options();
+        let base_dock = self.session.has_docked_tools().then_some(studio.toolbar_dock);
+        let response =
+            Modal::new(("canvas-preferences", section), section.title()).width(470.).closable(false).max_height_fraction(0.94).show_with_footer(
+                ctx,
+                &t,
+                |ui| {
+                    ctx.memory_mut(|m| m.set_modal_layer(ui.layer_id()));
+                    ui.spacing_mut().item_spacing = egui::vec2(4., 2.);
+                    if section != Section::Reading {
+                        let dock = draft.placement(profile).pens.map(Into::into).or(base_dock);
+                        preview(ui, draft.resolved(profile), dock, studio.left_handed, &t);
+                        ui.add_space(8.);
                     }
-                    ui.strong(tl_id!("ui.folio.pen_dock"));
-                    let mut edge = selected.pens.map_or(base_dock, Into::into);
-                    ui.horizontal_wrapped(|ui| {
-                        for dock in ToolbarDock::ALL {
-                            if ui.selectable_value(&mut edge, dock, dock_label(dock)).clicked() {
-                                selected.pens = Some(dock.into());
+                    match section {
+                        Section::Layout => layout_controls(ui, draft, &mut profile, &t),
+                        Section::Paper => {
+                            ui.horizontal_wrapped(|ui| {
+                                for (value, label) in paper_options() {
+                                    if crate::tool_settings::choice(ui, label, draft.paper == value, &t) {
+                                        draft.paper = value;
+                                    }
+                                }
+                            });
+                        }
+                        Section::Quick | Section::Reading => {
+                            for (label, field) in section.switches(draft) {
+                                if crate::tool_settings::switch(ui, label, *field, &t).clicked() {
+                                    *field = !*field;
+                                }
                             }
                         }
-                    });
-                    reset = touch_button(ui, tl_id!("ui.folio.reset"), ButtonKind::Secondary, true, &t).clicked();
-                    ui.separator();
-                }
-                if show_paper {
-                    ui.strong(paper_title);
+                    }
+                },
+                |ui| {
                     ui.horizontal_wrapped(|ui| {
-                        for (value, label) in [
-                            (Paper::Auto, tl_id!("ui.folio.auto")),
-                            (Paper::Original, tl_id!("ui.folio.original")),
-                            (Paper::Warm, tl_id!("ui.folio.warm")),
-                            (Paper::Night, tl_id!("ui.folio.night")),
-                        ] {
-                            ui.selectable_value(&mut draft.paper, value, label);
-                        }
-                    });
-                    ui.separator();
-                }
-                if show_quick {
-                    ui.strong(quick_title);
-                    for (field, label) in [
-                        (&mut draft.quick_undo, tl_id!("ui.undo")),
-                        (&mut draft.quick_redo, tl_id!("ui.redo")),
-                        (&mut draft.quick_fit, tl_id!("ui.fit_all_content")),
-                        (&mut draft.quick_settings, tl_id!("ui.settings")),
-                    ] {
-                        ui.checkbox(field, label);
-                    }
-                    ui.separator();
-                }
-                let mut matched = show_layout || show_paper || show_quick;
-                for (field, label) in [
-                    (&mut draft.adaptive, tl_id!("ui.folio.adaptive")),
-                    (&mut draft.smart_zoom, tl_id!("ui.folio.zoom")),
-                    (&mut draft.peek_links, tl_id!("ui.folio.links")),
-                    (&mut draft.low_power, tl_id!("ui.folio.energy")),
-                    (&mut draft.reduce_motion, tl_id!("ui.folio.motion")),
-                    (&mut draft.opaque, tl_id!("ui.folio.opaque")),
-                ] {
-                    if search_matches(&query, &[label]) {
-                        matched = true;
-                        if crate::tool_settings::switch(ui, label, *field, &t).clicked() {
-                            *field = !*field;
-                        }
-                    }
-                }
-                for (label, action) in [
-                    (tl_id!("ui.theme"), ribbon::Act::OpenThemes),
-                    (tl_id!("ui.tool_settings"), ribbon::Act::ToggleToolSettings),
-                    (tl_id!("ui.folio.notebook_safety"), ribbon::Act::Recovery),
-                    (tl_id!("ui.beta.updates"), ribbon::Act::BetaUpdates),
-                    (tl_id!("ui.beta.help"), ribbon::Act::BetaHelp),
-                ] {
-                    if search_matches(&query, &[label]) {
-                        matched = true;
-                        if touch_button(ui, label, ButtonKind::Secondary, true, &t).clicked() {
-                            destination = Some(action);
-                        }
-                    }
-                }
-                if search_matches(&query, &[tl_id!("ui.folio.general_settings"), tl_id!("ui.folio.language"), tl_id!("ui.default_format")]) {
-                    matched = true;
-                    if touch_button(ui, tl_id!("ui.folio.general_settings"), ButtonKind::Secondary, true, &t).clicked() {
-                        general = true;
-                    }
-                }
-                if !matched {
-                    ui.label(tl_id!("ui.folio.no_matches"));
-                }
-            },
-            |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing.x = 10.0;
-                    cancel = touch_button(ui, tl_id!("ui.cancel"), ButtonKind::Secondary, true, &t).clicked() || cancel;
-                    save = touch_button(ui, tl_id!("ui.save"), ButtonKind::Primary, true, &t).clicked();
-                });
-            },
-        );
-        if reset {
-            *draft.placement_mut(profile) = Default::default();
-        }
-        let close = if let Some(action) = destination {
-            self.ribbon_act(action);
-            true
-        } else if general {
-            self.backstage = Some("Options");
-            true
-        } else if cancel || response.closed {
-            true
+                        ui.spacing_mut().item_spacing.x = 10.;
+                        let cancel = touch_button(ui, tl_id!("ui.cancel"), ButtonKind::Secondary, true, &t).clicked();
+                        let save = touch_button(ui, tl_id!("ui.save"), ButtonKind::Primary, true, &t).clicked();
+                        (cancel, save)
+                    })
+                    .inner
+                },
+            );
+        self.folio.profile = Some(profile);
+        let (_, (cancel, save)) = response.inner;
+        if cancel || response.closed || response.backdrop_clicked {
+            *draft = self.folio.options;
+            self.folio.section = None;
         } else if save && self.run("ui.folio", &draft.params()).is_some() {
             self.folio.options = *draft;
-            true
-        } else {
-            false
-        };
-        ctx.data_mut(|d| {
-            d.insert_temp(query_id, if close { String::new() } else { query });
-            if close {
-                d.remove::<WorkspaceLayout>(profile_id);
-            } else {
-                d.insert_temp(profile_id, profile);
-            }
-        });
-        !close
+            return false;
+        }
+        true
     }
 }
 
@@ -565,7 +656,9 @@ impl SaveState {
         };
         let line = egui::Stroke::new(1.7, fg);
         let painter = ui.painter();
-        painter.circle_stroke(c, 9.0, line);
+        if !matches!(state, Self::Editing | Self::Syncing) {
+            painter.circle_stroke(c, 9.0, line);
+        }
         let v = egui::vec2;
         match state {
             Self::Attention | Self::Temporary => {
@@ -576,9 +669,26 @@ impl SaveState {
                 painter.add(egui::Shape::line(vec![c + v(-4., 0.), c + v(-1., 3.), c + v(5., -3.)], line));
             }
             Self::Editing => {
-                painter.circle_filled(c, 3.8, fg);
+                crate::icons::paint(painter, rect.shrink(11.), crate::icons::Icon::Pen, fg);
             }
-            Self::Pending | Self::Syncing => {
+            Self::Syncing => {
+                let preferences = options(ui.ctx());
+                let phase = if preferences.reduce_motion || preferences.low_power || !ui.is_rect_visible(rect) {
+                    0.
+                } else {
+                    ui.ctx().request_repaint_after(Duration::from_millis(64));
+                    ui.input(|i| (i.time * 3.0).rem_euclid(std::f64::consts::TAU) as f32)
+                };
+                for start in [phase, phase + std::f32::consts::PI] {
+                    let end = start + 2.45;
+                    let tip = c + egui::Vec2::angled(end) * 8.5;
+                    let arc = (0..=14).map(|k| c + egui::Vec2::angled(egui::lerp(start..=end, k as f32 / 14.)) * 8.5);
+                    painter.add(egui::Shape::line(arc.collect(), line));
+                    let wing = |a| tip + egui::Vec2::angled(end + a) * 4.5;
+                    painter.add(egui::Shape::line(vec![wing(-0.7), tip, wing(-2.3)], line));
+                }
+            }
+            Self::Pending => {
                 painter.add(egui::Shape::line(vec![c - v(0., 5.), c, c + v(4., 2.)], line));
             }
         }
@@ -678,6 +788,9 @@ mod tests {
         h.query_by_label("Settings").expect("preferences").click();
         h.run_steps(4);
         assert!(matches!(h.state().dialog, Some(Dialog::CanvasSettings(_))));
+        assert!(h.query_by_label("Warm").is_none());
+        h.get_by_label("PDF appearance").click();
+        h.run_steps(4);
         h.query_by_label("Warm").expect("paper").click();
         h.run_steps(3);
         h.query_by_label("Save").expect("save button").click();
@@ -706,6 +819,109 @@ mod tests {
         assert!(matches!(h.state().dialog, Some(Dialog::Beta(_))));
         assert!(!h.state().commands_open);
         assert_eq!(h.state().body(), text.as_deref());
+    }
+
+    #[test]
+    fn settings_search_clear_cancel_and_save_work_in_split_view() {
+        use egui_kittest::kittest::Queryable;
+        let (_tmp, mut app, _) = app("folio-settings-small");
+        app.open_canvas_settings();
+        let original = app.folio.options;
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(vec2(375., 690.))
+            .with_accessibility_check(false)
+            .build_ui_state(|ui, app: &mut NocturneApp| app.show(ui), app);
+        h.run_steps(5);
+        for label in ["Search settings", "Workspace layout", "Reading and accessibility", "Tool settings", "PDF appearance"] {
+            let rect = h.get_by_label(label).rect();
+            assert!(rect.height() >= 44. && rect.left() >= 0. && rect.right() <= 375., "{label}: {rect:?}");
+        }
+        h.get_by_label("Search settings").click();
+        h.run_steps(3);
+        h.input_mut().events.push(egui::Event::Text("motion".into()));
+        h.run_steps(4);
+        assert!(h.query_by_label("PDF appearance").is_none());
+        h.get_by_label("Reading and accessibility").click();
+        h.run_steps(4);
+        h.get_by_label("Reduce motion").click();
+        h.run_steps(4);
+        h.get_by_label("Cancel").click();
+        h.run_steps(4);
+        assert_eq!(h.state().folio.options, original);
+        assert_eq!(FolioOptions::load(&h.state().session.settings), original);
+        h.get_by_label("Clear search").click();
+        h.run_steps(4);
+        assert!(h.query_by_label("PDF appearance").is_some());
+        h.get_by_label("Reading and accessibility").click();
+        h.run_steps(4);
+        h.get_by_label("Reduce motion").click();
+        h.run_steps(4);
+        h.get_by_label("Save").click();
+        h.run_steps(4);
+        let expected = FolioOptions { reduce_motion: !original.reduce_motion, ..original };
+        assert_eq!(FolioOptions::load(&h.state().session.settings), expected);
+        assert_eq!(h.state().folio.options, expected);
+        assert!(h.state().dialog.is_none());
+    }
+
+    #[test]
+    fn source_mode_settings_skip_the_unavailable_pencil_case() {
+        use egui_kittest::kittest::Queryable;
+        let (_tmp, mut app, _) = app("folio-source-options");
+        app.ribbon_act(ribbon::Act::ToggleSource);
+        assert!(app.show_source);
+        app.open_canvas_settings();
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(vec2(1024., 768.))
+            .with_accessibility_check(false)
+            .build_ui_state(|ui, app: &mut NocturneApp| app.show(ui), app);
+        h.run_steps(5);
+        assert!(h.query_by_label("Theme").is_some());
+        assert!(h.query_by_label("Tool settings").is_none());
+    }
+
+    #[test]
+    fn settings_search_reaches_floating_pencils_by_keyboard() {
+        use egui_kittest::kittest::Queryable;
+        let (_tmp, mut app, _) = app("folio-keyboard");
+        app.open_canvas_settings();
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(vec2(900., 650.))
+            .with_accessibility_check(false)
+            .build_ui_state(|ui, app: &mut NocturneApp| app.show(ui), app);
+        h.run_steps(5);
+        h.get_by_label("Search settings").click();
+        h.run_steps(3);
+        h.input_mut().events.push(egui::Event::Text("floating".into()));
+        h.run_steps(4);
+        h.get_by_label("Tool settings").focus();
+        h.run_steps(3);
+        h.key_press(egui::Key::Enter);
+        h.run_steps(6);
+        assert!(h.state().tool_settings_open);
+        assert!(h.query_by_label("Library view").is_none());
+        assert!(h.get_by_label("Floating").rect().height() >= 44.);
+        h.key_press(egui::Key::Escape);
+        h.run_steps(3);
+        assert!(!h.state().tool_settings_open);
+    }
+
+    #[test]
+    fn save_feedback_announces_distinct_states_without_motion() {
+        use egui_kittest::kittest::Queryable;
+        let t = crate::theme::Theme::DEFAULT.tokens();
+        let mut h = egui_kittest::Harness::new_ui(move |ui| {
+            let preferences = FolioOptions { reduce_motion: true, ..FolioOptions::default() };
+            ui.ctx().data_mut(|d| d.insert_temp(Id::new("folio-options"), preferences));
+            for state in [SaveState::Local, SaveState::Pending, SaveState::Syncing, SaveState::Editing, SaveState::Attention] {
+                state.button(ui, &t);
+            }
+        });
+        h.run();
+        for detail in ["Saved", "Saved locally. Sync pending.", "Syncing", "Unsaved changes", "Review save or sync status"] {
+            let name = format!("Save and sync status · {detail}");
+            assert!(h.get_by_label(&name).rect().height() >= 44.);
+        }
     }
 
     #[test]

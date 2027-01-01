@@ -842,3 +842,46 @@
 @id	ui.library.page_actions	{title} のページ操作
 @id	ui.deleted_pages	削除済みのページ
 @id	ui.no_deleted_pages	削除済みのページはありません。
+@id	ui.settings	設定
+@id	ui.folio.reading	閲覧とアクセシビリティ
+@id	ui.folio.workspace_layout	ワークスペースのレイアウト
+@id	ui.folio.quick_actions	ヘッダーのクイック操作
+@id	ui.folio.paper	PDF の外観
+@id	ui.tool_settings	ツール設定
+@id	ui.folio.general_settings	一般設定
+@id	ui.beta.help	ヘルプとフィードバック
+@id	ui.folio.search_settings	設定を検索
+@id	ui.folio.no_matches	一致する項目がありません
+@id	ui.library_clear_search	検索をクリア
+@id	ui.save	保存
+@id	ui.beta.updates	更新
+@id	ui.draw_with_finger	指で描く
+@id	ui.fit_all_content	すべての内容を収める
+@id	ui.folio.adaptive	閲覧中や筆記中はヘッダーを控えめにする
+@id	ui.folio.auto	自動
+@id	ui.folio.energy	バッテリーを節約
+@id	ui.folio.header	ページ操作
+@id	ui.folio.landscape	横向き
+@id	ui.folio.language	言語
+@id	ui.folio.links	リンクを開く前にプレビュー
+@id	ui.folio.motion	動きを減らす
+@id	ui.folio.night	夜
+@id	ui.folio.notebook_safety	ノートブックの安全
+@id	ui.folio.opaque	透明度を減らす
+@id	ui.folio.original	元の色
+@id	ui.folio.pen_dock	ペンドック
+@id	ui.folio.portrait	縦向き
+@id	ui.folio.reset	レイアウトをリセット
+@id	ui.folio.split_view	分割表示 / 狭いウィンドウ
+@id	ui.folio.warm	暖色
+@id	ui.folio.zoom	白紙をダブルタップして拡大
+@id	ui.hold_to_straighten	2秒保持して線や正方形を整える
+@id	ui.minimap	マップ
+@id	ui.ocr_recognition_heading	手書きと数式の認識
+@id	ui.pens_and_colours	ペンと色
+@id	ui.writing_gestures	筆記とジェスチャー
+@id	ui.folio.tl	左上
+@id	ui.folio.tr	右上
+@id	ui.folio.bl	左下
+@id	ui.folio.br	右下
+@id	ui.folio.backup	最後に検証したバックアップ

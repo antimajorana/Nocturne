@@ -1,7 +1,7 @@
 # Back up and recover notes
 
 On the canvas, tap the save indicator beside **…**. In the library or on narrow
-screens, choose **… > Backups and recovery**. The top of the panel shows the open page's local save status.
+screens, choose **… > Notebook Safety > Backups and recovery**. The top of the panel shows the open page's local save status.
 If a save fails, keep Nocturne open, check free space and folder access, then
 tap **Save**. Check the notebook name before making a backup.
 

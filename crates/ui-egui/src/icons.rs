@@ -29,6 +29,12 @@ pub enum Icon {
     Map,
     /// A stack of sheets: a page that has sub-pages, shown while collapsed.
     PageStack,
+    /// Folder with an incoming arrow.
+    MovePage,
+    /// Open book for reading and reviewing notes.
+    Study,
+    /// Shield for backups and version history.
+    Safety,
     /// An arrow showing a page moving earlier among its siblings.
     MoveUp,
     /// An arrow showing a page moving later among its siblings.
@@ -274,6 +280,19 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             line((15.0, 6.0), (15.0, 20.2)),
         ],
         Icon::Folder => vec![closed(&[(3.0, 7.0), (9.0, 7.0), (11.0, 9.0), (21.0, 9.0), (21.0, 20.0), (3.0, 20.0), (3.0, 7.0)])],
+        Icon::MovePage => vec![
+            path(&[(4., 10.), (4., 5.), (10., 5.), (12., 7.), (21., 7.), (21., 20.), (4., 20.), (4., 17.)]),
+            line((1.5, 13.5), (14., 13.5)),
+            path(&[(10., 9.5), (14., 13.5), (10., 17.5)]),
+        ],
+        Icon::Study => vec![
+            closed(&[(2., 5.), (7., 5.), (12., 7.), (17., 5.), (22., 5.), (22., 18.), (17., 18.), (12., 20.), (7., 18.), (2., 18.)]),
+            line((12., 7.), (12., 20.)),
+        ],
+        Icon::Safety => vec![
+            closed(&[(12., 2.5), (20., 5.5), (20., 11.), (18.5, 16.), (16., 19.), (12., 21.5), (8., 19.), (5.5, 16.), (4., 11.), (4., 5.5)]),
+            path(&[(8., 11.5), (11., 14.5), (16., 9.5)]),
+        ],
         Icon::PageStack => vec![
             path(&[(8.5, 3.0), (15.0, 3.0), (20.0, 8.0), (20.0, 15.0)]),
             closed(&[(4.5, 6.0), (12.0, 6.0), (17.0, 11.0), (17.0, 21.0), (4.5, 21.0)]),
@@ -728,7 +747,7 @@ pub fn paint_moon(painter: &Painter, rect: Rect, color: Color32, behind: Color32
 mod tests {
     use super::*;
 
-    pub const ALL: [Icon; 74] = [
+    pub const ALL: [Icon; 77] = [
         Icon::Notebook,
         Icon::SectionGroup,
         Icon::SectionGroupOpen,
@@ -741,6 +760,9 @@ mod tests {
         Icon::ZoomLock,
         Icon::Map,
         Icon::PageStack,
+        Icon::MovePage,
+        Icon::Study,
+        Icon::Safety,
         Icon::MoveUp,
         Icon::MoveDown,
         Icon::Code,

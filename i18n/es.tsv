@@ -842,3 +842,46 @@
 @id	ui.library.page_actions	Acciones para {title}
 @id	ui.deleted_pages	Páginas eliminadas
 @id	ui.no_deleted_pages	No hay páginas eliminadas.
+@id	ui.settings	Ajustes
+@id	ui.folio.reading	Lectura y accesibilidad
+@id	ui.folio.workspace_layout	Diseño del espacio de trabajo
+@id	ui.folio.quick_actions	Acciones rápidas de la cabecera
+@id	ui.folio.paper	Aspecto del PDF
+@id	ui.tool_settings	Ajustes de herramientas
+@id	ui.folio.general_settings	Ajustes generales
+@id	ui.beta.help	Ayuda y comentarios
+@id	ui.folio.search_settings	Buscar ajustes
+@id	ui.folio.no_matches	Sin resultados
+@id	ui.library_clear_search	Borrar búsqueda
+@id	ui.save	Guardar
+@id	ui.beta.updates	Actualizaciones
+@id	ui.draw_with_finger	Dibujar con el dedo
+@id	ui.fit_all_content	Ajustar todo el contenido
+@id	ui.folio.adaptive	Atenuar la cabecera al leer o escribir
+@id	ui.folio.auto	Automático
+@id	ui.folio.energy	Ahorrar batería
+@id	ui.folio.header	Controles de página
+@id	ui.folio.landscape	Horizontal
+@id	ui.folio.language	Idioma
+@id	ui.folio.links	Previsualizar enlaces antes de abrirlos
+@id	ui.folio.motion	Reducir movimiento
+@id	ui.folio.night	Noche
+@id	ui.folio.notebook_safety	Seguridad del cuaderno
+@id	ui.folio.opaque	Reducir transparencia
+@id	ui.folio.original	Original
+@id	ui.folio.pen_dock	Barra de lápices
+@id	ui.folio.portrait	Vertical
+@id	ui.folio.reset	Restablecer diseño
+@id	ui.folio.split_view	Vista dividida / ventana estrecha
+@id	ui.folio.warm	Cálido
+@id	ui.folio.zoom	Toca dos veces el papel vacío para ampliar
+@id	ui.hold_to_straighten	Mantén 2 segundos para ajustar una línea o un cuadrado
+@id	ui.minimap	Mapa
+@id	ui.ocr_recognition_heading	Reconocimiento de escritura y ecuaciones
+@id	ui.pens_and_colours	Lápices y colores
+@id	ui.writing_gestures	Escritura y gestos
+@id	ui.folio.tl	Arriba a la izquierda
+@id	ui.folio.tr	Arriba a la derecha
+@id	ui.folio.bl	Abajo a la izquierda
+@id	ui.folio.br	Abajo a la derecha
+@id	ui.folio.backup	Última copia de seguridad verificada

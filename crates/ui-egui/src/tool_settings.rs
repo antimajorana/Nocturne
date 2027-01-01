@@ -6,7 +6,7 @@ use crate::ribbon::{Act, RackEdit};
 use crate::tablet_chrome::{NIB_COLOURS, STUDIO_TARGET, paint_studio_btn_chrome, shown_nib_color, studio_icon_btn};
 use crate::theme::{RADIUS_CONTROL, RADIUS_POPUP, Tokens};
 use egui::{Align, Context, CornerRadius, FontId, Id, Rect, Response, RichText, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2};
-use nocturne_engine::{DockTool, LibraryView, StudioOptions, ToolbarDock};
+use nocturne_engine::{DockTool, StudioOptions, ToolbarDock};
 use nocturne_ink::Tool;
 use nocturne_ink::rack::{self, Nib};
 
@@ -20,7 +20,6 @@ pub struct ToolSettingsIn<'a> {
     pub eraser_pixel: bool,
     pub math_ocr_enabled: bool,
     pub handwriting_ocr_enabled: bool,
-    pub library_view: LibraryView,
     pub studio: StudioOptions,
     pub docked: bool,
     pub rack: &'a [Nib],
@@ -58,7 +57,6 @@ enum Section {
     Roster,
     Pens,
     Recognition,
-    Library,
 }
 
 fn section_id() -> Id {
@@ -125,7 +123,7 @@ pub fn show(ctx: &Context, view: Rect, input: &ToolSettingsIn<'_>, t: &Tokens) -
 }
 
 fn group(ui: &mut Ui, t: &Tokens, body: impl FnOnce(&mut Ui)) {
-    egui::Frame::NONE.fill(t.panel).corner_radius(RADIUS_POPUP).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
+    egui::Frame::NONE.fill(t.panel).corner_radius(t.radius(RADIUS_POPUP)).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
         ui.set_min_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 1.0;
         body(ui);
@@ -145,17 +143,23 @@ fn follow_focus(response: &Response) {
 
 /// A flat choice uses an underline and a tinted surface to mark the current value.
 // i18n-ui-text: label
-fn choice(ui: &mut Ui, label: &str, chosen: bool, t: &Tokens) -> bool {
+pub(crate) fn choice(ui: &mut Ui, label: &str, chosen: bool, t: &Tokens) -> bool {
+    sized_choice(ui, label, chosen, None, t)
+}
+
+// i18n-ui-text: label
+pub(crate) fn sized_choice(ui: &mut Ui, label: &str, chosen: bool, width: Option<f32>, t: &Tokens) -> bool {
     let text_color = if chosen { t.strong } else { t.text };
-    let face = ui.painter().layout(label.to_owned(), FontId::proportional(14.0), text_color, (ui.max_rect().width() - 12.0).max(0.0));
-    let size = (face.size() + vec2(12.0, 12.0)).max(vec2(STUDIO_TARGET, STUDIO_TARGET));
+    let face =
+        ui.painter().layout(label.to_owned(), FontId::proportional(14.0), text_color, (width.unwrap_or(ui.max_rect().width()) - 12.0).max(0.0));
+    let size = vec2(width.unwrap_or(face.size().x + 12.), face.size().y + 12.).max(vec2(STUDIO_TARGET, STUDIO_TARGET));
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     response.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, chosen, label));
     follow_focus(&response);
     paint_studio_btn_chrome(ui, rect, &response, false, true, t);
     if chosen {
         let fill = if response.is_pointer_button_down_on() { t.row_hover } else { t.row_selected };
-        ui.painter().rect_filled(rect.shrink(2.0), CornerRadius::same(RADIUS_CONTROL), fill);
+        ui.painter().rect_filled(rect.shrink(2.0), CornerRadius::same(t.radius(RADIUS_CONTROL)), fill);
         let at = rect.center_bottom() - vec2(0.0, 6.0);
         ui.painter().line_segment([at - vec2(6.0, 0.0), at + vec2(6.0, 0.0)], Stroke::new(2.0, t.accent));
     }
@@ -230,7 +234,10 @@ pub(crate) fn switch(ui: &mut Ui, label: &str, on: bool, t: &Tokens) -> Response
     if !on {
         ui.painter().rect_stroke(track, 9.0, Stroke::new(1.0, t.border), StrokeKind::Inside);
     }
-    let center = track.center() + vec2(if on { 7.0 } else { -7.0 }, 0.0);
+    let options = crate::app::folio::options(ui.ctx());
+    let progress =
+        if options.reduce_motion || options.low_power { f32::from(on) } else { ui.ctx().animate_bool_with_time(response.id.with(label), on, 0.12) };
+    let center = track.center() + vec2(egui::lerp(-7.0..=7.0, progress), 0.0);
     ui.painter().circle_filled(center, 6.0, if on { t.btn_primary_text } else { t.muted });
     response
 }
@@ -242,7 +249,6 @@ fn sections(ui: &mut Ui, input: &ToolSettingsIn<'_>, acts: &mut Vec<Act>, sectio
         (Section::Roster, Icon::Settings, crate::tl_id!("ui.tools_on_the_bar")),
         (Section::Pens, Icon::Pen, crate::tl_id!("ui.pens_and_colours")),
         (Section::Recognition, Icon::InkToText, crate::tl_id!("ui.ocr_recognition_heading")),
-        (Section::Library, Icon::Notebook, crate::tl_id!("ui.library_view_heading")),
     ] {
         if panel != Section::Gestures {
             modal::hairline(ui, t);
@@ -269,7 +275,6 @@ fn sections(ui: &mut Ui, input: &ToolSettingsIn<'_>, acts: &mut Vec<Act>, sectio
                     Section::Roster => roster(ui, input, acts, t),
                     Section::Pens => pens(ui, input, acts, t),
                     Section::Recognition => recognition(ui, input, acts, t),
-                    Section::Library => library_view(ui, input, acts, t),
                 }
             }
         });
@@ -316,18 +321,6 @@ fn recognition(ui: &mut Ui, input: &ToolSettingsIn<'_>, acts: &mut Vec<Act>, t: 
     if response.clicked() {
         acts.push(Act::OpenMathOcrSetup);
     }
-}
-
-fn library_view(ui: &mut Ui, input: &ToolSettingsIn<'_>, acts: &mut Vec<Act>, t: &Tokens) {
-    ui.horizontal_wrapped(|ui| {
-        for (view, label) in
-            [(LibraryView::StudioGrid, crate::tl_id!("ui.library_view_grid")), (LibraryView::ClassicTree, crate::tl_id!("ui.library_view_tree"))]
-        {
-            if choice(ui, label, input.library_view == view, t) && input.library_view != view {
-                acts.push(Act::LibraryView(view));
-            }
-        }
-    });
 }
 
 /// Which tools are on the bar, and in what order.
@@ -511,7 +504,6 @@ mod tests {
             eraser_pixel: false,
             math_ocr_enabled: false,
             handwriting_ocr_enabled: false,
-            library_view: LibraryView::StudioGrid,
             studio: StudioOptions::default(),
             docked: false,
             rack,

@@ -395,11 +395,14 @@ impl eframe::App for Shell {
         }
 
         if let Some(bridge) = self.bridge.as_ref() {
-            for _ in 0..bridge.pencil.take_wheel_count() {
-                self.app.open_pencil_wheel(ctx);
-            }
-            for _ in 0..bridge.pencil.take_toggle_eraser_count() {
-                self.app.toggle_eraser_tool();
+            for command in bridge.pencil.drain_commands() {
+                match command {
+                    pencil::PencilCommand::OpenWheel => {
+                        self.app.open_pencil_wheel(ctx);
+                    }
+                    pencil::PencilCommand::ToggleEraser => self.app.toggle_eraser_tool(),
+                    pencil::PencilCommand::Ignore => {}
+                }
             }
 
             self.pending_text_commands.extend(bridge.text_input.drain_commands());

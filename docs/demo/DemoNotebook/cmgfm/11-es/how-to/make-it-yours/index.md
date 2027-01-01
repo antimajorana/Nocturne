@@ -10,7 +10,7 @@ tags: []
 
 ## Temas
 
-Abre **… > Vista > Tema**. Elige una muestra entre 13 paletas, cada una con versión clara y oscura, para 26 combinaciones. Activa el seguimiento del ajuste claro u oscuro del sistema para cambiar de modo automáticamente.
+Abre **… > Ajustes > Tema**. Elige una muestra entre 13 paletas, cada una con versión clara y oscura, para 26 combinaciones. Activa el seguimiento del ajuste claro u oscuro del sistema para cambiar de modo automáticamente.
 
 Abre **… > Color y plantilla de página** para elegir un color de papel independiente, incluido un color RGB personalizado, y una de las nueve disposiciones. Aplica el color o elige el papel predeterminado para seguir el tema.
 

@@ -24,7 +24,7 @@ fn gpu() -> std::sync::MutexGuard<'static, ()> {
 
 const CANVAS: f32 = 40.0;
 const SIZE: f32 = 17.0;
-const ALL: [Icon; 74] = [
+const ALL: [Icon; 77] = [
     Icon::Notebook,
     Icon::SectionGroup,
     Icon::SectionGroupOpen,
@@ -37,6 +37,9 @@ const ALL: [Icon; 74] = [
     Icon::ZoomLock,
     Icon::Map,
     Icon::PageStack,
+    Icon::MovePage,
+    Icon::Study,
+    Icon::Safety,
     Icon::MoveUp,
     Icon::MoveDown,
     Icon::Code,
@@ -118,6 +121,9 @@ fn name(icon: Icon) -> &'static str {
         Icon::Map => "map",
         Icon::Folder => "folder",
         Icon::PageStack => "page-stack",
+        Icon::MovePage => "move-page",
+        Icon::Study => "study",
+        Icon::Safety => "safety",
         Icon::MoveUp => "move-up",
         Icon::MoveDown => "move-down",
         Icon::Code => "code",
@@ -413,6 +419,19 @@ fn reference(painter: &Painter, origin: Pos2, color: Color32, icon: Icon, nudge:
             open(&[(14.0, 3.0), (14.0, 8.0), (19.0, 8.0)]),
             seg((8.5, 13.0), (15.5, 13.0)),
             seg((8.5, 16.5), (15.5, 16.5)),
+        ],
+        Icon::MovePage => vec![
+            open(&[(4., 10.), (4., 5.), (10., 5.), (12., 7.), (21., 7.), (21., 20.), (4., 20.), (4., 17.)]),
+            seg((1.5, 13.5), (14., 13.5)),
+            open(&[(10., 9.5), (14., 13.5), (10., 17.5)]),
+        ],
+        Icon::Study => vec![
+            closed(&[(2., 5.), (7., 5.), (12., 7.), (17., 5.), (22., 5.), (22., 18.), (17., 18.), (12., 20.), (7., 18.), (2., 18.)]),
+            seg((12., 7.), (12., 20.)),
+        ],
+        Icon::Safety => vec![
+            closed(&[(12., 2.5), (20., 5.5), (20., 11.), (18.5, 16.), (16., 19.), (12., 21.5), (8., 19.), (5.5, 16.), (4., 11.), (4., 5.5)]),
+            open(&[(8., 11.5), (11., 14.5), (16., 9.5)]),
         ],
         Icon::PageStack => vec![
             open(&[(8.5, 3.0), (15.0, 3.0), (20.0, 8.0), (20.0, 15.0)]),

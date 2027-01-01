@@ -10,7 +10,7 @@ tags: []
 
 ## Thèmes
 
-Ouvrez **… > Affichage > Thème**. Choisissez une pastille parmi 13 palettes, chacune en clair et en sombre, soit 26 combinaisons. Activez le suivi du réglage clair ou sombre du système pour changer de mode automatiquement.
+Ouvrez **… > Paramètres > Thème**. Choisissez une pastille parmi 13 palettes, chacune en clair et en sombre, soit 26 combinaisons. Activez le suivi du réglage clair ou sombre du système pour changer de mode automatiquement.
 
 Ouvrez **… > Couleur et modèle de page** pour choisir une couleur de papier indépendante, y compris une couleur RVB personnalisée, et une des neuf dispositions. Appliquez la couleur ou choisissez le papier par défaut pour suivre le thème.
 
