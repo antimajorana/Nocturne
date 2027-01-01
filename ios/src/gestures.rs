@@ -322,9 +322,12 @@ impl GestureBridgeState {
         }
     }
 
-    /// Consume the final translation only for an unresolved history gesture.
+    /// Consume the final translation, resolving an edge history gesture if one is pending.
     pub fn finish_edge_pan(&mut self, delta: [f32; 2]) {
-        let Some((start, width, mut total)) = self.edge_candidate.take() else { return };
+        let Some((start, width, mut total)) = self.edge_candidate.take() else {
+            self.accumulate_pan_uikit(delta[0], delta[1]);
+            return;
+        };
         if self.is_stylus_active() {
             return;
         }
@@ -360,6 +363,14 @@ impl GestureBridgeState {
     pub fn accumulate_pinch_uikit(&mut self, scale: f32, focal_uikit: Option<[f32; 2]>) {
         let focal_egui = focal_uikit.and_then(|pos| uikit_point_to_egui(pos, self.zoom_factor()));
         self.accumulate_pinch(scale, focal_egui);
+    }
+
+    /// Applies a final scale only when it contains movement since the last update.
+    pub fn finish_pinch_uikit(&mut self, scale: f32, focal_uikit: Option<[f32; 2]>) {
+        if scale != 1.0 {
+            self.accumulate_pinch_uikit(scale, focal_uikit);
+        }
+        self.pinch_active = false;
     }
 
     /// Queues a native 2-finger Undo or 3-finger Redo tap action and arms stuck-pointer cleanup.
@@ -997,7 +1008,12 @@ pub mod ios {
                             state.accumulate_pinch_uikit(recognizer.scale() as f32, Some([loc.x as f32, loc.y as f32]));
                             recognizer.setScale(1.0);
                         }
-                        UIGestureRecognizerState::Ended | UIGestureRecognizerState::Cancelled | UIGestureRecognizerState::Failed => {
+                        UIGestureRecognizerState::Ended => {
+                            let view = recognizer.view();
+                            let loc = recognizer.locationInView(view.as_deref());
+                            state.finish_pinch_uikit(recognizer.scale() as f32, Some([loc.x as f32, loc.y as f32]));
+                        }
+                        UIGestureRecognizerState::Cancelled | UIGestureRecognizerState::Failed => {
                             state.pinch_active = false;
                         }
                         _ => {}
@@ -1855,6 +1871,35 @@ mod tests {
         assert!(!should_receive_gesture_touch(true, 45.0, false, false), "resting palm must be rejected for pinch/tap too");
         assert!(!should_receive_gesture_touch(true, 18.0, true, true), "pan touches must be rejected while stylus is active");
         assert!(should_receive_gesture_touch(true, 18.0, true, false), "non-pan recognizers remain gated separately");
+    }
+
+    #[test]
+    fn pinch_end_preserves_final_scale_without_replacing_anchor_for_no_movement() {
+        let mut state = GestureBridgeState::new();
+        state.set_zoom_factor(2.0);
+        state.pinch_active = true;
+        state.accumulate_pinch_uikit(1.2, Some([200.0, 100.0]));
+        state.finish_pinch_uikit(1.0, Some([0.0, 0.0]));
+        assert!(!state.pinch_active);
+        assert_eq!(state.drain_pinch(), Some((1.2, Some([100.0, 50.0]))));
+
+        state.pinch_active = true;
+        state.finish_pinch_uikit(1.1, Some([400.0, 200.0]));
+        assert_eq!(state.drain_pinch(), Some((1.1, Some([200.0, 100.0]))));
+        assert!(!state.pinch_active);
+    }
+
+    #[test]
+    fn pan_end_preserves_final_translation_and_respects_stylus_and_zoom() {
+        let mut state = GestureBridgeState::new();
+        state.set_zoom_factor(2.0);
+        state.track_pan_uikit([10.0, -4.0], false);
+        state.finish_edge_pan([6.0, 8.0]);
+        assert_eq!(state.drain_pan_delta(), Some([8.0, 2.0]));
+
+        state.set_stylus_active(true);
+        state.finish_edge_pan([12.0, 4.0]);
+        assert_eq!(state.drain_pan_delta(), None);
     }
 
     #[test]

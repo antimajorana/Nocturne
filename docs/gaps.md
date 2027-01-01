@@ -69,9 +69,8 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
   What only the device can show is still unchecked: palm rejection, Pencil double-tap and
   squeeze, Scribble, the soft keyboard and edit menu, Share-sheet import and Magic Keyboard
   input on a physical iPad (`iPad13,16`, iPadOS 26.4.1).
-- **Known bridge gaps from the 2026-11-18 review, left for the device.** A review of the branch
-  found these and they were not changed blind, because only an iPad can show whether a change
-  helps:
+- **Bridge review and remaining device checks.** The following limitations remain or need
+  confirmation on an iPad:
   - Moving the caret from UIKit (arrow keys on a Magic Keyboard, the trackpad, a tap that
     UIKit's text system handles) updates only the bridge's own text model:
     `setSelectedTextRange:` in `text_input.rs` does not move the app's caret. For the page's own
@@ -80,14 +79,17 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
     is the whole field since 2026-11-20 and follows the app, so a caret moved from UIKit there
     is put back to where the app has it on the next frame. Switching between the page and such
     a field starts the window afresh.
-  - `gestures.rs` mixes UIKit points with egui points, which differ when the Interface size
-    setting is not 100%.
-  - A resting palm can start the native one-finger pan while the Pencil draws. The ink itself no
-    longer follows the palm: see the 2026-11-20 entry below.
-  - The pinch-zoom anchor treats the page column's origin as fixed, but it moves with zoom.
-  - The first-responder request is made only when focus is first wanted and is not retried.
-  - The edit menu's anchor rect is given in egui points where UIKit expects view points, and
-    its titles (Cut, Copy, Paste, Select All, Delete) are English strings, not i18n ids.
+  - Gesture locations, pan deltas and pinch focal points are converted between UIKit view points
+    and egui points using Interface size. The native pan is cancelled and pending movement dropped
+    when a Pencil stroke starts. These paths have host tests but need an iPad check, including a
+    palm already resting before the Pencil lands. Pinch anchoring accounts for the page column's
+    changing margin; its feel and position still need device checks at several zoom levels.
+  - The first-responder request is made when focus is first wanted and is not automatically
+    retried if it fails. A later tap on the focused target can request it again; manual keyboard
+    dismissal is otherwise respected.
+  - The edit menu anchor is converted to UIKit view points, with host tests; placement at different
+    Interface sizes needs device verification. Its titles (Cut, Copy, Paste, Select All, Delete)
+    are English strings, not i18n ids.
   - eframe / egui-wgpu 0.37.0 sized the drawing surface from the safe area while egui-winit laid out
     for the whole window, so the picture was stretched and Pencil ink and taps landed away from
     what was drawn. `vendor/egui-wgpu` and `vendor/eframe` carry a Nocturne `surface_size` patch
