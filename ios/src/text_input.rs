@@ -2509,6 +2509,7 @@ pub mod ios {
         ///   When there is no single text target, only `selected_text` is mirrored.
         /// - `resummon_requested` + `soft_keyboard_visible` allow tapping an already-focused text
         ///   field after manually dismissing the iPadOS software keyboard to re-summon it cleanly.
+        ///
         /// Returns whether the active document target changed.
         #[allow(clippy::too_many_arguments)]
         pub fn sync_state(
