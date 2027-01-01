@@ -4943,15 +4943,21 @@ impl NocturneApp {
                     let prefix_slash = format!("{prefix}/");
                     staged.touched_local_paths().iter().any(|rel| *rel == prefix || rel.starts_with(&prefix_slash))
                 });
-                match nocturne_engine::apply_staged_sync(staged, &self.session.settings) {
+                let mut completed_moves = Vec::new();
+                let applied = nocturne_engine::sync::apply_staged_sync_observing_moves(staged, &self.session.settings, |from, to| {
+                    completed_moves.push((from.to_owned(), to.to_owned()));
+                });
+                if applied.is_ok() || !completed_moves.is_empty() {
+                    self.session.refresh();
+                    self.library_grid.invalidate_all();
+                    for (source, dest) in completed_moves {
+                        let root = self.session.root();
+                        self.follow_page_move(&root.join(source), &root.join(dest));
+                    }
+                }
+                match applied {
                     Ok(report) => {
                         self.refresh_recovery_sync();
-                        self.session.refresh();
-                        self.library_grid.invalidate_all();
-                        for (source, dest) in &report.moved_local {
-                            let root = self.session.root();
-                            self.follow_page_move(&root.join(source), &root.join(dest));
-                        }
                         if let Some(dir) = self.editor.as_ref().map(|e| e.dir.clone()) {
                             if !dir.is_dir() {
                                 self.editor = None;

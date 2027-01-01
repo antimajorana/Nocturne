@@ -292,6 +292,182 @@ fn a_move_during_sync_retries_the_remote_edit_at_the_new_path() {
 }
 
 #[test]
+fn a_subpage_detached_in_the_same_sync_interval_does_not_follow_its_old_parent() {
+    for format in PageFormat::ALL {
+        let test = TempDir::new("drive-detached-subpage");
+        let (mut sender, receiver, doc) = prepare_devices(&test, format);
+        let archive = ops::create_node(&sender.root().join("source"), "Archive", NodeKind::Section, None, &sender.settings).expect("section");
+        let original = sender.root().join(SOURCE_PAGE);
+        let parent_id = node_id(&original);
+        let child = original.join(SUBPAGE);
+        let child_id = node_id(&child);
+        fs::write(child.join(ATTACHMENT), b"own attachment").expect("child attachment");
+        let detached = ops::move_node(&child, &archive).expect("move the child on its own");
+        save_edit(&detached, format, "Detached subpage");
+        transfer(&mut sender, "node.move");
+
+        let expected =
+            [(format!("{SOURCE_PAGE}/{SUBPAGE}"), format!("source/archive/{SUBPAGE}")), (SOURCE_PAGE.to_owned(), DESTINATION_PAGE.to_owned())];
+        assert_eq!(sync(&sender, &doc).moved_remote, expected);
+        assert_eq!(sync(&receiver, &doc).moved_local, expected);
+        let fresh = open_device(&test, "fresh");
+        for device in [&sender, &receiver, &fresh] {
+            let report = sync(device, &doc);
+            assert!(report.conflicts.is_empty(), "{report:?}");
+            assert_no_source(device);
+            let moved = device.root().join(DESTINATION_PAGE);
+            assert_eq!(node_id(&moved), parent_id);
+            assert!(!moved.join(SUBPAGE).exists());
+            let child = device.root().join("source/archive").join(SUBPAGE);
+            assert_eq!(node_id(&child), child_id);
+            assert!(page::load_page(&child).expect("detached page").body.contains("Detached subpage"));
+            assert_eq!(fs::read(child.join(ATTACHMENT)).expect("detached attachment"), b"own attachment");
+        }
+    }
+}
+
+#[test]
+fn two_destinations_for_the_same_page_do_not_publish_a_duplicate() {
+    let test = TempDir::new("drive-divergent-move");
+    let format = PageFormat::Cmgfm;
+    let (mut sender, receiver, doc) = prepare_devices(&test, format);
+    let archive = ops::create_node(&receiver.root().join("source"), "Archive", NodeKind::Section, None, &receiver.settings).expect("section");
+    let moved = ops::move_node(&receiver.root().join(SOURCE_PAGE), &archive).expect("receiver moves the page");
+    save_edit(&moved, format, "Receiver revision");
+    let sender_move = transfer(&mut sender, "node.move");
+    save_edit(&sender_move, format, "Sender revision");
+    sync(&sender, &doc);
+
+    let archive_file = test.path().join("Nocturne.zip");
+    let before = fs::read(&archive_file).expect("shared revision");
+    let result = stage_drive_sync(receiver.root(), &receiver.settings, &doc, None, None);
+    assert!(matches!(result, Err(crate::sync::SyncError::SafetyRefused(message)) if message.contains("different locations")));
+    assert_eq!(fs::read(&archive_file).expect("shared revision kept"), before);
+    assert!(page::load_page(&moved).expect("local move kept").body.contains("Receiver revision"));
+    assert!(!receiver.root().join(DESTINATION_PAGE).exists());
+    assert_no_source(&receiver);
+
+    // Choosing the sender's location on the receiver also allows it to sync again.
+    let moved = ops::move_node(&moved, &receiver.root().join(DESTINATION_SECTION)).expect("agree on the location");
+    assert_eq!(moved, receiver.root().join(DESTINATION_PAGE));
+    let report = sync(&receiver, &doc);
+    assert_conflict_at_destination(&receiver, &report, "Receiver revision", "Sender revision");
+}
+
+#[test]
+fn a_download_that_fails_after_a_page_move_retries_against_the_original_baseline() {
+    for format in PageFormat::ALL {
+        let test = TempDir::new("drive-retry-after-moving-page");
+        let (mut sender, receiver, doc) = prepare_devices(&test, format);
+        let moved = transfer(&mut sender, "node.move");
+        save_edit(&moved, format, "Remote revision after moving");
+        let new_asset = "assets/new-attachment.txt";
+        fs::write(moved.join(new_asset), b"new remote attachment").expect("new attachment");
+        sync(&sender, &doc);
+
+        let incoming = stage(&receiver, &doc);
+        // Check the fallback for a checkpoint saved by an earlier release.
+        let mut checkpoint: serde_json::Value =
+            serde_json::from_slice(&fs::read(&incoming.manifest_path).expect("checkpoint")).expect("parse checkpoint");
+        assert!(checkpoint.as_object_mut().expect("checkpoint object").remove("page_ids").is_some());
+        fs::write(&incoming.manifest_path, serde_json::to_vec(&checkpoint).expect("older checkpoint format")).expect("write older checkpoint");
+        let old_page = receiver.root().join(SOURCE_PAGE);
+        let original_index = fs::read(old_page.join(format.file_name())).expect("initial local page");
+        fs::create_dir(old_page.join(new_asset)).expect("directory occupying the incoming attachment path");
+        let result = apply_staged_sync(incoming, &receiver.settings);
+        assert!(
+            matches!(result, Err(crate::sync::SyncError::SafetyRefused(message)) if message.contains(new_asset) && message.contains("sync again"))
+        );
+        assert_no_source(&receiver);
+        let local = receiver.root().join(DESTINATION_PAGE);
+        assert_eq!(fs::read(local.join(format.file_name())).expect("local revision survived"), original_index);
+        fs::remove_dir(local.join(new_asset)).expect("free the attachment path");
+        drop(receiver);
+
+        let receiver = open_device(&test, "receiver");
+        let report = sync(&receiver, &doc);
+        assert!(report.conflicts.is_empty(), "no local page edit should conflict after retry: {report:?}");
+        assert!(page::load_page(&local).expect("downloaded page").body.contains("Remote revision after moving"));
+        assert_eq!(fs::read(local.join(new_asset)).expect("retried attachment"), b"new remote attachment");
+        assert_no_source(&receiver);
+    }
+}
+
+#[test]
+fn a_retried_move_with_conflicted_page_text_downloads_a_changed_attachment() {
+    for format in PageFormat::ALL {
+        let test = TempDir::new("drive-conflicted-move-retry");
+        let (mut sender, receiver, doc) = prepare_devices(&test, format);
+        let source = receiver.root().join(SOURCE_PAGE);
+        save_edit(&source, format, "Receiver revised the text before moving");
+        let moved = transfer(&mut sender, "node.move");
+        save_edit(&moved, format, "Sender revised the text after moving");
+        fs::write(moved.join(ATTACHMENT), b"new remote attachment revision").expect("revise remote attachment");
+        let obstruction = "assets/00-early-download.txt";
+        fs::write(moved.join(obstruction), b"another attachment").expect("new remote file");
+        sync(&sender, &doc);
+
+        let incoming = stage(&receiver, &doc);
+        fs::create_dir(source.join(obstruction)).expect("block the first file download");
+        assert!(apply_staged_sync(incoming, &receiver.settings).is_err());
+        assert_no_source(&receiver);
+        let local = receiver.root().join(DESTINATION_PAGE);
+        assert_eq!(fs::read(local.join(ATTACHMENT)).expect("attachment not downloaded yet"), b"background information");
+        fs::remove_dir(local.join(obstruction)).expect("unblock the download");
+        drop(receiver);
+
+        let receiver = open_device(&test, "receiver");
+        let report = sync(&receiver, &doc);
+        assert_conflict_at_destination(&receiver, &report, "Receiver revised the text before moving", "Sender revised the text after moving");
+        assert!(report.downloaded.contains(&format!("{DESTINATION_PAGE}/{ATTACHMENT}")));
+        assert!(sync(&receiver, &doc).conflicts.is_empty());
+        assert!(sync(&sender, &doc).conflicts.is_empty());
+        let fresh = open_device(&test, "fresh");
+        assert!(sync(&fresh, &doc).conflicts.is_empty());
+        for device in [&sender, &receiver, &fresh] {
+            assert_no_source(device);
+            let attachment = device.root().join(DESTINATION_PAGE).join(ATTACHMENT);
+            assert_eq!(fs::read(&attachment).expect("latest attachment revision"), b"new remote attachment revision");
+        }
+    }
+}
+
+#[test]
+fn a_conflict_installed_before_a_failed_checkpoint_is_reused_on_retry() {
+    let test = TempDir::new("drive-conflict-checkpoint-failed");
+    let format = PageFormat::Html;
+    let (sender, receiver, doc) = prepare_devices(&test, format);
+    save_edit(&sender.root().join(SOURCE_PAGE), format, "Remote revision");
+    sync(&sender, &doc);
+    let local = receiver.root().join(SOURCE_PAGE);
+    save_edit(&local, format, "Local revision");
+
+    let staged = stage(&receiver, &doc);
+    let checkpoint = staged.manifest_path.clone();
+    let backup = test.path().join("previous-checkpoint.json");
+    fs::rename(&checkpoint, &backup).expect("keep previous checkpoint");
+    fs::create_dir(&checkpoint).expect("block the checkpoint write");
+    assert!(apply_staged_sync(staged, &receiver.settings).is_err());
+    let notebook = receiver.root().join("source");
+    let [conflict] = crate::conflicts::list(&notebook).expect("find saved conflict").try_into().expect("exactly one copy");
+    // An earlier timestamp must also be recognized on retry.
+    let earlier = notebook.join("notes/plan/index.conflict-1.html");
+    fs::rename(&conflict.path, &earlier).expect("age the preserved conflict");
+    fs::remove_dir(&checkpoint).expect("unblock the checkpoint");
+    fs::rename(backup, &checkpoint).expect("restore prior checkpoint");
+    drop(receiver);
+
+    let receiver = open_device(&test, "receiver");
+    let report = sync(&receiver, &doc);
+    assert_eq!(report.conflicts, ["source/notes/plan/index.conflict-1.html"]);
+    let [retained] = crate::conflicts::list(&notebook).expect("still one conflict").try_into().expect("exactly one copy");
+    assert_eq!(retained.path, earlier);
+    assert!(fs::read_to_string(earlier).expect("remote conflict kept").contains("Remote revision"));
+    assert!(page::load_page(&local).expect("local page kept").body.contains("Local revision"));
+    assert!(sync(&receiver, &doc).conflicts.is_empty());
+}
+
+#[test]
 fn a_new_destination_created_after_staging_prevents_the_rename() {
     let test = TempDir::new("drive-move-occupied");
     let (mut sender, receiver, doc) = prepare_devices(&test, PageFormat::Html);
