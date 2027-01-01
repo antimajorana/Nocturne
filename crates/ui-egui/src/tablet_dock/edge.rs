@@ -4,6 +4,7 @@ use crate::tablet_nibs::paint_case_nib;
 use egui::Align2;
 
 pub(super) const LAUNCHER: f32 = 64.0;
+pub(super) const LAUNCHER_ID: &str = "studio-pencil-minimized";
 
 /// Where the tool bar is pinned for an edge: the point, and which point of the bar goes there.
 pub(super) fn dock_anchor(view: Rect, dock: ToolbarDock, clearance: f32) -> (Align2, Pos2) {
@@ -80,33 +81,55 @@ fn drag_destination(grip: &egui::Response, view: Rect, t: &Tokens) -> Option<Too
 
 pub(super) fn launcher(ctx: &Context, pane: Rect, rect: Rect, dock: ToolbarDock, can_expand: bool, view: &View<'_>, t: &Tokens) -> Option<Act> {
     let mut action = None;
-    floating::surface(ctx, "studio-pencil-minimized", rect, 32, false, t, |ui| {
-        let label = crate::tl_id!("ui.pencils.open");
-        let response = ui.interact(rect, ui.id().with("open"), Sense::click_and_drag());
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, can_expand, label));
-        if response.hovered() || response.has_focus() || response.is_pointer_button_down_on() {
-            let face = rect.shrink(1.0);
-            ui.painter().rect_filled(face, 31, if response.is_pointer_button_down_on() { t.row_selected } else { t.row_hover });
-            if response.has_focus() {
-                ui.painter().rect_stroke(face, 31, Stroke::new(2.0, t.accent), StrokeKind::Inside);
-            }
-        }
-        let size = if dock.is_vertical() { vec2(42.0, 15.0) } else { vec2(15.0, 42.0) };
-        paint_case_nib(ui.painter(), Rect::from_center_size(rect.center(), size), dock, view.in_hand(), t);
-        if let Some(edge) = drag_destination(&response, pane, t) {
-            action = Some(Act::ToolbarDock(edge));
-        } else if response.long_touched() {
-            action = Some(Act::PencilWheel);
-        } else if can_expand && response.clicked() {
-            action = Some(Act::ToggleTabletTools);
-        }
-        response.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text(label);
+    floating::surface(ctx, LAUNCHER_ID, rect, 32, false, t, |ui| {
+        action = launcher_control(ui, ui.id().with("open"), pane, rect, dock, can_expand, view, t);
     });
     action
 }
 
+#[allow(clippy::too_many_arguments)]
+pub(super) fn launcher_control(
+    ui: &mut Ui,
+    id: Id,
+    pane: Rect,
+    rect: Rect,
+    dock: ToolbarDock,
+    can_expand: bool,
+    view: &View<'_>,
+    t: &Tokens,
+) -> Option<Act> {
+    let label = crate::tl_id!("ui.pencils.open");
+    let response = ui.interact(rect, id, Sense::click_and_drag());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, can_expand, label));
+    if response.hovered() || response.has_focus() || response.is_pointer_button_down_on() {
+        let face = rect.shrink(1.0);
+        ui.painter().rect_filled(face, 31, if response.is_pointer_button_down_on() { t.row_selected } else { t.row_hover });
+        if response.has_focus() {
+            ui.painter().rect_stroke(face, 31, Stroke::new(2.0, t.accent), StrokeKind::Inside);
+        }
+    }
+    let size = if dock.is_vertical() { vec2(42.0, 15.0) } else { vec2(15.0, 42.0) };
+    paint_case_nib(ui.painter(), Rect::from_center_size(rect.center(), size), dock, view.in_hand(), t);
+    let action = if let Some(edge) = drag_destination(&response, pane, t) {
+        Some(Act::ToolbarDock(edge))
+    } else if response.long_touched() {
+        Some(Act::PencilWheel)
+    } else if can_expand && response.clicked() {
+        Some(Act::ToggleTabletTools)
+    } else {
+        None
+    };
+    response.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text(label);
+    action
+}
+
 pub(super) fn close_button(ui: &mut Ui, dock: ToolbarDock, t: &Tokens) -> bool {
-    let (rect, response) = ui.allocate_exact_size(vec2(STUDIO_TARGET, STUDIO_TARGET), Sense::click());
+    let (id, rect) = ui.allocate_space(vec2(STUDIO_TARGET, STUDIO_TARGET));
+    close_at(ui, id, rect, dock, t)
+}
+
+pub(super) fn close_at(ui: &mut Ui, id: Id, rect: Rect, dock: ToolbarDock, t: &Tokens) -> bool {
+    let response = ui.interact(rect, id, Sense::click());
     let label = crate::tl_id!("ui.pencils.close");
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
     paint_studio_btn_chrome(ui, rect, &response, false, true, t);

@@ -227,6 +227,20 @@ pub fn paint_upright_nib(painter: &Painter, visual_rect: Rect, dock: ToolbarDock
     }
 }
 
+/// The pen slides toward the page out of the sleeve or tray, keeping its shape throughout.
+pub(crate) fn case_nib_pose(slot: Rect, tray: bool, left_handed: bool, lift: f32) -> (Rect, ToolbarDock) {
+    if tray {
+        let base = pos2(slot.center().x, slot.bottom() + 4.0 - 6.0 * lift);
+        (Rect::from_center_size(base - vec2(0.0, 18.0), vec2(15.0, 36.0)), ToolbarDock::Bottom)
+    } else if left_handed {
+        let base = pos2(slot.left() - 12.0 + 10.0 * lift, slot.center().y);
+        (Rect::from_center_size(base + vec2(39.0, 0.0), vec2(78.0, 20.0)), ToolbarDock::Left)
+    } else {
+        let base = pos2(slot.right() + 12.0 - 10.0 * lift, slot.center().y);
+        (Rect::from_center_size(base - vec2(39.0, 0.0), vec2(78.0, 20.0)), ToolbarDock::Right)
+    }
+}
+
 /// Renders the short length of a ceramic pen visible in the floating pencil case.
 /// The same artwork fits upright in the launcher and extends horizontally from the case sleeve.
 pub(crate) fn paint_case_nib(painter: &Painter, rect: Rect, dock: ToolbarDock, nib: Nib, t: &Tokens) {

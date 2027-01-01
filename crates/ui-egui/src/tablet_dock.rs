@@ -10,6 +10,7 @@ use nocturne_engine::{DockTool, ToolbarDock};
 
 mod edge;
 mod floating;
+mod floating_layout;
 mod folio;
 pub use edge::nearest_dock;
 use edge::{dock_anchor, dock_grip};

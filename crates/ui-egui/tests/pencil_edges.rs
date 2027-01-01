@@ -36,10 +36,19 @@ fn make_page(tmp: &TempDir) -> PathBuf {
 }
 
 fn launch(tmp: &TempDir, page: &Path, size: Vec2) -> Studio {
+    launch_with_step(tmp, page, size, None)
+}
+
+fn launch_with_step(tmp: &TempDir, page: &Path, size: Vec2, step_dt: Option<f32>) -> Studio {
     let mut app = NocturneApp::new(session(tmp));
     app.open_path(&page.to_string_lossy());
-    let mut h = Harness::builder().with_size(size).with_accessibility_check(false).build_ui_state(|ui, app: &mut NocturneApp| app.show(ui), app);
+    let builder = Harness::builder().with_size(size).with_accessibility_check(false);
+    let builder = if let Some(step_dt) = step_dt { builder.with_step_dt(step_dt) } else { builder };
+    let mut h = builder.build_ui_state(|ui, app: &mut NocturneApp| app.show(ui), app);
     h.ctx.set_os(OperatingSystem::IOS);
+    if step_dt.is_some() {
+        h.ctx.all_styles_mut(|style| style.animation_time = egui::Style::default().animation_time);
+    }
     h.run_steps(4);
     assert!(h.state().is_tablet_studio(&h.ctx));
     h
@@ -234,4 +243,59 @@ fn choosing_floating_in_tool_settings_clears_legacy_edges_and_survives_relaunch(
     assert!(!h.state().session().has_docked_tools());
     assert!(h.state().session().studio_options().left_handed);
     assert!(h.query_by_label("More drawing tools").is_some(), "the expanded floating case survives restart");
+}
+
+#[test]
+fn a_short_floating_tray_keeps_tools_reachable_and_shields_ink() {
+    let tmp = TempDir::new("pencil-compact-floating");
+    let page = make_page(&tmp);
+    let mut h = launch_with_step(&tmp, &page, vec2(760.0, 280.0), Some(1.0 / 60.0));
+    h.state_mut().set_finger_drawing(true);
+    h.state_mut().ribbon_act_for_test(ribbon::Act::InkPen(0));
+    h.run_steps(4);
+    tap(&mut h, OPEN);
+    h.run_steps(12);
+    let case = h.ctx.memory(|m| m.area_rect(egui::Id::unique("studio-apple-pencil-pill"))).expect("floating tray");
+    assert!(canvas(&h).contains_rect(case));
+    assert!(case.width() > case.height() * 2.0, "short wide canvas uses a tray, got {case:?}");
+    for label in ["Eraser", "Lasso\nSelect", "More drawing tools", CLOSE, MOVE] {
+        let control = h.get_by_label(label).rect();
+        assert!(control.width() >= 44.0 && control.height() >= 44.0, "{label} stays touch-sized in {control:?}");
+        assert!(case.expand(0.5).contains_rect(control), "{label} stays inside the tray");
+    }
+    let first = format!("Pen 1, {}", h.state().pen_rack()[0].colour.hex());
+    let second = format!("Pen 2, {}", h.state().pen_rack()[1].colour.hex());
+    let first_slot = h.get_by_label(&first).rect();
+    let second_slot = h.get_by_label(&second).rect();
+    tap(&mut h, &second);
+    assert_eq!(h.get_by_label(&first).rect(), first_slot, "switching pens leaves the neighboring target in place");
+    assert_eq!(h.get_by_label(&second).rect(), second_slot, "switching pens leaves the selected target in place");
+    assert!(h.query_by_label("More Colours").is_none());
+    tap(&mut h, &second);
+    let popup = h.ctx.memory(|m| m.area_rect(egui::Id::unique("studio-floating-pencils-popover"))).expect("active pen options");
+    assert!(canvas(&h).contains_rect(popup));
+    assert!(!case.intersects(popup), "options {popup:?} keep the tray {case:?} available");
+    drag(&mut h, popup.center() - vec2(10.0, 5.0), popup.center() + vec2(10.0, 5.0));
+    assert_eq!(h.state().ink_stroke_count(), 0, "a drag inside the options never reaches the page");
+    tap(&mut h, CLOSE);
+    let launcher = h.get_by_label(OPEN).rect();
+    let folding = h.ctx.memory(|m| m.area_rect(egui::Id::unique("studio-pencil-minimized"))).expect("folding surface");
+    assert!(folding.width() > launcher.width(), "the case is still folding at {folding:?}");
+    let wing = pos2(folding.left() + 16.0, folding.center().y);
+    assert!(!launcher.contains(wing));
+    drag(&mut h, wing, wing + vec2(8.0, -8.0));
+    assert_eq!(h.state().ink_stroke_count(), 0, "the visible fold surface shields ink until the gesture lifts");
+    assert!(h.query_by_label(CLOSE).is_none());
+    let at = canvas(&h).left_center() + vec2(38.0, 0.0);
+    drag(&mut h, at, at + vec2(42.0, 4.0));
+    assert_eq!(h.state().ink_stroke_count(), 1, "uncovered paper still accepts ink");
+
+    let toggle = h.get_by_label(OPEN).rect().center();
+    for _ in 0..2 {
+        touch(&mut h, TouchPhase::Start, toggle);
+        touch(&mut h, TouchPhase::End, toggle);
+    }
+    h.run_steps(12);
+    assert!(h.query_by_label(OPEN).is_some(), "a second immediate tap reverses the opening case");
+    assert_eq!(h.state().ink_stroke_count(), 1, "neither toggle creates ink");
 }
