@@ -2488,6 +2488,9 @@ impl NocturneApp {
                 |pressed| egui::Event::Key { key: Key::Escape, physical_key: Some(Key::Escape), pressed, repeat: false, modifiers: Modifiers::NONE };
             frames.push_back(vec![key(true), key(false)]);
         };
+        if self.back_from_settings_section() {
+            return true;
+        }
         if let Some(dialog) = &self.dialog {
             // Not every dialog reads Escape (a name box keeps it, for one), so Back cancels the
             // dialog itself. The wizard reads Escape as its own Back button.
@@ -5783,11 +5786,8 @@ impl NocturneApp {
                     });
                 });
                 if let Some(text) = query.as_ref() {
-                    let editable = self.editor.as_ref().is_some_and(|editor| editor.writable) && !source;
                     egui::ScrollArea::vertical().id_salt("folio-command-results").max_height(ui.available_height()).show(ui, |ui| {
-                        if let Some(action) =
-                            folio_commands::catalogue(ui, text, self.editor.is_some(), editable, source, self.minimap_visible_now(), &tokens)
-                        {
+                        if let Some(action) = folio_commands::catalogue(ui, text, self) {
                             acts.push(action);
                             close = true;
                         }

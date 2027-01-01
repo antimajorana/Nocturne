@@ -1056,6 +1056,11 @@ fn page_menu_keeps_everyday_actions_in_view_and_separates_layout_controls() {
         }
         assert!(h.query_by_label("Canvas layout").is_none());
         click_label(&mut h, "View");
+        for label in ["File", "Settings", "Cloud Sync…", "All commands"] {
+            let rect = h.get_by_label(label).rect();
+            assert!(h.ctx.content_rect().contains_rect(rect), "{os:?}: {label} offscreen {rect:?}");
+            assert!(rect.width() >= 43.9 && rect.height() >= 43.9, "{os:?}: {label} too small {rect:?}");
+        }
         assert!(h.query_by_label("Move page").is_none());
         for label in ["Canvas layout", "Theme", "Tool settings"] {
             assert!(h.query_by_label(label).is_none(), "{label} has one home in the menu");
@@ -1074,6 +1079,39 @@ fn page_menu_keeps_everyday_actions_in_view_and_separates_layout_controls() {
         assert!(h.query_by_label("Recent pages").is_none());
         assert!(h.state().ink_bounds().is_none());
     }
+}
+
+#[test]
+fn compact_menu_keeps_the_footer_usable_and_omits_empty_source_tabs() {
+    let (_tmp, _, app, _) = make_ipad_app("folio-menu-source");
+    let mut h = harness(app);
+    h.set_size(vec2(344., 440.));
+    h.run();
+    click_label(&mut h, "More...");
+    let mut previous: Option<egui::Rect> = None;
+    for label in ["File", "Cloud Sync…", "Settings", "All commands"] {
+        let rect = h.get_by_label(label).rect();
+        assert!(h.ctx.content_rect().contains_rect(rect), "{label} offscreen {rect:?}");
+        assert!(rect.width() >= 44. && rect.height() >= 44.);
+        if let Some(before) = previous {
+            assert!(before.right() <= rect.left() + 0.1);
+        }
+        previous = Some(rect);
+    }
+    click_label(&mut h, "Settings");
+    assert!(h.query_by_label("Search settings").is_some());
+    h.key_press(egui::Key::Escape);
+    h.run();
+    h.set_size(vec2(1024., 768.));
+    h.state_mut().ribbon_act_for_test(ribbon::Act::ToggleSource);
+    h.run();
+    click_label(&mut h, "More...");
+    assert!(h.query_by_label("View").is_none());
+    assert!(h.query_by_label("Page colour and template").is_none());
+    assert!(h.query_by_label("Recent pages").is_some());
+    click_label(&mut h, "Hide the page source");
+    click_label(&mut h, "More...");
+    assert!(h.query_by_label("View").is_some());
 }
 
 #[test]

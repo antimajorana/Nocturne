@@ -18,11 +18,12 @@ enum Panel {
 pub(super) fn popup(ui: &Ui, more: &egui::Response, left: f32, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, t: &Tokens) {
     let key = more.id.with("page-menu-panel");
     let mut panel = ui.ctx().data(|d| d.get_temp::<Panel>(key)).unwrap_or_default();
-    if more.clicked() {
+    let canvas = input.view.has_page && !input.show_source;
+    if more.clicked() || (!canvas && panel == Panel::View) {
         panel = Panel::Page;
     }
     let screen = ui.ctx().content_rect();
-    let width = (screen.width() - 48.0).clamp(150.0, 300.0);
+    let width = (screen.width() - 48.0).clamp(150.0, 336.0);
     let above = more.rect.center().y > screen.center().y;
     let height = ((if above { more.rect.top() - screen.top() } else { screen.bottom() - more.rect.bottom() }) - 42.0).max(88.0);
     let frame = egui::Frame::NONE
@@ -49,16 +50,19 @@ pub(super) fn popup(ui: &Ui, more: &egui::Response, left: f32, input: &StudioTop
             ui.spacing_mut().interact_size.y = STUDIO_TARGET;
             let previous = panel;
             let root = matches!(previous, Panel::Page | Panel::View);
-            let fixed = height >= 4.0 * STUDIO_TARGET;
+            let header = canvas || !root;
+            let footer = root.then(|| Shortcuts::new(ui, input, t));
+            let reserved = footer.as_ref().map_or(0.0, Shortcuts::height);
+            // On short screens keep at least two rows usable, even when translations wrap.
+            let fixed = height >= 3.25 * STUDIO_TARGET + reserved;
             let start = ui.cursor().top();
-            if fixed {
+            if fixed && header {
                 section_header(ui, &mut panel, t);
             }
-            let footer = fixed && root;
-            let list_height = height - (ui.cursor().top() - start) - if footer { STUDIO_TARGET + 10.0 } else { 0.0 };
+            let list_height = height - (ui.cursor().top() - start) - if fixed { reserved } else { 0.0 };
             egui::ScrollArea::vertical().id_salt(("canvas-menu", previous as u8)).max_height(list_height).show(ui, |ui| {
                 ui.set_width(width);
-                if !fixed {
+                if !fixed && header {
                     section_header(ui, &mut panel, t);
                 }
                 match previous {
@@ -70,12 +74,12 @@ pub(super) fn popup(ui: &Ui, more: &egui::Response, left: f32, input: &StudioTop
                     Panel::Page => page(ui, input, out, &mut panel, t),
                     Panel::View => view(ui, input, out, t),
                 }
-                if !fixed && root {
-                    menu_footer(ui, out, t);
+                if let Some(strip) = footer.as_ref().filter(|_| !fixed) {
+                    strip.show(ui, out, t);
                 }
             });
-            if footer {
-                menu_footer(ui, out, t);
+            if let Some(strip) = footer.filter(|_| fixed) {
+                strip.show(ui, out, t);
             }
             if previous != panel {
                 ui.ctx().request_repaint();
@@ -147,7 +151,10 @@ fn page(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, pane
     if !input.view.has_page || input.show_source {
         library_choice(ui, input, out, t);
     }
-    if !history_in_header(ui.ctx(), ui.ctx().content_rect()) || input.show_source {
+    if input.view.has_page
+        && (input.view.can_undo || input.view.can_redo || input.view.can_ink_redo)
+        && (!history_in_header(ui.ctx(), ui.ctx().content_rect()) || input.show_source)
+    {
         ui.horizontal(|ui| {
             let width = ui.available_width() / 2.0;
             for (enabled, label, act) in [
@@ -187,11 +194,21 @@ fn page(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, pane
                 out.bookmarks = true;
                 ui.close();
             }
-            if row(ui, Icon::Study, crate::tl_id!("ui.paper.study_mode"), t) {
+            let study = crate::tl_id!("ui.paper.study_mode");
+            let focus = crate::tl_id!("ui.folio_focus");
+            let wide = [study, focus].iter().all(|label| {
+                ui.painter().layout_no_wrap((*label).into(), egui::FontId::proportional(16.0), t.text).size().x + 50.0 <= ui.available_width() / 2.0
+            });
+            let (study, focus) = if wide {
+                ui.columns(2, |cols| (row(&mut cols[0], Icon::Study, study, t), row(&mut cols[1], Icon::FullPage, focus, t)))
+            } else {
+                (row(ui, Icon::Study, study, t), row(ui, Icon::FullPage, focus, t))
+            };
+            if study {
                 out.acts.push(Act::Study);
                 ui.close();
             }
-            if row(ui, Icon::FullPage, crate::tl_id!("ui.folio_focus"), t) {
+            if focus {
                 out.focus = true;
                 ui.close();
             }
@@ -204,36 +221,6 @@ fn page(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, pane
         out.acts.push(Act::RecycleBin);
         ui.close();
     }
-    ui.separator();
-    let sync = if input.sync_busy {
-        crate::tl_id!("ui.syncing_short")
-    } else if input.sync_configured {
-        crate::tl_id!("ui.sync_short")
-    } else {
-        crate::tl_id!("ui.kdrive_sync_open_btn")
-    };
-    ui.horizontal(|ui| {
-        let width = ui.available_width() / 3.0;
-        for (icon, label, act) in [
-            (Icon::Folder, crate::tl_id!("ui.file"), Act::File),
-            (Icon::Cloud, sync, Act::OpenCloudSync),
-            (Icon::Settings, crate::tl_id!("ui.settings"), Act::Options),
-        ] {
-            let text = ui.painter().layout(label.into(), egui::FontId::proportional(14.0), t.text, width - 6.0);
-            let (rect, r) = ui.allocate_exact_size(vec2(width, text.size().y + 40.0), Sense::click());
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
-            if r.gained_focus() {
-                r.scroll_to_me(None);
-            }
-            paint_studio_btn_chrome(ui, rect, &r, false, true, t);
-            icons::paint(ui.painter(), Rect::from_center_size(rect.center_top() + vec2(0.0, 18.0), vec2(24.0, 24.0)), icon, t.text);
-            ui.painter().galley(rect.center_top() + vec2(-text.size().x * 0.5, 33.0), text, t.text);
-            if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                out.acts.push(act);
-                ui.close();
-            }
-        }
-    });
 }
 
 fn safety(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, t: &Tokens) {
@@ -297,13 +284,6 @@ fn view(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBarOut, t: &
             out.acts.push(Act::ToggleSource);
             ui.close();
         }
-        ui.separator();
-        if crate::tool_settings::switch(ui, crate::tl_id!("ui.minimize_drawing_tools"), input.view.tablet_tools_minimized, t).clicked() {
-            out.acts.push(Act::ToggleTabletTools);
-            ui.close();
-        }
-    }
-    if input.view.has_page && !input.show_source {
         library_choice(ui, input, out, t);
     }
 }
@@ -319,11 +299,103 @@ fn library_choice(ui: &mut Ui, input: &StudioTopBarIn<'_>, out: &mut StudioTopBa
     }
 }
 
-fn menu_footer(ui: &mut Ui, out: &mut StudioTopBarOut, t: &Tokens) {
-    ui.separator();
-    if row(ui, Icon::Bars, crate::tl_id!("ui.all_commands"), t) {
-        out.acts.push(Act::Tab("Home".into()));
-        ui.close();
+/// Keep the same destinations under the thumb on both Page and View. Measure
+/// once so long translations can reflow and never overlap the scroll area.
+struct Shortcut {
+    icon: Icon,
+    label: &'static str,
+    act: Act,
+    text: std::sync::Arc<egui::Galley>,
+    width: f32,
+}
+
+struct Shortcuts {
+    items: Vec<Shortcut>,
+    columns: usize,
+    row_height: f32,
+}
+
+impl Shortcuts {
+    fn new(ui: &Ui, input: &StudioTopBarIn<'_>, t: &Tokens) -> Self {
+        let sync = if input.sync_busy {
+            crate::tl_id!("ui.syncing_short")
+        } else if input.sync_configured {
+            crate::tl_id!("ui.sync_short")
+        } else {
+            crate::tl_id!("ui.kdrive_sync_open_btn")
+        };
+
+        let mut actions = vec![
+            (Icon::Folder, crate::tl_id!("ui.file"), Act::File),
+            (Icon::Cloud, sync, Act::OpenCloudSync),
+            (Icon::Settings, crate::tl_id!("ui.settings"), Act::Options),
+        ];
+        if !input.commands {
+            actions.push((Icon::Bars, crate::tl_id!("ui.all_commands"), Act::Tab("Home".into())));
+        }
+        let font = egui::FontId::proportional(13.5);
+        let desired: Vec<_> = actions
+            .iter()
+            .map(|(_, label, _)| {
+                let text = ui.painter().layout_no_wrap((*label).into(), font.clone(), t.text);
+                (text.size().x + 10.).max(STUDIO_TARGET)
+            })
+            .collect();
+        let spare = ui.available_width() - desired.iter().sum::<f32>();
+        let mut columns = actions.len();
+        loop {
+            let width = ui.available_width() / columns as f32;
+            let mut row_height = 54.0_f32;
+            let items = actions
+                .iter()
+                .zip(&desired)
+                .enumerate()
+                .map(|(i, ((icon, label, act), want))| {
+                    let w = if spare >= 0. {
+                        want + spare / columns as f32
+                    } else if i + 1 == actions.len() && i % columns == 0 {
+                        ui.available_width()
+                    } else {
+                        width
+                    };
+                    let mut job = egui::text::LayoutJob::simple((*label).into(), font.clone(), t.text, w - 6.);
+                    job.halign = egui::Align::Center;
+                    let text = ui.painter().layout_job(job);
+                    row_height = row_height.max(37.0 + text.size().y);
+                    Shortcut { icon: *icon, label, act: act.clone(), text, width: w }
+                })
+                .collect();
+            if columns <= 2 || spare >= 0. || (width >= 65. && row_height <= 73.) {
+                return Self { items, columns, row_height };
+            }
+            columns = 2;
+        }
+    }
+
+    fn height(&self) -> f32 {
+        10.0 + self.items.len().div_ceil(self.columns) as f32 * self.row_height
+    }
+
+    fn show(&self, ui: &mut Ui, out: &mut StudioTopBarOut, t: &Tokens) {
+        ui.separator();
+        for row in self.items.chunks(self.columns) {
+            ui.horizontal(|ui| {
+                for Shortcut { icon, label, act, text, width } in row {
+                    let (rect, r) = ui.allocate_exact_size(vec2(*width, self.row_height), Sense::click());
+                    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, *label));
+                    if r.gained_focus() {
+                        r.scroll_to_me(None);
+                    }
+                    paint_studio_btn_chrome(ui, rect, &r, false, true, t);
+                    icons::paint(ui.painter(), Rect::from_center_size(rect.center_top() + vec2(0., 17.), vec2(22., 22.)), *icon, t.text);
+                    ui.painter().galley(rect.center_top() + vec2(0., 31.), text.clone(), t.text);
+                    if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                        out.acts.push(act.clone());
+                        ui.close();
+                    }
+                }
+            });
+        }
     }
 }
 

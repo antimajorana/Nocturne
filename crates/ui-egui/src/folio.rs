@@ -221,6 +221,7 @@ enum Section {
     Quick,
     Paper,
     Reading,
+    Interface,
 }
 
 impl Section {
@@ -230,6 +231,7 @@ impl Section {
             Self::Quick => tl_id!("ui.folio.quick_actions"),
             Self::Paper => tl_id!("ui.folio.paper"),
             Self::Reading => tl_id!("ui.folio.reading"),
+            Self::Interface => tl_id!("ui.folio.general_settings"),
         }
     }
 
@@ -257,27 +259,38 @@ impl Section {
 enum Destination {
     Section(Section),
     Action(ribbon::Act),
-    General,
 }
 
 fn settings_index(ui: &mut Ui, query: &mut String, page: bool, t: &crate::theme::Tokens) -> Option<Destination> {
     use crate::{icons::Icon, tablet_chrome::button_row};
-    use Destination::{Action, General};
+    use Destination::Action;
     ui.spacing_mut().interact_size.y = crate::tablet_chrome::STUDIO_TARGET;
     ui.spacing_mut().item_spacing = egui::vec2(4., 0.);
-    ui.horizontal(|ui| {
-        let has_query = !query.is_empty();
-        let w = ui.available_width() - if has_query { 48. } else { 0. };
-        let edit = ui.add_sized(
-            [w.max(44.), 44.],
-            egui::TextEdit::singleline(query).hint_text(tl_id!("ui.folio.search_settings")).vertical_align(egui::Align::Center),
-        );
-        ui.ctx().accesskit_node_builder(edit.id, |node| node.set_label(tl_id!("ui.folio.search_settings")));
-        if has_query && crate::modal::dismiss_button(ui, tl_id!("ui.library_clear_search"), t).clicked() {
-            query.clear();
-            edit.request_focus();
-        }
+    let search = egui::Frame::NONE.fill(t.faint).corner_radius(t.radius(13)).inner_margin(egui::Margin::symmetric(6, 0)).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            let (icon, _) = ui.allocate_exact_size(egui::vec2(28., 44.), egui::Sense::hover());
+            crate::icons::paint(ui.painter(), egui::Rect::from_center_size(icon.center(), egui::vec2(22., 22.)), Icon::Search, t.muted);
+            let has_query = !query.is_empty();
+            let w = ui.available_width() - if has_query { 48. } else { 0. };
+            let edit = ui.add_sized(
+                [w.max(44.), 44.],
+                egui::TextEdit::singleline(query)
+                    .frame(egui::Frame::NONE)
+                    .hint_text(tl_id!("ui.folio.search_settings"))
+                    .vertical_align(egui::Align::Center),
+            );
+            ui.ctx().accesskit_node_builder(edit.id, |node| node.set_label(tl_id!("ui.folio.search_settings")));
+            if has_query && crate::modal::dismiss_button(ui, tl_id!("ui.library_clear_search"), t).clicked() {
+                query.clear();
+                edit.request_focus();
+            }
+            edit.has_focus()
+        })
+        .inner
     });
+    if search.inner {
+        ui.painter().rect_stroke(search.response.rect, t.radius(13), egui::Stroke::new(2., t.accent_text), egui::StrokeKind::Inside);
+    }
     ui.add_space(8.);
     let mut matched = false;
     let mut destination = None;
@@ -303,11 +316,14 @@ fn settings_index(ui: &mut Ui, query: &mut String, page: bool, t: &crate::theme:
         Destination::Section(Section::Layout),
     );
     let mut options = FolioOptions::default();
-    for (section, icon) in [(Section::Quick, Icon::Bars), (Section::Reading, Icon::Study)] {
-        let keywords: Vec<_> = section.switches(&mut options).into_iter().map(|(label, _)| label).collect();
-        row(ui, icon, section.title(), &keywords, Destination::Section(section));
+    let mut keywords = |section: Section| section.switches(&mut options).into_iter().map(|(label, _)| label).collect::<Vec<_>>();
+    row(ui, Icon::Study, Section::Reading.title(), &keywords(Section::Reading), Destination::Section(Section::Reading));
+    // Keep a short index. A specific search opens just the matching controls,
+    // including the groups that would otherwise be below the fold on a phone.
+    if !query.trim().is_empty() {
+        row(ui, Icon::Bars, Section::Quick.title(), &keywords(Section::Quick), Destination::Section(Section::Quick));
+        row(ui, Icon::Page, Section::Paper.title(), &paper_options().map(|(_, label)| label), Destination::Section(Section::Paper));
     }
-    row(ui, Icon::Page, Section::Paper.title(), &paper_options().map(|(_, label)| label), Destination::Section(Section::Paper));
     if page {
         row(
             ui,
@@ -325,7 +341,7 @@ fn settings_index(ui: &mut Ui, query: &mut String, page: bool, t: &crate::theme:
             Action(ribbon::Act::ToggleToolSettings),
         );
     }
-    if query.is_empty() {
+    if query.trim().is_empty() {
         crate::modal::hairline(ui, t);
     } else {
         row(ui, Icon::Safety, tl_id!("ui.folio.notebook_safety"), &[tl_id!("ui.folio.backup")], Action(ribbon::Act::Recovery));
@@ -334,9 +350,9 @@ fn settings_index(ui: &mut Ui, query: &mut String, page: bool, t: &crate::theme:
     row(
         ui,
         Icon::Settings,
-        tl_id!("ui.folio.general_settings"),
-        &[tl_id!("ui.folio.language"), tl_id!("ui.interface_size"), tl_id!("ui.default_format")],
-        General,
+        Section::Interface.title(),
+        &[tl_id!("ui.folio.language"), tl_id!("ui.interface_language"), tl_id!("ui.interface_size"), tl_id!("ui.file_options")],
+        Destination::Section(Section::Interface),
     );
     row(ui, Icon::Help, tl_id!("ui.beta.help"), &[], Action(ribbon::Act::BetaHelp));
     if !matched {
@@ -388,7 +404,60 @@ fn layout_controls(ui: &mut Ui, draft: &mut FolioOptions, profile: &mut Workspac
     }
 }
 
+fn group_heading(ui: &mut Ui, section: Section, t: &crate::theme::Tokens) {
+    ui.add_space(6.);
+    crate::modal::hairline(ui, t);
+    ui.add_space(6.);
+    ui.label(egui::RichText::new(section.title()).color(t.strong).strong().size(14.5));
+}
+
 impl NocturneApp {
+    pub(super) fn back_from_settings_section(&mut self) -> bool {
+        if let Some(Dialog::CanvasSettings(draft)) = &mut self.dialog
+            && self.folio.section.take().is_some()
+        {
+            *draft = self.folio.options;
+            return true;
+        }
+        false
+    }
+
+    fn interface_settings(&mut self, ctx: &Context) -> bool {
+        use crate::backstage;
+        let t = self.tokens;
+        let mut actions = Vec::new();
+        let response =
+            Modal::new("canvas-interface", Section::Interface.title()).closable(false).width(420.).max_height_fraction(0.94).show_with_footer(
+                ctx,
+                &t,
+                |ui| {
+                    ctx.memory_mut(|m| m.set_modal_layer(ui.layer_id()));
+                    ui.spacing_mut().interact_size.y = crate::tablet_chrome::STUDIO_TARGET;
+                    backstage::interface_options(ui, &self.ui_language, &crate::i18n::available_languages(), self.ui_scale, &t, &mut actions);
+                    ui.add_space(6.);
+                    crate::modal::hairline(ui, &t);
+                    crate::tablet_chrome::button_row(ui, crate::icons::Icon::Folder, tl_id!("ui.file_options"), &t, true)
+                },
+                |ui| touch_button(ui, tl_id!("ui.back"), ButtonKind::Secondary, true, &t).clicked(),
+            );
+        for action in actions {
+            match action {
+                backstage::Act::SetUiLanguage(language) => self.set_ui_language(language),
+                backstage::Act::SetUiScale(percent) => self.set_ui_scale(percent),
+                _ => {}
+            }
+        }
+        let (file, back) = response.inner;
+        if file {
+            self.backstage = Some("Options");
+            return false;
+        }
+        if back || response.closed || response.backdrop_clicked {
+            self.folio.section = None;
+        }
+        true
+    }
+
     pub(super) fn open_canvas_settings(&mut self) {
         self.folio.section = None;
         self.folio.query.clear();
@@ -416,12 +485,11 @@ impl NocturneApp {
                     self.ribbon_act(action);
                     false
                 }
-                Some(Destination::General) => {
-                    self.backstage = Some("Options");
-                    false
-                }
             };
         };
+        if section == Section::Interface {
+            return self.interface_settings(ctx);
+        }
         let mut profile = self.folio.profile.unwrap_or_else(|| layout(ctx));
         let studio = self.session.studio_options();
         let base_dock = self.session.has_docked_tools().then_some(studio.toolbar_dock);
@@ -437,23 +505,42 @@ impl NocturneApp {
                         preview(ui, draft.resolved(profile), dock, studio.left_handed, &t);
                         ui.add_space(8.);
                     }
-                    match section {
-                        Section::Layout => layout_controls(ui, draft, &mut profile, &t),
-                        Section::Paper => {
-                            ui.horizontal_wrapped(|ui| {
-                                for (value, label) in paper_options() {
-                                    if crate::tool_settings::choice(ui, label, draft.paper == value, &t) {
-                                        draft.paper = value;
+                    if section == Section::Layout {
+                        layout_controls(ui, draft, &mut profile, &t);
+                    }
+                    if matches!(section, Section::Layout | Section::Quick) {
+                        if section == Section::Layout {
+                            group_heading(ui, Section::Quick, &t);
+                        }
+                        let columns = if ui.available_width() >= 360. { 2 } else { 1 };
+                        for row in Section::Quick.switches(draft).chunks_mut(columns) {
+                            ui.columns(columns, |cols| {
+                                for (col, (label, field)) in cols.iter_mut().zip(row) {
+                                    if crate::tool_settings::switch(col, label, **field, &t).clicked() {
+                                        **field = !**field;
                                     }
                                 }
                             });
                         }
-                        Section::Quick | Section::Reading => {
+                    } else {
+                        if section == Section::Reading {
                             for (label, field) in section.switches(draft) {
                                 if crate::tool_settings::switch(ui, label, *field, &t).clicked() {
                                     *field = !*field;
                                 }
                             }
+                            group_heading(ui, Section::Paper, &t);
+                        }
+                        let columns = if ui.available_width() >= 360. { 4 } else { 2 };
+                        for row in paper_options().chunks(columns) {
+                            ui.columns(columns, |cols| {
+                                for (col, &(value, label)) in cols.iter_mut().zip(row) {
+                                    let width = col.available_width();
+                                    if crate::tool_settings::sized_choice(col, label, draft.paper == value, Some(width), &t) {
+                                        draft.paper = value;
+                                    }
+                                }
+                            });
                         }
                     }
                 },
@@ -789,7 +876,7 @@ mod tests {
         h.run_steps(4);
         assert!(matches!(h.state().dialog, Some(Dialog::CanvasSettings(_))));
         assert!(h.query_by_label("Warm").is_none());
-        h.get_by_label("PDF appearance").click();
+        h.get_by_label("Reading and accessibility").click();
         h.run_steps(4);
         h.query_by_label("Warm").expect("paper").click();
         h.run_steps(3);
@@ -832,7 +919,7 @@ mod tests {
             .with_accessibility_check(false)
             .build_ui_state(|ui, app: &mut NocturneApp| app.show(ui), app);
         h.run_steps(5);
-        for label in ["Search settings", "Workspace layout", "Reading and accessibility", "Tool settings", "PDF appearance"] {
+        for label in ["Search settings", "Workspace layout", "Reading and accessibility", "Tool settings", "General settings"] {
             let rect = h.get_by_label(label).rect();
             assert!(rect.height() >= 44. && rect.left() >= 0. && rect.right() <= 375., "{label}: {rect:?}");
         }
@@ -851,7 +938,8 @@ mod tests {
         assert_eq!(FolioOptions::load(&h.state().session.settings), original);
         h.get_by_label("Clear search").click();
         h.run_steps(4);
-        assert!(h.query_by_label("PDF appearance").is_some());
+        assert!(h.query_by_label("General settings").is_some());
+        assert!(h.query_by_label("PDF appearance").is_none());
         h.get_by_label("Reading and accessibility").click();
         h.run_steps(4);
         h.get_by_label("Reduce motion").click();
@@ -878,6 +966,72 @@ mod tests {
         h.run_steps(5);
         assert!(h.query_by_label("Theme").is_some());
         assert!(h.query_by_label("Tool settings").is_none());
+    }
+
+    #[test]
+    fn settings_back_discards_only_the_draft_and_preserves_search() {
+        use egui_kittest::kittest::Queryable;
+        let (_tmp, mut app, _) = app("folio-back");
+        let initial = app.folio.options;
+        app.open_canvas_settings();
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(vec2(375., 690.))
+            .with_accessibility_check(false)
+            .build_ui_state(|ui, app: &mut NocturneApp| app.show(ui), app);
+        h.run_steps(5);
+        assert!(h.query_by_label("Header quick actions").is_none());
+        for (term, group, control) in [("undo", "Header quick actions", "Undo"), ("warm", "PDF appearance", "Warm")] {
+            h.get_by_label("Search settings").click();
+            h.run_steps(3);
+            h.input_mut().events.push(egui::Event::Text(term.into()));
+            h.run_steps(4);
+            h.get_by_label(group).click();
+            h.run_steps(4);
+            h.get_by_label(control).click();
+            h.run_steps(4);
+            assert!(matches!(h.state().dialog, Some(Dialog::CanvasSettings(draft)) if draft != initial));
+            assert!(h.state_mut().system_back());
+            h.run_steps(4);
+            assert_eq!(h.state().folio.query, term);
+            assert!(matches!(h.state().dialog, Some(Dialog::CanvasSettings(draft)) if draft == initial));
+            h.get_by_label("Clear search").click();
+            h.run_steps(4);
+        }
+        assert_eq!(FolioOptions::load(&h.state().session.settings), initial);
+        assert!(h.state_mut().system_back());
+        assert!(h.state().dialog.is_none());
+    }
+
+    #[test]
+    fn general_settings_change_scale_without_leaving_the_canvas() {
+        use egui_kittest::kittest::Queryable;
+        let (_tmp, mut app, _) = app("folio-interface");
+        let page = app.body().map(str::to_owned);
+        app.open_canvas_settings();
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(vec2(1024., 768.))
+            .with_accessibility_check(false)
+            .build_ui_state(|ui, app: &mut NocturneApp| app.show(ui), app);
+        h.run_steps(5);
+        h.get_by_label("General settings").click();
+        h.run_steps(5);
+        assert!(h.state().backstage.is_none());
+        let size = h.query_all_by_role(egui::accesskit::Role::ComboBox).last().expect("scale picker");
+        assert!(size.rect().height() >= 44.);
+        size.click();
+        h.run_steps(4);
+        h.get_by_label("125%").click();
+        h.run_steps(5);
+        assert_eq!(h.state().ui_scale, 125);
+        assert_eq!(h.state().session.settings.get(super::super::UI_SCALE_KEY).as_deref(), Some("125"));
+        h.get_by_label("Back").click();
+        h.run_steps(5);
+        h.get_by_label("General settings").click();
+        h.run_steps(5);
+        h.get_by_label("File options").click();
+        h.run_steps(5);
+        assert_eq!(h.state().backstage, Some("Options"));
+        assert_eq!(h.state().body(), page.as_deref());
     }
 
     #[test]

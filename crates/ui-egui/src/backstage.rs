@@ -488,21 +488,14 @@ fn scale_label(percent: u16) -> String {
     crate::i18n::format_message_id("ui.interface_size_percent", &[("percent", &percent.to_string())])
 }
 
-fn options_page(
+pub(crate) fn interface_options(
     ui: &mut Ui,
-    root: &std::path::Path,
-    level: &str,
-    session_id: Option<&str>,
     ui_language: &str,
     languages: &[crate::i18n::LanguageChoice],
     ui_scale: u16,
-    math_ocr_enabled: bool,
-    handwriting_ocr_enabled: bool,
-    update: &crate::update::Status,
     t: &Tokens,
     acts: &mut Vec<Act>,
 ) {
-    heading(ui, crate::tl_id!("ui.options"), t);
     let automatic = crate::tl_id!("ui.automatic_system_language");
     let selected = if ui_language == crate::i18n::AUTO {
         automatic.to_string()
@@ -512,9 +505,12 @@ fn options_page(
             .find(|language| language.code == ui_language)
             .map_or_else(|| crate::tl_id!("ui.english").to_string(), |language| language.name.clone())
     };
-    egui::ComboBox::from_label(crate::tl_id!("ui.interface_language")).selected_text(selected).popup_style(theme::picker_popup_style(*t)).show_ui(
-        ui,
-        |ui| {
+    let language = ui.strong(crate::tl_id!("ui.interface_language"));
+    egui::ComboBox::from_id_salt("interface-language")
+        .width(ui.available_width().min(400.))
+        .selected_text(selected)
+        .popup_style(theme::picker_popup_style(*t))
+        .show_ui(ui, |ui| {
             if ui.selectable_label(ui_language == crate::i18n::AUTO, automatic).clicked() {
                 acts.push(Act::SetUiLanguage(crate::i18n::AUTO.into()));
                 ui.close();
@@ -530,10 +526,13 @@ fn options_page(
                     ui.close();
                 }
             }
-        },
-    );
+        })
+        .response
+        .labelled_by(language.id);
     ui.add_space(8.0);
-    egui::ComboBox::from_label(crate::tl_id!("ui.interface_size"))
+    let size = ui.strong(crate::tl_id!("ui.interface_size"));
+    egui::ComboBox::from_id_salt("interface-size")
+        .width(ui.available_width().min(400.))
         .selected_text(scale_label(ui_scale))
         .popup_style(theme::picker_popup_style(*t))
         .show_ui(ui, |ui| {
@@ -543,8 +542,28 @@ fn options_page(
                     ui.close();
                 }
             }
-        });
-    ui.label(egui::RichText::new(crate::tl_id!("ui.interface_size_hint")).size(11.5).color(t.muted));
+        })
+        .response
+        .labelled_by(size.id);
+    ui.label(egui::RichText::new(crate::tl_id!("ui.interface_size_hint")).size(13.5).color(t.muted));
+}
+
+fn options_page(
+    ui: &mut Ui,
+    root: &std::path::Path,
+    level: &str,
+    session_id: Option<&str>,
+    ui_language: &str,
+    languages: &[crate::i18n::LanguageChoice],
+    ui_scale: u16,
+    math_ocr_enabled: bool,
+    handwriting_ocr_enabled: bool,
+    update: &crate::update::Status,
+    t: &Tokens,
+    acts: &mut Vec<Act>,
+) {
+    heading(ui, crate::tl_id!("ui.options"), t);
+    interface_options(ui, ui_language, languages, ui_scale, t, acts);
     ui.add_space(12.0);
     ui.label(egui::RichText::new(crate::tl_id!("ui.cloud_sync_heading")).strong().size(15.0).color(t.strong));
     ui.add_space(4.0);
