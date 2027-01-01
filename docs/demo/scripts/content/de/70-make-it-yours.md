@@ -10,6 +10,8 @@ title: Nach Ihrem Geschmack
 
 Öffnen Sie **… > Seitenfarbe und Vorlage** und wählen Sie eine unabhängige Papierfarbe, auch als eigener RGB-Wert, und eines von neun Layouts. Wenden Sie die Farbe an oder wählen Sie das Standardpapier für die Designfarbe.
 
+Wählen Sie unter **Einstellungen > Arbeitsbereichslayout** die **Schnellaktionen der Kopfzeile** aus. Unter **Lesen und Barrierefreiheit** können Sie **PDF-Darstellung** anpassen.
+
 ## Farben für Notizbücher und Abschnitte
 
 Rechtsklick auf ein Notizbuch, eine Abschnittsgruppe oder einen Abschnitt, dann **Farbe**. Neun

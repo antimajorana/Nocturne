@@ -243,7 +243,7 @@ fn excluded(name: &str) -> bool {
     name.starts_with('.') || lower.ends_with(".tmp") || lower.ends_with(".tmp-write") || lower == "thumbs.db" || lower == "desktop.ini"
 }
 
-fn original_name(name: &str) -> Option<String> {
+pub(crate) fn original_name(name: &str) -> Option<String> {
     let (stem, tag) = name.rsplit_once(".conflict-")?;
     if stem.is_empty() {
         return None;

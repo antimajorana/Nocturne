@@ -972,8 +972,20 @@ fn ocr_convert_pill_does_not_overlap_selection_actions_pill_near_top_or_bottom_e
 #[test]
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 fn a_page_open_on_the_receiving_device_follows_a_drive_move() {
+    check_open_page_follows_drive_move(false);
+}
+
+#[test]
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+fn an_open_page_follows_a_drive_move_when_a_later_download_fails() {
+    check_open_page_follows_drive_move(true);
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+fn check_open_page_follows_drive_move(block_download: bool) {
     use nocturne_engine::{Output, Params, sync::DriveFile};
     let (tmp, _, mut app, page) = make_ipad_app("drive-open-page-move");
+    let page_id = nocturne_store::tree::read_node(&page).expect("original page").id;
     let zip = tmp.path().join("Notebooks.zip");
     DriveFile::create(&zip, app.session().root()).expect("drive document");
     let config: Params = [("provider".into(), "google_drive".into()), ("sync_file".into(), zip.to_string_lossy().to_string())].into_iter().collect();
@@ -988,19 +1000,38 @@ fn a_page_open_on_the_receiving_device_follows_a_drive_move() {
     let dest = nocturne_store::ops::create_node(&section, "Trips", nocturne_model::NodeKind::Section, None, &sender.settings).expect("section");
     let args = [("path".into(), old.to_string_lossy().into_owned()), ("to".into(), dest.to_string_lossy().into_owned())].into_iter().collect();
     let Output::Path(new) = sender.run("node.move", &args).expect("move page") else { panic!("missing new path") };
+    let attachment = "assets/travel-log.txt";
+    if block_download {
+        std::fs::create_dir_all(new.join("assets")).expect("create attachment folder on the sender");
+        std::fs::write(new.join(attachment), "Travel log from the sender").expect("add remote attachment");
+        std::fs::create_dir_all(page.join(attachment)).expect("create a local directory in the download's way");
+    }
     sender.run("sync.now", &Params::new()).expect("sync moved page");
     let ctx = h.ctx.clone();
     h.state_mut().sync_now(&ctx);
-    for _ in 0..200 {
+    if block_download {
+        h.state_mut().set_body("Local edit made while the background sync is pending");
+        assert!(h.state().is_dirty());
+    }
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let completed = |app: &NocturneApp| {
+        if block_download { app.status().contains(attachment) } else { app.studio_notice().is_some_and(|s| s.contains("Google Drive")) }
+    };
+    while std::time::Instant::now() < deadline {
         h.step();
-        if h.state().studio_notice().is_some() {
+        if completed(h.state()) {
             break;
         }
         thread::sleep(std::time::Duration::from_millis(10));
     }
-    assert!(h.state().studio_notice().is_some_and(|s| s.contains("Google Drive")), "{}", h.state().status());
+    assert!(completed(h.state()), "{}", h.state().status());
     assert!(!page.exists());
     let moved = h.state().session().root().join(new.strip_prefix(sender.root()).expect("relative move"));
+    assert_eq!(nocturne_store::tree::read_node(&moved).expect("moved page").id, page_id);
+    if block_download {
+        assert!(moved.join(attachment).is_dir());
+        assert!(nocturne_store::page::load_page(&moved).expect("saved page").body.contains("Local edit made while the background sync is pending"));
+    }
     h.state_mut().set_body("Still editing on the iPad");
     h.state_mut().save_open_page();
     assert!(nocturne_store::page::load_page(&moved).expect("received").body.contains("Still editing on the iPad"));
@@ -1025,6 +1056,11 @@ fn page_menu_keeps_everyday_actions_in_view_and_separates_layout_controls() {
         }
         assert!(h.query_by_label("Canvas layout").is_none());
         click_label(&mut h, "View");
+        for label in ["File", "Settings", "Cloud Sync…", "All commands"] {
+            let rect = h.get_by_label(label).rect();
+            assert!(h.ctx.content_rect().contains_rect(rect), "{os:?}: {label} offscreen {rect:?}");
+            assert!(rect.width() >= 43.9 && rect.height() >= 43.9, "{os:?}: {label} too small {rect:?}");
+        }
         assert!(h.query_by_label("Move page").is_none());
         for label in ["Canvas layout", "Theme", "Tool settings"] {
             assert!(h.query_by_label(label).is_none(), "{label} has one home in the menu");
@@ -1043,6 +1079,39 @@ fn page_menu_keeps_everyday_actions_in_view_and_separates_layout_controls() {
         assert!(h.query_by_label("Recent pages").is_none());
         assert!(h.state().ink_bounds().is_none());
     }
+}
+
+#[test]
+fn compact_menu_keeps_the_footer_usable_and_omits_empty_source_tabs() {
+    let (_tmp, _, app, _) = make_ipad_app("folio-menu-source");
+    let mut h = harness(app);
+    h.set_size(vec2(344., 440.));
+    h.run();
+    click_label(&mut h, "More...");
+    let mut previous: Option<egui::Rect> = None;
+    for label in ["File", "Cloud Sync…", "Settings", "All commands"] {
+        let rect = h.get_by_label(label).rect();
+        assert!(h.ctx.content_rect().contains_rect(rect), "{label} offscreen {rect:?}");
+        assert!(rect.width() >= 44. && rect.height() >= 44.);
+        if let Some(before) = previous {
+            assert!(before.right() <= rect.left() + 0.1);
+        }
+        previous = Some(rect);
+    }
+    click_label(&mut h, "Settings");
+    assert!(h.query_by_label("Search settings").is_some());
+    h.key_press(egui::Key::Escape);
+    h.run();
+    h.set_size(vec2(1024., 768.));
+    h.state_mut().ribbon_act_for_test(ribbon::Act::ToggleSource);
+    h.run();
+    click_label(&mut h, "More...");
+    assert!(h.query_by_label("View").is_none());
+    assert!(h.query_by_label("Page colour and template").is_none());
+    assert!(h.query_by_label("Recent pages").is_some());
+    click_label(&mut h, "Hide the page source");
+    click_label(&mut h, "More...");
+    assert!(h.query_by_label("View").is_some());
 }
 
 #[test]

@@ -21,11 +21,12 @@ use std::{
 #[path = "library_thumbs/widgets.rs"]
 mod widgets;
 pub(crate) use widgets::{
-    PageCardEvent, SidebarIcon, dots_button, draw_page_card, page_dots_id, paint_star, paint_thumb_lines, paint_thumb_strokes, sidebar_pill,
+    PageCardEvent, SidebarIcon, dots_button, draw_page_card, page_dots_id, paint_star, paint_thumb_contents, paint_thumb_strokes, sidebar_pill,
+    sidebar_surface,
 };
 
-pub const CARD_MIN_WIDTH: f32 = 138.0;
-pub const CARD_GAP: f32 = 20.0;
+pub const CARD_MIN_WIDTH: f32 = 154.0;
+pub const CARD_GAP: f32 = 18.0;
 const MAX_THUMB_LINES: usize = 8;
 const MAX_THUMB_STROKES: usize = 200;
 const MAX_PTS_PER_STROKE: usize = 32;
@@ -163,9 +164,9 @@ pub fn card_grid_metrics(avail_w: f32) -> (usize, Vec2, f32) {
     let w = avail_w.max(1.0);
     let cols = ((w + CARD_GAP) / (CARD_MIN_WIDTH + CARD_GAP)).floor().clamp(1.0, 5.0) as usize;
     let cell_width = (w - CARD_GAP * (cols.saturating_sub(1) as f32)) / cols as f32;
-    let card_w = cell_width.min(194.0);
-    let preview_h = (card_w * 0.96).clamp(72.0, 186.0);
-    (cols, vec2(card_w, preview_h + 56.0), preview_h)
+    let card_w = cell_width.min(208.0);
+    let preview_h = (card_w * 0.95).clamp(72.0, 188.0);
+    (cols, vec2(card_w, preview_h + 60.0), preview_h)
 }
 
 /// Builds a [`CachedThumb`] from a page folder on disk via `nocturne_store::page`.
@@ -261,7 +262,10 @@ pub(crate) fn first_node_of_kind(nodes: &[Node], want: NodeKind) -> Option<PathB
     nodes.iter().find_map(|n| if n.info.kind == want { Some(n.path.clone()) } else { first_node_of_kind(&n.children, want) })
 }
 pub(crate) fn find_node<'a>(nodes: &'a [Node], target: &Path) -> Option<&'a Node> {
-    nodes.iter().find_map(|n| if n.path == target { Some(n) } else { find_node(&n.children, target) })
+    nodes
+        .iter()
+        .filter(|node| target.starts_with(&node.path))
+        .find_map(|node| if node.path == target { Some(node) } else { find_node(&node.children, target) })
 }
 pub(crate) fn enclosing_container_path(tree: &[Node], target: &Path) -> Option<PathBuf> {
     std::iter::successors(Some(target), |p| p.parent())
@@ -433,8 +437,8 @@ mod tests {
         let tree = sample_node("/nb/atlas", NodeKind::Notebook, "Studio Atlas", vec![sec]);
         assert_eq!((page_count(&tree), page_count(&tree.children[0])), (2, 2));
         let ((lc, ls, _), (pc, ps, _)) = (card_grid_metrics(884.0), card_grid_metrics(480.0));
-        assert_eq!((lc, pc), (5, 3));
-        assert!(ls.x >= 136.0 && ps.x >= 136.0);
+        assert_eq!((lc, pc), (5, 2));
+        assert!(ls.x >= CARD_MIN_WIDTH && ps.x >= CARD_MIN_WIDTH);
     }
 
     #[test]

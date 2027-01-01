@@ -126,7 +126,7 @@ impl DriveDocument for DriveFile {
 }
 
 pub fn create_drive_document(path: &Path) -> Result<(), SyncError> {
-    write_archive(path, &new_id(), &[], &BTreeMap::new(), None)
+    write_archive(path, &new_id(), &[], &mut BTreeMap::new(), None)
 }
 
 #[derive(Clone, Debug)]
@@ -134,9 +134,16 @@ struct Entry {
     path: PathBuf,
     hash: String,
     size: u64,
+    note_id: Option<String>,
 }
 
-fn write_archive(path: &Path, id: &str, history: &[String], entries: &BTreeMap<String, Entry>, cancel: Option<&AtomicBool>) -> Result<(), SyncError> {
+fn write_archive(
+    path: &Path,
+    id: &str,
+    history: &[String],
+    entries: &mut BTreeMap<String, Entry>,
+    cancel: Option<&AtomicBool>,
+) -> Result<(), SyncError> {
     let out = OpenOptions::new().create_new(true).write(true).open(path).map_err(io_err)?;
     let result = (|| {
         let mut zip = ZipWriter::new(out);
@@ -147,16 +154,20 @@ fn write_archive(path: &Path, id: &str, history: &[String], entries: &BTreeMap<S
         }
         zip.set_comment(marker);
         let mut total = 0u64;
+        let count = entries.len();
+        let mut buf = vec![0_u8; 64 * 1024];
+        let mut page_prefix = Vec::new();
         for (rel, entry) in entries {
             check_cancel(cancel)?;
             total = total.saturating_add(entry.size);
-            if total > MAX_BYTES || entries.len() > MAX_ENTRIES {
+            if total > MAX_BYTES || count > MAX_ENTRIES {
                 return Err(refused("Google Drive sync supports up to 2 GiB and 100,000 files."));
             }
             zip.start_file(rel, SimpleFileOptions::default()).map_err(io_err)?;
             let mut input = File::open(&entry.path).map_err(io_err)?;
             let mut digest = Sha256::new();
-            let mut buf = vec![0_u8; 64 * 1024];
+            let capture_id = relocation::page_path(rel).is_some() && entry.note_id.is_none();
+            page_prefix.clear();
             let mut len = 0u64;
             loop {
                 check_cancel(cancel)?;
@@ -168,11 +179,18 @@ fn write_archive(path: &Path, id: &str, history: &[String], entries: &BTreeMap<S
                 if len > entry.size {
                     break;
                 }
+                if capture_id {
+                    let remaining = relocation::NOTE_ID_PREFIX - page_prefix.len();
+                    page_prefix.extend_from_slice(&buf[..n.min(remaining)]);
+                }
                 digest.update(&buf[..n]);
                 zip.write_all(&buf[..n]).map_err(io_err)?;
             }
             if len != entry.size || format!("{:x}", digest.finalize()) != entry.hash {
                 return Err(refused("A notebook changed during sync. Please try again."));
+            }
+            if capture_id {
+                entry.note_id = relocation::note_id_from_prefix(&page_prefix, rel);
             }
         }
         let file = zip.finish().map_err(io_err)?;
@@ -276,6 +294,7 @@ fn read_archive(mut zip: ZipArchive<File>, stage: &Path, cancel: Option<&AtomicB
     let mut names = BTreeSet::new();
     let mut total = 0u64;
     let mut buffer = vec![0_u8; 64 * 1024];
+    let mut page_prefix = Vec::new();
     for i in 0..zip.len() {
         check_cancel(cancel)?;
         let mut item = zip.by_index(i).map_err(io_err)?;
@@ -297,6 +316,8 @@ fn read_archive(mut zip: ZipArchive<File>, stage: &Path, cancel: Option<&AtomicB
         let mut out = File::create(&path).map_err(io_err)?;
         let size = item.size();
         let mut digest = Sha256::new();
+        let capture_id = relocation::page_path(&rel).is_some();
+        page_prefix.clear();
         let mut seen = 0u64;
         loop {
             check_cancel(cancel)?;
@@ -308,6 +329,10 @@ fn read_archive(mut zip: ZipArchive<File>, stage: &Path, cancel: Option<&AtomicB
             if seen > size {
                 return Err(invalid());
             }
+            if capture_id {
+                let remaining = relocation::NOTE_ID_PREFIX - page_prefix.len();
+                page_prefix.extend_from_slice(&buffer[..n.min(remaining)]);
+            }
             digest.update(&buffer[..n]);
             out.write_all(&buffer[..n]).map_err(io_err)?;
         }
@@ -315,7 +340,8 @@ fn read_archive(mut zip: ZipArchive<File>, stage: &Path, cancel: Option<&AtomicB
             return Err(invalid());
         }
         let hash = format!("{:x}", digest.finalize());
-        remote.insert(rel, Entry { path, hash, size });
+        let note_id = if capture_id { relocation::note_id_from_prefix(&page_prefix, &rel) } else { None };
+        remote.insert(rel, Entry { path, hash, size, note_id });
     }
     Ok(remote)
 }
@@ -380,10 +406,9 @@ fn matches_recycled_page(index: &str, remote: &Entry, recycled: &BTreeMap<String
     // the recycle bin, including when it was recycled with its section.
     index.match_indices('/').any(|(end, _)| {
         recycled.get(&index[..end]).is_some_and(|items| {
-            let Ok(remote_id) = relocation::read_note_id(&remote.path, index) else { return false };
             items.iter().any(|item| {
                 let Some(file) = local_path_for(item, &index[end + 1..]).ok().filter(|file| file.is_file()) else { return false };
-                match &remote_id {
+                match &remote.note_id {
                     Some(id) => relocation::read_note_id(&file, index).is_ok_and(|candidate| candidate.as_ref() == Some(id)),
                     None => sha256_file(&file).is_ok_and(|(hash, _)| hash == remote.hash),
                 }
@@ -412,7 +437,8 @@ pub(super) fn stage_drive_sync(
     }
     let manifest_path = settings.path().with_file_name(format!("drive-{id}.json"));
     let target_key = make_target_key(local_root, "google-drive", 0, &id);
-    let mut baseline = load_manifest(&manifest_path, &target_key);
+    let manifest = load_manifest(&manifest_path, &target_key);
+    let mut baseline = manifest.entries;
     let mut revision = sha256_file(&original)?.0;
     if let Some(last) = baseline.remove(CHECKPOINT)
         && last.remote_fingerprint != revision
@@ -429,8 +455,9 @@ pub(super) fn stage_drive_sync(
     let mut downloads = Vec::new();
     let mut all: BTreeSet<_> = local.keys().chain(remote.keys()).chain(baseline.keys()).cloned().collect();
     validate_paths(local_root, &all)?;
+    let recovered_moves = relocation::recover_completed(local_root, &local, &remote, &mut baseline, &manifest.page_ids, cancel)?;
     let moves = relocation::align(local_root, &mut local, &mut remote, &mut baseline, cancel)?;
-    if !moves.incoming.is_empty() || !moves.outgoing.is_empty() {
+    if recovered_moves || !moves.incoming.is_empty() || !moves.outgoing.is_empty() {
         all = local.keys().chain(remote.keys()).chain(baseline.keys()).cloned().collect();
         validate_paths(local_root, &all)?;
     }
@@ -456,7 +483,7 @@ pub(super) fn stage_drive_sync(
             }
             (Some(l), _) if there.is_none() || same_there => {
                 let source = moves.sources.get(&rel).unwrap_or(&rel);
-                let entry = Entry { path: local_path_for(local_root, source)?, hash: l.sha256.clone(), size: l.size };
+                let entry = Entry { path: local_path_for(local_root, source)?, hash: l.sha256.clone(), size: l.size, note_id: None };
                 baseline.insert(rel.clone(), record(&entry, now));
                 remote.insert(rel.clone(), entry);
                 report.uploaded.push(rel);
@@ -484,7 +511,7 @@ pub(super) fn stage_drive_sync(
     if !report.uploaded.is_empty() || !report.moved_remote.is_empty() {
         let updated = stage.dir.join("updated.zip");
         history.insert(0, revision);
-        write_archive(&updated, &id, &history, &remote, cancel)?;
+        write_archive(&updated, &id, &history, &mut remote, cancel)?;
         revision = sha256_file(&updated)?.0;
         check_cancel(cancel)?;
         guard_pending_restores(local_root, cancel)?;
@@ -500,6 +527,7 @@ pub(super) fn stage_drive_sync(
         target_key,
         _stage: stage,
         manifest_entries: baseline,
+        manifest_page_ids: remote.into_iter().filter_map(|(rel, entry)| entry.note_id.filter(|id| id.len() <= 128).map(|id| (rel, id))).collect(),
         downloads,
         local_trashes: Vec::new(),
         page_guards,

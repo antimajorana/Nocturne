@@ -7,7 +7,7 @@ use super::{
 use crate::icons::{self, Icon};
 use crate::library_thumbs::{
     CARD_GAP, LibraryAction, PageCardEvent, SidebarIcon, card_grid_metrics, collect_pages, dots_button, draw_page_card, find_node, page_count,
-    resolve_recents, resolve_search_cards, resolve_section_parent_for_path, sidebar_pill, target_section_for_path,
+    resolve_recents, resolve_search_cards, resolve_section_parent_for_path, sidebar_pill, sidebar_surface, target_section_for_path,
 };
 use crate::ribbon::Act;
 use crate::theme::{Tokens, mix, readable_on};
@@ -103,7 +103,7 @@ impl LibraryGrid {
         {
             self.open_cover_editor(node, &session.settings);
         }
-        self.show_cover_editor(&ctx, &session.settings);
+        self.show_cover_editor(&ctx, &session.settings, t);
         self.show_page_menu(&ctx, session, t, &mut out);
         out
     }
@@ -118,7 +118,7 @@ impl LibraryGrid {
         drawer: bool,
         out: &mut LibraryOut,
     ) {
-        let surface = mix(t.editor, t.sidebar, 0.76);
+        let surface = sidebar_surface(t);
         let divider = mix(surface, t.border_subtle, 0.54);
         ui.painter().rect_filled(rect, 0.0, surface);
         ui.painter().line_segment([rect.right_top(), rect.right_bottom()], Stroke::new(1.0, divider));
@@ -281,54 +281,43 @@ impl LibraryGrid {
             ui.set_clip_rect(rect.intersect(ui.clip_rect()));
             ui.set_width(content.width());
             egui::ScrollArea::vertical().id_salt("studio-library-cards-scroll").auto_shrink([false, false]).show(ui, |ui| {
-                ui.add_space(if compact { 10.0 } else { 26.0 });
+                ui.add_space(if compact { 10.0 } else { 22.0 });
                 let searching = !self.search_query.trim().is_empty();
-                let mut toolbar = |ui: &mut Ui, inline_search: bool| {
-                    ui.spacing_mut().item_spacing.x = ACTION_GAP;
-                    if compact {
-                        let name = crate::tl_id!("ui.notebooks");
-                        let maximum = ui.available_width() - 2.0 * ACTION_GAP - TARGET - 118.0;
-                        let width =
-                            if maximum >= action_width(ui, name, Some(Icon::Bars)) { action_width(ui, name, Some(Icon::Bars)) } else { TARGET };
-                        if control_at(ui, name, Some(Icon::Bars), width, false, t, Some(Id::unique(DRAWER_OPEN))).clicked() {
-                            self.drawer_open = true;
-                        }
-                    } else {
-                        self.sidebar_toggle(ui, t);
-                    }
-                    if inline_search {
-                        let search_width = (ui.available_width() - TARGET - ACTION_GAP).max(1.0);
-                        self.search(ui, search_width, t);
-                    }
-                    more_menu(ui, sync_busy, sync_configured, self.can_reopen, t, out);
-                };
+                let notebook = (!searching)
+                    .then(|| self.scope_node_path().and_then(|path| find_node(session.tree(), path)))
+                    .flatten()
+                    .filter(|node| node.info.kind == NodeKind::Notebook);
                 if compact || ui.available_width() < 410.0 {
                     let inline_search = ui.available_width() >= 2.0 * TARGET + 2.0 * ACTION_GAP + 96.0;
-                    ui.horizontal(|ui| toolbar(ui, inline_search));
+                    ui.horizontal(|ui| self.toolbar(ui, compact, inline_search, (sync_busy, sync_configured), t, out));
                     if !inline_search {
                         self.search(ui, ui.available_width(), t);
                     }
                     ui.add_space(13.0);
-                    draw_heading(ui, &title, &parents, !self.search_query.trim().is_empty(), compact, t);
+                    if let Some(node) = notebook.filter(|_| self.search_query.trim().is_empty()) {
+                        self.notebook_cover(ui, node, &session.settings, t);
+                    } else {
+                        draw_heading(ui, &title, &parents, !self.search_query.trim().is_empty(), compact, t);
+                    }
                 } else {
-                    ui.horizontal(|ui| {
+                    ui.with_layout(Layout::left_to_right(Align::Min), |ui| {
                         ui.spacing_mut().item_spacing.x = 16.0;
                         let toolbar_width = (ui.available_width() * 0.47).clamp(220.0, 380.0);
                         let title_width = (ui.available_width() - toolbar_width - 16.0).max(1.0);
                         ui.allocate_ui_with_layout(vec2(title_width, TARGET), Layout::top_down(Align::Min), |ui| {
                             ui.set_width(title_width);
-                            draw_heading(ui, &title, &parents, searching, false, t);
+                            if let Some(node) = notebook {
+                                self.notebook_cover(ui, node, &session.settings, t);
+                            } else {
+                                draw_heading(ui, &title, &parents, searching, false, t);
+                            }
                         });
-                        ui.allocate_ui_with_layout(vec2(toolbar_width, TARGET), Layout::left_to_right(Align::Center), |ui| toolbar(ui, true));
+                        ui.allocate_ui_with_layout(vec2(toolbar_width, TARGET), Layout::left_to_right(Align::Center), |ui| {
+                            self.toolbar(ui, compact, true, (sync_busy, sync_configured), t, out);
+                        });
                     });
                 }
 
-                if let Some(node) =
-                    self.scope_node_path().and_then(|path| find_node(session.tree(), path)).filter(|n| n.info.kind == NodeKind::Notebook)
-                {
-                    ui.add_space(12.0);
-                    self.notebook_cover(ui, node, &session.settings, t);
-                }
                 let (cards, searching, context) = self.cards(session, lists);
                 ui.add_space(if compact { 10.0 } else { 14.0 });
                 let show_actions = !searching && !self.selecting_pages;
@@ -344,7 +333,7 @@ impl LibraryGrid {
 
                     let label =
                         if self.selecting_pages { crate::tl_id!("ui.library.cancel_selection") } else { crate::tl_id!("ui.library.select_pages") };
-                    if selection_button(ui, t, label).clicked() {
+                    if (self.selecting_pages || !cards.is_empty()) && selection_button(ui, t, label).clicked() {
                         self.selecting_pages = !self.selecting_pages;
                         self.selected_pages.clear();
                     }
@@ -396,76 +385,106 @@ impl LibraryGrid {
                         }
                     }
                 }
-                let metrics = card_grid_metrics(ui.available_width());
-                let mut thumbnail_budget = if crate::app::folio::options(ui.ctx()).low_power { 1 } else { 3 };
-                let mut pending_thumbnails = false;
-                for row in cards.chunks(metrics.0) {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = CARD_GAP;
-                        for (dir, name) in row {
-                            let card_rect = Rect::from_min_size(ui.next_widget_position(), metrics.1);
-                            if !ui.is_rect_visible(card_rect) {
-                                ui.allocate_space(metrics.1);
-                                continue;
-                            }
-                            let preview_rect = card_rect.with_max_y(card_rect.min.y + metrics.2);
-                            super::transition::card(ui.ctx(), dir, preview_rect);
-                            let favourite = find_node(session.tree(), dir).is_some_and(|node| session.is_page_favourite(&node.path, &node.info.id));
-                            let selected = self.selected_pages.contains(dir) || self.page_menu.as_ref().is_some_and(|menu| menu.path == *dir);
-                            let location = if context { dir.parent().map(|path| breadcrumb(session.tree(), path)) } else { None };
-                            let drag_paths =
-                                if self.selecting_pages && self.selected_pages.contains(dir) { self.selection_paths() } else { vec![dir.clone()] };
-                            let needs_work = self.thumbs.needs_work(dir, name);
-                            if needs_work && thumbnail_budget > 0 {
-                                self.thumbs.get_or_build(dir, name);
-                                thumbnail_budget -= 1;
-                            } else if needs_work {
-                                pending_thumbnails = true;
-                            }
-                            let placeholder = crate::library_thumbs::CachedThumb {
-                                title: name.clone(),
-                                paper: None,
-                                page_colour: None,
-                                aspect: 0.75,
-                                lines: Vec::new(),
-                                strokes: Vec::new(),
-                                printout: None,
-                                image_revision: 0,
-                            };
-                            let thumb = self.thumbs.cached(dir).unwrap_or(&placeholder);
-                            match draw_page_card(
-                                ui,
-                                (dir, name, location.as_deref(), favourite),
-                                thumb,
-                                (metrics.1, metrics.2),
-                                (t, selected, self.selecting_pages),
-                                drag_paths,
-                            ) {
-                                Some(PageCardEvent::Open) => {
-                                    super::transition::begin(ui.ctx(), dir, preview_rect);
-                                    out.open_page = Some(dir.clone());
-                                }
-                                Some(PageCardEvent::Menu(anchor)) => self.page_menu = Some(PageMenu::new(dir.clone(), anchor, false)),
-                                Some(PageCardEvent::Preview(anchor)) => self.page_menu = Some(PageMenu::new(dir.clone(), anchor, true)),
-                                Some(PageCardEvent::Rename) => out.actions.push(LibraryAction::Rename { path: dir.clone(), title: name.clone() }),
-                                Some(PageCardEvent::Select) if self.selected_pages.contains(dir) => {
-                                    self.selected_pages.remove(dir);
-                                }
-                                Some(PageCardEvent::Select) => {
-                                    self.selected_pages.insert(dir.clone());
-                                }
-                                None => {}
-                            }
-                        }
-                    });
-                    ui.add_space(CARD_GAP);
-                }
-                if pending_thumbnails {
-                    ui.ctx().request_repaint();
-                }
+                self.card_rows(ui, session, &cards, context, t, out);
                 ui.add_space(12.0);
             });
         });
+    }
+
+    fn card_rows(&mut self, ui: &mut Ui, session: &Session, cards: &[(PathBuf, String)], context: bool, t: &Tokens, out: &mut LibraryOut) {
+        let (columns, card_size, preview_height) = card_grid_metrics(ui.available_width());
+        let row_height = card_size.y + CARD_GAP;
+        let rows = cards.len().div_ceil(columns);
+        let origin = ui.next_widget_position().y;
+        let viewport = ui.clip_rect();
+        let visible_first = (((viewport.min.y - origin) / row_height).floor() as usize).min(rows);
+        let visible_end = (((viewport.max.y - origin) / row_height).ceil() as usize).clamp(visible_first, rows);
+        // Keep one row on either side available for Tab without loading its previews.
+        let first = visible_first.saturating_sub(1);
+        let end = visible_end.saturating_add(1).min(rows);
+        let mut thumbnail_budget = if crate::app::folio::options(ui.ctx()).low_power { 1 } else { 3 };
+        let mut pending_thumbnails = false;
+        // Account for skipped rows in the scroll height without laying out their widgets or loading previews.
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.add_space(first as f32 * row_height);
+            for row in cards[(first * columns).min(cards.len())..(end * columns).min(cards.len())].chunks(columns) {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = CARD_GAP;
+                    for (dir, name) in row {
+                        let card_rect = Rect::from_min_size(ui.next_widget_position(), card_size);
+                        let visible = ui.is_rect_visible(card_rect);
+                        let preview_rect = card_rect.with_max_y(card_rect.min.y + preview_height);
+                        let page_selected = self.selected_pages.contains(dir);
+                        let selected = page_selected || self.page_menu.as_ref().is_some_and(|menu| menu.path == *dir);
+                        let (thumb, favourite, location, drag_paths) = if visible {
+                            super::transition::card(ui.ctx(), dir, preview_rect);
+                            if self.thumbs.needs_work(dir, name) {
+                                if thumbnail_budget > 0 {
+                                    self.thumbs.get_or_build(dir, name);
+                                    thumbnail_budget -= 1;
+                                } else {
+                                    pending_thumbnails = true;
+                                }
+                            }
+                            let favourite = find_node(session.tree(), dir).is_some_and(|node| session.is_page_favourite(&node.path, &node.info.id));
+                            let location = if context { dir.parent().map(|path| breadcrumb(session.tree(), path)) } else { None };
+                            let drag_paths = if self.selecting_pages && page_selected { self.selection_paths() } else { vec![dir.clone()] };
+                            (self.thumbs.cached(dir), favourite, location, drag_paths)
+                        } else {
+                            (None, false, None, Vec::new())
+                        };
+                        match draw_page_card(
+                            ui,
+                            (dir, name, location.as_deref(), favourite),
+                            thumb,
+                            (card_size, preview_height),
+                            (t, selected, self.selecting_pages),
+                            drag_paths,
+                        ) {
+                            Some(PageCardEvent::Open) => {
+                                super::transition::begin(ui.ctx(), dir, preview_rect);
+                                out.open_page = Some(dir.clone());
+                            }
+                            Some(PageCardEvent::Menu(anchor)) => self.page_menu = Some(PageMenu::new(dir.clone(), anchor, false)),
+                            Some(PageCardEvent::Preview(anchor)) => self.page_menu = Some(PageMenu::new(dir.clone(), anchor, true)),
+                            Some(PageCardEvent::Rename) => out.actions.push(LibraryAction::Rename { path: dir.clone(), title: name.clone() }),
+                            Some(PageCardEvent::Select) if self.selected_pages.contains(dir) => {
+                                self.selected_pages.remove(dir);
+                            }
+                            Some(PageCardEvent::Select) => {
+                                self.selected_pages.insert(dir.clone());
+                            }
+                            None => {}
+                        }
+                    }
+                });
+                ui.add_space(CARD_GAP);
+            }
+            ui.add_space(rows.saturating_sub(end) as f32 * row_height);
+        });
+        if pending_thumbnails {
+            ui.ctx().request_repaint();
+        }
+    }
+
+    fn toolbar(&mut self, ui: &mut Ui, compact: bool, inline_search: bool, sync: (bool, bool), t: &Tokens, out: &mut LibraryOut) {
+        ui.spacing_mut().item_spacing.x = ACTION_GAP;
+        if compact {
+            let name = crate::tl_id!("ui.notebooks");
+            let maximum = ui.available_width() - 2.0 * ACTION_GAP - TARGET - 118.0;
+            let width = action_width(ui, name, Some(Icon::Bars));
+            let width = if maximum >= width { width } else { TARGET };
+            if control_at(ui, name, Some(Icon::Bars), width, false, t, Some(Id::unique(DRAWER_OPEN))).clicked() {
+                self.drawer_open = true;
+            }
+        } else {
+            self.sidebar_toggle(ui, t);
+        }
+        if inline_search {
+            self.search(ui, (ui.available_width() - TARGET - ACTION_GAP).max(1.0), t);
+        }
+        more_menu(ui, sync.0, sync.1, self.can_reopen, t, out);
     }
 
     fn sidebar_toggle(&mut self, ui: &mut Ui, t: &Tokens) {
@@ -582,7 +601,12 @@ fn draw_heading(ui: &mut Ui, title: &str, parents: &str, searching: bool, compac
         ui.add(egui::Label::new(RichText::new(parents).size(13.0).color(t.muted)).truncate());
     }
     let title = if searching { crate::tl_id!("ui.library_search_results") } else { title };
-    ui.add(egui::Label::new(RichText::new(title).size(if compact { 30.0 } else { 36.0 }).strong().color(t.strong)).wrap());
+    let family = crate::fonts::folio_title_family(ui.ctx());
+    let font = FontId::new(if compact { 29.0 } else { 35.0 }, family);
+    let mut job = egui::text::LayoutJob::simple(title.to_owned(), font, t.strong, ui.available_width());
+    job.wrap.max_rows = 2;
+    job.wrap.break_anywhere = true;
+    ui.add(egui::Label::new(job).wrap().selectable(false)).on_hover_text(title);
 }
 
 pub(crate) fn breadcrumb(tree: &[Node], path: &Path) -> String {
@@ -697,7 +721,7 @@ pub(super) fn trigger_import(ctx: &egui::Context, target: &Option<PathBuf>, kind
 
 fn selection_button(ui: &mut Ui, t: &Tokens, label: &str) -> Response {
     let width = action_width(ui, label, None).min(ui.max_rect().width().max(TARGET));
-    control(ui, label, None, width, true, t)
+    control(ui, label, None, width, false, t)
 }
 
 fn action_width(ui: &Ui, label: &str, icon: Option<Icon>) -> f32 {

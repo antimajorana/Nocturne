@@ -27,9 +27,11 @@ Expand **Tools on the bar** to show, hide or reorder tools. Choose **Pens and co
 
 ## Settings hub
 
-Open **… > Settings** to find **Theme**, **Workspace layout** and **Tool settings**.
-The hub also links **Header quick actions**, **Reading and accessibility**, **PDF appearance**,
-**General settings**, and **Help & feedback**. Search in the hub to find a setting by name.
+Open **… > Settings** and search for a control by name. Try **undo** to jump to the header shortcuts or **warm** to change how you read PDFs.
+
+- **Workspace layout** includes **Header quick actions**. Choose which shortcuts stay on the canvas.
+- **Reading and accessibility** includes **PDF appearance**. Choose a reading colour and tap **Save**.
+- **General settings** changes the language and interface size immediately. Tap **Back** to return to the settings list or **File options** for recognition, updates and diagnostics.
 
 ## Colours for notebooks and sections
 

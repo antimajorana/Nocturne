@@ -1,12 +1,15 @@
 //! Local notebook cover preferences and editor.
 use super::LibraryGrid;
-use crate::theme::{Tokens, readable_on};
-use egui::{Align2, FontId, RichText, Sense, Ui, vec2};
+use crate::icons::{self, Icon};
+use crate::modal::{self, ButtonKind};
+use crate::theme::{Tokens, mix, readable_on};
+use egui::{Align, Align2, FontId, Id, Layout, Rect, RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo, WidgetType, pos2, vec2};
 use nocturne_model::NodeKind;
 use nocturne_store::{Settings, tree::Node};
 use std::path::{Path, PathBuf};
 
 const KEY: &str = "library_covers";
+const TARGET: f32 = 44.0;
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct CoverEditor {
@@ -15,6 +18,7 @@ pub(super) struct CoverEditor {
     title: String,
     symbol: String,
     plain: bool,
+    focus_pending: bool,
 }
 
 fn read(settings: &Settings, path: &Path, id: &str, fallback: &str) -> CoverEditor {
@@ -27,6 +31,7 @@ fn read(settings: &Settings, path: &Path, id: &str, fallback: &str) -> CoverEdit
         title: value.and_then(|v| v.get("title")).and_then(|v| v.as_str()).unwrap_or(fallback).to_owned(),
         symbol: value.and_then(|v| v.get("symbol")).and_then(|v| v.as_str()).unwrap_or("").to_owned(),
         plain: value.and_then(|v| v.get("plain")).and_then(|v| v.as_bool()).unwrap_or(false),
+        focus_pending: false,
     }
 }
 
@@ -73,76 +78,131 @@ impl LibraryGrid {
     }
 
     pub(super) fn open_cover_editor(&mut self, node: &Node, settings: &Settings) {
-        self.cover_editor = Some(read(settings, &node.path, &node.info.id, &node.info.title));
+        let mut editor = read(settings, &node.path, &node.info.id, &node.info.title);
+        editor.focus_pending = true;
+        self.cover_editor = Some(editor);
     }
 
-    pub(super) fn show_cover_editor(&mut self, ctx: &egui::Context, settings: &Settings) {
+    pub(super) fn show_cover_editor(&mut self, ctx: &egui::Context, settings: &Settings, t: &Tokens) {
         let Some(editor) = self.cover_editor.as_mut() else { return };
-        let mut open = true;
         let mut save = false;
         let mut cancel = false;
-        egui::Window::new(crate::tl_id!("ui.cover.edit"))
-            .id(egui::Id::unique("notebook-cover-editor"))
-            .collapsible(false)
-            .resizable(false)
-            .open(&mut open)
-            .show(ctx, |ui| {
+        let result = modal::Modal::new("notebook-cover-editor", crate::tl_id!("ui.cover.edit")).width(366.0).show_with_footer(
+            ctx,
+            t,
+            |ui| {
+                crate::ribbon::mark_popup_open(ui.ctx());
+                ui.spacing_mut().interact_size.y = TARGET;
                 ui.label(crate::tl_id!("ui.cover.title"));
-                ui.add(egui::TextEdit::singleline(&mut editor.title).char_limit(80).desired_width(260.0));
+                let field =
+                    egui::TextEdit::singleline(&mut editor.title).char_limit(80).desired_width(ui.available_width()).min_size(vec2(0.0, TARGET));
+                let edit = ui.add(field);
+                if editor.focus_pending && edit.enabled() && !ui.is_sizing_pass() {
+                    editor.focus_pending = false;
+                    edit.request_focus();
+                }
                 ui.checkbox(&mut editor.plain, crate::tl_id!("ui.cover.plain"));
                 ui.label(crate::tl_id!("ui.cover.symbol"));
                 ui.horizontal_wrapped(|ui| {
                     for (symbol, label) in [("", crate::tl_id!("ui.cover.none")), ("★", "★"), ("●", "●"), ("◆", "◆"), ("✿", "✿"), ("∑", "∑")]
                     {
-                        ui.selectable_value(&mut editor.symbol, symbol.to_owned(), label);
+                        if ui.add(egui::Button::selectable(editor.symbol == symbol, label).min_size(vec2(TARGET, TARGET))).clicked() {
+                            editor.symbol = symbol.to_owned();
+                        }
                     }
                 });
-                ui.horizontal(|ui| {
-                    if ui.button(crate::tl_id!("ui.save")).clicked() {
-                        save = true;
-                    }
-                    if ui.button(crate::tl_id!("ui.cancel")).clicked() {
-                        cancel = true;
-                    }
+            },
+            |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    cancel = modal::touch_button(ui, crate::tl_id!("ui.cancel"), ButtonKind::Secondary, true, t).clicked();
+                    save = modal::touch_button(ui, crate::tl_id!("ui.save"), ButtonKind::Primary, true, t).clicked();
                 });
-            });
+            },
+        );
+        ctx.memory_mut(|memory| memory.set_modal_layer(result.modal_layer));
         if save {
             write(settings, editor);
             self.covers.insert(editor.path.clone(), editor.clone());
-            open = false;
         }
-        if !open || cancel {
+        if result.closed || cancel || save {
+            let path = editor.path.clone();
             self.cover_editor = None;
+            if self.scope_node_path() == Some(path.as_path()) && self.search_query().trim().is_empty() {
+                ctx.memory_mut(|memory| memory.request_focus(edit_button_id(&path)));
+            }
+            ctx.request_repaint();
         }
     }
 
     pub(super) fn notebook_cover(&mut self, ui: &mut Ui, node: &Node, settings: &Settings, t: &Tokens) {
         let cover = self.covers.entry(node.path.clone()).or_insert_with(|| read(settings, &node.path, &node.info.id, &node.info.title));
-        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width().min(300.0), 116.0), Sense::hover());
-        let fill = if cover.plain {
-            t.editor
-        } else {
-            node.info.color.map_or(t.btn_primary_bg, |c| {
-                let (r, g, b) = c.rgb(t.is_dark());
-                egui::Color32::from_rgb(r, g, b)
-            })
-        };
-        let ink = readable_on(t.strong, fill, 4.5, t.is_dark());
-        let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 9.0, fill);
-        painter.rect_stroke(rect, 9.0, egui::Stroke::new(1.0, t.border_subtle), egui::StrokeKind::Inside);
-        painter.line_segment([rect.left_top() + vec2(15.0, 0.0), rect.left_bottom() + vec2(15.0, 0.0)], egui::Stroke::new(1.0, ink));
-        let initials: String = cover.title.split_whitespace().take(2).filter_map(|word| word.chars().next()).flat_map(char::to_uppercase).collect();
-        let label = if cover.symbol.is_empty() { initials } else { cover.symbol.clone() };
-        painter.text(rect.center_top() + vec2(6.0, 20.0), Align2::CENTER_TOP, label, FontId::proportional(27.0), ink);
-        let label = if cover.title.trim().is_empty() { &node.info.title } else { &cover.title };
-        let text_rect = rect.shrink2(vec2(24.0, 12.0)).with_min_y(rect.center().y + 6.0);
-        ui.scope_builder(egui::UiBuilder::new().max_rect(text_rect), |ui| {
-            ui.centered_and_justified(|ui| {
-                ui.add(egui::Label::new(RichText::new(label).color(ink).strong()).truncate());
-            });
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width().clamp(1.0, 382.0), 134.0), Sense::hover());
+        let tint = node.info.color.map_or(t.notebook, |color| {
+            let (r, g, b) = color.rgb(t.is_dark());
+            egui::Color32::from_rgb(r, g, b)
         });
+        let fill = if cover.plain { t.editor } else { mix(t.surface_elevated, tint, if t.is_dark() { 0.28 } else { 0.18 }) };
+        let border = mix(fill, t.border, 0.47);
+        let painter = ui.painter_at(rect);
+        let radius = t.radius(10);
+        let face = rect.with_max_y(rect.max.y - 5.0);
+        let leaf = rect.shrink2(vec2(2.0, 0.0)).with_min_y(rect.min.y + 10.0);
+        painter.rect(leaf, radius, t.editor, Stroke::new(1.0, border), StrokeKind::Inside);
+        painter.rect(face, radius, fill, Stroke::new(1.0, border), StrokeKind::Inside);
+        let seam = mix(fill, tint, if cover.plain { 0.0 } else { 0.31 });
+        let spine = face.shrink(1.0).with_max_x(face.min.x + 11.0);
+        let spine_radius = radius.saturating_sub(1);
+        painter.rect_filled(spine, egui::CornerRadius { nw: spine_radius, sw: spine_radius, ne: 0, se: 0 }, seam);
+        painter.vline(spine.max.x, face.min.y + 1.0..=face.max.y - 1.0, Stroke::new(1.0, border));
+
+        let edit_rect = Rect::from_min_size(face.right_top() + vec2(-TARGET - 3.0, 3.0), vec2(TARGET, TARGET));
+        let edit = ui.interact(edit_rect, edit_button_id(&node.path), Sense::click());
+        let name = crate::tl_id!("ui.cover.edit");
+        edit.widget_info(|| WidgetInfo::labeled(WidgetType::Button, edit.enabled(), name));
+        let button = edit_rect.shrink(6.0);
+        let button_bg = if edit.hovered() || edit.is_pointer_button_down_on() { mix(fill, tint, 0.24) } else { fill };
+        let icon = Rect::from_center_size(button.center(), vec2(17.0, 17.0));
+        let icon_ink = readable_on(t.muted, button_bg, 4.5, t.is_dark());
+        painter.rect_filled(button, t.radius(8), button_bg);
+        if edit.has_focus() {
+            painter.rect_stroke(button, t.radius(8), Stroke::new(2.0, icon_ink), StrokeKind::Inside);
+        }
+        if edit.gained_focus() {
+            edit.scroll_to_me(None);
+        }
+        icons::paint(&painter, icon, Icon::Pen, icon_ink);
+
+        let title = if cover.title.trim().is_empty() { &node.info.title } else { &cover.title };
+        let ink = readable_on(t.strong, fill, 4.5, t.is_dark());
+        let text = face.with_min_x(spine.max.x + 12.0).with_max_x(edit_rect.min.x - 3.0);
+        let font = FontId::new(if face.width() >= 280.0 { 28.0 } else { 24.0 }, crate::fonts::folio_title_family(ui.ctx()));
+        let mut title_job = egui::text::LayoutJob::simple(title.to_owned(), font, ink, text.width().max(1.0));
+        title_job.wrap.max_rows = 2;
+        title_job.wrap.break_anywhere = true;
+        let title_galley = ui.fonts_mut(|fonts| fonts.layout_job(title_job));
+        let y = if cover.symbol.is_empty() { 27.0 } else { 41.0 };
+        if !cover.symbol.is_empty() {
+            painter.text(pos2(text.min.x, face.min.y + 16.0), Align2::LEFT_TOP, &cover.symbol, FontId::proportional(18.0), ink);
+        }
+        if text.is_positive() {
+            let bounds = text.with_min_y(face.min.y + y).with_max_y(face.max.y - 6.0);
+            let mut labels = ui.new_child(UiBuilder::new().max_rect(bounds).layout(Layout::top_down(Align::Min)));
+            labels.set_clip_rect(bounds.intersect(ui.clip_rect()));
+            labels.spacing_mut().item_spacing.y = 2.0;
+            labels.add(egui::Label::new(title_galley).selectable(false)).on_hover_text(title);
+            if title != &node.info.title {
+                let colour = readable_on(t.muted, fill, 4.5, t.is_dark());
+                labels.add(egui::Label::new(RichText::new(&node.info.title).size(12.0).color(colour)).truncate().selectable(false));
+            }
+        }
+        if edit.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(name).clicked() {
+            self.open_cover_editor(node, settings);
+        }
     }
+}
+
+fn edit_button_id(path: &Path) -> Id {
+    Id::unique(("library-cover-edit", path))
 }
 
 #[cfg(test)]

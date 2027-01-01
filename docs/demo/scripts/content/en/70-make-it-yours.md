@@ -10,6 +10,8 @@ Open **… > Settings > Theme**. Choose a swatch from 13 palettes, each with lig
 
 Open **… > Page colour and template** to choose an independent paper colour, including a custom RGB colour, and use **Canvas layout** in the same panel to choose one of nine layouts. Use **Apply colour** to save the colour or **Default paper** to follow the theme.
 
+In **Settings**, open **Workspace layout** to choose **Header quick actions**. Open **Reading and accessibility** to change **PDF appearance**.
+
 ## Colours for notebooks and sections
 
 Right-click a notebook, section group or section, then **Colour**. Nine colours, shown on the

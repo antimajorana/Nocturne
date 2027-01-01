@@ -2488,6 +2488,9 @@ impl NocturneApp {
                 |pressed| egui::Event::Key { key: Key::Escape, physical_key: Some(Key::Escape), pressed, repeat: false, modifiers: Modifiers::NONE };
             frames.push_back(vec![key(true), key(false)]);
         };
+        if self.back_from_settings_section() {
+            return true;
+        }
         if let Some(dialog) = &self.dialog {
             // Not every dialog reads Escape (a name box keeps it, for one), so Back cancels the
             // dialog itself. The wizard reads Escape as its own Back button.
@@ -4943,15 +4946,21 @@ impl NocturneApp {
                     let prefix_slash = format!("{prefix}/");
                     staged.touched_local_paths().iter().any(|rel| *rel == prefix || rel.starts_with(&prefix_slash))
                 });
-                match nocturne_engine::apply_staged_sync(staged, &self.session.settings) {
+                let mut completed_moves = Vec::new();
+                let applied = nocturne_engine::sync::apply_staged_sync_observing_moves(staged, &self.session.settings, |from, to| {
+                    completed_moves.push((from.to_owned(), to.to_owned()));
+                });
+                if applied.is_ok() || !completed_moves.is_empty() {
+                    self.session.refresh();
+                    self.library_grid.invalidate_all();
+                    for (source, dest) in completed_moves {
+                        let root = self.session.root();
+                        self.follow_page_move(&root.join(source), &root.join(dest));
+                    }
+                }
+                match applied {
                     Ok(report) => {
                         self.refresh_recovery_sync();
-                        self.session.refresh();
-                        self.library_grid.invalidate_all();
-                        for (source, dest) in &report.moved_local {
-                            let root = self.session.root();
-                            self.follow_page_move(&root.join(source), &root.join(dest));
-                        }
                         if let Some(dir) = self.editor.as_ref().map(|e| e.dir.clone()) {
                             if !dir.is_dir() {
                                 self.editor = None;
@@ -5777,11 +5786,8 @@ impl NocturneApp {
                     });
                 });
                 if let Some(text) = query.as_ref() {
-                    let editable = self.editor.as_ref().is_some_and(|editor| editor.writable) && !source;
                     egui::ScrollArea::vertical().id_salt("folio-command-results").max_height(ui.available_height()).show(ui, |ui| {
-                        if let Some(action) =
-                            folio_commands::catalogue(ui, text, self.editor.is_some(), editable, source, self.minimap_visible_now(), &tokens)
-                        {
+                        if let Some(action) = folio_commands::catalogue(ui, text, self) {
                             acts.push(action);
                             close = true;
                         }

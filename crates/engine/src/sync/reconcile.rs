@@ -40,7 +40,7 @@ struct StagedLocalTrash {
     expected_local_sha256: String,
 }
 
-/// Output of [`stage_sync`], ready to be applied atomically by [`apply_staged_sync`].
+/// Output of [`stage_sync`], ready to be installed by [`apply_staged_sync`].
 #[derive(Debug)]
 pub struct StagedSync {
     local_root: PathBuf,
@@ -48,6 +48,7 @@ pub struct StagedSync {
     target_key: String,
     _stage: SyncStage,
     manifest_entries: BTreeMap<String, ManifestEntry>,
+    manifest_page_ids: BTreeMap<String, String>,
     downloads: Vec<StagedDownload>,
     local_trashes: Vec<StagedLocalTrash>,
     page_guards: BTreeSet<String>,
@@ -177,7 +178,7 @@ pub fn stage_sync(
 
     let manifest_path = manifest_path_for(settings);
     let target_key = make_target_key(local_root, &config.endpoint, drive_id, &normalized_remote);
-    let baseline = load_manifest(&manifest_path, &target_key);
+    let baseline = load_manifest(&manifest_path, &target_key).entries;
     guard_pending_restores(local_root, cancel)?;
 
     stage_sync_into_dir(
@@ -500,6 +501,7 @@ fn stage_sync_into_dir(
         target_key,
         _stage: stage,
         manifest_entries: next_manifest,
+        manifest_page_ids: BTreeMap::new(),
         downloads,
         local_trashes: planned_local_deletes,
         page_guards: BTreeSet::new(),
@@ -559,9 +561,19 @@ fn stage_remote_download(
     })
 }
 
-/// Phase 2: applies staged downloads and local trash moves atomically, re-checking SHA-256 on each
-/// target so concurrent local edits made during the sync are never overwritten.
-pub fn apply_staged_sync(mut staged: StagedSync, settings: &Settings) -> Result<SyncReport, SyncError> {
+/// Phase 2: applies staged changes with atomic file replacements, re-checking
+/// each target so concurrent local edits made during sync are preserved.
+pub fn apply_staged_sync(staged: StagedSync, settings: &Settings) -> Result<SyncReport, SyncError> {
+    apply_staged_sync_observing_moves(staged, settings, |_, _| {})
+}
+
+/// Reports each completed directory rename even if a later download or checkpoint
+/// fails. Callers with an open editor can follow the page at its new location.
+pub fn apply_staged_sync_observing_moves(
+    mut staged: StagedSync,
+    settings: &Settings,
+    mut moved: impl FnMut(&str, &str),
+) -> Result<SyncReport, SyncError> {
     guard_pending_restores(&staged.local_root, None)?;
     let now = unix_now_secs();
     for rel in &staged.page_guards {
@@ -583,18 +595,29 @@ pub fn apply_staged_sync(mut staged: StagedSync, settings: &Settings) -> Result<
         if !source.is_dir() || dest.try_exists().map_err(|e| SyncError::Io(e.to_string()))? {
             return Err(SyncError::SafetyRefused("A page location changed during sync. Check the notebooks and sync again.".into()));
         }
-        renames.push((source, dest));
+        renames.push((from.as_str(), to.as_str(), source, dest));
     }
-    for (source, dest) in renames {
+    for (from, to, source, dest) in renames {
         if let Some(parent) = dest.parent() {
             std::fs::create_dir_all(parent).map_err(|e| SyncError::Io(format!("create destination for moved page: {e}")))?;
         }
         std::fs::rename(&source, &dest).map_err(|e| SyncError::Io(format!("move synced page: {e}")))?;
+        moved(from, to);
     }
     let downloads = std::mem::take(&mut staged.downloads);
     for dl in downloads {
         let dest = local_path_for(&staged.local_root, &dl.rel_path)?;
-        let current_sha = if dest.is_file() { Some(sha256_file(&dest)?.0) } else { None };
+        let current_sha = match std::fs::symlink_metadata(&dest) {
+            Ok(meta) if meta.is_file() => Some(sha256_file(&dest)?.0),
+            Ok(_) => {
+                return Err(SyncError::SafetyRefused(format!(
+                    "An item is blocking the download at {}. Move it out of the way, then sync again.",
+                    dl.rel_path
+                )));
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+            Err(error) => return Err(SyncError::Io(format!("inspect download destination {}: {error}", dl.rel_path))),
+        };
         let concurrent_change = current_sha != dl.expected_local_sha256;
 
         if dl.force_conflict_copy || concurrent_change {
@@ -629,8 +652,14 @@ pub fn apply_staged_sync(mut staged: StagedSync, settings: &Settings) -> Result<
                 );
                 continue;
             }
-            let (conflict_rel, conflict_dest) = unique_conflict_dest(&staged.local_root, &dl.rel_path, now)?;
-            write_staged_to_dest(&dl.staged_file, &conflict_dest)?;
+            let conflict_rel = match existing_conflict_copy(&dest, &dl) {
+                Some(rel) => rel,
+                None => {
+                    let (rel, conflict_dest) = unique_conflict_dest(&staged.local_root, &dl.rel_path, now)?;
+                    write_staged_to_dest(&dl.staged_file, &conflict_dest)?;
+                    rel
+                }
+            };
             staged.report.conflicts.push(conflict_rel);
             // Record the remote fingerprint we just materialized into `.conflict-<ts>` while keeping
             // `local_sha256` at `expected_local_sha256`, so the next sync pass uploads the new local
@@ -695,7 +724,7 @@ pub fn apply_staged_sync(mut staged: StagedSync, settings: &Settings) -> Result<
 
     staged.report.moved_local = staged.local_moves;
     staged.report.finished_unix_secs = unix_now_secs();
-    save_manifest(&staged.manifest_path, &staged.target_key, &staged.manifest_entries)?;
+    save_manifest(&staged.manifest_path, &staged.target_key, &staged.manifest_entries, &staged.manifest_page_ids)?;
     SyncConfig::record_last_sync(settings, &staged.report);
     Ok(std::mem::take(&mut staged.report))
 }
@@ -782,6 +811,31 @@ fn conflict_rel_path(rel_path: &str, ts: u64, suffix: Option<usize>) -> String {
         Some(d) => format!("{d}/{conflict_name}"),
         None => conflict_name,
     }
+}
+
+// Apply may have installed the conflict before a later write or checkpoint failed.
+// Reuse the exact remote revision on retry, even if the timestamp has changed.
+fn existing_conflict_copy(dest: &Path, download: &StagedDownload) -> Option<String> {
+    let original = dest.file_name()?.to_str()?;
+    let entries = std::fs::read_dir(dest.parent()?).ok()?;
+    let sibling = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            if crate::conflicts::original_name(&name).as_deref() != Some(original) || !entry.file_type().ok()?.is_file() {
+                return None;
+            }
+            if entry.metadata().ok()?.len() == download.downloaded_size && sha256_file(&entry.path()).ok()?.0 == download.downloaded_sha256 {
+                Some(name)
+            } else {
+                None
+            }
+        })
+        .min()?;
+    Some(match download.rel_path.rsplit_once('/') {
+        Some((dir, _)) => format!("{dir}/{sibling}"),
+        None => sibling,
+    })
 }
 
 /// Allocates a conflict copy path under `local_root` that does not collide with any existing file,

@@ -26,6 +26,12 @@ pub(crate) struct ManifestEntry {
     pub synced_unix_secs: u64,
 }
 
+#[derive(Debug, Default)]
+pub(crate) struct SyncManifest {
+    pub entries: BTreeMap<String, ManifestEntry>,
+    pub page_ids: BTreeMap<String, String>,
+}
+
 /// Returns `true` when `rel_path` (slash-separated) must NEVER be synced to or from kDrive.
 pub fn is_excluded_rel_path(rel_path: &str) -> bool {
     if rel_path.is_empty() || rel_path.contains('\\') || rel_path.contains(':') || rel_path.chars().any(char::is_control) {
@@ -203,13 +209,13 @@ pub(crate) fn make_target_key(local_root: &Path, endpoint: &str, drive_id: u64, 
     format!("{}|{}|{}|{}", root_str, endpoint.trim().trim_end_matches('/'), drive_id, remote_path)
 }
 
-pub(crate) fn load_manifest(path: &Path, expected_key: &str) -> BTreeMap<String, ManifestEntry> {
-    let Ok(bytes) = std::fs::read(path) else { return BTreeMap::new() };
-    let Ok(json) = serde_json::from_slice::<serde_json::Value>(&bytes) else { return BTreeMap::new() };
+pub(crate) fn load_manifest(path: &Path, expected_key: &str) -> SyncManifest {
+    let Ok(bytes) = std::fs::read(path) else { return SyncManifest::default() };
+    let Ok(json) = serde_json::from_slice::<serde_json::Value>(&bytes) else { return SyncManifest::default() };
     if json.get("target_key").and_then(|v| v.as_str()) != Some(expected_key) {
-        return BTreeMap::new();
+        return SyncManifest::default();
     }
-    let Some(files) = json.get("files").and_then(|v| v.as_object()) else { return BTreeMap::new() };
+    let Some(files) = json.get("files").and_then(|v| v.as_object()) else { return SyncManifest::default() };
     let mut out = BTreeMap::new();
     for (rel, val) in files {
         let Some(local_sha256) = val.get("local_sha256").and_then(|v| v.as_str()) else { continue };
@@ -228,10 +234,22 @@ pub(crate) fn load_manifest(path: &Path, expected_key: &str) -> BTreeMap<String,
             },
         );
     }
-    out
+    let page_ids = json
+        .get("page_ids")
+        .and_then(|v| v.as_object())
+        .into_iter()
+        .flatten()
+        .filter_map(|(path, value)| value.as_str().filter(|_| out.contains_key(path)).map(|id| (path.clone(), id.to_owned())))
+        .collect();
+    SyncManifest { entries: out, page_ids }
 }
 
-pub(crate) fn save_manifest(path: &Path, target_key: &str, entries: &BTreeMap<String, ManifestEntry>) -> Result<(), SyncError> {
+pub(crate) fn save_manifest(
+    path: &Path,
+    target_key: &str,
+    entries: &BTreeMap<String, ManifestEntry>,
+    page_ids: &BTreeMap<String, String>,
+) -> Result<(), SyncError> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| SyncError::Io(format!("create {}: {e}", parent.display())))?;
     }
@@ -248,11 +266,14 @@ pub(crate) fn save_manifest(path: &Path, target_key: &str, entries: &BTreeMap<St
             }),
         );
     }
-    let doc = serde_json::json!({
+    let mut doc = serde_json::json!({
         "version": 1,
         "target_key": target_key,
         "files": files,
     });
+    if !page_ids.is_empty() {
+        doc["page_ids"] = serde_json::json!(page_ids);
+    }
     let text = serde_json::to_string_pretty(&doc).map_err(|e| SyncError::Io(e.to_string()))?;
     nocturne_store::page::write_atomic(path, &text).map_err(|e| SyncError::Io(e.to_string()))
 }
@@ -278,9 +299,9 @@ mod tests {
             },
         )]);
 
-        save_manifest(&path, "target", &entries).expect("save manifest");
+        save_manifest(&path, "target", &entries, &BTreeMap::new()).expect("save manifest");
 
-        assert_eq!(load_manifest(&path, "target"), entries);
+        assert_eq!(load_manifest(&path, "target").entries, entries);
         assert_eq!(std::fs::read_to_string(sibling).expect("sibling file retained"), "sibling file");
     }
 }

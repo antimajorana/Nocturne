@@ -1,6 +1,6 @@
 //! Pointer and persistence checks for the Studio library using the real app and notebook store.
 
-use egui::{Event, Key, Modifiers, PointerButton, Pos2, TouchDeviceId, TouchId, TouchPhase, accesskit::Role, vec2};
+use egui::{Event, Key, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton, Pos2, TouchDeviceId, TouchId, TouchPhase, accesskit::Role, vec2};
 use egui_kittest::{Harness, kittest::Queryable};
 use nocturne_engine::{LibraryView, Output, Params, Session};
 use nocturne_store::{Settings, testing::TempDir};
@@ -31,6 +31,17 @@ fn populate(session: &mut Session) -> (PathBuf, PathBuf) {
 
 fn section(session: &mut Session, notebook: &Path, title: &str) -> PathBuf {
     path_command(session, "node.create", &[("parent", &notebook.to_string_lossy()), ("kind", "section"), ("title", title)])
+}
+
+fn survey_library(temp: &TempDir) -> Session {
+    let mut session = start_session(temp);
+    let notebook = path_command(&mut session, "notebook.create", &[("name", "Field Notes"), ("empty", "true")]);
+    let section = section(&mut session, &notebook, "Ideas");
+    for index in 0..50 {
+        let title = format!("Survey {index:02}");
+        nocturne_store::ops::create_node(&section, &title, nocturne_store::NodeKind::Page, None, &session.settings).expect("page");
+    }
+    start_session(temp)
 }
 
 fn library(mut app: NocturneApp, width: f32) -> Harness<'static, NocturneApp> {
@@ -112,6 +123,94 @@ fn desktop_sidebar_can_fold_and_reopen_without_switching_sections() {
     pointer_click(&mut h, show.center(), PointerButton::Primary);
     assert_eq!(h.query_all_by_label("Recents (0)").count(), 1);
     assert_eq!(h.get_by_label("Field Survey").rect(), card);
+}
+
+#[test]
+fn notebook_cover_can_be_edited_from_its_own_touch_target() {
+    for width in [390.0, 1200.0] {
+        let temp = TempDir::new("library-edit-cover");
+        let mut session = start_session(&temp);
+        populate(&mut session);
+        let mut h = library(NocturneApp::new(session), width);
+        if width < 600.0 {
+            h.get_by_label("Notebooks").click();
+            h.run_steps(4);
+        }
+        h.get_by_label("Field Notes (1)").click();
+        h.run_steps(4);
+
+        let edit = h.get_by_label("Edit cover");
+        let rect = edit.rect();
+        assert!(rect.width() >= 44.0 && rect.height() >= 44.0, "cover action at {width}: {rect:?}");
+        pointer_click(&mut h, rect.center(), PointerButton::Primary);
+        let save = h.get_by_label("Save").rect();
+        assert!(save.width() >= 44.0 && save.height() >= 44.0, "save action at {width}: {save:?}");
+
+        let title = h.query_all_by_role(Role::TextInput).last().expect("cover title editor");
+        assert_eq!(title.value().as_deref(), Some("Field Notes"));
+        title.set_text_value_accesskit("Field sketches");
+        h.run_steps(4);
+        h.get_by_label("Save").click();
+        h.run_steps(4);
+        assert_eq!(h.query_all_by_label("Field sketches").count(), 1);
+
+        h.get_by_label("Edit cover").focus();
+        h.run_steps(2);
+        h.key_press(Key::Enter);
+        h.run_steps(4);
+        assert_eq!(h.query_all_by_role(Role::TextInput).last().and_then(|title| title.value()).as_deref(), Some("Field sketches"));
+        h.key_press(Key::Escape);
+        h.run_steps(4);
+        assert_eq!(h.query_all_by_label("Save").count(), 0);
+        assert_eq!(h.query_all_by_label("Field sketches").count(), 1);
+    }
+}
+
+#[test]
+fn a_long_library_scrolls_to_real_cards_and_keeps_actions_reachable() {
+    let temp = TempDir::new("library-scroll-cards");
+    let mut h = library(NocturneApp::new(survey_library(&temp)), 1200.0);
+    let first = h.get_by_label("Survey 00").rect();
+    assert_eq!(h.query_all_by_label("Survey 49").count(), 0);
+    h.input_mut().events.extend([
+        Event::PointerMoved(first.center()),
+        Event::MouseWheel {
+            unit: MouseWheelUnit::Point,
+            delta: vec2(0.0, -6_000.0),
+            phase: TouchPhase::Move,
+            source: MouseWheelSource::Unknown,
+            modifiers: Modifiers::NONE,
+        },
+    ]);
+    h.run_steps(24);
+    open_actions(&mut h, "Survey 49");
+    assert_eq!(h.query_all_by_label("Survey 00").count(), 0);
+}
+
+#[test]
+fn tab_and_shift_tab_scroll_through_page_cards() {
+    let temp = TempDir::new("library-keyboard-scroll");
+    let mut h = library(NocturneApp::new(survey_library(&temp)), 1200.0);
+    assert!(h.query_by_label("Survey 20").is_none());
+    h.get_by_label("Survey 00").focus();
+    h.run_steps(3);
+
+    // Each card has two focus stops: its page and its contextual actions.
+    for _ in 0..40 {
+        h.key_press(Key::Tab);
+        h.run_steps(2);
+    }
+    let following = h.get_by_label("Survey 20");
+    assert!(following.is_focused());
+    assert!(following.rect().top() >= 0.0 && following.rect().bottom() <= 720.0);
+
+    for _ in 0..32 {
+        h.key_press_modifiers(Modifiers::SHIFT, Key::Tab);
+        h.run_steps(2);
+    }
+    let preceding = h.get_by_label("Survey 04");
+    assert!(preceding.is_focused());
+    assert!(preceding.rect().top() >= 0.0 && preceding.rect().bottom() <= 720.0);
 }
 
 #[test]

@@ -73,6 +73,11 @@ pub fn responsive_body_max_height(viewport_height: f32, max_height_fraction: f32
     if !viewport_height.is_finite() || viewport_height <= 0.0 {
         return 420.0;
     }
+    if viewport_height < 320. {
+        // Landscape phones and tablets with a large interface scale need
+        // space for the title and two full-height touch targets.
+        return (viewport_height - if has_footer { 146. } else { 92. }).max(44.);
+    }
     let fraction = max_height_fraction.clamp(0.4, 0.95);
     let chrome = if has_footer { 164.0 } else { 112.0 };
     (viewport_height * fraction - chrome).max(120.0)
@@ -146,9 +151,10 @@ pub fn header(ui: &mut Ui, title: &str, closable: bool, t: &Tokens) -> bool {
             });
         }
     });
-    ui.add_space(8.0);
+    let compact = ui.ctx().content_rect().height() < 320.;
+    ui.add_space(if compact { 1. } else { 8. });
     hairline(ui, t);
-    ui.add_space(10.0);
+    ui.add_space(if compact { 2. } else { 10. });
     close_clicked
 }
 
@@ -364,10 +370,15 @@ impl<'a> Modal<'a> {
     /// Renders the modal with a single body region.
     pub fn show<R>(self, ctx: &Context, t: &Tokens, body: impl FnOnce(&mut Ui) -> R) -> ModalResponse<R> {
         let id = self.id;
-        let scrollable = self.scrollable;
         self.show_shell(ctx, t, false, move |ui, body_max_h| {
-            if scrollable {
-                ScrollArea::vertical().id_salt(id.with("scroll")).max_height(body_max_h).auto_shrink([false, true]).show(ui, body).inner
+            if let Some(height) = body_max_h {
+                ScrollArea::vertical()
+                    .id_salt(id.with("scroll"))
+                    .min_scrolled_height(44.)
+                    .max_height(height)
+                    .auto_shrink([false, true])
+                    .show(ui, body)
+                    .inner
             } else {
                 body(ui)
             }
@@ -384,22 +395,28 @@ impl<'a> Modal<'a> {
         footer: impl FnOnce(&mut Ui) -> F,
     ) -> ModalResponse<(R, F)> {
         let id = self.id;
-        let scrollable = self.scrollable;
         self.show_shell(ctx, t, true, move |ui, body_max_h| {
-            let body_out = if scrollable {
-                ScrollArea::vertical().id_salt(id.with("scroll")).max_height(body_max_h).auto_shrink([false, true]).show(ui, body).inner
+            let body_out = if let Some(height) = body_max_h {
+                ScrollArea::vertical()
+                    .id_salt(id.with("scroll"))
+                    .min_scrolled_height(44.)
+                    .max_height(height)
+                    .auto_shrink([false, true])
+                    .show(ui, body)
+                    .inner
             } else {
                 body(ui)
             };
-            ui.add_space(10.0);
+            let gap = if ui.ctx().content_rect().height() < 320. { 2. } else { 10. };
+            ui.add_space(gap);
             hairline(ui, t);
-            ui.add_space(10.0);
+            ui.add_space(gap);
             let footer_out = footer(ui);
             (body_out, footer_out)
         })
     }
 
-    fn show_shell<R>(self, ctx: &Context, t: &Tokens, has_footer: bool, content: impl FnOnce(&mut Ui, f32) -> R) -> ModalResponse<R> {
+    fn show_shell<R>(self, ctx: &Context, t: &Tokens, has_footer: bool, content: impl FnOnce(&mut Ui, Option<f32>) -> R) -> ModalResponse<R> {
         let screen = ctx.content_rect();
         let outer_w = responsive_width(screen.width(), self.desired_width);
         let inner_w = (outer_w - 32.0).max(128.0);
@@ -417,25 +434,38 @@ impl<'a> Modal<'a> {
             .constrain_to(screen)
             .show(ctx, |ui| {
                 stay_above(ctx, backdrop_layer, ui.layer_id());
-                frame(t)
-                    .show(ui, |ui| {
-                        // Anchored areas remember their last size. Allow a longer
-                        // tab to grow. Set this before the header because changing
-                        // max height moves the layout cursor back to the top.
-                        if self.scrollable {
-                            ui.set_max_height((screen.height() * self.max_height_fraction - 32.).max(120.));
-                        }
-                        ui.set_width(inner_w);
-                        ui.set_max_width(inner_w);
-                        ui.visuals_mut().override_text_color = Some(t.text);
+                let compact = self.scrollable && screen.height() < 320.;
+                let card = if compact { frame(t).inner_margin(Margin::symmetric(16, 5)) } else { frame(t) };
+                card.show(ui, |ui| {
+                    // Anchored areas remember their last size. Allow a longer
+                    // tab to grow. Set this before the header because changing
+                    // max height moves the layout cursor back to the top.
+                    if self.scrollable {
+                        ui.set_max_height((screen.height() * self.max_height_fraction - 32.).max(120.));
+                    }
+                    ui.set_width(inner_w);
+                    ui.set_max_width(inner_w);
+                    ui.visuals_mut().override_text_color = Some(t.text);
 
-                        if header(ui, self.title, self.closable, t) {
-                            close_clicked = true;
-                        }
-
-                        content(ui, body_max_h)
-                    })
-                    .inner
+                    let draw = |ui: &mut Ui, limit| {
+                        close_clicked = header(ui, self.title, self.closable, t);
+                        content(ui, limit)
+                    };
+                    // When both bars and one control cannot fit, use one
+                    // scroll region so even a wrapped footer stays reachable.
+                    if compact && (screen.height() < 190. || (has_footer && inner_w < 250.)) {
+                        ScrollArea::vertical()
+                            .id_salt(self.id.with("whole-card"))
+                            .min_scrolled_height(44.)
+                            .max_height((screen.height() - 24.).max(44.))
+                            .auto_shrink([false, true])
+                            .show(ui, |ui| draw(ui, None))
+                            .inner
+                    } else {
+                        draw(ui, self.scrollable.then_some(body_max_h))
+                    }
+                })
+                .inner
             });
 
         let escaped = self.close_on_escape && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
@@ -473,6 +503,33 @@ mod tests {
         // Degenerate viewport widths degrade safely without panicking.
         assert!(responsive_width(0.0, 460.0) >= 200.0);
         assert!(responsive_width(f32::NAN, 460.0) >= 200.0);
+    }
+
+    #[test]
+    fn short_landscape_keeps_the_footer_inside_the_scaled_viewport() {
+        let t = Theme::DEFAULT.tokens();
+        let ctx = Context::default();
+        for height in [195., 240., 300., 390.] {
+            let screen = Rect::from_min_size(egui::Pos2::ZERO, vec2(422., height));
+            let mut save = Rect::NOTHING;
+            let mut dialog = Rect::NOTHING;
+            for _ in 0..4 {
+                let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+                let mut out = ctx.run_ui(input, |ui| {
+                    let result = Modal::new("short-landscape", "Edit cover").width(366.).show_with_footer(
+                        ui.ctx(),
+                        &t,
+                        |ui| ui.add_space(640.),
+                        |ui| touch_button(ui, "Save", ButtonKind::Primary, true, &t).rect,
+                    );
+                    save = result.inner.1;
+                    dialog = result.modal_rect;
+                });
+                out.textures_delta.clear();
+            }
+            assert!(screen.contains_rect(dialog), "dialog {dialog:?} in {screen:?}");
+            assert!(screen.contains_rect(save) && save.height() >= 44., "button {save:?} in {screen:?}");
+        }
     }
 
     #[test]

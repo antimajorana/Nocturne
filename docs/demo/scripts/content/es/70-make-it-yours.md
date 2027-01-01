@@ -10,6 +10,8 @@ Abre **… > Ajustes > Tema**. Elige una muestra entre 13 paletas, cada una con 
 
 Abre **… > Color y plantilla de página** para elegir un color de papel independiente, incluido un color RGB personalizado, y una de las nueve disposiciones. Aplica el color o elige el papel predeterminado para seguir el tema.
 
+En **Ajustes > Diseño del espacio de trabajo**, elige las **Acciones rápidas de la cabecera**. Para cambiar el aspecto de los PDF, abre **Lectura y accesibilidad > Aspecto del PDF**.
+
 ## Colores para cuadernos y secciones
 
 Haz clic derecho en un cuaderno, grupo de secciones o sección, luego en **Color**. Nueve

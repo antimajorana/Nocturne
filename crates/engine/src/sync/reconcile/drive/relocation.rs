@@ -3,11 +3,14 @@
 use super::{Entry, ManifestEntry, SyncError, check_cancel, local_path_for, refused};
 use crate::sync::manifest::LocalEntry;
 use nocturne_formats::{frontmatter, html};
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
+
+pub(super) const NOTE_ID_PREFIX: usize = 64 * 1024;
 
 #[derive(Default)]
 pub(super) struct Alignment {
@@ -29,22 +32,25 @@ pub(super) fn page_path(rel: &str) -> Option<&str> {
 // Read only the metadata prefix, including for large imported pages. IDs are never used as paths.
 pub(super) fn read_note_id(path: &Path, rel: &str) -> Result<Option<String>, SyncError> {
     let mut prefix = Vec::new();
-    File::open(path).and_then(|f| f.take(64 * 1024).read_to_end(&mut prefix)).map_err(super::io_err)?;
-    let text = String::from_utf8_lossy(&prefix);
+    File::open(path).and_then(|f| f.take(NOTE_ID_PREFIX as u64).read_to_end(&mut prefix)).map_err(super::io_err)?;
+    Ok(note_id_from_prefix(&prefix, rel))
+}
+
+pub(super) fn note_id_from_prefix(prefix: &[u8], rel: &str) -> Option<String> {
+    let text = String::from_utf8_lossy(prefix);
     let id = if rel.ends_with("/index.html") {
         html::meta(text.split("</head>").next().unwrap_or_default(), "nocturne:id")
     } else {
         frontmatter::value(&frontmatter::split_front(&text).0, "id")
     };
-    Ok(id.filter(|v| !v.trim().is_empty()))
+    id.filter(|v| !v.trim().is_empty())
 }
 
-fn note_id(ids: &mut BTreeMap<String, Option<String>>, path: &Path, rel: &str) -> Result<(), SyncError> {
-    if let Some(id) = read_note_id(path, rel)? {
+fn record_id(ids: &mut BTreeMap<String, Option<String>>, id: Option<String>, rel: &str) {
+    if let Some(id) = id {
         // Never guess which of two pages with ambiguous IDs to keep.
         ids.entry(id).and_modify(|v| *v = None).or_insert_with(|| Some(rel.to_owned()));
     }
-    Ok(())
 }
 
 // A page can live in a section or under a parent page. A loose document
@@ -73,6 +79,89 @@ fn rekey<T>(files: &mut BTreeMap<String, T>, old: &str, new: &str, mut record: i
     }
 }
 
+/// A previous apply can have moved a directory and failed to install a later
+/// download. Reuse an unambiguous old baseline when both sides agree on the
+/// page ID at the new path. Legacy manifests require one exact index match.
+pub(super) fn recover_completed(
+    root: &Path,
+    local: &BTreeMap<String, LocalEntry>,
+    remote: &BTreeMap<String, Entry>,
+    baseline: &mut BTreeMap<String, ManifestEntry>,
+    page_ids: &BTreeMap<String, String>,
+    cancel: Option<&AtomicBool>,
+) -> Result<bool, SyncError> {
+    let mut prior_hashes = BTreeMap::new();
+    let missing = |dir: &str| !has_files(local, dir) && !has_files(remote, dir);
+    for (rel, entry) in baseline.iter() {
+        check_cancel(cancel)?;
+        let Some(dir) = page_path(rel) else { continue };
+        if !local.contains_key(rel) && !remote.contains_key(rel) && missing(dir) {
+            for hash in [&entry.local_sha256, &entry.remote_fingerprint] {
+                prior_hashes
+                    .entry(hash.as_str())
+                    .and_modify(|candidate| {
+                        if *candidate != Some(dir) {
+                            *candidate = None;
+                        }
+                    })
+                    .or_insert(Some(dir));
+            }
+        }
+    }
+    if prior_hashes.is_empty() {
+        return Ok(false);
+    }
+    let mut prior_ids = BTreeMap::new();
+    for (rel, id) in page_ids {
+        check_cancel(cancel)?;
+        if let Some(dir) = page_path(rel) {
+            prior_ids.entry(id.as_str()).and_modify(|candidate| *candidate = None).or_insert(Some(dir));
+        }
+    }
+
+    let mut confirmed = BTreeMap::new();
+    for (rel, local_entry) in local {
+        check_cancel(cancel)?;
+        let (Some(dir), Some(remote_entry)) = (page_path(rel), remote.get(rel)) else { continue };
+        let Some(remote_id) = remote_entry.note_id.as_deref() else { continue };
+        let previous_dir = match prior_ids.get(remote_id) {
+            Some(Some(dir)) if missing(dir) => *dir,
+            Some(_) => continue,
+            None => match (prior_hashes.get(local_entry.sha256.as_str()), prior_hashes.get(remote_entry.hash.as_str())) {
+                (Some(Some(a)), Some(Some(b))) if a == b => *a,
+                (Some(Some(a)), None) | (None, Some(Some(a))) => *a,
+                _ => continue,
+            },
+        };
+        if has_files(baseline, dir) || !in_notebook(local, dir) || !in_notebook(remote, dir) {
+            continue;
+        }
+        if read_note_id(&local_path_for(root, rel)?, rel)?.as_deref() == Some(remote_id) {
+            confirmed.entry(previous_dir.to_owned()).and_modify(|candidate| *candidate = None).or_insert(Some(dir));
+        }
+    }
+
+    // Infer only one unambiguous destination. Descendants that followed a
+    // proven parent are covered by its prefix unless they moved elsewhere.
+    let mut pairs: Vec<_> = confirmed.into_iter().filter_map(|(old, current)| current.map(|dir| (old, dir))).collect();
+    let covered: BTreeMap<_, _> = pairs.iter().map(|(old, current)| (old.clone(), *current)).collect();
+    pairs.retain(|(old, current)| {
+        !old.match_indices('/')
+            .rev()
+            .find_map(|(i, _)| covered.get(&old[..i]).map(|parent| (*parent, i)))
+            .is_some_and(|(parent, i)| current.strip_prefix(parent) == Some(&old[i..]))
+    });
+    pairs.sort_unstable_by_key(|(old, _)| Reverse(old.matches('/').count()));
+    let mut changed = false;
+    for (old, current) in pairs {
+        if !has_files(baseline, current) {
+            rekey(baseline, &old, current, |_, _| {});
+            changed = true;
+        }
+    }
+    Ok(changed)
+}
+
 /// A move requires one shared, previously synchronized page path and one new
 /// path, with the same unique ID. First sync, deletions and copies stay file merges.
 pub(super) fn align(
@@ -84,8 +173,8 @@ pub(super) fn align(
 ) -> Result<Alignment, SyncError> {
     let mut moves = Alignment::default();
     if baseline.is_empty()
-        || !local.keys().any(|k| page_path(k).is_some() && !remote.contains_key(k))
-        || !remote.keys().any(|k| page_path(k).is_some() && !local.contains_key(k))
+        || (!local.keys().any(|k| page_path(k).is_some() && !remote.contains_key(k))
+            && !remote.keys().any(|k| page_path(k).is_some() && !local.contains_key(k)))
     {
         return Ok(moves);
     }
@@ -93,38 +182,59 @@ pub(super) fn align(
     let mut there = BTreeMap::new();
     for rel in local.keys().filter(|k| page_path(k).is_some()) {
         check_cancel(cancel)?;
-        note_id(&mut here, &local_path_for(root, rel)?, rel)?;
+        record_id(&mut here, read_note_id(&local_path_for(root, rel)?, rel)?, rel);
     }
     for (rel, entry) in remote.iter().filter(|(k, _)| page_path(k).is_some()) {
         check_cancel(cancel)?;
-        note_id(&mut there, &entry.path, rel)?;
+        record_id(&mut there, entry.note_id.clone(), rel);
     }
     let mut pairs = Vec::new();
     for (id, path) in &here {
         let (Some(a), Some(Some(b))) = (path, there.get(id)) else { continue };
-        if a == b || remote.contains_key(a) || local.contains_key(b) {
+        let (Some(local_dir), Some(remote_dir)) = (page_path(a), page_path(b)) else { continue };
+        if local_dir == remote_dir || !in_notebook(local, local_dir) || !in_notebook(remote, remote_dir) {
             continue;
         }
+        let unresolved = || {
+            refused(&format!(
+                "The same page is in different locations: {local_dir} on this device and {remote_dir} in Drive. Move the local page to the notebook location shown for Drive, then sync again."
+            ))
+        };
         let (before, after, incoming) = match (baseline.contains_key(a), baseline.contains_key(b)) {
             (true, false) => (a, b, true),
             (false, true) => (b, a, false),
-            _ => continue,
+            _ => return Err(unresolved()),
         };
         let (Some(from), Some(to)) = (page_path(before), page_path(after)) else { continue };
-        let (here, there) = if incoming { (from, to) } else { (to, from) };
-        if !has_files(baseline, to) && !has_files(local, there) && !has_files(remote, here) && in_notebook(local, here) && in_notebook(remote, there)
-        {
-            pairs.push((from, to, incoming, before, id));
+        if has_files(baseline, to) || has_files(local, remote_dir) || has_files(remote, local_dir) {
+            return Err(refused(&format!(
+                "A page move overlaps existing files at {from} or {to}. Check both locations for other pages or attachments, move those items to separate folders, then sync again."
+            )));
+        }
+        pairs.push((from, to, incoming, before, id));
+    }
+    // Omit subpages that follow their parent to the corresponding location.
+    pairs.sort_unstable();
+    let mut roots: BTreeMap<&str, (&str, bool)> = BTreeMap::new();
+    pairs.retain(|&(from, to, incoming, _, _)| {
+        let parent = from.match_indices('/').rev().find_map(|(i, _)| roots.get(&from[..i]).map(|&(parent_to, direction)| (parent_to, i, direction)));
+        if parent.is_some_and(|(parent_to, i, direction)| direction == incoming && to.strip_prefix(parent_to) == Some(&from[i..])) {
+            return false;
+        }
+        roots.insert(from, (to, incoming));
+        true
+    });
+    let destinations: BTreeSet<_> = pairs.iter().map(|&(_, to, _, _, _)| to).collect();
+    for &(_, to, _, _, _) in &pairs {
+        if to.match_indices('/').any(|(i, _)| roots.contains_key(&to[..i]) || destinations.contains(&to[..i])) {
+            return Err(refused("Some page moves have overlapping paths. Undo those moves, then move and sync each page separately."));
         }
     }
-    // Parents sort before their subpages. A single directory move handles the whole subtree.
-    pairs.sort_unstable();
+    // A subpage moved elsewhere must leave before the parent directory moves.
+    pairs.sort_unstable_by_key(|&(from, _, _, _, _)| (Reverse(from.matches('/').count()), from));
     for (from, to, incoming, before, id) in pairs {
-        if !has_files(baseline, from) {
-            continue;
-        }
         if has_files(baseline, to) || (incoming && local_path_for(root, to)?.try_exists().map_err(super::io_err)?) {
-            return Err(refused("A moved page's destination is already occupied. Check both folders before syncing."));
+            return Err(refused(&format!("The moved page's destination at {to} is occupied. Move the item using that location, then sync again.")));
         }
         if incoming {
             moves.incoming_guards.insert(before.clone(), id.clone());
