@@ -468,16 +468,13 @@ fn every_colour_added_in_tool_settings_is_on_the_bar() {
     run(&mut h, "ui.toolbar_dock", &[("edge", "bottom")]);
     let on_bar = |h: &Harness<'_, NocturneApp>| {
         let bar = tool_bar(h);
-        let ppp = h.ctx.pixels_per_point();
-        h.query_all(egui_kittest::kittest::by())
-            .filter(|node| {
-                let is_pen =
-                    node.accesskit_node().label().is_some_and(|l| ["Pen", "Pencil", "Fountain Pen", "Brush Pen", "Highlighter"].contains(&l.trim()));
-                let inside = node
-                    .accesskit_node()
-                    .bounding_box()
-                    .is_some_and(|b| bar.expand(2.0).contains(pos2((b.x0 + b.x1) as f32 / 2.0 / ppp, (b.y0 + b.y1) as f32 / 2.0 / ppp)));
-                is_pen && inside
+        h.state()
+            .pen_rack()
+            .iter()
+            .enumerate()
+            .filter(|(index, nib)| {
+                let name = format!("{} {}, {}", nib.tool.label(), index + 1, nib.colour.hex());
+                named(h, &name).is_some_and(|rect| bar.expand(2.).contains(rect.center()))
             })
             .count()
     };

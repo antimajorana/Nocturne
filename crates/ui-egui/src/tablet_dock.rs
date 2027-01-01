@@ -21,6 +21,12 @@ use nocturne_ink::{
     shapes::Shape,
 };
 
+fn pen_slot_label(i: usize, nib: Nib) -> String {
+    let colour = nib.colour.hex();
+    let index = (i + 1).to_string();
+    crate::i18n::format_message_id("ui.dock_pen_slot", &[("tool", crate::tl!(nib.tool.label())), ("colour", &colour), ("slot", &index)])
+}
+
 /// Renders the case along the configured edge. Wide layouts can provide Undo and Redo in their header.
 #[allow(clippy::too_many_arguments)]
 pub fn show_pencil_pill_with_history(
@@ -132,15 +138,10 @@ pub fn show_pencil_pill_with_history(
                                     Slot::Nib(i) => {
                                         let nib = view.rack[i];
                                         let active = view.pointer == Pointer::Draw && view.nib == i;
-                                        let tool_label = crate::tl!(nib.tool.label());
                                         let (slot_rect, slot) = ui.allocate_exact_size(vec2(STUDIO_TARGET, STUDIO_TARGET), Sense::click());
                                         let visual = Rect::from_center_size(slot_rect.center(), nib_slot_size(dock));
                                         let visual_rect = nib_visual_rect(visual, dock, active);
-                                        let colour = format!("#{:02X}{:02X}{:02X}", nib.colour.0, nib.colour.1, nib.colour.2);
-                                        let label = crate::i18n::format_message_id(
-                                            "ui.dock_pen_slot",
-                                            &[("tool", tool_label), ("colour", &colour), ("slot", &(i + 1).to_string())],
-                                        );
+                                        let label = pen_slot_label(i, nib);
                                         slot.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, active, &label));
                                         if slot.gained_focus() {
                                             slot.scroll_to_me(None);

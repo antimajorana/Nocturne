@@ -25,7 +25,6 @@ use nocturne_ui_egui::{NocturneApp, ribbon};
 use std::path::PathBuf;
 
 const SCREEN: egui::Vec2 = vec2(1180.0, 820.0);
-const PEN_LABELS: [&str; 5] = ["Pen", "Pencil", "Fountain Pen", "Brush Pen", "Highlighter"];
 
 fn studio_with_title(name: &str, title: &str, gpu: bool) -> (TempDir, Harness<'static, NocturneApp>, PathBuf) {
     let tmp = TempDir::new(name);
@@ -141,11 +140,13 @@ fn page_title_rect(h: &Harness<'_, NocturneApp>, expected: &str) -> Rect {
 fn dock_pen_rects(h: &Harness<'_, NocturneApp>, dock: ToolbarDock) -> Vec<Rect> {
     let bar = tool_bar(h);
     let ppp = h.ctx.pixels_per_point();
+    let names: Vec<_> =
+        h.state().pen_rack().iter().enumerate().map(|(i, nib)| format!("{} {}, {}", nib.tool.label(), i + 1, nib.colour.hex())).collect();
     let mut rects: Vec<Rect> = h
         .query_all(egui_kittest::kittest::by())
         .filter_map(|node| {
             let label = node.accesskit_node().label()?;
-            if !PEN_LABELS.contains(&label.trim()) {
+            if !names.iter().any(|name| name == label.trim()) {
                 return None;
             }
             let b = node.accesskit_node().bounding_box()?;
