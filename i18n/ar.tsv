@@ -616,8 +616,8 @@
 @id	ui.show_the_page_at_100	عرض الصفحة بنسبة 100%
 @id	ui.show_the_page_source	إظهار مصدر الصفحة
 @id	ui.show_the_strokes	إظهار الخطوط
-@id	ui.size_kb	{{size}} ك.ب
-@id	ui.size_pt	{{size}} نقطة
+@id	ui.size_kb	{size} ك.ب
+@id	ui.size_pt	{size} نقطة
 @id	ui.small	صغير
 @id	ui.small_squares	مربعات صغيرة
 @id	ui.somewhere_else	في مكان آخر
@@ -641,7 +641,7 @@
 @id	ui.table_3	جدول
 @id	ui.tables	الجداول
 @id	ui.tabs_layout	تخطيط التبويبات
-@id	ui.tag_tag	{{tag}} وسم
+@id	ui.tag_tag	{tag} وسم
 @id	ui.tags	الوسوم
 @id	ui.take_the_caret_s_column_out	إزالة عمود المؤشر
 @id	ui.take_the_caret_s_row_out	إزالة صف المؤشر
@@ -662,34 +662,34 @@
 @id	ui.the_attachment_returned_an_invalid_page_link	أرجعت المرفق رابط صفحة غير صالح
 @id	ui.the_built_in_default	الافتراضي المدمج
 @id	ui.the_code	الكود
-@id	ui.the_diagnostics_folder_could_not_be_created_error	تعذر إنشاء مجلد التشخيص: {{error}}
-@id	ui.the_file_could_not_be_opened_error	تعذر فتح الملف: {{error}}
+@id	ui.the_diagnostics_folder_could_not_be_created_error	تعذر إنشاء مجلد التشخيص: {error}
+@id	ui.the_file_could_not_be_opened_error	تعذر فتح الملف: {error}
 @id	ui.the_file_is_gone	الملف مفقود
 @id	ui.the_file_is_removed_from_disk_undo_does_not_bring_a_file_back	تم إزالة الملف من القرص. التراجع لا يعيد الملف.
 @id	ui.the_file_is_safe_nocturne_can_append_a_link_to_it_a_c31b3d9716	الملف آمن. يمكن لـ Nocturne إضافة رابط إليه في نهاية الصفحة.
 @id	ui.the_file_was_not_attached_the_attach_command_returne_beaffe0fd0	لم يتم إرفاق الملف: أرجعت أمر الإرفاق نتيجة غير متوقعة.
-@id	ui.the_folder_could_not_be_opened_error	تعذر فتح المجلد: {{error}}
+@id	ui.the_folder_could_not_be_opened_error	تعذر فتح المجلد: {error}
 @id	ui.the_format_is_set_when_the_page_is_created	يتم تحديد التنسيق عند إنشاء الصفحة
 @id	ui.the_global_setting	الإعداد العام
 @id	ui.the_last_tool_stays_on_the_rack	يبقى آخر أداة على الحامل
-@id	ui.the_notebook_could_not_be_deleted_error	تعذر حذف الدفتر: {{error}}
+@id	ui.the_notebook_could_not_be_deleted_error	تعذر حذف الدفتر: {error}
 @id	ui.the_notebook_or_section_setting	إعداد الدفتر أو القسم
 @id	ui.the_original_file_is_still_safe_nocturne_can_regene_f10ded524a	الملف الأصلي لا يزال آمناً. يمكن لـ Nocturne إعادة توليد الأيقونة بجانبه.
 @id	ui.the_page_beside_the_notebooks	الصفحة بجوار الدفاتر
-@id	ui.the_page_is_colour	لون الصفحة هو {{colour}}
+@id	ui.the_page_is_colour	لون الصفحة هو {colour}
 @id	ui.the_page_is_the_theme_s_own_colour	الصفحة بلون السمة الخاص بها
 @id	ui.the_page_source_beside_the_page	مصدر الصفحة، بجوار الصفحة
 @id	ui.the_paper_and_colour_apply_to_this_page_only	تنطبق الورقة واللون على هذه الصفحة فقط.
-@id	ui.the_theme_could_not_be_saved_error	تعذر حفظ السمة: {{error}}
+@id	ui.the_theme_could_not_be_saved_error	تعذر حفظ السمة: {error}
 @id	ui.the_time_now	الوقت الحالي
 @id	ui.the_welcome_notebook	دفتر الترحيب
 @id	ui.the_whole_page_reads_left_to_right	تقرأ الصفحة بأكملها من اليسار إلى اليمين
 @id	ui.the_whole_page_reads_right_to_left_arabic_hebrew	تقرأ الصفحة بأكملها من اليمين إلى اليسار (العربية، العبرية)
 @id	ui.the_window_drawn_on_the_gpu_the_icons_are_drawn_in_c_27f197a70f	النافذة مرسومة على وحدة معالجة الرسومات. الأيقونات مرسومة بالكود. الشعار هو الصورة الوحيدة.
 @id	ui.theme	السمة
-@id	ui.theme_theme	سمة {{theme}}
-@id	ui.theme_theme_2	السمة: {{theme}}
-@id	ui.theme_theme_click_to_change_it	سمة {{theme}}. انقر لتغييرها.
+@id	ui.theme_theme	سمة {theme}
+@id	ui.theme_theme_2	السمة: {theme}
+@id	ui.theme_theme_click_to_change_it	سمة {theme}. انقر لتغييرها.
 @id	ui.there_are_no_notebooks_yet_new_starts_one	لا توجد دفتراً بعد. "جديد" يبدأ واحداً.
 @id	ui.there_is_no_drawing_on_this_page	لا يوجد رسم على هذه الصفحة
 @id	ui.there_is_no_earlier_page	لا توجد صفحة سابقة
@@ -729,11 +729,11 @@
 @id	ui.title_saved	تم حفظ العنوان
 @id	ui.title_the_folder_name_does_not_change	العنوان (لا يتغير اسم المجلد)
 @id	ui.to_do_2	للقيام به
-@id	ui.to_do_tag_2	للقضاء{\n}الوسم
+@id	ui.to_do_tag_2	وسم\nمهمة
 @id	ui.today_s_date	تاريخ اليوم
 @id	ui.toml	TOML
 @id	ui.took_it_off_the_rack	أخذته من الحامل
-@id	ui.took_the_last_stroke_back_count_left	تم التراجع عن آخر خط؛ {{count}} متبقية
+@id	ui.took_the_last_stroke_back_count_left	تم التراجع عن آخر خط؛ {count} متبقية
 @id	ui.tool_colour	{tool} {colour}
 @id	ui.tools	الأدوات
 @id	ui.top	أعلى
@@ -1011,3 +1011,680 @@
 @id	ui.android.inbox_empty	لا توجد ملفات مطابقة في Inbox.
 @id	ui.android.inbox_error	مجلد Inbox غير متاح. أعد توصيل وحدة التخزين وحاول مجددًا.
 @id	ui.android.inbox_changed	تغيّر الملف أو الوجهة. افتح Inbox مجددًا.
+@id	ui.a_new_section_in_the_chosen_notebook	قسم جديد في الدفتر المختار
+@id	ui.android_no_file_picker	لا يدعم Android نافذة الملفات هذه بعد. الدفاتر في Android/data/io.github.antimajorana.nocturne/files/Nocturne.
+@id	ui.the_line_changed_put_the_link_in_again	تغيّر السطر. أعد إدراج الرابط
+@id	ui.select_words_in_one_line_for_a_link	حدد كلمات في سطر واحد لإضافة رابط
+@id	ui.that_address_cannot_be_used_for_a_link	لا يمكن استخدام هذا العنوان كرابط
+@id	ui.remove_link	إزالة الرابط
+@id	ui.text_to_display	النص المعروض
+@id	ui.font_size_box	حجم الخط
+@id	ui.font_family	عائلة الخط
+@id	ui.font_family_box	اسم الخط
+@id	ui.pick_date	اختر تاريخًا
+@id	ui.pick_time	اختر وقتًا
+@id	ui.am	ص
+@id	ui.pm	م
+@id	ui.pick_date_and_time	اختر التاريخ والوقت
+@id	ui.today	اليوم
+@id	ui.month_1	يناير
+@id	ui.month_2	فبراير
+@id	ui.month_3	مارس
+@id	ui.month_4	أبريل
+@id	ui.month_5	مايو
+@id	ui.month_6	يونيو
+@id	ui.month_7	يوليو
+@id	ui.month_8	أغسطس
+@id	ui.month_9	سبتمبر
+@id	ui.month_10	أكتوبر
+@id	ui.month_11	نوفمبر
+@id	ui.month_12	ديسمبر
+@id	ui.weekday_short_0	أحد
+@id	ui.weekday_short_1	اثن
+@id	ui.weekday_short_2	ثلا
+@id	ui.weekday_short_3	أرب
+@id	ui.weekday_short_4	خمي
+@id	ui.weekday_short_5	جمع
+@id	ui.weekday_short_6	سبت
+@id	ui.loading_fonts	جارٍ تحميل الخطوط…
+@id	ui.mixed	مختلط
+@id	ui.font_catalog_unavailable	تعذّر عرض قائمة الخطوط المثبّتة على هذا الجهاز.
+@id	ui.subscript	منخفض
+@id	ui.superscript	مرتفع
+@id	ui.inline_mark_whole_line	هذا التنسيق غير متاح حاليًا للتحديد أو موضع المؤشر. حدد سطرًا كاملًا.
+@id	ui.fonts_unavailable	تعذّر تحميل هذه الخطوط، وتُعرض خطوط بديلة: {fonts}
+@id	ui.cannot_read_the_picture_error	تعذّرت قراءة الصورة: {error}
+@id	ui.click_in_the_words_whose_formatting_to_copy	انقر داخل النص الذي تريد نسخ تنسيقه
+@id	ui.pick_the_words_to_give_that_formatting	حدد الكلمات التي تريد تطبيق التنسيق عليها
+@id	ui.format_painter_keeps_painting_until_escape	يبقى ناسخ التنسيق نشطًا حتى تضغط على Esc
+@id	ui.format_painter_put_down	تم إيقاف ناسخ التنسيق
+@id	ui.format_painter_tip	انسخ تنسيق موضع المؤشر إلى الكلمات التي تحددها لاحقًا. انقر مرتين لمواصلة النسخ حتى تضغط على Esc.
+@id	ui.snap_boxes_to_the_page_s_grid_hold_alt_to_place_one_freely	حاذِ المربعات مع شبكة الصفحة عند نقلها أو تغيير حجمها. اضغط مطولًا على Alt لوضعها بحرية.
+@id	ui.snap_to_grid	محاذاة للشبكة
+@id	ui.sort_ascending_2	فرز\nتصاعدي
+@id	ui.sort_descending_2	فرز\nتنازلي
+@id	ui.sort_the_rows_by_the_caret_s_column_a_to_z	فرز الصفوف تصاعديًا حسب عمود المؤشر، من أ إلى ي ومن 1 إلى 9. يبقى العنوان في الأعلى.
+@id	ui.sort_the_rows_by_the_caret_s_column_z_to_a	فرز الصفوف تنازليًا حسب عمود المؤشر، من ي إلى أ ومن 9 إلى 1. يبقى العنوان في الأعلى.
+@id	ui.the_rows_are_already_in_that_order	الصفوف بهذا الترتيب بالفعل
+@id	ui.new_section_button	+ قسم جديد
+@id	ui.it_is_in_place_now	أصبح الآن في {place}
+@id	ui.move_or_copy_title_to	نقل «{title}» أو نسخه إلى:
+@id	ui.moved	تم النقل
+@id	ui.move	نقل
+@id	ui.move_or_copy	نقل أو نسخ
+@id	ui.move_or_copy_ellipsis	نقل أو نسخ…
+@id	ui.save_picture_as	حفظ الصورة باسم…
+@id	ui.saved_picture_as_path	حُفظت الصورة في: {path}
+@id	ui.this_is_the_first_page	هذه الصفحة الأولى
+@id	ui.this_is_the_last_page	هذه الصفحة الأخيرة
+@id	ui.kept_in_this_tab	محفوظ في علامة التبويب هذه
+@id	ui.session_only_storage_notice	ملاحظات مؤقتة. تزول التغييرات عند إعادة تحميل علامة التبويب هذه أو إغلاقها.
+@id	ui.session_storage_guard_failed	تعذّر تفعيل تحذير إغلاق علامة التبويب. انسخ ملاحظاتك قبل إعادة تحميلها أو إغلاقها.
+@id	ui.table_align_left	محاذاة\nلليسار
+@id	ui.table_align_left_tip	محاذاة النص إلى يسار الخلية
+@id	ui.table_align_center	توسيط
+@id	ui.table_align_center_tip	توسيط النص في الخلية
+@id	ui.table_align_right	محاذاة\nلليمين
+@id	ui.table_align_right_tip	محاذاة النص إلى يمين الخلية
+@id	ui.table_shading	تظليل
+@id	ui.table_shading_tip	لون خلفية الخلايا المحددة
+@id	ui.list_the_tagged_notes_and_go_to_them	عرض الملاحظات الموسومة والانتقال إليها
+@id	ui.tags_summary	ملخص الوسوم
+@id	ui.close_the_tags_summary	إغلاق ملخص الوسوم
+@id	ui.tags_look_in	البحث في
+@id	ui.tags_scope_this_page	هذه الصفحة
+@id	ui.tags_scope_this_section	هذا القسم
+@id	ui.tags_scope_this_notebook	هذا الدفتر
+@id	ui.tags_scope_all_notebooks	كل الدفاتر
+@id	ui.tags_only_unchecked_to_do_items	المهام غير المكتملة فقط
+@id	ui.refresh	تحديث
+@id	ui.look_again_for_tagged_notes	البحث مجددًا عن الملاحظات الموسومة
+@id	ui.no_tagged_notes_here	لا توجد ملاحظات موسومة هنا.
+@id	ui.tags_empty_line	(سطر فارغ)
+@id	ui.scroll_the_page_sideways	تمرير الصفحة أفقيًا
+@id	ui.collect_all	جمع\nالكل
+@id	ui.collect_all_tip	جمع المربعات والحبر المتباعد على الصفحة
+@id	ui.page_templates	قوالب\nالصفحات
+@id	ui.page_templates_tip	ابدأ صفحة جديدة من قالب أو احفظ هذه الصفحة كقالب
+@id	ui.close_the_page_templates	إغلاق قوالب الصفحات
+@id	ui.page_templates_hint	انقر على قالب لإضافة صفحة إلى هذا القسم.
+@id	ui.add_a_page_from_this_template	إضافة صفحة إلى هذا القسم من هذا القالب
+@id	ui.no_saved_templates	لا توجد قوالب محفوظة بعد.
+@id	ui.save_current_page_as_a_template	حفظ الصفحة الحالية كقالب:
+@id	ui.template_name	اسم القالب
+@id	ui.save_as_template	حفظ كقالب
+@id	ui.page_from_template	صفحة جديدة من قالب {name}
+@id	ui.saved_as_template	حُفظت الصفحة كقالب باسم {name}
+@id	ui.open_a_section_first_for_a_template	افتح قسمًا أولًا لإضافة الصفحة الجديدة إليه
+@id	ui.template_category_academic	أكاديمي
+@id	ui.template_category_blank	فارغ
+@id	ui.template_category_business	أعمال
+@id	ui.template_category_planners	مخططات
+@id	ui.template_category_mine	قوالبي
+@id	ui.template_lecture_notes	ملاحظات المحاضرة
+@id	ui.template_study_guide	دليل الدراسة
+@id	ui.template_college_ruled	سطور ضيقة
+@id	ui.template_grid	شبكة
+@id	ui.template_meeting_notes	ملاحظات الاجتماع
+@id	ui.template_project_overview	نظرة عامة على المشروع
+@id	ui.template_to_do_list	قائمة المهام
+@id	ui.template_weekly_planner	مخطط أسبوعي
+@id	ui.insert_space_tip	اسحب لأسفل لإضافة مساحة إلى الصفحة أو لأعلى لتقليصها
+@id	ui.insert_space_how	اسحب لأسفل حيث تريد إضافة مساحة أو لأعلى لتقليصها. اضغط على Esc لإنهاء استخدام الأداة.
+@id	ui.pen_keys_typing	كتابة بلوحة المفاتيح (Alt+0)
+@id	ui.pen_keys_picked	قلم {number} (Alt+{number})
+@id	ui.spreadsheet_gridcraft_is_not_installed	جدول بيانات: لم يُثبّت GridCraft
+@id	ui.redo_stroke	إعادة\nضربة القلم
+@id	ui.put_back_the_stroke_undo_stroke_took_back	استعادة ضربة القلم التي تراجعت عنها
+@id	ui.version_and_updates	الإصدار والتحديثات
+@id	ui.you_are_running_version	تستخدم Nocturne بالإصدار {version}.
+@id	ui.check_for_updates	البحث عن تحديثات
+@id	ui.open_the_releases_page	فتح صفحة الإصدارات
+@id	ui.update_checking	جارٍ البحث عن إصدار أحدث…
+@id	ui.update_up_to_date	تطبيق Nocturne محدّث. أحدث إصدار هو {version}.
+@id	ui.update_downloading_of	جارٍ تنزيل Nocturne {version}: {done} من {total} م.ب…
+@id	ui.update_downloading	جارٍ تنزيل Nocturne {version}: {done} م.ب…
+@id	ui.update_verifying	جارٍ مطابقة المجموع الاختباري لملف Nocturne {version} المنزّل مع القيمة المنشورة…
+@id	ui.update_restarting	أصبح Nocturne {version} جاهزًا. سيُغلق التطبيق الآن لتثبيت التحديث ثم يُفتح مجددًا.
+@id	ui.update_handed	نُزّل Nocturne {version} وفُتح في برنامج التثبيت على جهازك.
+@id	ui.update_manual	يتوفر Nocturne {version}، لكن يتعذر تثبيته من هنا على هذا الكمبيوتر. نزّله من صفحة الإصدارات.
+@id	ui.update_manual_this_build	لا يمكن لهذه النسخة تثبيت التحديثات تلقائيًا. ستجد أحدث إصدار في صفحة الإصدارات.
+@id	ui.update_failed	تعذّر التحديث: {reason}
+@id	ui.drag_to_move_around_the_page	اسحب للتنقل في الصفحة
+@id	ui.insert_table_2	إدراج جدول…
+@id	ui.number_of_columns	عدد الأعمدة
+@id	ui.number_of_rows	عدد الصفوف
+@id	ui.table_size_limits	الأعمدة من 1 إلى {columns}. الصفوف من 1 إلى {rows}.
+@id	ui.delete_table_2	حذف\nالجدول
+@id	ui.take_the_whole_table_out	إزالة الجدول بأكمله
+@id	ui.put_the_caret_in_a_table_first	ضع المؤشر داخل جدول أولًا
+@id	ui.deleted_the_table	حُذف الجدول
+@id	ui.point_at_the_page_without_drawing_on_it	أشِر إلى الصفحة دون الرسم عليها
+@id	ui.laser_pointer_put_down	تم إيقاف مؤشر الليزر
+@id	ui.rule_line_colour	لون سطور الصفحة
+@id	ui.automatic_rule_lines	لون تلقائي للسطور
+@id	ui.the_lines_are_colour	لون سطور الصفحة هو {colour}
+@id	ui.the_lines_are_the_theme_s_own_colour	تستخدم سطور الصفحة لون السمة
+@id	ui.colour_lines	سطور بلون {colour}
+@id	ui.this_picture_cannot_be_turned_here	لا يمكن تدوير هذه الصورة أو عكسها
+@id	ui.rotated_the_picture	دُوّرت الصورة
+@id	ui.flipped_the_picture	عُكست الصورة
+@id	ui.rotated_the_picture_ink_on_the_page_stays_where_it_is	دُوّرت الصورة. بقي الحبر في موضعه على الصفحة
+@id	ui.flipped_the_picture_ink_on_the_page_stays_where_it_is	عُكست الصورة. بقي الحبر في موضعه على الصفحة
+@id	ui.ios_no_file_picker	لا يدعم iPadOS هنا منتقي مجلدات سطح المكتب. ضع المجلدات أو زامنها في «الملفات > على الـ iPad الخاص بي > Nocturne»، أو اختر «مشاركة > Nocturne» لاستيراد الملفات.
+@id	ui.finger_drawing	الرسم\nبالإصبع
+@id	ui.finger_drawing_tip	ارسم بإصبع واحد بدلًا من التمرير
+@id	ui.toggle_eraser	تبديل\nالممحاة
+@id	ui.toggle_eraser_tip	التبديل بين الممحاة وأداة الكتابة النشطة (Alt+E)
+@id	ui.pressure_curve	منحنى الضغط
+@id	ui.pressure_curve_tip	اضبط تأثير الضغط الخفيف والقوي بالقلم على عرض الضربة
+@id	ui.curve_linear	خطي
+@id	ui.curve_soft	خفيف
+@id	ui.curve_firm	قوي
+@id	ui.curve_scurve	منحنى S
+@id	ui.curve_custom	مخصص
+@id	ui.collapse_minimap	طي خريطة اللوحة المصغّرة
+@id	ui.eraser_auto_return	عودة تلقائية إلى القلم
+@id	ui.eraser_auto_return_tip	عُد تلقائيًا إلى القلم السابق عند رفع الممحاة بعد محو الحبر
+@id	ui.eraser_auto_short	تلقائي
+@id	ui.expand_minimap	توسيع خريطة اللوحة المصغّرة
+@id	ui.fit_all	إظهار الكل
+@id	ui.fit_all_content_tip	اضبط التكبير وموضع العرض لرؤية كل المربعات وضربات القلم على الصفحة
+@id	ui.fit_all_short	ملاءمة
+@id	ui.drive_checking	جارٍ التحقق من ملف المزامنة…
+@id	ui.drive_create	إنشاء ملف مزامنة
+@id	ui.drive_disconnect	قطع الاتصال بـ Drive
+@id	ui.drive_disconnected	قُطع الاتصال بـ Drive. لم تتغير دفاترك أو ملف المزامنة.
+@id	ui.drive_exported	حُفظ الملف في «الملفات». اختر «فتح ملف مزامنة» وحدد المستند الجديد في Drive لإتمام الربط.
+@id	ui.drive_import	لفتح ملف PDF أو صورة، اختر الملف من Drive عبر أدوات الدفتر.
+@id	ui.drive_in_files	مستند المزامنة في «الملفات»
+@id	ui.drive_intro_desktop	اختر مجلدًا يُزامنه Google Drive للكمبيوتر. أنشئ ملف مزامنة واحدًا ثم افتح الملف نفسه على أجهزتك الأخرى.
+@id	ui.drive_intro_ios	اختر Drive في «الملفات». أنشئ ملفًا باسم جديد لتفادي محو ملف موجود عند استبداله. افتح ملف المزامنة نفسه على كل جهاز.
+@id	ui.drive_kdrive	kDrive
+@id	ui.drive_name	Google Drive
+@id	ui.drive_open	فتح ملف مزامنة
+@id	ui.drive_path_invalid	اختر ملفًا باسم يستطيع Nocturne قراءته.
+@id	ui.drive_pending	اختر «حفظ» لربط هذا الملف أو «مزامنة الآن» للبدء.
+@id	ui.drive_picker_busy	أتمم اختيار الملف السابق في «الملفات».
+@id	ui.drive_saved	حُفظت إعدادات مزامنة Google Drive.
+@id	ui.drive_scope	تشمل المزامنة كل دفاتر المكتبة. ملف ZIP غير مشفّر. تُستعاد الملفات المفقودة وتُحفظ نسخ من التعديلات المتعارضة.
+@id	ui.drive_summary	تم التحقق من ملف Google Drive. أُرسل {up} واستُقبل {down}، ونسخ التعارض {conflicts}. انتظر اكتمال الرفع إلى Drive قبل تبديل الجهاز.
+@id	ui.drive_unavailable	تتطلب مزامنة ملف Drive تطبيق «الملفات» على iPad أو مجلدًا متزامنًا على الكمبيوتر.
+@id	ui.kdrive_advanced_section	خيارات المزامنة المتقدمة
+@id	ui.kdrive_auto_sync_label	مزامنة تلقائية عند الفتح والاستئناف وبعد التعديل
+@id	ui.kdrive_clear_token	مسح الرمز المميز
+@id	ui.kdrive_convert_notebooks_md_btn	استخدام Markdown (cmgfm) للصفحات الجديدة في الدفاتر الحالية
+@id	ui.kdrive_converted_notebooks_md	حُدّثت دفاترك لإنشاء الصفحات الجديدة بتنسيق Markdown (cmgfm).
+@id	ui.kdrive_drive_id_auto_hint	اكتشاف تلقائي
+@id	ui.kdrive_drive_id_label	معرّف Drive (اختياري)
+@id	ui.kdrive_endpoint_label	عنوان واجهة kDrive البرمجية
+@id	ui.kdrive_markdown_default_label	اعتماد Markdown (cmgfm) افتراضيًا للدفاتر والصفحات الجديدة في Kandinsky
+@id	ui.kdrive_propagate_deletes_label	مزامنة عمليات الحذف (نقل الملفات المحذوفة إلى سلة المهملات)
+@id	ui.kdrive_remote_folder_label	مسار مجلد kDrive
+@id	ui.kdrive_settings_saved	حُفظت إعدادات مزامنة kDrive.
+@id	ui.kdrive_sync_cancelled	أُلغيت المزامنة.
+@id	ui.kdrive_sync_finished_summary	اكتملت مزامنة kDrive. رُفع {up} ونُزّل {down}، والتعارضات {conflicts}
+@id	ui.kdrive_sync_in_progress	جارٍ مزامنة الدفاتر…
+@id	ui.kdrive_sync_intro	يزامن مجلدات الدفاتر العادية مع Infomaniak kDrive بما فيها الخطط المجانية، باستخدام رمز API شخصي بنطاق 'drive'.
+@id	ui.kdrive_sync_now_btn	مزامنة الآن
+@id	ui.kdrive_sync_tip	إعداد مزامنة الدفاتر مع Google Drive أو kDrive أو بدء المزامنة
+@id	ui.kdrive_sync_title	المزامنة السحابية
+@id	ui.kdrive_sync_unsupported_build	مزامنة kDrive عبر الشبكة غير متاحة في هذا المتصفح أو بيئة التشغيل.
+@id	ui.kdrive_token_cleared	حُذف رمز API الشخصي المحفوظ لـ kDrive.
+@id	ui.kdrive_token_label	رمز API شخصي (بنطاق 'drive')
+@id	ui.kdrive_token_paste_hint	الصق رمز API الشخصي لـ Infomaniak
+@id	ui.kdrive_token_saved_hint	حُفظ الرمز بأمان (اكتب لاستبداله)
+@id	ui.minimap_canvas_tip	خريطة اللوحة المصغّرة. اضغط أو اسحب لنقل العرض عبر الصفحة
+@id	ui.notebooks	الدفاتر
+@id	ui.open_file_and_options	فتح «ملف» و«الدفاتر» و«الخيارات»
+@id	ui.pen_colour	لون القلم
+@id	ui.pen_thickness	سُمك القلم
+@id	ui.studio_cycle_paper_lines	تبديل تسطير الورق (بلا سطور / مسطّر / شبكة)
+@id	ui.studio_toggle_drawer	إظهار لوحة الدفاتر أو إخفاؤها
+@id	ui.sync_setup_short	مزامنة…
+@id	ui.syncing_short	جارٍ إجراء المزامنة
+@id	ui.toggle_minimap_tip	إظهار خريطة اللوحة اللانهائية المصغّرة القابلة للطي أو إخفاؤها
+@id	ui.object_eraser	ممحاة العناصر
+@id	ui.pixel_eraser	ممحاة البكسل
+@id	ui.eraser_size_named	حجم الممحاة {size}
+@id	ui.tool_settings_eraser	ممحاة
+@id	ui.tool_bar_position	موضع شريط الأدوات
+@id	ui.dock_tool_write	نص
+@id	ui.dock_tool_pens	أقلام
+@id	ui.dock_tool_eraser	ممحاة
+@id	ui.dock_tool_lasso	تحديد حر
+@id	ui.dock_tool_select	تحديد
+@id	ui.dock_tool_shapes	الأشكال
+@id	ui.dock_tool_history	تراجع وإعادة
+@id	ui.move_earlier_named	تقديم {tool}
+@id	ui.move_later_named	تأخير {tool}
+@id	ui.add_colour_named	إضافة لون إلى {tool}
+@id	ui.remove_colour_named	إزالة لون من {tool}
+@id	ui.colour_slot_named	{tool}، اللون {n}
+@id	ui.convert_to_latex	تحويل إلى LaTeX
+@id	ui.reading_the_handwriting	جارٍ قراءة الكتابة اليدوية…
+@id	ui.latex_source	LaTeX
+@id	ui.insert_equation	إدراج معادلة
+@id	ui.latex_not_typeset	يتعذّر تنضيد صيغة LaTeX هذه بحالتها الراهنة. ستبقى كما كُتبت.
+@id	ui.ink_changed_not_converted	تغيّر الحبر أثناء القراءة، فلم يُستبدل شيء.
+@id	ui.equation_inserted	حُوّلت الكتابة اليدوية إلى معادلة. اختر «تراجع» لاستعادة الحبر.
+@id	ui.recognise_handwritten_equations	التعرّف على المعادلات المكتوبة بخط اليد
+@id	ui.recognition_service	خدمة التعرّف
+@id	ui.recognition_service_open	خدمة التعرّف…
+@id	ui.recognition_sends_picture	عند التحويل، تُرسل صورة الحبر المحدد فقط إلى الخدمة التي تختارها هنا. لا يُرسل شيء عند إيقاف التعرّف.
+@id	ui.service_address	العنوان
+@id	ui.model_name	النموذج
+@id	ui.service_key	المفتاح
+@id	ui.app_id	معرّف التطبيق
+@id	ui.key_is_kept	يوجد مفتاح محفوظ لهذه الخدمة.
+@id	ui.no_key_kept	لا يوجد مفتاح محفوظ لهذه الخدمة.
+@id	ui.forget_key	حذف المفتاح المحفوظ
+@id	ui.save_service	حفظ
+@id	ui.recognition_service_saved	حُفظت خدمة التعرّف.
+@id	ui.ocr_provider_anthropic	Anthropic
+@id	ui.ocr_provider_gemini	Gemini
+@id	ui.ocr_provider_openai	OpenAI
+@id	ui.ocr_provider_mathpix	Mathpix
+@id	ui.ocr_provider_custom	مخصص
+@id	ui.ocr_error_disabled	التعرّف على المعادلات متوقف.
+@id	ui.ocr_error_not_configured	يتطلب التعرّف على المعادلات اختيار خدمة وإدخال مفتاحها أولًا. افتح إعدادات الأدوات.
+@id	ui.ocr_error_unsupported	التعرّف على المعادلات غير متاح في هذه النسخة.
+@id	ui.ocr_error_no_ink	لا يوجد حبر لقراءته.
+@id	ui.ocr_error_auth	لم تقبل خدمة التعرّف المفتاح.
+@id	ui.ocr_error_busy	خدمة التعرّف مشغولة. أعد المحاولة بعد قليل.
+@id	ui.ocr_error_refused	رفضت خدمة التعرّف قراءة هذا المحتوى.
+@id	ui.ocr_error_cut_off	انقطع رد خدمة التعرّف.
+@id	ui.ocr_error_status	ردّت خدمة التعرّف برمز الحالة {code}.
+@id	ui.ocr_error_transport	تعذّر الاتصال بخدمة التعرّف.
+@id	ui.ocr_error_bad_reply	لم ترسل خدمة التعرّف صيغة LaTeX.
+@id	ui.library_recents	الأخيرة
+@id	ui.library_handwrite	كتابة يدوية
+@id	ui.library_type	كتابة نص
+@id	ui.library_import	استيراد
+@id	ui.library_import_document	استيراد مستند
+@id	ui.library_import_picture	استيراد صورة
+@id	ui.library_no_recent_pages	لا توجد صفحات حديثة بعد.
+@id	ui.back_to_library	العودة إلى المكتبة
+@id	ui.library_view_heading	عرض المكتبة
+@id	ui.library_view_grid	شبكة المكتبة
+@id	ui.library_view_tree	شجرة الدفاتر
+@id	ui.use_classic_tree	استخدام شجرة الدفاتر
+@id	ui.use_library_grid	استخدام شبكة المكتبة
+@id	ui.dock_tool_picture	صورة
+@id	ui.dock_tool_math_ocr	تعرّف ضوئي رياضي
+@id	ui.dock_insert_picture	إدراج صورة
+@id	ui.dock_math_ocr	التعرّف على المعادلة
+@id	ui.ocr_provider_apple_vision	Apple Vision
+@id	ui.ocr_provider_local_model	نموذج محلي
+@id	ui.ocr_apple_vision_desc	تعمل ميزة التعرّف المدمجة في Apple Vision مجانًا وبلا إنترنت على iPad وiPhone وMac. لا تغادر أي بيانات هذا الجهاز.
+@id	ui.ocr_apple_vision_ready	متاح على هذا الجهاز دون الحاجة إلى مفتاح API.
+@id	ui.ocr_apple_vision_unavailable	تتوفر Apple Vision على أجهزة Apple فقط (iPad وiPhone وMac). اختر النموذج المحلي المجاني أو خدمة سحابية.
+@id	ui.ocr_local_model_desc	يعمل Pix2Text MFR 1.5 (بترخيص MIT، نحو 114 MiB) مجانًا وبلا إنترنت على هذا الجهاز بعد التنزيل.
+@id	ui.ocr_local_model_unsupported	لا تدعم هذه النسخة تنزيل النموذج المحلي.
+@id	ui.ocr_model_installed	مثبّت (نحو 114 MiB). جاهز للتعرّف دون إنترنت.
+@id	ui.ocr_model_not_installed	لم يُنزّل بعد (نحو 114 MiB).
+@id	ui.ocr_model_downloading	جارٍ تنزيل النموذج… {done} / {total} MiB ({percent}%)
+@id	ui.ocr_model_download	تنزيل النموذج المجاني
+@id	ui.ocr_model_remove	إزالة النموذج
+@id	ui.ocr_mathpix_incomplete	تتطلب Mathpix معرّف تطبيق ومفتاحًا معًا.
+@id	ui.ocr_error_model_not_installed	نزّل نموذج الرياضيات المحلي أولًا من «إعدادات الأدوات ← خدمة التعرّف».
+@id	ui.handwriting_ocr_enable	التعرّف على الكتابة اليدوية (نص)
+@id	ui.handwriting_ocr_enable_tip	تفعيل تحويل ضربات القلم المحددة بأداة التحديد الحر إلى نص.
+@id	ui.ocr_convert_to_text	تحويل إلى نص
+@id	ui.ocr_convert_to_text_tip	تحويل الملاحظات اليدوية المحددة إلى نص قابل للتحرير.
+@id	ui.ocr_text_window_title	التعرّف على الكتابة اليدوية
+@id	ui.ocr_text_edit_label	النص المتعرّف عليه
+@id	ui.ocr_insert_text	إدراج نص
+@id	ui.canvas_layout	تخطيط اللوحة
+@id	ui.canvas_infinite	لوحة لانهائية
+@id	ui.canvas_portrait	صفحات عمودية
+@id	ui.canvas_landscape	صفحات أفقية
+@id	ui.paste_ink	لصق الحبر
+@id	ui.no_ink_on_clipboard	لا يوجد حبر في الحافظة
+@id	ui.cannot_paste_ink	تعذّر لصق الحبر المنسوخ
+@id	ui.dock_pen_slot	{tool} {slot}، {colour}
+@id	ui.quick_access_separate	عرض في صف مستقل
+@id	ui.quick_access_inline	عرض ضمن السطر
+@id	ui.scratchpad_discard	تجاهل المسوّدة
+@id	ui.scratchpad_save	حفظ كصفحة جديدة
+@id	ui.scratchpad_saved	حُفظت المسوّدة
+@id	ui.scratchpad_close_confirm	هل تريد تجاهل المسوّدة غير المحفوظة؟
+@id	ui.scratchpad_save_failed	تعذّر حفظ المسوّدة. {error}
+@id	ui.pen_pressure_sensitivity	حساسية الضغط
+@id	ui.ios_import_from_files	ملفات
+@id	ui.ios_import_from_photos	الصور
+@id	ui.ios_file_picker_failed	تعذّر فتح نافذة الاختيار أو استيراد الملف المحدد.
+@id	ui.ios_shared_file_failed	تعذّر فتح المستند المشترك.
+@id	ui.ios_finish_scratchpad_to_open_item	احفظ المسوّدة أو تجاهلها لفتح العنصر الوارد.
+@id	ui.library_search_results	نتائج البحث
+@id	ui.no_backlinks	لا توجد روابط إلى هذه الصفحة من صفحات أخرى.
+@id	ui.no_equations_in_open_notebooks	لا توجد معادلات في الدفاتر المفتوحة.
+@id	ui.equation_reference_missing	تعذّر العثور على المعادلة المرتبطة.
+@id	ui.equation_reference_number	المعادلة {number}
+@id	ui.equation_reference_select_text	انقر أو اضغط حيث تريد إدراج الإحالة إلى المعادلة.
+@id	ui.bookmark_name	تسمية هذا العرض
+@id	ui.bookmark_save	حفظ العرض
+@id	ui.last_stroke	آخر ضربة قلم
+@id	ui.recent_tabs	علامات تبويب الصفحات الأخيرة
+@id	ui.stop_writing_focus	إنهاء الكتابة بملء الشاشة
+@id	ui.reference_source	الانتقال إلى المصدر
+@id	ui.reference_swap	تبديل موضعي الصفحتين
+@id	ui.split_choose	اختر صفحة ثانية
+@id	ui.pin_close	إغلاق المرجع
+@id	ui.pdf_margin	هامش إضافي على كل جانب
+@id	ui.pdf_saved	حُفظ ملف PDF مع التعليقات في {path}
+@id	ui.pdf_not_ready	انتظر تحميل كل صفحات الطباعة قبل التصدير.
+@id	ui.reference_fit	ملاءمة
+@id	ui.reference_zoom_out	−
+@id	ui.reference_zoom_in	+
+@id	ui.split_empty	أنشئ صفحة أخرى لاستخدام العرض المقسّم.
+@id	ui.pdf_continue	الكتابة داخل الهوامش
+@id	ui.canvas_bookmarks_short	الإشارات المرجعية
+@id	ui.cloud_sync_heading	المزامنة السحابية
+@id	ui.left_handed	تخطيط لمستخدمي اليد اليسرى
+@id	ui.auto_hide	إخفاء الأدوات أثناء الكتابة
+@id	ui.tap_gestures	إصبعان للتراجع وثلاثة للإعادة
+@id	ui.swipe_recents	اسحب من الحافة لعرض الصفحات الأخيرة
+@id	ui.ivory	عاجي
+@id	ui.glacier	جليدي
+@id	ui.midnight	منتصف الليل
+@id	ui.graphite	غرافيتي
+@id	ui.page_order	ترتيب الصفحات
+@id	ui.reopen_page	إعادة فتح الصفحة المغلقة
+@id	ui.library.select_pages	تحديد صفحات
+@id	ui.library.cancel_selection	إلغاء التحديد
+@id	ui.library.delete_selected	حذف المحدد
+@id	ui.library.duplicate_selected	تكرار المحدد
+@id	ui.library.select_page	تحديد الصفحة
+@id	ui.library.move_to_section	نقل إلى قسم
+@id	ui.library.move_here	نقل إلى هنا
+@id	ui.library.bin_confirmation	هل تريد نقل هذه الصفحات وصفحاتها الفرعية إلى «الصفحات المحذوفة»؟
+@id	ui.library.selection_changed	تغيّر التحديد. حدد الصفحات مجددًا.
+@id	ui.library.batch_result	الصفحات المحددة التي عولجت: {done} من {total}
+@id	ui.library.duplicates	النسخ المنشأة · {count}
+@id	ui.ink_search	فهرسة الحبر والاحتفاظ به
+@id	ui.ink_indexed	أصبح الحبر قابلًا للبحث على هذا الجهاز
+@id	ui.pdf_outline	المحتويات
+@id	ui.pdf_sheets	الصفحات
+@id	ui.pdf_marks	التعليقات التوضيحية
+@id	ui.pdf_ink_count	عدد ضربات القلم: {count}
+@id	ui.pdf_text_read	قراءة النص
+@id	ui.pdf_write_after	إدراج ورقة كتابة بعد هذه الورقة
+@id	ui.pdf_leaf	ورقة كتابة
+@id	ui.pdf_leaf_error	تعذّر إنشاء ورقة الكتابة. {error}
+@id	ui.pdf_unmark	مسح التمييز من هذه الورقة
+@id	ui.pdf_blank_result	لا توجد صفحات مطابقة
+@id	ui.pdf_copied	نُسخ نص ملف PDF
+@id	ui.pdf_text_error	تعذّر عرض ملاحظة مكتوبة بلوحة المفاتيح. اختصرها أو قسّمها إلى مقاطع أصغر لتصديرها.
+@id	ui.pdf_ink_forget	حذف النصوص المستخرجة من الحبر
+@id	ui.pdf_ink_forgotten	حُذفت النصوص المستخرجة للبحث في هذه الصفحة
+@id	ui.pdf_no_outline	لا يحتوي المستند على عناوين مضمنة. استخدم «الصفحات» لتصفحه.
+@id	ui.pdf_no_marks	اكتب على ورقة أو ميّز فقرة لتجدها هنا.
+@id	ui.library.selected_count	الصفحات المحددة · {count}
+@id	ui.pdf_select_all	تحديد النص كله
+@id	ui.pdf_one_stroke	ضربة قلم واحدة
+@id	ui.research.equation	معادلة
+@id	ui.research.heading	عنوان
+@id	ui.research.definition	تعريف
+@id	ui.research.theorem	نظرية
+@id	ui.research.lemma	قضية مساعدة
+@id	ui.research.proof	برهان
+@id	ui.research.example	مثال
+@id	ui.research.result	نتيجة
+@id	ui.research.title	البحث العلمي
+@id	ui.research.search	البحث في عناوين الصفحات والقضايا والمعادلات والروابط
+@id	ui.research.current_page	هذه الصفحة
+@id	ui.research.current_notebook	هذا الدفتر
+@id	ui.research.all_notebooks	كل الدفاتر المفتوحة
+@id	ui.research.all	الكل
+@id	ui.research.equations	المعادلات
+@id	ui.research.statements	القضايا
+@id	ui.research.outline	المخطط التفصيلي
+@id	ui.research.related	صفحات ذات صلة
+@id	ui.research.refresh	تحديث
+@id	ui.research.unreadable	تعذّرت قراءة بعض الصفحات. حدّث العرض لإعادة المحاولة.
+@id	ui.research.insert	إدراج مقطع بحثي
+@id	ui.research.insert_hint	أضف عنوانًا وفقرة بعد السطر الحالي. يحافظ تنسيقا الصفحة على هذه البنية.
+@id	ui.research.writable_required	افتح صفحة قابلة للتحرير لإدراج المحتوى.
+@id	ui.research.statement_hint	تبدأ القضايا بعنوان أو بتسمية عريضة مثل «نظرية» أو «تعريف» أو «برهان».
+@id	ui.research.link_source	الانتقال إلى المصدر
+@id	ui.research.open_related	فتح الصفحة المرتبطة
+@id	ui.research.copy_link	نسخ الرابط
+@id	ui.research.jump	الانتقال إلى هذا المقطع
+@id	ui.research.reference	إدراج إحالة
+@id	ui.research.copy_latex	نسخ LaTeX
+@id	ui.research.backlinks	روابط إلى هذه الصفحة
+@id	ui.research.empty	لا توجد عناصر بحثية مطابقة. غيّر نطاق البحث أو عبارته.
+@id	ui.research.copied	تم النسخ
+@id	ui.research.statement_placeholder	اكتب هنا.
+@id	ui.research.heading_level	عنوان {level}
+@id	ui.citation.bibliography_title	المراجع
+@id	ui.citation.saved	حُفظت مكتبة المراجع
+@id	ui.citation.imported	استُوردت بيانات BibTeX وحُدّثت المفاتيح المطابقة
+@id	ui.citation.copied	نُسخت بيانات BibTeX
+@id	ui.citation.syntax_error	تعذّرت قراءة BibTeX قرب المحرف {position}. تحقق من الأقواس المعقوفة وعلامات الاقتباس والفواصل.
+@id	ui.citation.limit_error	تدعم المكتبة حتى 1,000 مرجع و2 ميغابايت من البيانات.
+@id	ui.citation.invalid_error	استخدم مفتاح استشهاد فريدًا وعنوانًا. تحقّق من تطابق الأقواس المعقوفة ومن عدم وجود شرطة مائلة عكسية في النهاية.
+@id	ui.citation.storage_error	تعذّرت قراءة مكتبة المراجع المحلية أو حفظها.
+@id	ui.citation.title	المراجع والاستشهادات
+@id	ui.citation.local_hint	تبقى مكتبة المراجع على هذا الجهاز. تظهر الاستشهادات كروابط عادية بصيغة [key] في ملاحظاتك.
+@id	ui.citation.search	ابحث بالعنوان أو المؤلف أو السنة أو DOI أو URL أو مفتاح الاستشهاد
+@id	ui.citation.export	نسخ المكتبة بصيغة BibTeX
+@id	ui.citation.insert_bibliography	إدراج قائمة المراجع المستشهد بها
+@id	ui.citation.bibliography_hint	أضف استشهادات بصيغة [key] إلى صفحة قابلة للتحرير أولًا. ستُدرج المراجع المطابقة فقط.
+@id	ui.citation.import_title	لصق BibTeX
+@id	ui.citation.import_hint	الصق مدخلات BibTeX. يضيف الاستيراد مفاتيح جديدة ويحدّث المفاتيح المطابقة ويحافظ على المجموعات والحقول الإضافية.
+@id	ui.citation.import	استيراد BibTeX
+@id	ui.citation.edit_title	إضافة مرجع أو تحريره
+@id	ui.citation.key	مفتاح الاستشهاد
+@id	ui.citation.field_title	العنوان
+@id	ui.citation.author	المؤلف
+@id	ui.citation.year	السنة
+@id	ui.citation.doi	DOI
+@id	ui.citation.url	URL
+@id	ui.citation.save	حفظ المرجع
+@id	ui.citation.cited	مُستشهد به في هذه الصفحة
+@id	ui.citation.cite	الاستشهاد في الصفحة
+@id	ui.citation.writable_required	افتح صفحة قابلة للتحرير لإدراج استشهاد.
+@id	ui.citation.copy_entry	نسخ BibTeX
+@id	ui.citation.edit	تحرير
+@id	ui.citation.remove	إزالة من المكتبة
+@id	ui.citation.empty	لا توجد مراجع مطابقة. أضف مرجعًا أو الصق بيانات BibTeX.
+@id	ui.citation.entry_type	نوع مدخل BibTeX
+@id	ui.citation.key_hint	تظل مفاتيح الاستشهاد ثابتة لتبقى استشهادات [key] الحالية مرتبطة بمراجعها.
+@id	ui.citation.new	مرجع جديد
+@id	ui.recovery.title	النسخ الاحتياطية والاسترداد
+@id	ui.recovery.review	مراجعة تعارضات المزامنة
+@id	ui.recovery.preview	معاينة
+@id	ui.recovery.includes_ink	استعادة النص والحبر معًا. ستُحفظ النسخة الحالية أولًا وتبقى المرفقات كما هي.
+@id	ui.recovery.legacy	تستعيد هذه النسخة القديمة النص فقط. ستبقى الكتابة اليدوية الحالية والمرفقات كما هي.
+@id	ui.recovery.no_preview	المعاينة غير متاحة
+@id	ui.recovery.no_ink	لا توجد كتابة يدوية في هذه النسخة.
+@id	ui.recovery.bad_book	حدد دفترًا للمتابعة.
+@id	ui.recovery.working	جارٍ العمل على هذا الدفتر…
+@id	ui.recovery.pending	التغييرات المحلية منذ آخر مزامنة
+@id	ui.recovery.backups	النسخ الاحتياطية
+@id	ui.recovery.conflicts	التعارضات
+@id	ui.recovery.check	فحص الدفتر
+@id	ui.recovery.pref_error	تعذّر حفظ هذا التفضيل.
+@id	ui.recovery.interrupted	توقفت العملية. حاول مجددًا.
+@id	ui.recovery.created	حُفظت النسخة الاحتياطية وتحقّقنا من سلامتها.
+@id	ui.recovery.deleted	حُذفت النسخة الاحتياطية.
+@id	ui.recovery.exported	تم التصدير إلى {file}
+@id	ui.recovery.kept	أُنشئت نسخة منفصلة في {name}
+@id	ui.recovery.create	نسخ احتياطي الآن
+@id	ui.recovery.daily	نسخ احتياطي يوميًا أثناء الفتح مع الاحتفاظ بآخر سبع نسخ.
+@id	ui.recovery.manual	يدوي
+@id	ui.recovery.automatic	تلقائي
+@id	ui.recovery.confirm_delete	هل تريد حذف هذه النسخة الاحتياطية نهائيًا؟
+@id	ui.recovery.restore_copy	استعادة كنسخة
+@id	ui.recovery.export	تصدير ZIP
+@id	ui.recovery.conflict_hint	قارن الملفين. عند وضع علامة «تمت المراجعة» على التعارض سيبقى الملفان على القرص.
+@id	ui.recovery.show_reviewed	إظهار ما تمت مراجعته
+@id	ui.recovery.current	الملف الحالي
+@id	ui.recovery.incoming	نسخة التعارض
+@id	ui.recovery.keep	حفظ النسخة كصفحة جديدة
+@id	ui.recovery.recovered_name	{name} (بعد الاسترداد)
+@id	ui.recovery.compare	مقارنة
+@id	ui.recovery.unmark	وضع علامة «لم تتم المراجعة»
+@id	ui.recovery.mark	وضع علامة «تمت المراجعة»
+@id	ui.recovery.clear	لا توجد تعارضات للمراجعة.
+@id	ui.recovery.check_hint	ابحث عن معرّفات مفقودة أو مكررة وملفات صفحات ملتبسة ومشكلات في التسمية. لن يغيّر الفحص ملفاتك.
+@id	ui.recovery.run_check	فحص الدفتر
+@id	ui.recovery.report	العناصر المفحوصة · {count}    المشكلات · {issues}
+@id	ui.citation.remove_confirm	هل تريد إزالة [{key}] من مكتبة مراجع هذا الجهاز؟ ستبقى الملاحظات الحالية وروابطها كما هي.
+@id	ui.citation.remove_cancel	الاحتفاظ بالمرجع
+@id	ui.citation.remove_confirm_action	إزالة المرجع
+@id	ui.research.indexing	جارٍ قراءة الصفحات…
+@id	ui.folio.preview	معاينة الرابط
+@id	ui.folio.missing	تغيّر المصدر أو لم يعد متاحًا.
+@id	ui.folio.open	فتح المصدر
+@id	ui.folio.status	حالة الحفظ والمزامنة
+@id	ui.folio.local	على هذا الجهاز
+@id	ui.folio.none	لا توجد نسخة احتياطية مُتحقق منها بعد
+@id	ui.folio.nosync	لم تُسجّل أي مزامنة بعد
+@id	ui.folio.select	حدد دفترًا أولًا.
+@id	ui.folio.pending	حُفظ محليًا. المزامنة معلّقة.
+@id	ui.folio.saving	تغييرات غير محفوظة
+@id	ui.folio.check	مراجعة حالة الحفظ أو المزامنة
+@id	ui.folio.applied	استُعيد التخطيط
+@id	ui.undo_page.renamed	تغيّر الاسم إلى {title}
+@id	ui.undo_page.empty	لا توجد عملية على الصفحة للتراجع عنها.
+@id	ui.undo_page.busy	انتظر انتهاء المزامنة أو الاسترداد ثم حاول التراجع مجددًا.
+@id	ui.undo_page.changed	تغيّرت الصفحة منذ العملية. حدّث العرض وتحقق من موضعها أو عنوانها الحالي.
+@id	ui.undo_page.original_changed	تغيّر موضع الصفحة الأصلي. تحقق من الدفتر والقسم قبل إعادة المحاولة.
+@id	ui.undo_page.done	تم التراجع عن عملية الصفحة.
+@id	ui.undo_page.original_occupied	الموضع الأصلي مشغول
+@id	ui.undo_page.safe_destination	هل تريد الاستعادة في {place} باستخدام المجلد {folder}؟
+@id	ui.undo_page.restore_beside	الاستعادة بجانب الصفحة الحالية
+@id	ui.undo_page.undo	التراجع عن عملية الصفحة
+@id	ui.cover.edit	تعديل الغلاف
+@id	ui.cover.title	عنوان الغلاف
+@id	ui.cover.plain	غلاف بسيط
+@id	ui.cover.symbol	رمز الموضوع
+@id	ui.cover.none	لا شيء
+@id	ui.pencil_wheel.title	اختصارات قلم Apple Pencil
+@id	ui.pencil_wheel.pen	استخدام القلم النشط
+@id	ui.smart_zoom.action	تكبير ذكي
+@id	ui.smart_zoom.hint	تكبير الصفحة أو العودة إلى العرض السابق
+@id	ui.paper.pdf_import	جارٍ استيراد PDF
+@id	ui.paper.pdf_import_preparing	جارٍ تجهيز الورقة الأولى…
+@id	ui.paper.pdf_import_progress	الأوراق الجاهزة: {completed} من {total}
+@id	ui.paper.pdf_import_cancelled	أُلغي استيراد PDF
+@id	ui.paper.pdf_import_failed	توقف استيراد PDF بشكل غير متوقع
+@id	ui.paper.pdf_import_error	تعذّر استيراد PDF. {error}
+@id	ui.paper.pdf_import_destination	صفحة الوجهة غير متاحة
+@id	ui.paper.pdf_figure	اقتطاع شكل
+@id	ui.paper.pdf_figure_help	اسحب فوق الشكل لتحديد المساحة التي تريد الاحتفاظ بها.
+@id	ui.paper.pdf_figure_clip	استخدام المساحة المحددة
+@id	ui.paper.pdf_quote_clip	اقتباس النص المحدد
+@id	ui.paper.pdf_excerpt_destination	أين تريد إدراج المقتطف؟
+@id	ui.paper.pdf_excerpt_here	إدراج في هذه الصفحة
+@id	ui.paper.pdf_excerpt_new_note	إدراج في ملاحظة جديدة
+@id	ui.paper.pdf_excerpt_source	مصدر PDF
+@id	ui.paper.pdf_excerpt_saved	حُفظ مقتطف PDF
+@id	ui.paper.pdf_excerpt_unavailable	التحديد في ملف PDF الأصلي غير متاح
+@id	ui.folio.sync_error	المزامنة تحتاج إلى مراجعة
+@id	ui.folio.sync_retry	إعادة محاولة المزامنة
+@id	ui.folio.sync_hint	استخدم «المزامنة السحابية» للاتصال بخدمة دفاتر.
+@id	ui.paper.study_cover	إخفاء خطوة
+@id	ui.paper.study_reveal	كشف التالية
+@id	ui.paper.study_reset	إخفاء الكل
+@id	ui.paper.study_remove	إزالة آخر غطاء
+@id	ui.paper.study_done	تم
+@id	ui.paper.study_drag	اسحب لرسم مستطيل فوق الخطوة المراد إخفاؤها.
+@id	ui.paper.study_progress	الخطوات المكشوفة: {revealed} من {total}
+@id	ui.paper.study_limit	بلغت هذه الصفحة الحد الأقصى لأغطية الدراسة
+@id	ui.undo_page.already_active	الصفحة موجودة في المكتبة بالفعل. سيُنشئ التراجع نسخة أخرى.
+@id	ui.folio.replaced	توقف الحفظ مؤقتًا. نُقلت الصفحة الأصلية أو استُبدلت. أبقِ هذه النافذة مفتوحة واستعد المجلد الأصلي قبل إعادة المحاولة.
+@id	ui.paper.pdf_import_cancelling	لا يزال إيقاف استيراد PDF السابق جاريًا. أعد المحاولة بعد قليل.
+@id	ui.beta.write	كتابة
+@id	ui.beta.navigate	تنقّل
+@id	ui.beta.organize	تنظيم
+@id	ui.beta.navigation	اسحب بإصبعين للتنقل في الصفحة. باعد بينهما أو قرّبهما للتكبير والتصغير. اضغط مرتين على الخريطة المصغّرة للعودة إلى آخر ضربة قلم. افتح قائمة اللوحة لعرض الصفحات الأخيرة.
+@id	ui.beta.organization	في المكتبة، افتح قائمة الصفحة واختر «نقل». حدد الدفتر والقسم. لاستعادة صفحة، افتح «الصفحات المحذوفة» من قائمة المكتبة.
+@id	ui.beta.practice	ارسم هنا أو جرّب ضربة قلم نموذجية ثم تراجع عنها. لا تُحفظ منطقة التدريب هذه أبدًا.
+@id	ui.beta.try	تجربة ضربة قلم
+@id	ui.beta.undo	التراجع عن ضربة قلم
+@id	ui.beta.panic	آخر خطأ غير متوقع في الإصدار
+@id	ui.beta.privacy	تبقى مسوّدتك هنا حتى تغلق النافذة. راجعها قبل لصقها في بلاغ عام. لا تتضمن السجلات أو الدفاتر.
+@id	ui.beta.consent	تذكّر إصدار التطبيق بعد الأخطاء غير المتوقعة
+@id	ui.beta.describe	ماذا حدث؟ لا تُدرج تفاصيل خاصة.
+@id	ui.beta.preview	معاينة البلاغ
+@id	ui.beta.copy	نسخ البلاغ
+@id	ui.beta.github	فتح بلاغ عام على GitHub
+@id	ui.beta.paste	الصق البلاغ في GitHub إذا أردت مشاركته.
+@id	ui.beta.forget	مسح سجل التعطل
+@id	ui.beta.notify	إعلامي بالتحديثات مرة يوميًا
+@id	ui.beta.available	يتوفر Nocturne {version}
+@id	ui.beta.current	محدّث · أحدث إصدار {version}
+@id	ui.beta.offline	تعذّر الاتصال بـ GitHub. أعد المحاولة عند الاتصال بالإنترنت.
+@id	ui.beta.manual	الفحص التلقائي غير متاح هنا. اطّلع على أحدث إصدار في GitHub.
+@id	ui.beta.compatibility	قبل التحديث
+@id	ui.beta.review	افحص تنسيقات كل الدفاتر المفتوحة على هذا الجهاز. يقرأ الفحص الملفات دون تغييرها. احتفظ بنسخة احتياطية قبل التحديث.
+@id	ui.beta.native	افتح دفاترك في التطبيق المثبّت لإجراء هذا الفحص.
+@id	ui.beta.scan	فحص الدفاتر
+@id	ui.beta.scan_failed	انقطع الفحص. أعد المحاولة.
+@id	ui.beta.incompatible	عناصر للمراجعة قبل التحديث · {count}
+@id	ui.beta.ready	لم تُكتشف تعارضات في التنسيق · المجلدات المفحوصة {count}
+@id	ui.beta.install	تنزيل وتثبيت
+@id	ui.beta.guide	الدليل
+@id	ui.beta.feedback	ملاحظات واقتراحات
+@id	ui.beta.warning	تعذّر حفظ التغييرات. تحقّق من مساحة التخزين وأعد المحاولة.
+@id	ui.check_for_updates_hint	راجع أحدث إصدار على GitHub وافحص دفاترك قبل التنزيل. التنبيهات التلقائية متوقفة افتراضيًا.
+@id	ui.pen_stabilization	تثبيت ضربات القلم
+@id	ui.pen_opacity	العتامة
+@id	ui.pen_beautify	تنعيم الكتابة اليدوية
+@id	ui.beta.github_info	اطّلع على الوثائق وأبلغ عن المشكلات وتابع التطوير على GitHub.
+@id	ui.beta.copy_manual	الحافظة غير متاحة. حدد نص المعاينة لنسخه يدويًا.
+@id	ui.beta.changed	يتوفر الآن إصدار مختلف. راجعه قبل التثبيت.
+@id	ui.research.symbol_favourites	المفضلة
+@id	ui.research.symbol_recent	المستخدمة مؤخرًا
+@id	ui.research.symbol_available	رموز مدمجة
+@id	ui.research.symbol_custom	رمز أو تعبير LaTeX مخصص
+@id	ui.research.symbol_use_custom	معاينة الرمز المخصص
+@id	ui.research.symbol_unfavourite	إزالة من المفضلة
+@id	ui.research.symbol_favourite	إضافة إلى المفضلة
+@id	ui.research.symbol_insert	إدراج رمز
+@id	ui.research.symbol_storage_error	تعذّر حفظ لوحة الرموز.
+@id	ui.research.align_equation	محاذاة عند علامات المساواة
+@id	ui.research.align_hint	ضع المؤشر داخل معادلة معروضة في كتلة مستقلة، فيها سطران على الأقل يحتوي كل منهما على علامة مساواة.
+@id	ui.research.fold_proof	طي البرهان
+@id	ui.research.expand_proof	توسيع البرهان
+@id	ui.research.proof_hint	حدد عنوان برهان.
+@id	ui.research.concepts	المفاهيم
+@id	ui.research.dependencies	تبعيات المعادلات
+@id	ui.research.graph	الرسم البياني للبحث
+@id	ui.research.graph_contains	يحتوي على
+@id	ui.research.graph_links	يرتبط بـ
+@id	ui.research.graph_cites	يستشهد بـ
+@id	ui.research.graph_depends	يعتمد على
+@id	ui.research.dependencies_hint	ينشأ الاعتماد من إحالة LaTeX أو رابط لمعادلة في المقطع الذي يسبق مباشرةً معادلة معروضة في كتلة مستقلة.
+@id	ui.research.graph_incoming	اتصالات واردة
+@id	ui.research.graph_outgoing	اتصالات صادرة
+@id	ui.research.graph_open_node	فتح العنصر المحدد
+@id	ui.research.graph_no_edges	لا توجد اتصالات لهذا العنصر ضمن النطاق المحدد.
+@id	ui.research.concepts_hint	ابحث عن مفهوم رياضي أو فيزيائي للعثور على ملاحظات وأبحاث مرتبطة به.
+@id	ui.research.concept_match	مفهوم ذو صلة
+@id	ui.research.concept_limit	تُعرض أول 100 نتيجة. حدّد عبارة البحث بدقة أكبر لتقليل النتائج.
+@id	ui.research.annotation_note	فتح الملاحظة
+@id	ui.research.annotation_pdf	الانتقال إلى ملف PDF الأصلي
+@id	ui.research.annotation_missing	تغيّر مقتطف PDF المرتبط أو لم يعد متاحًا.
+@id	ui.citation.import_zotero_title	استيراد من Zotero أو بصيغة CSL JSON أو BibTeX
+@id	ui.citation.import_zotero_hint	صدّر من Zotero بصيغة CSL JSON أو BibTeX. يستبدل الاستيراد السجلات التي لها المفتاح نفسه.
+@id	ui.citation.import_paste	استيراد المراجع الملصقة
+@id	ui.citation.import_file	استيراد ملف مراجع
+@id	ui.folio.edge_top	أعلى
+@id	ui.folio.edge_bottom	أسفل
+@id	ui.folio.edge_left	يسار
+@id	ui.folio.edge_right	يمين
+@id	ui.canvas_letter_portrait	US Letter عمودي
+@id	ui.canvas_letter_landscape	US Letter أفقي
+@id	ui.canvas_a3_portrait	A3 عمودي
+@id	ui.canvas_a3_landscape	A3 أفقي
+@id	ui.canvas_square	مربع
+@id	ui.canvas_widescreen	شاشة عريضة (16∶9)
+@id	ui.notion	Notion
+@id	ui.obsidian	Obsidian
+@id	ui.paper_white	أبيض
+@id	ui.paper_black	أسود

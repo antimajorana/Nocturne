@@ -118,7 +118,7 @@
 @id	ui.click_in_the_table_first	Haz clic primero en la tabla
 @id	ui.clipboard	Portapapeles
 @id	ui.close	Cerrar
-@id	ui.close_notebook	Cerrar el bloc de notas
+@id	ui.close_notebook	Cerrar el cuaderno
 @id	ui.close_the_find_bar_escape	Cerrar la barra Buscar (Escape)
 @id	ui.close_the_source_pane	Cerrar el panel de origen
 @id	ui.code_2	Código
@@ -433,7 +433,7 @@
 @id	ui.notebook_closed_its_files_are_still_on_disk	Cuaderno cerrado; sus archivos siguen en el disco
 @id	ui.notebook_created	Cuaderno creado
 @id	ui.notebook_information	Información del cuaderno
-@id	ui.notebook_recycle_bin_2	Papelera de cuernos
+@id	ui.notebook_recycle_bin_2	Papelera del cuaderno
 @id	ui.notebook_recycle_bin_3	Papelera \ndel cuaderno
 @id	ui.notebooks_2	CUADERNOS
 @id	ui.notebooks_and_pages_in_their_own_columns	Cuadernos y páginas en sus propias columnas
@@ -987,11 +987,11 @@
 @id	ui.research.match_position	Resultado {index} de {total}
 @id	ui.recovery.inspect	Revisar copia
 @id	ui.recovery.verified	Archivos verificados · {count} · {size}
-@id	ui.recovery.item_hint	Recupera una página con sus trazos y adjuntos o un solo archivo como adjunto. Cada recuperación crea una página en este bloc de notas.
+@id	ui.recovery.item_hint	Recupera una página con sus trazos y adjuntos o un solo archivo como adjunto. Cada recuperación crea una página en este cuaderno.
 @id	ui.recovery.assets_only	Solo adjuntos
 @id	ui.recovery.recover_page	Recuperar página
 @id	ui.recovery.recover_file	Recuperar archivo
-@id	ui.beta.notice	Consulta GitHub sin enviar datos de los blocs. Tú decides cuándo instalar.
+@id	ui.beta.notice	Consulta GitHub sin enviar datos de los cuadernos. Tú decides cuándo instalar.
 @id	ui.update.auto	Descargar actualizaciones automáticamente
 @id	ui.update.ready	Nocturne {version} está listo para instalar
 @id	ui.update.install	Instalar actualización
@@ -1011,3 +1011,680 @@
 @id	ui.android.inbox_empty	No hay archivos que coincidan en Inbox.
 @id	ui.android.inbox_error	Inbox no está disponible. Vuelve a conectar el almacenamiento e inténtalo de nuevo.
 @id	ui.android.inbox_changed	El archivo o el destino ha cambiado. Vuelve a abrir Inbox.
+@id	ui.a_new_section_in_the_chosen_notebook	Nueva sección en el cuaderno seleccionado
+@id	ui.android_no_file_picker	Android aún no admite este selector de archivos. Los cuadernos están en Android/data/io.github.antimajorana.nocturne/files/Nocturne.
+@id	ui.the_line_changed_put_the_link_in_again	La línea ha cambiado. Vuelve a insertar el enlace.
+@id	ui.select_words_in_one_line_for_a_link	Selecciona texto de una misma línea para crear un enlace.
+@id	ui.that_address_cannot_be_used_for_a_link	No se puede usar esta dirección como enlace.
+@id	ui.remove_link	Quitar enlace
+@id	ui.text_to_display	Texto para mostrar
+@id	ui.font_size_box	Tamaño de fuente
+@id	ui.font_family	Familia de fuentes
+@id	ui.font_family_box	Nombre de fuente
+@id	ui.pick_date	Elegir fecha
+@id	ui.pick_time	Elegir hora
+@id	ui.am	a. m.
+@id	ui.pm	p. m.
+@id	ui.pick_date_and_time	Elegir fecha y hora
+@id	ui.today	Hoy
+@id	ui.month_1	Enero
+@id	ui.month_2	Febrero
+@id	ui.month_3	Marzo
+@id	ui.month_4	Abril
+@id	ui.month_5	Mayo
+@id	ui.month_6	Junio
+@id	ui.month_7	Julio
+@id	ui.month_8	Agosto
+@id	ui.month_9	Septiembre
+@id	ui.month_10	Octubre
+@id	ui.month_11	Noviembre
+@id	ui.month_12	Diciembre
+@id	ui.weekday_short_0	Do
+@id	ui.weekday_short_1	Lu
+@id	ui.weekday_short_2	Ma
+@id	ui.weekday_short_3	Mi
+@id	ui.weekday_short_4	Ju
+@id	ui.weekday_short_5	Vi
+@id	ui.weekday_short_6	Sá
+@id	ui.loading_fonts	Cargando fuentes…
+@id	ui.mixed	Mixto
+@id	ui.font_catalog_unavailable	No se han podido listar las fuentes instaladas en este dispositivo.
+@id	ui.subscript	Subíndice
+@id	ui.superscript	Superíndice
+@id	ui.inline_mark_whole_line	El formato no está disponible para esta selección o posición del cursor. Selecciona una línea completa.
+@id	ui.fonts_unavailable	Se muestran fuentes alternativas porque no se han podido cargar estas fuentes: {fonts}
+@id	ui.cannot_read_the_picture_error	No se puede leer la imagen: {error}
+@id	ui.click_in_the_words_whose_formatting_to_copy	Haz clic en el texto cuyo formato quieres copiar.
+@id	ui.pick_the_words_to_give_that_formatting	Selecciona el texto al que quieras aplicar el formato.
+@id	ui.format_painter_keeps_painting_until_escape	Copiar formato sigue activo hasta que pulses Esc.
+@id	ui.format_painter_put_down	Copia de formato desactivada
+@id	ui.format_painter_tip	Copia el formato del cursor al siguiente texto que selecciones. Haz doble clic para mantenerlo activo hasta pulsar Esc.
+@id	ui.snap_boxes_to_the_page_s_grid_hold_alt_to_place_one_freely	Ajusta los cuadros a la cuadrícula al moverlos o cambiar su tamaño. Mantén Alt para colocarlos libremente.
+@id	ui.snap_to_grid	Ajustar a la cuadrícula
+@id	ui.sort_ascending_2	Orden\nascendente
+@id	ui.sort_descending_2	Orden\ndescendente
+@id	ui.sort_the_rows_by_the_caret_s_column_a_to_z	Ordena por la columna del cursor de A a Z y de 1 a 9. El encabezado se mantiene arriba.
+@id	ui.sort_the_rows_by_the_caret_s_column_z_to_a	Ordena por la columna del cursor de Z a A y de 9 a 1. El encabezado se mantiene arriba.
+@id	ui.the_rows_are_already_in_that_order	Las filas ya tienen ese orden.
+@id	ui.new_section_button	+ Nueva sección
+@id	ui.it_is_in_place_now	Ahora está en {place}
+@id	ui.move_or_copy_title_to	Mover o copiar «{title}» a
+@id	ui.moved	Movido
+@id	ui.move	Mover
+@id	ui.move_or_copy	Mover o copiar
+@id	ui.move_or_copy_ellipsis	Mover o copiar…
+@id	ui.save_picture_as	Guardar imagen como…
+@id	ui.saved_picture_as_path	Imagen guardada en {path}
+@id	ui.this_is_the_first_page	Esta es la primera página
+@id	ui.this_is_the_last_page	Esta es la última página
+@id	ui.kept_in_this_tab	Conservado en esta pestaña
+@id	ui.session_only_storage_notice	Las notas de esta sesión se pierden al recargar o cerrar la pestaña.
+@id	ui.session_storage_guard_failed	No se pudo activar el aviso al cerrar. Copia las notas antes de cerrar o recargar la pestaña.
+@id	ui.table_align_left	Alinear a la\nizquierda
+@id	ui.table_align_left_tip	Alinear el texto al borde izquierdo de la celda
+@id	ui.table_align_center	Centrar
+@id	ui.table_align_center_tip	Centrar el texto en la celda
+@id	ui.table_align_right	Alinear a la\nderecha
+@id	ui.table_align_right_tip	Alinear el texto al borde derecho de la celda
+@id	ui.table_shading	Sombreado
+@id	ui.table_shading_tip	Color de fondo de las celdas seleccionadas
+@id	ui.list_the_tagged_notes_and_go_to_them	Ver y abrir notas con etiquetas
+@id	ui.tags_summary	Resumen de etiquetas
+@id	ui.close_the_tags_summary	Cerrar el resumen de etiquetas
+@id	ui.tags_look_in	Buscar en
+@id	ui.tags_scope_this_page	Esta p?gina
+@id	ui.tags_scope_this_section	Esta sección
+@id	ui.tags_scope_this_notebook	Este cuaderno
+@id	ui.tags_scope_all_notebooks	Todos los cuadernos
+@id	ui.tags_only_unchecked_to_do_items	Solo tareas sin marcar
+@id	ui.refresh	Actualizar
+@id	ui.look_again_for_tagged_notes	Volver a buscar notas con etiquetas
+@id	ui.no_tagged_notes_here	No hay notas con etiquetas.
+@id	ui.tags_empty_line	(línea vacía)
+@id	ui.scroll_the_page_sideways	Desplazar la página horizontalmente
+@id	ui.collect_all	Reunir\ntodo
+@id	ui.collect_all_tip	Reunir los cuadros y trazos dispersos en la página
+@id	ui.page_templates	Plantillas\nde página
+@id	ui.page_templates_tip	Crear una página a partir de una plantilla o guardar esta página como plantilla
+@id	ui.close_the_page_templates	Cerrar las plantillas de página
+@id	ui.page_templates_hint	Elige una plantilla para añadir una página a esta sección.
+@id	ui.add_a_page_from_this_template	Añadir una página a esta sección con esta plantilla
+@id	ui.no_saved_templates	Todavía no hay plantillas guardadas.
+@id	ui.save_current_page_as_a_template	Guardar la página actual como plantilla
+@id	ui.template_name	Nombre de la plantilla
+@id	ui.save_as_template	Guardar como plantilla
+@id	ui.page_from_template	Nueva página a partir de la plantilla {name}
+@id	ui.saved_as_template	Página guardada como plantilla {name}
+@id	ui.open_a_section_first_for_a_template	Primero abre una sección para la página nueva.
+@id	ui.template_category_academic	Académicas
+@id	ui.template_category_blank	En blanco
+@id	ui.template_category_business	Empresa
+@id	ui.template_category_planners	Agendas
+@id	ui.template_category_mine	Mis plantillas
+@id	ui.template_lecture_notes	Apuntes de clase
+@id	ui.template_study_guide	Guía de estudio
+@id	ui.template_college_ruled	Rayado estrecho
+@id	ui.template_grid	Cuadrícula
+@id	ui.template_meeting_notes	Notas de reunión
+@id	ui.template_project_overview	Resumen del proyecto
+@id	ui.template_to_do_list	Lista de tareas
+@id	ui.template_weekly_planner	Agenda semanal
+@id	ui.insert_space_tip	Arrastra hacia abajo para añadir espacio o hacia arriba para quitarlo
+@id	ui.insert_space_how	Arrastra hacia abajo para añadir espacio donde lo necesites o hacia arriba para quitarlo. Pulsa Esc para terminar.
+@id	ui.pen_keys_typing	Escritura (Alt+0)
+@id	ui.pen_keys_picked	Lápiz {number} (Alt+{number})
+@id	ui.spreadsheet_gridcraft_is_not_installed	Falta GridCraft para abrir hojas de cálculo.
+@id	ui.redo_stroke	Rehacer\ntrazo
+@id	ui.put_back_the_stroke_undo_stroke_took_back	Recuperar el último trazo deshecho
+@id	ui.version_and_updates	Versión y actualizaciones
+@id	ui.you_are_running_version	Usas Nocturne {version}.
+@id	ui.check_for_updates	Buscar actualizaciones
+@id	ui.open_the_releases_page	Abrir página de versiones
+@id	ui.update_checking	Buscando una versión más reciente…
+@id	ui.update_up_to_date	Nocturne está al día. La última versión es {version}.
+@id	ui.update_downloading_of	Descargando Nocturne {version}, {done} de {total} MB…
+@id	ui.update_downloading	Descargando Nocturne {version}, {done} MB…
+@id	ui.update_verifying	Comparando la suma de verificación de Nocturne {version} con la publicada…
+@id	ui.update_restarting	Nocturne {version} está listo. Nocturne se cerrará para instalarlo y se reiniciará.
+@id	ui.update_handed	Nocturne {version} se ha descargado y abierto en el instalador del sistema.
+@id	ui.update_manual	Nocturne {version} está disponible. Este equipo requiere descargarlo desde la página de versiones.
+@id	ui.update_manual_this_build	Esta edición no instala actualizaciones. Encontrarás la última versión en la página de versiones.
+@id	ui.update_failed	Falló la actualización: {reason}
+@id	ui.drag_to_move_around_the_page	Arrastra para recorrer la página
+@id	ui.insert_table_2	Insertar tabla…
+@id	ui.number_of_columns	Número de columnas
+@id	ui.number_of_rows	Número de filas
+@id	ui.table_size_limits	De 1 a {columns} columnas y de 1 a {rows} filas.
+@id	ui.delete_table_2	Eliminar\ntabla
+@id	ui.take_the_whole_table_out	Quitar la tabla completa
+@id	ui.put_the_caret_in_a_table_first	Primero coloca el cursor en una tabla.
+@id	ui.deleted_the_table	Tabla eliminada
+@id	ui.point_at_the_page_without_drawing_on_it	Señalar en la página sin dibujar
+@id	ui.laser_pointer_put_down	Puntero láser desactivado
+@id	ui.rule_line_colour	Color de las líneas
+@id	ui.automatic_rule_lines	Líneas automáticas
+@id	ui.the_lines_are_colour	Color de las líneas de la página: {colour}
+@id	ui.the_lines_are_the_theme_s_own_colour	Las líneas usan el color del tema.
+@id	ui.colour_lines	Líneas de color {colour}
+@id	ui.this_picture_cannot_be_turned_here	No se puede girar ni voltear esta imagen.
+@id	ui.rotated_the_picture	Imagen girada
+@id	ui.flipped_the_picture	Imagen volteada
+@id	ui.rotated_the_picture_ink_on_the_page_stays_where_it_is	Imagen girada. Los trazos de la página siguen en su sitio.
+@id	ui.flipped_the_picture_ink_on_the_page_stays_where_it_is	Imagen volteada. Los trazos de la página siguen en su sitio.
+@id	ui.ios_no_file_picker	iPadOS no puede abrir aquí el selector de carpetas de escritorio. Guarda o sincroniza carpetas en Archivos > En mi iPad > Nocturne o importa con Compartir > Nocturne.
+@id	ui.finger_drawing	Dibujar con\nel dedo
+@id	ui.finger_drawing_tip	Usar un dedo para dibujar en vez de desplazar la página
+@id	ui.toggle_eraser	Alternar\nborrador
+@id	ui.toggle_eraser_tip	Alternar entre el borrador y la herramienta de escritura activa (Alt+E)
+@id	ui.pressure_curve	Curva de presión
+@id	ui.pressure_curve_tip	Ajustar cómo la presión del lápiz afecta al grosor del trazo
+@id	ui.curve_linear	Lineal
+@id	ui.curve_soft	Suave
+@id	ui.curve_firm	Firme
+@id	ui.curve_scurve	Curva en S
+@id	ui.curve_custom	Personalizada
+@id	ui.collapse_minimap	Contraer minimapa del lienzo
+@id	ui.eraser_auto_return	Volver al lápiz automáticamente
+@id	ui.eraser_auto_return_tip	Volver al lápiz anterior al levantar el borrador después de borrar trazos
+@id	ui.eraser_auto_short	Auto
+@id	ui.expand_minimap	Expandir minimapa del lienzo
+@id	ui.fit_all	Ajustar todo
+@id	ui.fit_all_content_tip	Ajustar el zoom y la posición para ver todos los cuadros y trazos de la página
+@id	ui.fit_all_short	Ajustar
+@id	ui.drive_checking	Comprobando archivo de sincronización…
+@id	ui.drive_create	Crear archivo de sincronización
+@id	ui.drive_disconnect	Desconectar Drive
+@id	ui.drive_disconnected	Drive desconectado. Los cuadernos y el archivo de sincronización se conservan sin cambios.
+@id	ui.drive_exported	Guardado en Archivos. Elige «Abrir archivo de sincronización» y selecciona el nuevo documento en Drive para finalizar el enlace.
+@id	ui.drive_import	Para un PDF o una imagen, usa las herramientas del cuaderno y elige el archivo en Drive.
+@id	ui.drive_in_files	Sincronizar documento en Archivos
+@id	ui.drive_intro_desktop	Elige una carpeta sincronizada por Google Drive para ordenadores. Crea un archivo de sincronización y abre ese mismo archivo en los demás dispositivos.
+@id	ui.drive_intro_ios	Elige Drive en Archivos y crea un archivo con un nombre nuevo. Reemplazar un archivo borra su contenido. Abre el mismo archivo de sincronización en cada dispositivo.
+@id	ui.drive_kdrive	kDrive
+@id	ui.drive_name	Google Drive
+@id	ui.drive_open	Abrir archivo de sincronización
+@id	ui.drive_path_invalid	Elige un archivo con un nombre que Nocturne pueda leer.
+@id	ui.drive_pending	Elige Guardar para enlazar el archivo o Sincronizar ahora para empezar.
+@id	ui.drive_picker_busy	Termina la selección anterior en Archivos.
+@id	ui.drive_saved	Ajustes de sincronización de Google Drive guardados.
+@id	ui.drive_scope	Se sincronizan todos los cuadernos de esta biblioteca. El ZIP no está cifrado. Los archivos que falten se restauran y los cambios en conflicto se conservan como copias.
+@id	ui.drive_summary	Archivo de Google Drive comprobado. Envíos: {up}, descargas: {down}, copias en conflicto: {conflicts}. Espera a que termine la subida antes de cambiar de dispositivo.
+@id	ui.drive_unavailable	La sincronización con Drive requiere Archivos en el iPad o una carpeta sincronizada en el ordenador.
+@id	ui.kdrive_advanced_section	Opciones avanzadas de sincronización
+@id	ui.kdrive_auto_sync_label	Sincronizar al iniciar, al reanudar y tras editar
+@id	ui.kdrive_clear_token	Borrar token
+@id	ui.kdrive_convert_notebooks_md_btn	Usar Markdown (cmgfm) para páginas nuevas en cuadernos existentes
+@id	ui.kdrive_converted_notebooks_md	Los cuadernos del usuario ahora crean páginas en Markdown (cmgfm).
+@id	ui.kdrive_drive_id_auto_hint	Detectar automáticamente
+@id	ui.kdrive_drive_id_label	ID de unidad (opcional)
+@id	ui.kdrive_endpoint_label	Punto de conexión de la API de kDrive
+@id	ui.kdrive_markdown_default_label	Usar Markdown (cmgfm) de forma predeterminada en cuadernos y páginas nuevos para Kandinsky
+@id	ui.kdrive_propagate_deletes_label	Sincronizar eliminaciones de archivos (mover a la papelera)
+@id	ui.kdrive_remote_folder_label	Ruta de la carpeta de kDrive
+@id	ui.kdrive_settings_saved	Ajustes de sincronización de kDrive guardados.
+@id	ui.kdrive_sync_cancelled	Sincronización cancelada.
+@id	ui.kdrive_sync_finished_summary	Sincronización de kDrive completada. Subidas: {up}, descargas: {down}, conflictos: {conflicts}
+@id	ui.kdrive_sync_in_progress	Sincronizando cuadernos…
+@id	ui.kdrive_sync_intro	Sincroniza las carpetas de los cuadernos con Infomaniak kDrive, incluso en planes gratuitos, mediante un token personal de API con el permiso «drive».
+@id	ui.kdrive_sync_now_btn	Sincronizar ahora
+@id	ui.kdrive_sync_tip	Configurar o sincronizar cuadernos con Google Drive o kDrive
+@id	ui.kdrive_sync_title	Sincronización en la nube
+@id	ui.kdrive_sync_unsupported_build	La sincronización de kDrive por red no está disponible en este navegador o versión.
+@id	ui.kdrive_token_cleared	Se ha eliminado el token personal de API de kDrive guardado.
+@id	ui.kdrive_token_label	Token personal de API (permiso «drive»)
+@id	ui.kdrive_token_paste_hint	Pega tu token personal de API de Infomaniak
+@id	ui.kdrive_token_saved_hint	Token guardado de forma segura (escribe para sustituirlo)
+@id	ui.minimap_canvas_tip	Toca el minimapa o arrastra sobre él para recorrer la página
+@id	ui.notebooks	Cuadernos
+@id	ui.open_file_and_options	Abrir Archivo, Cuadernos y Opciones
+@id	ui.pen_colour	Color del lápiz
+@id	ui.pen_thickness	Grosor del lápiz
+@id	ui.studio_cycle_paper_lines	Alternar papel (sin líneas, rayado, cuadrícula)
+@id	ui.studio_toggle_drawer	Mostrar u ocultar el panel de cuadernos
+@id	ui.sync_setup_short	Sincronizar…
+@id	ui.syncing_short	Sincronizando
+@id	ui.toggle_minimap_tip	Mostrar u ocultar el minimapa plegable del lienzo infinito
+@id	ui.object_eraser	Borrador de objetos
+@id	ui.pixel_eraser	Borrador de píxeles
+@id	ui.eraser_size_named	Tamaño del borrador {size}
+@id	ui.tool_settings_eraser	Borrador
+@id	ui.tool_bar_position	Posición de la barra de herramientas
+@id	ui.dock_tool_write	Texto
+@id	ui.dock_tool_pens	Lápices
+@id	ui.dock_tool_eraser	Borrador
+@id	ui.dock_tool_lasso	Lazo
+@id	ui.dock_tool_select	Seleccionar
+@id	ui.dock_tool_shapes	Shapes
+@id	ui.dock_tool_history	Deshacer y rehacer
+@id	ui.move_earlier_named	Adelantar {tool}
+@id	ui.move_later_named	Retrasar {tool}
+@id	ui.add_colour_named	Añadir un color a {tool}
+@id	ui.remove_colour_named	Quitar un color de {tool}
+@id	ui.colour_slot_named	{tool}, color {n}
+@id	ui.convert_to_latex	Convertir a LaTeX
+@id	ui.reading_the_handwriting	Leyendo escritura a mano…
+@id	ui.latex_source	LaTeX
+@id	ui.insert_equation	Insertar ecuación
+@id	ui.latex_not_typeset	No se puede componer este LaTeX tal como está. Se conservará lo escrito.
+@id	ui.ink_changed_not_converted	Los trazos cambiaron durante el reconocimiento. No se ha sustituido nada.
+@id	ui.equation_inserted	Una ecuación ha reemplazado la escritura. Usa Deshacer para recuperar los trazos.
+@id	ui.recognise_handwritten_equations	Reconocer ecuaciones manuscritas
+@id	ui.recognition_service	Servicio de reconocimiento
+@id	ui.recognition_service_open	Servicio de reconocimiento…
+@id	ui.recognition_sends_picture	La conversión solo envía una imagen de los trazos seleccionados al servicio elegido. No se envía nada con el reconocimiento desactivado.
+@id	ui.service_address	Dirección
+@id	ui.model_name	Modelo
+@id	ui.service_key	Clave
+@id	ui.app_id	ID de la aplicación
+@id	ui.key_is_kept	Hay una clave guardada para este servicio.
+@id	ui.no_key_kept	No hay ninguna clave guardada para este servicio.
+@id	ui.forget_key	Olvidar clave
+@id	ui.save_service	Guardar
+@id	ui.recognition_service_saved	Servicio de reconocimiento guardado.
+@id	ui.ocr_provider_anthropic	Anthropic
+@id	ui.ocr_provider_gemini	Gemini
+@id	ui.ocr_provider_openai	OpenAI
+@id	ui.ocr_provider_mathpix	Mathpix
+@id	ui.ocr_provider_custom	Personalizada
+@id	ui.ocr_error_disabled	El reconocimiento de ecuaciones está desactivado.
+@id	ui.ocr_error_not_configured	Para reconocer ecuaciones, elige un servicio y su clave en los ajustes de herramientas.
+@id	ui.ocr_error_unsupported	Esta versión no admite el reconocimiento de ecuaciones.
+@id	ui.ocr_error_no_ink	No hay trazos que reconocer.
+@id	ui.ocr_error_auth	El servicio de reconocimiento ha rechazado la clave.
+@id	ui.ocr_error_busy	El servicio está ocupado. Vuelve a intentarlo en unos instantes.
+@id	ui.ocr_error_refused	El servicio de reconocimiento ha rechazado la solicitud.
+@id	ui.ocr_error_cut_off	La respuesta del servicio de reconocimiento está incompleta.
+@id	ui.ocr_error_status	El servicio de reconocimiento ha devuelto el estado {code}.
+@id	ui.ocr_error_transport	No se ha podido contactar con el servicio de reconocimiento.
+@id	ui.ocr_error_bad_reply	El servicio no ha devuelto código LaTeX.
+@id	ui.library_recents	Recientes
+@id	ui.library_handwrite	Escribir a mano
+@id	ui.library_type	Escribir a máquina
+@id	ui.library_import	Importar
+@id	ui.library_import_document	Importar documento
+@id	ui.library_import_picture	Importar imagen
+@id	ui.library_no_recent_pages	Aún no hay páginas recientes.
+@id	ui.back_to_library	Volver a la biblioteca
+@id	ui.library_view_heading	Vista de biblioteca
+@id	ui.library_view_grid	Cuadrícula de la biblioteca
+@id	ui.library_view_tree	Árbol de cuadernos
+@id	ui.use_classic_tree	Usar árbol de cuadernos
+@id	ui.use_library_grid	Usar cuadrícula de la biblioteca
+@id	ui.dock_tool_picture	Imagen
+@id	ui.dock_tool_math_ocr	OCR matemático
+@id	ui.dock_insert_picture	Insertar imagen
+@id	ui.dock_math_ocr	Reconocer ecuación
+@id	ui.ocr_provider_apple_vision	Apple Vision
+@id	ui.ocr_provider_local_model	Modelo local
+@id	ui.ocr_apple_vision_desc	El reconocimiento integrado de Apple Vision funciona gratis y sin conexión en iPad, iPhone y Mac. Los datos se quedan en el dispositivo.
+@id	ui.ocr_apple_vision_ready	Disponible en este dispositivo. No requiere clave de API.
+@id	ui.ocr_apple_vision_unavailable	Apple Vision solo está disponible en iPad, iPhone y Mac. Elige el modelo local gratuito o un servicio en la nube.
+@id	ui.ocr_local_model_desc	Pix2Text MFR 1.5 (licencia MIT, unos 114 MiB) funciona gratis y sin conexión en este dispositivo tras la descarga.
+@id	ui.ocr_local_model_unsupported	El modelo local descargable no está disponible en esta versión.
+@id	ui.ocr_model_installed	Instalado (unos 114 MiB). Listo para reconocer sin conexión.
+@id	ui.ocr_model_not_installed	Sin descargar (unos 114 MiB).
+@id	ui.ocr_model_downloading	Descargando modelo… {done} de {total} MiB ({percent} %)
+@id	ui.ocr_model_download	Descargar modelo gratuito
+@id	ui.ocr_model_remove	Eliminar modelo
+@id	ui.ocr_mathpix_incomplete	Mathpix requiere un ID de aplicación y una clave.
+@id	ui.ocr_error_model_not_installed	Descarga primero el modelo matemático local en Ajustes de herramientas → Servicio de reconocimiento.
+@id	ui.handwriting_ocr_enable	Reconocer escritura a mano (texto)
+@id	ui.handwriting_ocr_enable_tip	Activar la conversión a texto de los trazos seleccionados con el lazo.
+@id	ui.ocr_convert_to_text	Convertir en texto
+@id	ui.ocr_convert_to_text_tip	Convierte las notas manuscritas seleccionadas en texto editable.
+@id	ui.ocr_text_window_title	Reconocer escritura a mano
+@id	ui.ocr_text_edit_label	Texto reconocido
+@id	ui.ocr_insert_text	Insertar texto
+@id	ui.canvas_layout	Diseño del lienzo
+@id	ui.canvas_infinite	Lienzo infinito
+@id	ui.canvas_portrait	Páginas verticales
+@id	ui.canvas_landscape	Páginas horizontales
+@id	ui.paste_ink	Pegar trazos
+@id	ui.no_ink_on_clipboard	No hay trazos en el portapapeles
+@id	ui.cannot_paste_ink	No se han podido pegar los trazos copiados
+@id	ui.dock_pen_slot	{tool} {slot}, {colour}
+@id	ui.quick_access_separate	Mostrar en una fila aparte
+@id	ui.quick_access_inline	Mostrar en línea
+@id	ui.scratchpad_discard	Descartar borrador
+@id	ui.scratchpad_save	Guardar como página nueva
+@id	ui.scratchpad_saved	Borrador guardado
+@id	ui.scratchpad_close_confirm	¿Descartar el borrador sin guardar?
+@id	ui.scratchpad_save_failed	No se pudo guardar el borrador. {error}
+@id	ui.pen_pressure_sensitivity	Sensibilidad a la presión
+@id	ui.ios_import_from_files	Archivos
+@id	ui.ios_import_from_photos	Fotos
+@id	ui.ios_file_picker_failed	No se ha podido abrir el selector ni importar el archivo elegido.
+@id	ui.ios_shared_file_failed	No se pudo abrir el documento compartido.
+@id	ui.ios_finish_scratchpad_to_open_item	Guarda o descarta el borrador para abrir el elemento recibido.
+@id	ui.library_search_results	Resultados de búsqueda
+@id	ui.no_backlinks	Ninguna página enlaza a esta.
+@id	ui.no_equations_in_open_notebooks	No hay ecuaciones en los cuadernos abiertos.
+@id	ui.equation_reference_missing	No se ha encontrado la ecuación enlazada.
+@id	ui.equation_reference_number	Ecuación {number}
+@id	ui.equation_reference_select_text	Haz clic o toca donde quieras insertar la referencia a la ecuación.
+@id	ui.bookmark_name	Nombrar esta vista
+@id	ui.bookmark_save	Guardar vista
+@id	ui.last_stroke	Último trazo
+@id	ui.recent_tabs	Pestañas de páginas recientes
+@id	ui.stop_writing_focus	Salir de escritura a pantalla completa
+@id	ui.reference_source	Ir al origen
+@id	ui.reference_swap	Intercambiar páginas
+@id	ui.split_choose	Elegir otra página
+@id	ui.pin_close	Cerrar referencia
+@id	ui.pdf_margin	Margen extra a cada lado
+@id	ui.pdf_saved	PDF anotado guardado en {path}
+@id	ui.pdf_not_ready	Espera a que se carguen todas las páginas impresas antes de exportar.
+@id	ui.reference_fit	Ajustar
+@id	ui.reference_zoom_out	−
+@id	ui.reference_zoom_in	+
+@id	ui.split_empty	Crea otra página para usar la vista dividida.
+@id	ui.pdf_continue	Escribir dentro de los márgenes
+@id	ui.canvas_bookmarks_short	Marcadores
+@id	ui.cloud_sync_heading	Sincronización en la nube
+@id	ui.left_handed	Diseño para zurdos
+@id	ui.auto_hide	Ocultar herramientas al escribir
+@id	ui.tap_gestures	Dos dedos para deshacer y tres para rehacer
+@id	ui.swipe_recents	Deslizar desde el borde para ver páginas recientes
+@id	ui.ivory	Marfil
+@id	ui.glacier	Glaciar
+@id	ui.midnight	Medianoche
+@id	ui.graphite	Grafito
+@id	ui.page_order	Orden de páginas
+@id	ui.reopen_page	Volver a abrir página cerrada
+@id	ui.library.select_pages	Seleccionar páginas
+@id	ui.library.cancel_selection	Cancelar selección
+@id	ui.library.delete_selected	Eliminar selección
+@id	ui.library.duplicate_selected	Duplicar selección
+@id	ui.library.select_page	Seleccionar página
+@id	ui.library.move_to_section	Mover a sección
+@id	ui.library.move_here	Mover aquí
+@id	ui.library.bin_confirmation	¿Mover estas páginas y sus subpáginas a Páginas eliminadas?
+@id	ui.library.selection_changed	La selección ha cambiado. Vuelve a seleccionar las páginas.
+@id	ui.library.batch_result	Páginas procesadas de la selección: {done} de {total}
+@id	ui.library.duplicates	Copias creadas · {count}
+@id	ui.ink_search	Indexar y conservar los trazos
+@id	ui.ink_indexed	Ya puedes buscar en los trazos de este dispositivo.
+@id	ui.pdf_outline	Contenido
+@id	ui.pdf_sheets	P?ginas
+@id	ui.pdf_marks	Anotaciones
+@id	ui.pdf_ink_count	{count} trazos
+@id	ui.pdf_text_read	Leer texto
+@id	ui.pdf_write_after	Insertar hoja de escritura después
+@id	ui.pdf_leaf	Hoja de escritura
+@id	ui.pdf_leaf_error	No se pudo crear la hoja de escritura. {error}
+@id	ui.pdf_unmark	Borrar resaltados de esta hoja
+@id	ui.pdf_blank_result	No hay páginas que coincidan
+@id	ui.pdf_copied	Texto del PDF copiado
+@id	ui.pdf_text_error	No se ha podido mostrar una nota de texto. Acórtala o divídela en bloques más pequeños para exportarla.
+@id	ui.pdf_ink_forget	Olvidar transcripciones de escritura
+@id	ui.pdf_ink_forgotten	Se han eliminado las transcripciones de búsqueda de esta página
+@id	ui.pdf_no_outline	Este documento no tiene encabezados integrados. Usa Páginas para recorrerlo.
+@id	ui.pdf_no_marks	Escribe en una hoja o resalta un pasaje para encontrarlo aquí.
+@id	ui.library.selected_count	Páginas seleccionadas · {count}
+@id	ui.pdf_select_all	Seleccionar todo el texto
+@id	ui.pdf_one_stroke	1 trazo
+@id	ui.research.equation	Ecuación
+@id	ui.research.heading	Encabezado
+@id	ui.research.definition	Definición
+@id	ui.research.theorem	Teorema
+@id	ui.research.lemma	Lema
+@id	ui.research.proof	Demostración
+@id	ui.research.example	Ejemplo
+@id	ui.research.result	Resultado
+@id	ui.research.title	Investigación
+@id	ui.research.search	Buscar títulos de páginas, enunciados, ecuaciones o enlaces
+@id	ui.research.current_page	Esta p?gina
+@id	ui.research.current_notebook	Este cuaderno
+@id	ui.research.all_notebooks	Todos los cuadernos abiertos
+@id	ui.research.all	Todo
+@id	ui.research.equations	Ecuaciones
+@id	ui.research.statements	Enunciados
+@id	ui.research.outline	Esquema
+@id	ui.research.related	Páginas relacionadas
+@id	ui.research.refresh	Actualizar
+@id	ui.research.unreadable	No se pudieron leer algunas páginas. Actualiza para volver a intentarlo.
+@id	ui.research.insert	Insertar bloque de investigación
+@id	ui.research.insert_hint	Añadir un encabezado y un párrafo tras la línea actual. Ambos formatos de página conservan la estructura.
+@id	ui.research.writable_required	Abre una página editable para insertar contenido.
+@id	ui.research.statement_hint	Los enunciados empiezan con un encabezado o una etiqueta en negrita, como Teorema, Definición o Demostración.
+@id	ui.research.link_source	Ir al origen
+@id	ui.research.open_related	Abrir página enlazada
+@id	ui.research.copy_link	Copiar enlace
+@id	ui.research.jump	Ir a este bloque
+@id	ui.research.reference	Insertar referencia
+@id	ui.research.copy_latex	Copiar LaTeX
+@id	ui.research.backlinks	Enlaces a esta página
+@id	ui.research.empty	No hay resultados de investigación. Prueba otra búsqueda u otro ámbito.
+@id	ui.research.copied	Copiado
+@id	ui.research.statement_placeholder	Escribe aquí.
+@id	ui.research.heading_level	Encabezado {level}
+@id	ui.citation.bibliography_title	Referencias
+@id	ui.citation.saved	Biblioteca de referencias guardada
+@id	ui.citation.imported	BibTeX importado. Se actualizaron las claves coincidentes.
+@id	ui.citation.copied	BibTeX copiado
+@id	ui.citation.syntax_error	No se pudo leer BibTeX cerca del carácter {position}. Revisa las llaves, las comillas y las comas.
+@id	ui.citation.limit_error	La biblioteca admite hasta 1.000 referencias y 2 MB de datos.
+@id	ui.citation.invalid_error	Usa una clave de cita única y un título. Comprueba que las llaves estén emparejadas y que no haya barras invertidas finales.
+@id	ui.citation.storage_error	No se ha podido leer o guardar la biblioteca local de referencias.
+@id	ui.citation.title	Referencias y citas
+@id	ui.citation.local_hint	La biblioteca de referencias permanece en este dispositivo. Las citas son enlaces sencillos de tipo [key] en tus notas.
+@id	ui.citation.search	Buscar por título, autor, año, DOI, URL o clave de cita
+@id	ui.citation.export	Copiar biblioteca como BibTeX
+@id	ui.citation.insert_bibliography	Insertar bibliografía citada
+@id	ui.citation.bibliography_hint	Añade primero citas [key] a una página editable. Solo se incluirán las referencias coincidentes.
+@id	ui.citation.import_title	Pegar BibTeX
+@id	ui.citation.import_hint	Pega entradas BibTeX. La importación añade claves nuevas y actualiza las coincidentes. Se conservan las agrupaciones y los campos adicionales.
+@id	ui.citation.import	Importar BibTeX
+@id	ui.citation.edit_title	Añadir o editar referencia
+@id	ui.citation.key	Clave de cita
+@id	ui.citation.field_title	Título
+@id	ui.citation.author	Autor
+@id	ui.citation.year	Año
+@id	ui.citation.doi	DOI
+@id	ui.citation.url	URL
+@id	ui.citation.save	Guardar referencia
+@id	ui.citation.cited	Citado en esta página
+@id	ui.citation.cite	Citar en la página
+@id	ui.citation.writable_required	Abre una página editable para insertar una cita.
+@id	ui.citation.copy_entry	Copiar BibTeX
+@id	ui.citation.edit	Editar
+@id	ui.citation.remove	Quitar de la biblioteca
+@id	ui.citation.empty	No se encontraron referencias. Añade una o pega BibTeX.
+@id	ui.citation.entry_type	Tipo de entrada BibTeX
+@id	ui.citation.key_hint	Las claves de cita se mantienen para conservar las citas [key] existentes.
+@id	ui.citation.new	Nueva referencia
+@id	ui.recovery.title	Copias de seguridad y recuperación
+@id	ui.recovery.review	Revisar conflictos de sincronización
+@id	ui.recovery.preview	Vista previa
+@id	ui.recovery.includes_ink	Restaurar el texto y los trazos juntos. Primero se guardará la versión actual. Los adjuntos no cambiarán.
+@id	ui.recovery.legacy	Esta versión anterior solo restaura el texto. Se conservan los trazos y adjuntos actuales.
+@id	ui.recovery.no_preview	Vista previa no disponible
+@id	ui.recovery.no_ink	Esta versión no contiene escritura a mano.
+@id	ui.recovery.bad_book	Selecciona un cuaderno para continuar.
+@id	ui.recovery.working	Procesando el cuaderno…
+@id	ui.recovery.pending	Cambios locales desde la última sincronización
+@id	ui.recovery.backups	Copias de seguridad
+@id	ui.recovery.conflicts	Conflictos
+@id	ui.recovery.check	Comprobación del cuaderno
+@id	ui.recovery.pref_error	No se ha podido guardar esta preferencia.
+@id	ui.recovery.interrupted	Se interrumpió la operación. Vuelve a intentarlo.
+@id	ui.recovery.created	Copia de seguridad guardada y verificada.
+@id	ui.recovery.deleted	Copia de seguridad eliminada.
+@id	ui.recovery.exported	Exportado a {file}
+@id	ui.recovery.kept	Se creó una copia independiente en {name}
+@id	ui.recovery.create	Crear copia de seguridad
+@id	ui.recovery.daily	Crear una copia diaria mientras esté abierto. Conservar las siete últimas.
+@id	ui.recovery.manual	Manual
+@id	ui.recovery.automatic	Automático
+@id	ui.recovery.confirm_delete	¿Eliminar esta copia de seguridad de forma permanente?
+@id	ui.recovery.restore_copy	Restaurar como copia
+@id	ui.recovery.export	Exportar ZIP
+@id	ui.recovery.conflict_hint	Compara los dos archivos. Si marcas un conflicto como revisado, ambos archivos se conservan en disco.
+@id	ui.recovery.show_reviewed	Mostrar revisados
+@id	ui.recovery.current	Archivo actual
+@id	ui.recovery.incoming	Copia en conflicto
+@id	ui.recovery.keep	Guardar copia como página nueva
+@id	ui.recovery.recovered_name	{name} (recuperado)
+@id	ui.recovery.compare	Comparar
+@id	ui.recovery.unmark	Marcar como pendiente
+@id	ui.recovery.mark	Marcar como revisado
+@id	ui.recovery.clear	No hay conflictos pendientes.
+@id	ui.recovery.check_hint	Busca identificadores ausentes o repetidos, archivos de página ambiguos y problemas de nombres. Esta comprobación conserva los archivos sin cambios.
+@id	ui.recovery.run_check	Comprobar cuaderno
+@id	ui.recovery.report	Elementos revisados · {count}    Problemas · {issues}
+@id	ui.citation.remove_confirm	¿Quitar [{key}] de la biblioteca de referencias de este dispositivo? Las notas y los enlaces existentes no cambiarán.
+@id	ui.citation.remove_cancel	Conservar referencia
+@id	ui.citation.remove_confirm_action	Quitar referencia
+@id	ui.research.indexing	Leyendo páginas…
+@id	ui.folio.preview	Vista previa del enlace
+@id	ui.folio.missing	El origen ha cambiado o no está disponible.
+@id	ui.folio.open	Abrir origen
+@id	ui.folio.status	Estado de guardado y sincronización
+@id	ui.folio.local	En este dispositivo
+@id	ui.folio.none	Aún no hay una copia de seguridad verificada
+@id	ui.folio.nosync	Aún no hay sincronizaciones registradas
+@id	ui.folio.select	Selecciona primero un cuaderno.
+@id	ui.folio.pending	Guardado localmente. Sincronización pendiente.
+@id	ui.folio.saving	Cambios sin guardar
+@id	ui.folio.check	Revisar el estado de guardado o sincronización
+@id	ui.folio.applied	Diseño restaurado
+@id	ui.undo_page.renamed	Se cambió el nombre a {title}
+@id	ui.undo_page.empty	No hay operaciones de página que deshacer.
+@id	ui.undo_page.busy	Espera a que termine la sincronización o la recuperación y vuelve a pulsar Deshacer.
+@id	ui.undo_page.changed	Esta página ha cambiado desde la operación. Actualiza la vista y comprueba su ubicación o título actual.
+@id	ui.undo_page.original_changed	La ubicación original de la página ha cambiado. Comprueba el cuaderno y la sección antes de volver a intentarlo.
+@id	ui.undo_page.done	Se ha deshecho la operación de página.
+@id	ui.undo_page.original_occupied	La ubicación original está ocupada
+@id	ui.undo_page.safe_destination	¿Restaurar en {place} usando la carpeta {folder}?
+@id	ui.undo_page.restore_beside	Restaurar junto a la página existente
+@id	ui.undo_page.undo	Deshacer operación de página
+@id	ui.cover.edit	Editar portada
+@id	ui.cover.title	Título de portada
+@id	ui.cover.plain	Portada sencilla
+@id	ui.cover.symbol	Símbolo de la asignatura
+@id	ui.cover.none	Ninguno
+@id	ui.pencil_wheel.title	Atajos del lápiz
+@id	ui.pencil_wheel.pen	Usar el lápiz activo
+@id	ui.smart_zoom.action	Zoom inteligente
+@id	ui.smart_zoom.hint	Ampliar la página o volver a la vista anterior
+@id	ui.paper.pdf_import	Importando PDF
+@id	ui.paper.pdf_import_preparing	Preparando la primera hoja…
+@id	ui.paper.pdf_import_progress	{completed} de {total} hojas listas
+@id	ui.paper.pdf_import_cancelled	Importación de PDF cancelada
+@id	ui.paper.pdf_import_failed	La importación del PDF se detuvo de forma inesperada
+@id	ui.paper.pdf_import_error	Error al importar el PDF. {error}
+@id	ui.paper.pdf_import_destination	La página de destino no está disponible
+@id	ui.paper.pdf_figure	Recortar figura
+@id	ui.paper.pdf_figure_help	Arrastra sobre la figura para seleccionar el área que deseas conservar.
+@id	ui.paper.pdf_figure_clip	Usar área seleccionada
+@id	ui.paper.pdf_quote_clip	Citar selección
+@id	ui.paper.pdf_excerpt_destination	¿Dónde quieres insertar el fragmento?
+@id	ui.paper.pdf_excerpt_here	Insertar en esta página
+@id	ui.paper.pdf_excerpt_new_note	Insertar en una nueva nota
+@id	ui.paper.pdf_excerpt_source	PDF de origen
+@id	ui.paper.pdf_excerpt_saved	Fragmento de PDF guardado
+@id	ui.paper.pdf_excerpt_unavailable	La selección del PDF de origen no está disponible
+@id	ui.folio.sync_error	La sincronización requiere atención
+@id	ui.folio.sync_retry	Reintentar sincronización
+@id	ui.folio.sync_hint	Usa la sincronización en la nube para conectar un servicio de cuadernos.
+@id	ui.paper.study_cover	Ocultar paso
+@id	ui.paper.study_reveal	Mostrar siguiente
+@id	ui.paper.study_reset	Ocultar todos
+@id	ui.paper.study_remove	Quitar la última cubierta
+@id	ui.paper.study_done	Listo
+@id	ui.paper.study_drag	Dibuja un rectángulo sobre el paso que quieres ocultar.
+@id	ui.paper.study_progress	{revealed} de {total} pasos visibles
+@id	ui.paper.study_limit	La página ha alcanzado el límite de cubiertas de estudio
+@id	ui.undo_page.already_active	Esta página ya está en la biblioteca. Deshacer crearía otra copia.
+@id	ui.folio.replaced	Guardado en pausa. La página original se ha movido o sustituido. Mantén esta ventana abierta y restaura la carpeta original antes de volver a intentarlo.
+@id	ui.paper.pdf_import_cancelling	La importación anterior de PDF aún se está deteniendo. Vuelve a intentarlo en unos instantes.
+@id	ui.beta.write	Escribir
+@id	ui.beta.navigate	Navegar
+@id	ui.beta.organize	Organizar
+@id	ui.beta.navigation	Arrastra con dos dedos para moverte por la página. Pellizca para cambiar el zoom. Toca dos veces el minimapa para volver al último trazo. Abre el menú del lienzo para ver las páginas recientes.
+@id	ui.beta.organization	En la biblioteca, abre el menú de una página y elige «Mover». Selecciona un cuaderno y una sección. Para restaurar una página, abre «Páginas eliminadas» en el menú de la biblioteca.
+@id	ui.beta.practice	Dibuja aquí o prueba un trazo de ejemplo y luego deshazlo. Esta zona de práctica nunca se guarda.
+@id	ui.beta.try	Probar trazo
+@id	ui.beta.undo	Deshacer trazo
+@id	ui.beta.panic	Último error inesperado en la versión
+@id	ui.beta.privacy	El borrador se conserva aquí hasta que cierres esta ventana. Revísalo antes de pegarlo en una incidencia pública. Se excluyen los registros y los cuadernos.
+@id	ui.beta.consent	Recordar la versión de la aplicación tras errores inesperados
+@id	ui.beta.describe	¿Qué ha pasado? Omite los datos privados.
+@id	ui.beta.preview	Vista previa del informe
+@id	ui.beta.copy	Copiar informe
+@id	ui.beta.github	Abrir una incidencia pública en GitHub
+@id	ui.beta.paste	Pega el informe en GitHub si quieres compartirlo.
+@id	ui.beta.forget	Borrar registro de fallos
+@id	ui.beta.notify	Avisarme de las actualizaciones una vez al día
+@id	ui.beta.available	Nocturne {version} está disponible
+@id	ui.beta.current	Al día · Última versión {version}
+@id	ui.beta.offline	No se ha podido contactar con GitHub. Vuelve a intentarlo cuando tengas conexión.
+@id	ui.beta.manual	Las comprobaciones automáticas no están disponibles aquí. Consulta la última versión en GitHub.
+@id	ui.beta.compatibility	Antes de actualizar
+@id	ui.beta.review	Comprueba los formatos de todos los cuadernos abiertos en este dispositivo. Los archivos se leen sin modificarlos. Guarda una copia de seguridad antes de actualizar.
+@id	ui.beta.native	Abre los cuadernos en la aplicación instalada para ejecutar esta comprobación.
+@id	ui.beta.scan	Comprobar cuadernos
+@id	ui.beta.scan_failed	Comprobación interrumpida. Vuelve a intentarlo.
+@id	ui.beta.incompatible	Elementos que revisar antes de actualizar · {count}
+@id	ui.beta.ready	Sin conflictos de formato · {count} carpetas comprobadas
+@id	ui.beta.install	Descargar e instalar
+@id	ui.beta.guide	Guía
+@id	ui.beta.feedback	Comentarios
+@id	ui.beta.warning	No se han podido guardar los cambios. Comprueba el almacenamiento y vuelve a intentarlo.
+@id	ui.check_for_updates_hint	Consulta la última versión en GitHub y comprueba tus cuadernos antes de descargarla. Los avisos automáticos están desactivados de forma predeterminada.
+@id	ui.pen_stabilization	Estabilización del trazo
+@id	ui.pen_opacity	Opacidad
+@id	ui.pen_beautify	Suavizar escritura
+@id	ui.beta.github_info	Consulta la documentación, informa de problemas y sigue el desarrollo en GitHub.
+@id	ui.beta.copy_manual	Portapapeles no disponible. Selecciona la vista previa para copiarla manualmente.
+@id	ui.beta.changed	Ahora hay otra versión disponible. Revísala antes de instalarla.
+@id	ui.research.symbol_favourites	Favoritos
+@id	ui.research.symbol_recent	Usados recientemente
+@id	ui.research.symbol_available	Símbolos integrados
+@id	ui.research.symbol_custom	Símbolo o expresión LaTeX personalizados
+@id	ui.research.symbol_use_custom	Vista previa del símbolo personalizado
+@id	ui.research.symbol_unfavourite	Quitar de favoritos
+@id	ui.research.symbol_favourite	Añadir a favoritos
+@id	ui.research.symbol_insert	Insertar símbolo
+@id	ui.research.symbol_storage_error	No se ha podido guardar la paleta de símbolos.
+@id	ui.research.align_equation	Alinear por los signos de igualdad
+@id	ui.research.align_hint	Coloca el cursor en una ecuación en bloque con signos de igualdad en al menos dos líneas.
+@id	ui.research.fold_proof	Contraer demostración
+@id	ui.research.expand_proof	Expandir demostración
+@id	ui.research.proof_hint	Selecciona el encabezado de una demostración.
+@id	ui.research.concepts	Conceptos
+@id	ui.research.dependencies	Dependencias de ecuaciones
+@id	ui.research.graph	Grafo de investigación
+@id	ui.research.graph_contains	Contiene
+@id	ui.research.graph_links	Enlaza a
+@id	ui.research.graph_cites	Cita
+@id	ui.research.graph_depends	Depende de
+@id	ui.research.dependencies_hint	Una dependencia procede de una referencia LaTeX o de un enlace a una ecuación en el bloque justo encima de una ecuación en bloque.
+@id	ui.research.graph_incoming	Conexiones entrantes
+@id	ui.research.graph_outgoing	Conexiones salientes
+@id	ui.research.graph_open_node	Abrir elemento seleccionado
+@id	ui.research.graph_no_edges	Este elemento no tiene conexiones en el ámbito seleccionado.
+@id	ui.research.concepts_hint	Busca un concepto matemático o físico para encontrar notas y artículos relacionados.
+@id	ui.research.concept_match	Concepto relacionado
+@id	ui.research.concept_limit	Se muestran las primeras 100 coincidencias. Concreta la búsqueda para limitar los resultados.
+@id	ui.research.annotation_note	Abrir nota
+@id	ui.research.annotation_pdf	Ir al PDF de origen
+@id	ui.research.annotation_missing	El fragmento de PDF enlazado ha cambiado o no está disponible.
+@id	ui.citation.import_zotero_title	Importar Zotero, CSL JSON o BibTeX
+@id	ui.citation.import_zotero_hint	Exporta desde Zotero como CSL JSON o BibTeX. La importación sustituye los registros con la misma clave.
+@id	ui.citation.import_paste	Importar referencias pegadas
+@id	ui.citation.import_file	Importar archivo de referencias
+@id	ui.folio.edge_top	Arriba
+@id	ui.folio.edge_bottom	Abajo
+@id	ui.folio.edge_left	Izquierda
+@id	ui.folio.edge_right	Derecha
+@id	ui.canvas_letter_portrait	Carta de EE. UU. vertical
+@id	ui.canvas_letter_landscape	Carta de EE. UU. horizontal
+@id	ui.canvas_a3_portrait	A3 vertical
+@id	ui.canvas_a3_landscape	A3 horizontal
+@id	ui.canvas_square	Square
+@id	ui.canvas_widescreen	Pantalla panorámica (16∶9)
+@id	ui.notion	Notion
+@id	ui.obsidian	Obsidian
+@id	ui.paper_white	Blanco
+@id	ui.paper_black	Negro

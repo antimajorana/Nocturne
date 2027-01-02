@@ -1325,3 +1325,366 @@
 @id	ui.android.inbox_empty	Aucun fichier correspondant dans Inbox.
 @id	ui.android.inbox_error	Inbox est indisponible. Reconnectez le stockage et réessayez.
 @id	ui.android.inbox_changed	Le fichier ou la destination a changé. Rouvrez Inbox.
+@id	ui.a_new_section_in_the_chosen_notebook	Nouvelle section dans le bloc-notes choisi
+@id	ui.android_no_file_picker	Ce sélecteur de fichiers est indisponible sur Android. Les blocs-notes se trouvent dans Android/data/io.github.antimajorana.nocturne/files/Nocturne.
+@id	ui.the_line_changed_put_the_link_in_again	La ligne a changé. Insérez à nouveau le lien.
+@id	ui.select_words_in_one_line_for_a_link	Sélectionnez du texte sur une seule ligne pour créer un lien.
+@id	ui.that_address_cannot_be_used_for_a_link	Cette adresse ne peut pas servir de lien.
+@id	ui.remove_link	Supprimer le lien
+@id	ui.text_to_display	Texte à afficher
+@id	ui.font_size_box	Taille de police
+@id	ui.font_family	Famille de polices
+@id	ui.font_family_box	Nom de la police
+@id	ui.pick_date	Choisir une date
+@id	ui.pick_time	Choisir une heure
+@id	ui.am	matin
+@id	ui.pm	après-midi
+@id	ui.pick_date_and_time	Choisir une date et une heure
+@id	ui.today	Aujourd’hui
+@id	ui.month_1	Janvier
+@id	ui.month_2	Février
+@id	ui.month_3	Mars
+@id	ui.month_4	Avril
+@id	ui.month_5	Mai
+@id	ui.month_6	Juin
+@id	ui.month_7	Juillet
+@id	ui.month_8	Août
+@id	ui.month_9	Septembre
+@id	ui.month_10	Octobre
+@id	ui.month_11	Novembre
+@id	ui.month_12	Décembre
+@id	ui.weekday_short_0	Di
+@id	ui.weekday_short_1	Lu
+@id	ui.weekday_short_2	Ma
+@id	ui.weekday_short_3	Me
+@id	ui.weekday_short_4	Je
+@id	ui.weekday_short_5	Ve
+@id	ui.weekday_short_6	Sa
+@id	ui.loading_fonts	Chargement des polices…
+@id	ui.mixed	Mixte
+@id	ui.font_catalog_unavailable	Impossible de répertorier les polices installées sur cet appareil.
+@id	ui.subscript	Indice
+@id	ui.superscript	Exposant
+@id	ui.inline_mark_whole_line	Cette mise en forme est indisponible pour la sélection ou la position du curseur. Sélectionnez une ligne entière.
+@id	ui.fonts_unavailable	Des polices de remplacement sont utilisées faute de pouvoir charger les polices suivantes : {fonts}
+@id	ui.cannot_read_the_picture_error	Lecture de l’image impossible : {error}
+@id	ui.click_in_the_words_whose_formatting_to_copy	Cliquez dans le texte dont vous souhaitez copier la mise en forme.
+@id	ui.pick_the_words_to_give_that_formatting	Sélectionnez le texte à mettre en forme.
+@id	ui.format_painter_keeps_painting_until_escape	Le pinceau reste actif jusqu’à ce que vous appuyiez sur Échap.
+@id	ui.format_painter_put_down	Pinceau désactivé
+@id	ui.format_painter_tip	Appliquez le format du curseur à la prochaine sélection. Un double-clic garde le pinceau actif jusqu’à la touche Échap.
+@id	ui.snap_boxes_to_the_page_s_grid_hold_alt_to_place_one_freely	Alignez les zones sur la grille lors du déplacement ou du redimensionnement. Maintenez Alt pour les placer librement.
+@id	ui.snap_to_grid	Aligner sur la grille
+@id	ui.sort_ascending_2	Tri\ncroissant
+@id	ui.sort_descending_2	Tri\ndécroissant
+@id	ui.sort_the_rows_by_the_caret_s_column_a_to_z	Triez selon la colonne du curseur de A à Z et de 1 à 9. L’en-tête reste en haut.
+@id	ui.sort_the_rows_by_the_caret_s_column_z_to_a	Triez selon la colonne du curseur de Z à A et de 9 à 1. L’en-tête reste en haut.
+@id	ui.the_rows_are_already_in_that_order	Les lignes sont déjà dans cet ordre.
+@id	ui.new_section_button	+ Nouvelle section
+@id	ui.it_is_in_place_now	Élément déplacé dans {place}
+@id	ui.move_or_copy_title_to	Déplacer ou copier « {title} » vers
+@id	ui.moved	Déplacé
+@id	ui.move	Déplacer
+@id	ui.move_or_copy	Déplacer ou copier
+@id	ui.move_or_copy_ellipsis	Déplacer ou copier…
+@id	ui.save_picture_as	Enregistrer l’image sous…
+@id	ui.saved_picture_as_path	Image enregistrée dans {path}
+@id	ui.this_is_the_first_page	Vous êtes à la première page
+@id	ui.this_is_the_last_page	Vous êtes à la dernière page
+@id	ui.kept_in_this_tab	Conservé dans cet onglet
+@id	ui.session_only_storage_notice	Les changements de cette session seront perdus si vous fermez ou rechargez cet onglet.
+@id	ui.session_storage_guard_failed	Impossible d’activer l’alerte de fermeture. Copiez vos notes avant de fermer ou de recharger cet onglet.
+@id	ui.table_align_left	Aligner\nà gauche
+@id	ui.table_align_left_tip	Aligner le texte à gauche de la cellule
+@id	ui.table_align_center	Centrer
+@id	ui.table_align_center_tip	Centrer le texte dans la cellule
+@id	ui.table_align_right	Aligner\nà droite
+@id	ui.table_align_right_tip	Aligner le texte à droite de la cellule
+@id	ui.table_shading	Trame de fond
+@id	ui.table_shading_tip	Couleur de fond des cellules sélectionnées
+@id	ui.list_the_tagged_notes_and_go_to_them	Lister et ouvrir les notes étiquetées
+@id	ui.tags_summary	Résumé des étiquettes
+@id	ui.close_the_tags_summary	Fermer le résumé des étiquettes
+@id	ui.tags_look_in	Rechercher dans
+@id	ui.tags_scope_this_page	Cette page
+@id	ui.tags_scope_this_section	Cette section
+@id	ui.tags_scope_this_notebook	Ce carnet
+@id	ui.tags_scope_all_notebooks	Tous les blocs-notes
+@id	ui.tags_only_unchecked_to_do_items	Tâches non cochées seulement
+@id	ui.refresh	Actualiser
+@id	ui.look_again_for_tagged_notes	Rechercher à nouveau les notes étiquetées
+@id	ui.no_tagged_notes_here	Aucune note étiquetée.
+@id	ui.tags_empty_line	(ligne vide)
+@id	ui.scroll_the_page_sideways	Faire défiler la page horizontalement
+@id	ui.collect_all	Tout\nregrouper
+@id	ui.collect_all_tip	Rapprocher les zones et les tracés dispersés sur la page
+@id	ui.page_templates	Modèles\nde page
+@id	ui.page_templates_tip	Créer une page à partir d’un modèle ou enregistrer cette page comme modèle
+@id	ui.close_the_page_templates	Fermer les modèles de page
+@id	ui.page_templates_hint	Choisissez un modèle pour ajouter une page à cette section.
+@id	ui.add_a_page_from_this_template	Ajouter une page à cette section avec ce modèle
+@id	ui.no_saved_templates	Aucun modèle enregistré.
+@id	ui.save_current_page_as_a_template	Enregistrer la page actuelle comme modèle
+@id	ui.template_name	Nom du modèle
+@id	ui.save_as_template	Enregistrer comme modèle
+@id	ui.page_from_template	Nouvelle page à partir du modèle {name}
+@id	ui.saved_as_template	Page enregistrée comme modèle {name}
+@id	ui.open_a_section_first_for_a_template	Ouvrez d’abord la section qui accueillera la nouvelle page.
+@id	ui.template_category_academic	Études
+@id	ui.template_category_blank	Vierge
+@id	ui.template_category_business	Professionnel
+@id	ui.template_category_planners	Agendas
+@id	ui.template_category_mine	Mes modèles
+@id	ui.template_lecture_notes	Notes de cours
+@id	ui.template_study_guide	Fiche de révision
+@id	ui.template_college_ruled	Lignes fines
+@id	ui.template_grid	Grille
+@id	ui.template_meeting_notes	Notes de réunion
+@id	ui.template_project_overview	Aperçu du projet
+@id	ui.template_to_do_list	Liste de tâches
+@id	ui.template_weekly_planner	Semainier
+@id	ui.insert_space_tip	Glissez vers le bas pour ajouter de l’espace ou vers le haut pour en retirer
+@id	ui.insert_space_how	Faites glisser vers le bas pour ajouter de l’espace ou vers le haut pour en retirer. Échap désactive l’outil.
+@id	ui.pen_keys_typing	Saisie (Alt+0)
+@id	ui.pen_keys_picked	Stylo {number} (Alt+{number})
+@id	ui.spreadsheet_gridcraft_is_not_installed	GridCraft est requis pour les feuilles de calcul. Il n’est pas installé.
+@id	ui.redo_stroke	Rétablir\nle trait
+@id	ui.put_back_the_stroke_undo_stroke_took_back	Rétablir le dernier trait annulé
+@id	ui.version_and_updates	Version et mises à jour
+@id	ui.you_are_running_version	Vous utilisez Nocturne {version}.
+@id	ui.check_for_updates	Rechercher des mises à jour
+@id	ui.open_the_releases_page	Ouvrir la page des versions
+@id	ui.update_checking	Recherche d’une nouvelle version…
+@id	ui.update_up_to_date	Nocturne est à jour. La dernière version est la {version}.
+@id	ui.update_downloading_of	Téléchargement de Nocturne {version}, {done} Mo sur {total}…
+@id	ui.update_downloading	Téléchargement de Nocturne {version}, {done} Mo…
+@id	ui.update_verifying	Vérification du téléchargement de Nocturne {version} avec la somme de contrôle publiée…
+@id	ui.update_restarting	Nocturne {version} est prêt. L’application va se fermer pour installer la mise à jour, puis redémarrer.
+@id	ui.update_handed	Nocturne {version} a été téléchargé et ouvert dans le programme d’installation du système.
+@id	ui.update_manual	Nocturne {version} est disponible. Sur cet ordinateur, téléchargez-le depuis la page des versions.
+@id	ui.update_manual_this_build	Cette édition ne peut pas installer les mises à jour. La plus récente est sur la page des versions.
+@id	ui.update_failed	Échec de la mise à jour : {reason}
+@id	ui.drag_to_move_around_the_page	Glisser pour parcourir la page
+@id	ui.insert_table_2	Insérer un tableau…
+@id	ui.number_of_columns	Nombre de colonnes
+@id	ui.number_of_rows	Nombre de lignes
+@id	ui.table_size_limits	De 1 à {columns} colonnes et de 1 à {rows} lignes.
+@id	ui.delete_table_2	Supprimer\nle tableau
+@id	ui.take_the_whole_table_out	Supprimer tout le tableau
+@id	ui.put_the_caret_in_a_table_first	Placez d’abord le curseur dans un tableau.
+@id	ui.deleted_the_table	Tableau supprimé
+@id	ui.point_at_the_page_without_drawing_on_it	Pointer sur la page sans dessiner
+@id	ui.laser_pointer_put_down	Pointeur laser désactivé
+@id	ui.rule_line_colour	Couleur des lignes
+@id	ui.automatic_rule_lines	Lignes automatiques
+@id	ui.the_lines_are_colour	Couleur des lignes de la page : {colour}
+@id	ui.the_lines_are_the_theme_s_own_colour	Les lignes suivent la couleur du thème.
+@id	ui.colour_lines	Lignes en {colour}
+@id	ui.this_picture_cannot_be_turned_here	Impossible de faire pivoter ou de retourner cette image.
+@id	ui.rotated_the_picture	Image pivotée
+@id	ui.flipped_the_picture	Image retournée
+@id	ui.rotated_the_picture_ink_on_the_page_stays_where_it_is	Image pivotée. Les tracés restent en place.
+@id	ui.flipped_the_picture_ink_on_the_page_stays_where_it_is	Image retournée. Les tracés restent en place.
+@id	ui.ios_no_file_picker	iPadOS ne peut pas ouvrir ici le sélecteur de dossiers de bureau. Placez ou synchronisez vos dossiers dans Fichiers > Sur mon iPad > Nocturne ou importez les fichiers via Partager > Nocturne.
+@id	ui.finger_drawing	Dessiner\nau doigt
+@id	ui.finger_drawing_tip	Utiliser un doigt pour dessiner plutôt que pour défiler
+@id	ui.toggle_eraser	Activer ou couper\nla gomme
+@id	ui.toggle_eraser_tip	Basculer entre la gomme et l’outil d’écriture actif (Alt+E)
+@id	ui.pressure_curve	Courbe de pression
+@id	ui.pressure_curve_tip	Régler l’effet de la pression du stylet sur l’épaisseur du trait
+@id	ui.curve_linear	Linéaire
+@id	ui.curve_soft	Douce
+@id	ui.curve_firm	Ferme
+@id	ui.curve_scurve	Courbe en S
+@id	ui.curve_custom	Personnalisée
+@id	ui.collapse_minimap	Réduire la mini-carte du canevas
+@id	ui.eraser_auto_return	Retour automatique au stylo
+@id	ui.eraser_auto_return_tip	Revenir au stylo précédent en soulevant la gomme après un effacement
+@id	ui.eraser_auto_short	Auto
+@id	ui.expand_minimap	Développer la mini-carte du canevas
+@id	ui.fit_all	Tout afficher
+@id	ui.fit_all_content_tip	Ajuster le zoom et la position pour afficher toutes les zones et tous les tracés de la page
+@id	ui.fit_all_short	Ajuster
+@id	ui.drive_checking	Vérification du fichier de synchronisation…
+@id	ui.drive_create	Créer le fichier de synchronisation
+@id	ui.drive_disconnect	Déconnecter Drive
+@id	ui.drive_disconnected	Drive est déconnecté. Les blocs-notes et le fichier de synchronisation restent intacts.
+@id	ui.drive_exported	Enregistré dans Fichiers. Choisissez « Ouvrir le fichier de synchronisation », puis le nouveau document dans Drive pour finaliser la connexion.
+@id	ui.drive_import	Pour un PDF ou une image, utilisez les outils du bloc-notes et choisissez le fichier dans Drive.
+@id	ui.drive_in_files	Synchroniser le document dans Fichiers
+@id	ui.drive_intro_desktop	Choisissez un dossier synchronisé par Google Drive pour ordinateur. Créez un fichier de synchronisation et ouvrez ce même fichier sur vos autres appareils.
+@id	ui.drive_intro_ios	Dans Fichiers, choisissez Drive. Créez un fichier sous un nouveau nom. Remplacer un fichier efface son contenu. Ouvrez ensuite ce même fichier de synchronisation sur chaque appareil.
+@id	ui.drive_kdrive	kDrive
+@id	ui.drive_name	Google Drive
+@id	ui.drive_open	Ouvrir le fichier de synchronisation
+@id	ui.drive_path_invalid	Choisissez un fichier dont Nocturne peut lire le nom.
+@id	ui.drive_pending	Choisissez Enregistrer pour lier ce fichier ou Synchroniser maintenant pour démarrer.
+@id	ui.drive_picker_busy	Terminez la sélection précédente dans Fichiers.
+@id	ui.drive_saved	Réglages de synchronisation Google Drive enregistrés.
+@id	ui.drive_scope	La synchronisation inclut tous les blocs-notes de cette bibliothèque. Le ZIP est en clair. Les fichiers manquants sont restaurés et les modifications en conflit conservées sous forme de copies.
+@id	ui.drive_summary	Fichier Google Drive vérifié. Envois : {up}, réceptions : {down}, copies en conflit : {conflicts}. Attendez la fin de l’envoi dans Drive avant de changer d’appareil.
+@id	ui.drive_unavailable	La synchronisation Drive nécessite Fichiers sur iPad ou un dossier synchronisé sur ordinateur.
+@id	ui.kdrive_advanced_section	Options de synchronisation avancées
+@id	ui.kdrive_auto_sync_label	Synchroniser au démarrage, à la reprise et après modification
+@id	ui.kdrive_clear_token	Effacer le jeton
+@id	ui.kdrive_convert_notebooks_md_btn	Utiliser Markdown (cmgfm) pour les nouvelles pages des blocs-notes existants
+@id	ui.kdrive_converted_notebooks_md	Les blocs-notes personnels créent désormais les pages en Markdown (cmgfm).
+@id	ui.kdrive_drive_id_auto_hint	Détection automatique
+@id	ui.kdrive_drive_id_label	Identifiant du disque (facultatif)
+@id	ui.kdrive_endpoint_label	Point d’accès de l’API kDrive
+@id	ui.kdrive_markdown_default_label	Utiliser Markdown (cmgfm) par défaut pour les nouveaux blocs-notes et pages de Kandinsky
+@id	ui.kdrive_propagate_deletes_label	Synchroniser les suppressions de fichiers (déplacer vers la corbeille)
+@id	ui.kdrive_remote_folder_label	Chemin du dossier kDrive
+@id	ui.kdrive_settings_saved	Réglages de synchronisation kDrive enregistrés.
+@id	ui.kdrive_sync_cancelled	Synchronisation annulée.
+@id	ui.kdrive_sync_finished_summary	Synchronisation kDrive terminée. Envois : {up}, réceptions : {down}, conflits : {conflicts}
+@id	ui.kdrive_sync_in_progress	Synchronisation des blocs-notes…
+@id	ui.kdrive_sync_intro	Synchronise les dossiers de blocs-notes avec Infomaniak kDrive, y compris les offres gratuites, via un jeton API personnel avec la portée « drive ».
+@id	ui.kdrive_sync_now_btn	Synchroniser maintenant
+@id	ui.kdrive_sync_tip	Configurer ou synchroniser les blocs-notes avec Google Drive ou kDrive
+@id	ui.kdrive_sync_title	Synchronisation cloud
+@id	ui.kdrive_sync_unsupported_build	La synchronisation réseau kDrive est indisponible dans ce navigateur ou cette version.
+@id	ui.kdrive_token_cleared	Jeton API personnel kDrive enregistré supprimé.
+@id	ui.kdrive_token_label	Jeton API personnel (portée « drive »)
+@id	ui.kdrive_token_paste_hint	Collez votre jeton API personnel Infomaniak
+@id	ui.kdrive_token_saved_hint	Jeton sécurisé (saisir pour remplacer)
+@id	ui.minimap_canvas_tip	Touchez la mini-carte ou faites glisser le doigt pour parcourir la page
+@id	ui.notebooks	Blocs-notes
+@id	ui.open_file_and_options	Ouvrir Fichier, Blocs-notes et Options
+@id	ui.pen_colour	Couleur du stylo
+@id	ui.pen_thickness	Épaisseur du stylo
+@id	ui.studio_cycle_paper_lines	Changer le papier (uni, ligné, quadrillé)
+@id	ui.studio_toggle_drawer	Afficher ou masquer le volet des blocs-notes
+@id	ui.sync_setup_short	Synchroniser…
+@id	ui.syncing_short	Synchronisation
+@id	ui.toggle_minimap_tip	Afficher ou masquer la mini-carte rétractable du canevas infini
+@id	ui.object_eraser	Gomme d’objets
+@id	ui.pixel_eraser	Gomme de pixels
+@id	ui.eraser_size_named	Taille de gomme {size}
+@id	ui.tool_settings_eraser	Gomme
+@id	ui.tool_bar_position	Position de la barre d’outils
+@id	ui.dock_tool_write	Texte
+@id	ui.dock_tool_pens	Stylos
+@id	ui.dock_tool_eraser	Gomme
+@id	ui.dock_tool_lasso	Lasso
+@id	ui.dock_tool_select	Sélectionner
+@id	ui.dock_tool_shapes	Shapes
+@id	ui.dock_tool_history	Annuler et rétablir
+@id	ui.move_earlier_named	Avancer {tool}
+@id	ui.move_later_named	Reculer {tool}
+@id	ui.add_colour_named	Ajouter une couleur à {tool}
+@id	ui.remove_colour_named	Supprimer une couleur de {tool}
+@id	ui.colour_slot_named	{tool}, couleur {n}
+@id	ui.convert_to_latex	Convertir en LaTeX
+@id	ui.reading_the_handwriting	Lecture de l’écriture manuscrite…
+@id	ui.latex_source	LaTeX
+@id	ui.insert_equation	Insérer une équation
+@id	ui.latex_not_typeset	Ce code LaTeX ne peut pas être composé tel quel. Il sera conservé en l’état.
+@id	ui.ink_changed_not_converted	Les tracés ont changé pendant la reconnaissance. Aucun remplacement effectué.
+@id	ui.equation_inserted	L’équation remplace l’écriture. Annuler rétablit les tracés.
+@id	ui.recognise_handwritten_equations	Reconnaître les équations manuscrites
+@id	ui.recognition_service	Service de reconnaissance
+@id	ui.recognition_service_open	Service de reconnaissance…
+@id	ui.recognition_sends_picture	La conversion envoie uniquement une image des tracés sélectionnés au service choisi. Aucun envoi si la reconnaissance est désactivée.
+@id	ui.service_address	Adresse
+@id	ui.model_name	Modèle
+@id	ui.service_key	Clé
+@id	ui.app_id	Identifiant de l’application
+@id	ui.key_is_kept	Une clé est enregistrée pour ce service.
+@id	ui.no_key_kept	Aucune clé enregistrée pour ce service.
+@id	ui.forget_key	Oublier la clé
+@id	ui.save_service	Enregistrer
+@id	ui.recognition_service_saved	Service de reconnaissance enregistré.
+@id	ui.ocr_provider_anthropic	Anthropic
+@id	ui.ocr_provider_gemini	Gemini
+@id	ui.ocr_provider_openai	OpenAI
+@id	ui.ocr_provider_mathpix	Mathpix
+@id	ui.ocr_provider_custom	Personnalisée
+@id	ui.ocr_error_disabled	La reconnaissance des équations est désactivée.
+@id	ui.ocr_error_not_configured	Dans les réglages des outils, choisissez d’abord un service et sa clé pour reconnaître les équations.
+@id	ui.ocr_error_unsupported	La reconnaissance des équations est indisponible dans cette version.
+@id	ui.ocr_error_no_ink	Aucun tracé à reconnaître.
+@id	ui.ocr_error_auth	Le service de reconnaissance a refusé la clé.
+@id	ui.ocr_error_busy	Le service de reconnaissance est occupé. Réessayez dans un instant.
+@id	ui.ocr_error_refused	Le service de reconnaissance a refusé la demande.
+@id	ui.ocr_error_cut_off	La réponse du service de reconnaissance est incomplète.
+@id	ui.ocr_error_status	Le service de reconnaissance a renvoyé le code {code}.
+@id	ui.ocr_error_transport	Service de reconnaissance inaccessible.
+@id	ui.ocr_error_bad_reply	Le service n’a renvoyé aucun code LaTeX.
+@id	ui.library_recents	Récents
+@id	ui.library_handwrite	Écrire à la main
+@id	ui.library_type	Saisir du texte
+@id	ui.library_import	Importer
+@id	ui.library_import_document	Importer un document
+@id	ui.library_import_picture	Importer une image
+@id	ui.library_no_recent_pages	Aucune page récente.
+@id	ui.back_to_library	Retour à la bibliothèque
+@id	ui.library_view_heading	Affichage de la bibliothèque
+@id	ui.library_view_grid	Grille de la bibliothèque
+@id	ui.library_view_tree	Arborescence des blocs-notes
+@id	ui.use_classic_tree	Utiliser l’arborescence des blocs-notes
+@id	ui.use_library_grid	Utiliser la grille de la bibliothèque
+@id	ui.dock_tool_picture	Image
+@id	ui.dock_tool_math_ocr	OCR mathématique
+@id	ui.dock_insert_picture	Insérer une image
+@id	ui.dock_math_ocr	Reconnaître l’équation
+@id	ui.ocr_provider_apple_vision	Apple Vision
+@id	ui.ocr_provider_local_model	Modèle local
+@id	ui.ocr_apple_vision_desc	La reconnaissance Apple Vision intégrée fonctionne gratuitement et hors ligne sur iPad, iPhone et Mac. Les données restent sur l’appareil.
+@id	ui.ocr_apple_vision_ready	Disponible sur cet appareil sans clé API.
+@id	ui.ocr_apple_vision_unavailable	Apple Vision est réservé aux iPad, iPhone et Mac. Choisissez le modèle local gratuit ou un service cloud.
+@id	ui.ocr_local_model_desc	Une fois téléchargé, Pix2Text MFR 1.5 (licence MIT, environ 114 Mio) fonctionne gratuitement et hors ligne sur cet appareil.
+@id	ui.ocr_local_model_unsupported	Le modèle local téléchargeable est indisponible dans cette version.
+@id	ui.ocr_model_installed	Installé (environ 114 Mio). Prêt pour la reconnaissance hors ligne.
+@id	ui.ocr_model_not_installed	Non téléchargé (environ 114 Mio).
+@id	ui.ocr_model_downloading	Téléchargement du modèle… {done} sur {total} Mio ({percent} %)
+@id	ui.ocr_model_download	Télécharger le modèle gratuit
+@id	ui.ocr_model_remove	Supprimer le modèle
+@id	ui.ocr_mathpix_incomplete	Mathpix requiert une clé et un identifiant d’application.
+@id	ui.ocr_error_model_not_installed	Téléchargez d’abord le modèle mathématique local dans Réglages des outils → Service de reconnaissance.
+@id	ui.handwriting_ocr_enable	Reconnaître l’écriture manuscrite (texte)
+@id	ui.handwriting_ocr_enable_tip	Activer la conversion en texte des tracés sélectionnés au lasso.
+@id	ui.ocr_convert_to_text	Convertir en texte
+@id	ui.ocr_convert_to_text_tip	Convertir les notes manuscrites sélectionnées en texte modifiable.
+@id	ui.ocr_text_window_title	Reconnaître l’écriture manuscrite
+@id	ui.ocr_text_edit_label	Texte reconnu
+@id	ui.ocr_insert_text	Insérer le texte
+@id	ui.dock_pen_slot	{tool} {slot}, {colour}
+@id	ui.quick_access_separate	Afficher sur une ligne séparée
+@id	ui.quick_access_inline	Afficher dans le texte
+@id	ui.scratchpad_discard	Abandonner le brouillon
+@id	ui.scratchpad_save	Enregistrer comme nouvelle page
+@id	ui.scratchpad_saved	Brouillon enregistré
+@id	ui.scratchpad_close_confirm	Abandonner le brouillon non enregistré ?
+@id	ui.scratchpad_save_failed	Impossible d’enregistrer le brouillon. {error}
+@id	ui.pen_pressure_sensitivity	Sensibilité à la pression
+@id	ui.ios_import_from_files	Fichiers
+@id	ui.ios_import_from_photos	Photos
+@id	ui.ios_file_picker_failed	Impossible d’ouvrir le sélecteur ou d’importer le fichier choisi.
+@id	ui.ios_shared_file_failed	Impossible d’ouvrir le document partagé.
+@id	ui.ios_finish_scratchpad_to_open_item	Enregistrez ou abandonnez le brouillon pour ouvrir l’élément reçu.
+@id	ui.library_search_results	Résultats de recherche
+@id	ui.no_backlinks	Aucune page ne renvoie à celle-ci.
+@id	ui.no_equations_in_open_notebooks	Aucune équation dans les blocs-notes ouverts.
+@id	ui.equation_reference_missing	Équation liée introuvable.
+@id	ui.equation_reference_number	Équation {number}
+@id	ui.equation_reference_select_text	Cliquez ou touchez l’emplacement du renvoi à l’équation.
+@id	ui.bookmark_name	Nommer cette vue
+@id	ui.bookmark_save	Enregistrer la vue
+@id	ui.last_stroke	Dernier trait
+@id	ui.recent_tabs	Onglets des pages récentes
+@id	ui.stop_writing_focus	Quitter l’écriture en plein écran
+@id	ui.reference_source	Aller à la source
+@id	ui.reference_swap	Permuter les pages
+@id	ui.split_choose	Choisir une deuxième page
+@id	ui.pin_close	Fermer la référence
+@id	ui.pdf_margin	Marge supplémentaire de chaque côté
+@id	ui.pdf_saved	PDF annoté enregistré dans {path}
+@id	ui.pdf_not_ready	Attendez le chargement de toutes les pages du tirage avant d’exporter.
+@id	ui.reference_fit	Ajuster
+@id	ui.reference_zoom_out	−
+@id	ui.reference_zoom_in	+
+@id	ui.split_empty	Créez une autre page pour utiliser la vue partagée.
+@id	ui.pdf_continue	Écrire dans les marges
+@id	ui.canvas_bookmarks_short	Signets
+@id	ui.cloud_sync_heading	Synchronisation cloud

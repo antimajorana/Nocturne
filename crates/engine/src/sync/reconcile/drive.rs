@@ -116,6 +116,11 @@ pub(super) fn check_ancestors(root: &Path, guards: &BTreeMap<String, PageGuard>,
     Ok(())
 }
 
+pub(super) fn destination_markers(moves: &[(String, String)]) -> BTreeSet<String> {
+    let parents: BTreeSet<_> = moves.iter().flat_map(|(_, to)| to.match_indices('/').map(move |(i, _)| &to[..i])).collect();
+    parents.into_iter().flat_map(|dir| relocation::MARKERS.map(|marker| format!("{dir}/{marker}"))).collect()
+}
+
 pub(super) fn moved_guards(guards: &mut BTreeMap<String, PageGuard>, from: &str, to: &str) {
     relocation::rekey(guards, from, to, |_, _| {});
 }

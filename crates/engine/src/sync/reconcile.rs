@@ -663,13 +663,26 @@ pub fn apply_staged_sync_observing(
     // Preflight every move before touching the first one. Downloads are then
     // checked against the original local hashes, now at the new location.
     let mut renames = Vec::new();
-    for (from, to) in &staged.local_moves {
+    let local_moves = std::mem::take(&mut staged.local_moves);
+    for (from, to) in &local_moves {
         let source = local_path_for(&staged.local_root, from)?;
         let dest = local_path_for(&staged.local_root, to)?;
         if !source.is_dir() || dest.try_exists().map_err(|e| SyncError::Io(e.to_string()))? {
             return Err(SyncError::SafetyRefused("A page location changed during sync. Check the notebooks and sync again.".into()));
         }
         renames.push((from.as_str(), to.as_str(), source, dest));
+    }
+    // If the destination notebook, section or parent page is new, make
+    // it visible before moving any pages into it. Otherwise a failed batch
+    // can strand a page under an unmarked folder and lose its merge history.
+    if !local_moves.is_empty() {
+        let parents = drive::destination_markers(&local_moves);
+        let mut markers: Vec<_> = staged
+            .downloads
+            .extract_if(.., |dl| dl.expected_local_sha256.is_none() && !dl.force_conflict_copy && parents.contains(&dl.rel_path))
+            .collect();
+        markers.sort_by_key(|dl| dl.rel_path.matches('/').count());
+        apply_downloads(&mut staged, markers, now, &mut changed)?;
     }
     for (from, to, source, dest) in renames {
         drive::check_ancestors(&staged.local_root, &staged.page_guards, &format!("{from}/_node.toml"))?;
@@ -685,6 +698,47 @@ pub fn apply_staged_sync_observing(
         changed(LocalChange::Moved(from, to));
     }
     let downloads = std::mem::take(&mut staged.downloads);
+    apply_downloads(&mut staged, downloads, now, &mut changed)?;
+
+    let local_trashes = std::mem::take(&mut staged.local_trashes);
+    let mut trash_batch: Option<PathBuf> = None;
+    for tr in local_trashes {
+        let dest = local_path_for(&staged.local_root, &tr.rel_path)?;
+        if dest.is_file()
+            && let Ok((cur_sha, _)) = sha256_file(&dest)
+            && cur_sha == tr.expected_local_sha256
+        {
+            let batch = match &trash_batch {
+                Some(batch) => batch,
+                None => trash_batch.insert(create_trash_batch(&staged.local_root, now)?),
+            };
+            let trash_dest = batch.join(&tr.rel_path);
+            if let Some(parent) = trash_dest.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| SyncError::Io(format!("create sync-trash dir {}: {e}", parent.display())))?;
+            }
+            if std::fs::rename(&dest, &trash_dest).is_err() {
+                std::fs::copy(&dest, &trash_dest).map_err(|e| SyncError::Io(format!("backup {} to sync-trash: {e}", dest.display())))?;
+                std::fs::remove_file(&dest).map_err(|e| SyncError::Io(format!("remove {} after sync-trash backup: {e}", dest.display())))?;
+            }
+            staged.manifest_entries.remove(&tr.rel_path);
+            changed(LocalChange::Trashed(&tr.rel_path));
+            staged.report.trashed_local.push(tr.rel_path);
+        }
+    }
+
+    staged.report.moved_local = local_moves;
+    staged.report.finished_unix_secs = unix_now_secs();
+    save_manifest(&staged.manifest_path, &staged.target_key, &staged.manifest_entries, &staged.manifest_page_ids, &staged.omitted_folders)?;
+    SyncConfig::record_last_sync(settings, &staged.report);
+    Ok(std::mem::take(&mut staged.report))
+}
+
+fn apply_downloads(
+    staged: &mut StagedSync,
+    downloads: Vec<StagedDownload>,
+    now: u64,
+    changed: &mut impl FnMut(LocalChange<'_>),
+) -> Result<(), SyncError> {
     for dl in downloads {
         let check_location = || drive::check_ancestors(&staged.local_root, &staged.page_guards, &dl.rel_path);
         check_location()?;
@@ -707,7 +761,7 @@ pub fn apply_staged_sync_observing(
             // write the remote revision directly to `dest` instead of stranding a `.conflict-*` orphan.
             if current_sha.is_none() && !dl.force_conflict_copy {
                 write_staged_to_dest(&dl, &dest, current_sha.as_deref(), &check_location)?;
-                staged.installed(&dl, &mut changed);
+                staged.installed(&dl, changed);
                 staged.manifest_entries.insert(
                     dl.rel_path.clone(),
                     ManifestEntry {
@@ -761,7 +815,7 @@ pub fn apply_staged_sync_observing(
         }
 
         write_staged_to_dest(&dl, &dest, current_sha.as_deref(), &check_location)?;
-        staged.installed(&dl, &mut changed);
+        staged.installed(&dl, changed);
         staged.manifest_entries.insert(
             dl.rel_path.clone(),
             ManifestEntry {
@@ -774,38 +828,7 @@ pub fn apply_staged_sync_observing(
         );
         staged.report.downloaded.push(dl.rel_path);
     }
-
-    let local_trashes = std::mem::take(&mut staged.local_trashes);
-    let mut trash_batch: Option<PathBuf> = None;
-    for tr in local_trashes {
-        let dest = local_path_for(&staged.local_root, &tr.rel_path)?;
-        if dest.is_file()
-            && let Ok((cur_sha, _)) = sha256_file(&dest)
-            && cur_sha == tr.expected_local_sha256
-        {
-            let batch = match &trash_batch {
-                Some(batch) => batch,
-                None => trash_batch.insert(create_trash_batch(&staged.local_root, now)?),
-            };
-            let trash_dest = batch.join(&tr.rel_path);
-            if let Some(parent) = trash_dest.parent() {
-                std::fs::create_dir_all(parent).map_err(|e| SyncError::Io(format!("create sync-trash dir {}: {e}", parent.display())))?;
-            }
-            if std::fs::rename(&dest, &trash_dest).is_err() {
-                std::fs::copy(&dest, &trash_dest).map_err(|e| SyncError::Io(format!("backup {} to sync-trash: {e}", dest.display())))?;
-                std::fs::remove_file(&dest).map_err(|e| SyncError::Io(format!("remove {} after sync-trash backup: {e}", dest.display())))?;
-            }
-            staged.manifest_entries.remove(&tr.rel_path);
-            changed(LocalChange::Trashed(&tr.rel_path));
-            staged.report.trashed_local.push(tr.rel_path);
-        }
-    }
-
-    staged.report.moved_local = staged.local_moves;
-    staged.report.finished_unix_secs = unix_now_secs();
-    save_manifest(&staged.manifest_path, &staged.target_key, &staged.manifest_entries, &staged.manifest_page_ids, &staged.omitted_folders)?;
-    SyncConfig::record_last_sync(settings, &staged.report);
-    Ok(std::mem::take(&mut staged.report))
+    Ok(())
 }
 
 fn create_trash_batch(local_root: &Path, now: u64) -> Result<PathBuf, SyncError> {

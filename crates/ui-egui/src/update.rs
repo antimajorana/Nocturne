@@ -193,10 +193,11 @@ pub struct Machine {
 impl Install {
     pub fn detect() -> Install {
         let program_files = ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"].iter().filter_map(std::env::var_os).map(PathBuf::from).collect();
+        let exe = std::env::current_exe().unwrap_or_default();
         let machine = Machine {
             os: std::env::consts::OS,
-            exe: std::env::current_exe().unwrap_or_default(),
-            appimage: std::env::var_os("APPIMAGE").map(PathBuf::from).filter(|p| p.is_file()),
+            appimage: running_appimage(&exe),
+            exe,
             program_files,
             debian: Path::new("/etc/debian_version").exists(),
             redhat: Path::new("/etc/redhat-release").exists() || Path::new("/etc/fedora-release").exists() || Path::new("/etc/SuSE-release").exists(),
@@ -246,17 +247,35 @@ impl Install {
     }
 }
 
+/// AppImage environment variables are inherited by child processes. A
+/// separately installed Nocturne must never overwrite the launching app.
+fn running_appimage(exe: &Path) -> Option<PathBuf> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    let mount = PathBuf::from(std::env::var_os("APPDIR")?);
+    let image = PathBuf::from(std::env::var_os("APPIMAGE")?);
+    appimage_for(exe, &mount, &image)
+}
+
+fn appimage_for(exe: &Path, mount: &Path, image: &Path) -> Option<PathBuf> {
+    let packaged = mount.join("usr/bin/nocturne").canonicalize().ok()?;
+    (image.is_absolute() && image.is_file() && packaged == exe).then(|| image.to_path_buf())
+}
+
 fn starts_with_ignore_case(path: &Path, prefix: &Path) -> bool {
     let path = path.to_string_lossy().to_lowercase().replace('/', "\\");
     let prefix = prefix.to_string_lossy().to_lowercase().replace('/', "\\");
-    let prefix = prefix.trim_end_matches('\\');
+    let path = path.strip_prefix(r"\\?\").unwrap_or(&path);
+    let prefix = prefix.strip_prefix(r"\\?\").unwrap_or(&prefix).trim_end_matches('\\');
     path.starts_with(&format!("{prefix}\\"))
 }
 
 /// The `.app` folder an executable sits in: `/Applications/Nocturne.app/Contents/MacOS/nocturne`
 /// gives `/Applications/Nocturne.app`.
 pub fn bundle_of(exe: &Path) -> Option<PathBuf> {
-    exe.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")).map(Path::to_path_buf)
+    let bundle = exe.parent()?.parent()?.parent()?;
+    (bundle.extension().is_some_and(|e| e == "app") && exe == bundle.join("Contents/MacOS/nocturne")).then(|| bundle.to_path_buf())
 }
 
 /// The release file for this install and processor, if the release has one.
@@ -366,14 +385,47 @@ fn cmd_wait(pid: u32) -> String {
 }
 
 /// The script that puts a new AppImage in place of the running one and starts it.
-pub fn appimage_script(pid: u32, new: &Path, target: &Path) -> String {
-    let (new, target) = (sh_quote(new), sh_quote(target));
-    format!("#!/bin/sh\n{}chmod 755 {new} && mv -f {new} {target}\nexec {target}\n", sh_wait(pid))
+pub fn appimage_script(pid: u32, new: &Path, target: &Path, expected: &str) -> String {
+    let (new, target, digest) = (sh_quote(new), sh_quote(target), sh_quote(Path::new(expected)));
+    // A user can defer restart for hours. Verify the sibling again immediately
+    // before renaming it. Hold the old image through the initial launch.
+    format!(
+        r#"#!/bin/sh
+{wait}new={new}
+target={target}
+hash() {{
+  if command -v sha256sum >/dev/null; then sha256sum < "$1"; else shasum -a 256 < "$1"; fi | cut -d ' ' -f 1
+}}
+if [ -L "$new" ] || [ ! -f "$new" ] || [ "$(hash "$new")" != {digest} ]; then
+  exit 1
+fi
+stage="$(mktemp -d "$new.XXXXXXXX")" || exit 1
+old="$stage/previous"
+if ! chmod 755 "$new" || ! cp -p "$target" "$old" || ! mv -f "$new" "$target"; then
+  rm -f "$old"
+  rmdir "$stage"
+  exit 1
+fi
+"$target" &
+child=$!
+sleep 1
+if ! kill -0 "$child" 2>/dev/null && ! wait "$child"; then
+  if [ "$(hash "$target")" = {digest} ] && mv -f "$old" "$target"; then
+    rmdir "$stage"
+    exec "$target"
+  fi
+  exit 1
+fi
+rm -f "$old"
+rmdir "$stage"
+"#,
+        wait = sh_wait(pid)
+    )
 }
 
 /// The script that replaces a macOS app bundle from a disk image and starts it, or opens the
 /// disk image when the bundle cannot be replaced (for example without the rights to).
-pub fn mac_script(pid: u32, dmg: &Path, bundle: &Path) -> String {
+pub fn mac_script(pid: u32, dmg: &Path, bundle: &Path, expected: &str) -> String {
     let (dmg, app) = (sh_quote(dmg), sh_quote(bundle));
     // A private sibling on the same volume permits a rollback without
     // touching an existing .app.old or .app.new created by the owner.
@@ -381,48 +433,113 @@ pub fn mac_script(pid: u32, dmg: &Path, bundle: &Path) -> String {
     let template = sh_quote(&parent.join(".nocturne-update.XXXXXXXX"));
     format!(
         r#"#!/bin/sh
-{wait}mnt="$(mktemp -d)" || {{ open {dmg}; exit 0; }}
+{wait}if [ -L {dmg} ] || [ ! -f {dmg} ] || [ "$(shasum -a 256 < {dmg} | cut -d ' ' -f 1)" != {digest} ]; then
+  open {app}
+  exit 1
+fi
+mnt="$(mktemp -d)" || {{ open {dmg}; exit 0; }}
 if ! hdiutil attach -nobrowse -readonly -mountpoint "$mnt" {dmg} >/dev/null; then
   rmdir "$mnt"
   open {dmg}
   exit 0
 fi
-src="$(find "$mnt" -maxdepth 1 -name '*.app' | head -n 1)"
+src="$mnt/Nocturne.app"
 stage="$(mktemp -d {template})"
-if [ -n "$stage" ] && [ -n "$src" ] && ditto "$src" "$stage/new.app" && mv {app} "$stage/old.app" && mv "$stage/new.app" {app}; then
-  rm -rf "$stage/old.app"
-  rmdir "$stage"
-  hdiutil detach "$mnt" -quiet
-  rmdir "$mnt"
-  open {app}
-else
+cleanup() {{
   if [ -n "$stage" ]; then
-    [ -d "$stage/old.app" ] && [ ! -e {app} ] && mv "$stage/old.app" {app}
+    if [ -d "$stage/old.app" ] && [ ! -e {app} ]; then
+      mv "$stage/old.app" {app}
+    fi
     rm -rf "$stage/new.app"
     rmdir "$stage"
   fi
   hdiutil detach "$mnt" -quiet
   rmdir "$mnt"
-  open {dmg}
+}}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+if [ -n "$stage" ] && [ -x "$src/Contents/MacOS/nocturne" ] && ditto "$src" "$stage/new.app" && mv {app} "$stage/old.app" && mv "$stage/new.app" {app}; then
+  if open {app}; then
+    rm -rf "$stage/old.app"
+    exit 0
+  fi
+  mv {app} "$stage/new.app"
 fi
+trap - EXIT
+cleanup
+open {dmg}
+exit 1
 "#,
-        wait = sh_wait(pid)
+        wait = sh_wait(pid),
+        digest = sh_quote(Path::new(expected))
     )
 }
 
-/// The batch file that runs the MSI with a progress bar only, then starts Nocturne again.
-pub fn msi_script(pid: u32, msi: &Path, exe: &Path) -> String {
-    format!("@echo off\r\n{}msiexec /i {} /passive /norestart\r\nstart \"\" {}\r\n", cmd_wait(pid), cmd_quote(msi), cmd_quote(exe))
+/// Check again after the application has closed, since a deferred update
+/// can remain on disk for some time. A failed MSI must not trigger a restart.
+pub fn msi_script(pid: u32, msi: &Path, exe: &Path, expected: &str) -> String {
+    let digest = if is_hex_digest(expected) { expected } else { return "exit /b 1\r\n".into() };
+    let (msi, exe) = (cmd_quote(msi), cmd_quote(exe));
+    format!(
+        "@echo off\r\nsetlocal DisableDelayedExpansion\r\n{wait}\
+         set PACKAGE={msi}\r\n\
+         powershell.exe -NoProfile -NonInteractive -Command \"$ErrorActionPreference='Stop'; if ((Get-FileHash -LiteralPath ($env:PACKAGE.Trim([char]34)) -Algorithm SHA256).Hash -ne '{digest}') {{ exit 1 }}\"\r\n\
+         if errorlevel 1 exit /b 1\r\n\
+         msiexec /i {msi} /passive /norestart\r\n\
+         if not \"%errorlevel%\"==\"0\" if not \"%errorlevel%\"==\"3010\" exit /b 1\r\n\
+         start \"\" {exe}\r\n",
+        wait = cmd_wait(pid)
+    )
 }
 
-/// The batch file that copies an unpacked portable zip over this folder, then starts Nocturne again.
-pub fn portable_script(pid: u32, unpacked: &Path, folder: &Path, exe: &Path) -> String {
+/// Portable installs may share a folder with notebooks. Preserve just the
+/// files replaced by the package, and undo those writes on a copy failure.
+pub fn portable_script(pid: u32, unpacked: &Path, folder: &Path, exe: &Path, expected_exe: &str, expected_cli: &str) -> String {
+    if !is_hex_digest(expected_exe) || !is_hex_digest(expected_cli) {
+        return "exit /b 1\r\n".into();
+    }
+    let script = format!(
+        r#"$ErrorActionPreference='Stop';
+        $src=$env:PACKAGE.Trim([char]34);
+        $dst=$env:TARGET.Trim([char]34);
+        $old=Join-Path $env:ROLLBACK 'previous';
+        if ((Get-FileHash -LiteralPath (Join-Path $src 'nocturne.exe') -Algorithm SHA256).Hash -ne '{expected_exe}') {{exit 1}};
+        if ((Get-FileHash -LiteralPath (Join-Path $src 'nocturne-cli.exe') -Algorithm SHA256).Hash -ne '{expected_cli}') {{exit 1}};
+        $undo=@{{}};
+        try {{
+          foreach ($file in (Get-ChildItem -LiteralPath $src -File -Recurse -Force)) {{
+            $rel=$file.FullName.Substring($src.Length + 1);
+            $dest=Join-Path $dst $rel;
+            $backup=Join-Path $old $rel;
+            if ([IO.File]::Exists($dest)) {{
+              [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($backup));
+              [IO.File]::Copy($dest,$backup);
+              $undo[$dest]=$backup;
+            }} else {{
+              [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest));
+              $undo[$dest]=$null;
+            }};
+            [IO.File]::Copy($file.FullName,$dest,$true);
+          }}
+        }} catch {{
+          foreach ($entry in $undo.GetEnumerator()) {{
+            try {{
+              if ($entry.Value) {{[IO.File]::Copy($entry.Value,$entry.Key,$true)}} else {{[IO.File]::Delete($entry.Key)}}
+            }} catch {{Write-Warning $_}}
+          }};
+          exit 1
+        }}"#
+    )
+    .replace('\n', " ");
     format!(
-        "@echo off\r\n{}robocopy {} {} /E /IS /IT /NFL /NDL /NJH /NJS /NP >nul\r\nstart \"\" {}\r\n",
-        cmd_wait(pid),
-        cmd_quote(unpacked),
-        cmd_quote(folder),
-        cmd_quote(exe)
+        "@echo off\r\nsetlocal DisableDelayedExpansion\r\n{wait}\
+         set PACKAGE={src}\r\nset TARGET={dst}\r\nset \"ROLLBACK=%~dp0\"\r\n\
+         powershell.exe -NoProfile -NonInteractive -Command \"{script}\"\r\n\
+         if errorlevel 1 exit /b 1\r\nstart \"\" {exe}\r\n",
+        wait = cmd_wait(pid),
+        src = cmd_quote(unpacked),
+        dst = cmd_quote(folder),
+        exe = cmd_quote(exe)
     )
 }
 
@@ -540,7 +657,7 @@ mod net {
         if cfg!(target_os = "linux") && root.parent() == Some(std::env::temp_dir().as_path()) {
             return Err("a private update cache is unavailable".into());
         }
-        let dir = staging_folder(&root, &version).map_err(|e| e.to_string())?;
+        let (dir, lease) = staging_folder(&root, &version).map_err(|e| e.to_string())?;
         if let Some(running) = parse_version(crate::backstage::VERSION) {
             remove_installed_stages(&root, &running);
         }
@@ -561,16 +678,25 @@ mod net {
                     std::fs::rename(&file, &cache).map_err(|e| e.to_string())?;
                     Ok(Status::Ready { version })
                 }
-                Action::Install => prepare(install, &file, &dir, &version, &expected),
+                Action::Install => {
+                    // Once the installer may hold the package, a crash must not
+                    // let a retry discard its files as a partial download.
+                    mark_handoff(&dir, &version).map_err(|e| e.to_string())?;
+                    prepare(install, &file, &dir, &version, &expected)
+                }
             }
         })();
+        drop(lease);
         if !matches!(result, Ok(Status::Restart { .. } | Status::Handed { .. })) {
             let _ = std::fs::remove_dir_all(&dir);
         }
         result
     }
 
-    pub(super) fn staging_folder(root: &Path, version: &str) -> std::io::Result<PathBuf> {
+    const LEASE: &str = ".nocturne-transfer";
+    const HANDOFF: &str = ".nocturne-stage";
+
+    pub(super) fn staging_folder(root: &Path, version: &str) -> std::io::Result<(PathBuf, std::fs::File)> {
         use std::fs::DirBuilder;
         use std::time::{SystemTime, UNIX_EPOCH};
         let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
@@ -586,12 +712,28 @@ mod net {
             return Err(std::io::Error::other("invalid update folder"));
         }
         builder.recursive(false).create(&dir)?;
-        std::fs::write(dir.join(".nocturne-stage"), version)?;
-        Ok(dir)
+        let opened: std::io::Result<_> = (|| {
+            let mut lease = std::fs::File::create_new(dir.join(LEASE))?;
+            lease.try_lock().map_err(std::io::Error::other)?;
+            lease.write_all(version.as_bytes())?;
+            lease.sync_all()?;
+            Ok(lease)
+        })();
+        if opened.is_err() {
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+        opened.map(|lease| (dir, lease))
     }
 
-    /// Keep a package while the OS may still need it. A later update can
-    /// reclaim older install folders once their version is actually running.
+    pub(super) fn mark_handoff(dir: &Path, version: &str) -> std::io::Result<()> {
+        let mut marker = std::fs::File::create_new(dir.join(HANDOFF))?;
+        marker.write_all(version.as_bytes())?;
+        marker.sync_all()
+    }
+
+    /// An abandoned transfer is reclaimable on retry, even for the same
+    /// version. Keep handed-off packages until their version is running.
+    /// Older releases left only a handoff marker.
     pub(super) fn remove_installed_stages(root: &Path, running: &semver::Version) {
         let Ok(entries) = std::fs::read_dir(root) else { return };
         for entry in entries.flatten() {
@@ -602,14 +744,37 @@ mod net {
             let Some(name) = name.to_str() else { continue };
             let mut fields = name.split('-');
             let (Some(tag), Some(pid), Some(stamp), None) = (fields.next(), fields.next(), fields.next(), fields.next()) else { continue };
-            if pid.parse::<u32>().is_err() || stamp.parse::<u128>().is_err() || !parse_version(tag).is_some_and(|v| v <= *running) {
+            let Ok(version) = semver::Version::parse(tag) else { continue };
+            if pid.parse::<u32>().is_err() || stamp.parse::<u128>().is_err() {
                 continue;
             }
-            let marker = entry.path().join(".nocturne-stage");
-            if marker.symlink_metadata().is_ok_and(|m| m.is_file() && m.len() == tag.len() as u64)
-                && std::fs::read_to_string(marker).is_ok_and(|text| text == tag)
-            {
-                let _ = std::fs::remove_dir_all(entry.path());
+            let dir = entry.path();
+            let lease_path = dir.join(LEASE);
+            let lease = match lease_path.symlink_metadata() {
+                Ok(meta) if meta.is_file() && meta.len() == tag.len() as u64 => {
+                    let Ok(mut lease) = std::fs::OpenOptions::new().read(true).write(true).open(lease_path) else { continue };
+                    let mut saved = String::new();
+                    if lease.try_lock().is_err() || lease.read_to_string(&mut saved).is_err() || saved != tag {
+                        continue;
+                    }
+                    Some(lease)
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+                _ => continue,
+            };
+            let marker = dir.join(HANDOFF);
+            let reclaim = match marker.symlink_metadata() {
+                Ok(meta) => {
+                    version <= *running
+                        && meta.is_file()
+                        && meta.len() == tag.len() as u64
+                        && std::fs::read_to_string(marker).is_ok_and(|text| text == tag)
+                }
+                Err(error) => error.kind() == std::io::ErrorKind::NotFound && lease.is_some(),
+            };
+            if reclaim {
+                drop(lease);
+                let _ = std::fs::remove_dir_all(dir);
             }
         }
     }
@@ -617,10 +782,17 @@ mod net {
     const MAX_BYTES: u64 = 512 * 1024 * 1024;
 
     pub(super) fn verified_copy(cache: &Path, dest: &Path, digest: &str) -> bool {
-        if !cache.symlink_metadata().is_ok_and(|m| m.is_file() && m.len() <= MAX_BYTES) {
+        let Ok(meta) = cache.symlink_metadata() else { return false };
+        if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_BYTES {
             return false;
         }
-        if std::fs::copy(cache, dest).is_ok() && matches_digest(dest, digest) {
+        let Ok(source) = std::fs::File::open(cache) else { return false };
+        // Never follow a pre-existing destination link or truncate a file
+        // another attempt owns. Do not copy executable bits from a cache.
+        let Ok(mut out) = std::fs::File::create_new(dest) else { return false };
+        let copied = std::io::copy(&mut source.take(meta.len() + 1), &mut out).is_ok_and(|n| n == meta.len()) && out.sync_all().is_ok();
+        drop(out);
+        if copied && matches_digest(dest, digest) {
             return true;
         }
         let _ = std::fs::remove_file(dest);
@@ -640,42 +812,49 @@ mod net {
         }
         let mut response = agent.get(&asset.url).call().map_err(|e| e.to_string())?;
         let total = asset.size.or_else(|| response.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()));
-        let limit = total.unwrap_or(MAX_BYTES);
-        if limit == 0 || limit > MAX_BYTES {
-            return Err("unexpected release file size".into());
-        }
-        let part = file.with_extension("part");
-        // `create_new`: never write through a file or link that is already there.
-        let mut out = std::fs::OpenOptions::new().write(true).create_new(true).open(&part).map_err(|e| e.to_string())?;
-        let mut reader = response.body_mut().as_reader();
-        let mut buf = vec![0u8; 256 * 1024];
-        let mut done = 0u64;
         let mut shown = 0u64;
-        set(status, ctx, Status::Downloading { version: version.into(), done, total });
-        loop {
-            let n = reader.read(&mut buf).map_err(|e| e.to_string())?;
-            if n == 0 {
-                break;
-            }
-            if done + n as u64 > limit {
-                return Err("release file exceeds the download limit".into());
-            }
-            out.write_all(&buf[..n]).map_err(|e| e.to_string())?;
-            done += n as u64;
+        set(status, ctx, Status::Downloading { version: version.into(), done: 0, total });
+        receive(&mut response.body_mut().as_reader(), file, total, |done| {
             if done - shown >= 1 << 20 {
                 shown = done;
                 set(status, ctx, Status::Downloading { version: version.into(), done, total });
             }
+        })
+    }
+
+    pub(super) fn receive(reader: &mut impl Read, file: &Path, total: Option<u64>, mut progress: impl FnMut(u64)) -> Result<(), String> {
+        let limit = total.unwrap_or(MAX_BYTES);
+        if limit == 0 || limit > MAX_BYTES {
+            return Err("unexpected release file size".into());
         }
-        out.flush().map_err(|e| e.to_string())?;
+        // Only a fully received, synced and verified file can be promoted to
+        // download.bin by run(). Keep an earlier verified cache intact on EOF.
+        let mut out = std::fs::File::create_new(file).map_err(|e| e.to_string())?;
+        let received = (|| {
+            let mut buf = vec![0u8; 256 * 1024];
+            let mut done = 0u64;
+            loop {
+                let n = reader.read(&mut buf).map_err(|e| e.to_string())?;
+                if n == 0 {
+                    break;
+                }
+                done += n as u64;
+                if done > limit {
+                    return Err("release file exceeds the download limit".into());
+                }
+                out.write_all(&buf[..n]).map_err(|e| e.to_string())?;
+                progress(done);
+            }
+            if done == 0 || total.is_some_and(|n| n != done) {
+                return Err("the download stopped before the package was complete".into());
+            }
+            out.sync_all().map_err(|e| e.to_string())
+        })();
         drop(out);
-        if let Some(size) = asset.size
-            && size != done
-        {
-            let _ = std::fs::remove_file(&part);
-            return Err(format!("the download of {} stopped after {done} of {size} bytes", asset.name));
+        if received.is_err() {
+            let _ = std::fs::remove_file(file);
         }
-        std::fs::rename(&part, file).map_err(|e| e.to_string())
+        received
     }
 
     /// Puts the verified file where it goes, or starts the script that will once the window
@@ -687,36 +866,34 @@ mod net {
         match install {
             Install::WindowsMsi => {
                 let script = dir.join("install.cmd");
-                std::fs::write(&script, msi_script(pid, file, &exe)).map_err(|e| e.to_string())?;
+                std::fs::write(&script, msi_script(pid, file, &exe, expected)).map_err(|e| e.to_string())?;
                 run_cmd(&script)?;
                 Ok(Status::Restart { version })
             }
             Install::WindowsPortable => {
                 let unpacked = dir.join("unpacked");
-                let _ = std::fs::remove_dir_all(&unpacked);
+                std::fs::create_dir(&unpacked).map_err(|e| e.to_string())?;
                 unzip(file, &unpacked)?;
+                let root = unpacked_root(&unpacked);
+                let app_hash = sha256_file(&root.join("nocturne.exe")).map_err(|e| e.to_string())?;
+                let cli_hash = sha256_file(&root.join("nocturne-cli.exe")).map_err(|e| e.to_string())?;
                 let folder = exe.parent().ok_or("Nocturne's folder is unknown")?;
                 let script = dir.join("install.cmd");
-                std::fs::write(&script, portable_script(pid, &unpacked_root(&unpacked), folder, &exe)).map_err(|e| e.to_string())?;
+                std::fs::write(&script, portable_script(pid, &root, folder, &exe, &app_hash, &cli_hash)).map_err(|e| e.to_string())?;
                 run_cmd(&script)?;
                 Ok(Status::Restart { version })
             }
             Install::LinuxAppImage => {
-                let target = std::env::var_os("APPIMAGE").map(PathBuf::from).ok_or("this AppImage's path is unknown")?;
+                let target = running_appimage(&exe).ok_or("this AppImage's path is unknown")?;
                 // Next to the old one, so putting it in place is a rename on the same disk.
                 let stamp = dir.file_name().and_then(|n| n.to_str()).ok_or("missing staging folder name")?;
                 let new = target.with_file_name(format!(".nocturne-{stamp}.AppImage.new"));
-                let mut out = std::fs::File::create_new(&new).map_err(|e| format!("cannot write next to {}: {e}", target.display()))?;
+                if !verified_copy(file, &new, expected) {
+                    return Err(format!("cannot stage a verified AppImage next to {}", target.display()));
+                }
                 let staged = (|| {
-                    let mut source = std::fs::File::open(file).map_err(|e| e.to_string())?;
-                    std::io::copy(&mut source, &mut out).map_err(|e| e.to_string())?;
-                    out.sync_all().map_err(|e| e.to_string())?;
-                    drop(out);
-                    if !matches_digest(&new, expected) {
-                        return Err("the copied AppImage does not match its published checksum".into());
-                    }
                     let script = dir.join("install.sh");
-                    std::fs::write(&script, appimage_script(pid, &new, &target)).map_err(|e| e.to_string())?;
+                    std::fs::write(&script, appimage_script(pid, &new, &target, expected)).map_err(|e| e.to_string())?;
                     run_sh(&script)
                 })();
                 if let Err(error) = staged {
@@ -728,7 +905,7 @@ mod net {
             Install::MacApp => {
                 let bundle = bundle_of(&exe).ok_or("Nocturne's app bundle is unknown")?;
                 let script = dir.join("install.sh");
-                std::fs::write(&script, mac_script(pid, file, &bundle)).map_err(|e| e.to_string())?;
+                std::fs::write(&script, mac_script(pid, file, &bundle, expected)).map_err(|e| e.to_string())?;
                 run_sh(&script)?;
                 Ok(Status::Restart { version })
             }
@@ -753,7 +930,7 @@ mod net {
 
     fn run_cmd(script: &Path) -> Result<(), String> {
         let mut command = std::process::Command::new("cmd");
-        command.arg("/C").arg(script);
+        command.args(["/D", "/V:OFF", "/C"]).arg(script);
         #[cfg(target_os = "windows")]
         {
             use std::os::windows::process::CommandExt;
@@ -852,23 +1029,80 @@ mod tests {
     #[test]
     fn staged_downloads_are_isolated_and_reverified_before_installation() {
         let temp = nocturne_store::testing::TempDir::new("download-test");
-        let dir = net::staging_folder(temp.path(), "0.0.8").expect("private staging folder");
+        let (dir, first_lease) = net::staging_folder(temp.path(), "0.0.8").expect("private staging folder");
         let cache = temp.path().join("download.bin");
         let dest = dir.join("package");
         std::fs::write(&cache, RELEASE).expect("write fixture");
         let expected = sha256_file(&cache).expect("checksum");
         assert!(net::verified_copy(&cache, &dest, &expected));
-        let next = net::staging_folder(temp.path(), "0.0.8").expect("second staging folder");
+        let (next, second_lease) = net::staging_folder(temp.path(), "0.0.8").expect("second staging folder");
         std::fs::write(&cache, "changed after download").expect("damage cache");
         assert!(!net::verified_copy(&cache, &next.join("package"), &expected));
         assert!(!next.join("package").exists());
         assert!(matches_digest(&dest, &expected));
-        let future = net::staging_folder(temp.path(), "0.0.9").expect("later package");
+        let (future, third_lease) = net::staging_folder(temp.path(), "0.0.9").expect("later package");
+        net::mark_handoff(&future, "0.0.9").expect("handed off");
+        net::mark_handoff(&dir, "0.0.8").expect("installed");
+        drop((first_lease, second_lease, third_lease));
         let unmanaged = temp.path().join("0.0.7-42-55");
         std::fs::create_dir(&unmanaged).expect("unmanaged folder");
         net::remove_installed_stages(temp.path(), &semver::Version::new(0, 0, 8));
         assert!(!dir.exists() && !next.exists());
         assert!(future.is_dir() && unmanaged.is_dir() && cache.is_file());
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
+    #[test]
+    fn retry_reclaims_interrupted_transfers_without_disturbing_an_active_download() {
+        let temp = nocturne_store::testing::TempDir::new("update-retry");
+        let (dir, lease) = net::staging_folder(temp.path(), "4.0.0").expect("stage");
+        let package = dir.join("nocturne-4.0.0-linux-x86_64.AppImage");
+        std::fs::write(&package, RELEASE).expect("interrupted transfer");
+        let running = semver::Version::new(1, 0, 0);
+        net::remove_installed_stages(temp.path(), &running);
+        assert!(package.is_file(), "active download must stay intact");
+        drop(lease);
+        net::remove_installed_stages(temp.path(), &running);
+        assert!(!dir.exists(), "an interrupted download is reclaimed before retry");
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
+    #[test]
+    fn truncated_or_excess_downloads_never_replace_an_existing_package() {
+        let temp = nocturne_store::testing::TempDir::new("update-length");
+        let cache = temp.path().join("download.bin");
+        std::fs::write(&cache, RELEASE).expect("cached file");
+        let digest = sha256_file(&cache).expect("checksum");
+        let package = temp.path().join("package");
+        let bytes = RELEASE.as_bytes();
+        let size = bytes.len() as u64;
+        for total in [0, size - 1, size + 1, u64::MAX] {
+            let mut input = std::fs::File::open(&cache).expect("source");
+            assert!(net::receive(&mut input, &package, Some(total), |_| {}).is_err());
+            assert!(!package.exists());
+            assert!(matches_digest(&cache, &digest));
+        }
+        let mut done = 0;
+        net::receive(&mut std::fs::File::open(&cache).expect("source"), &package, Some(size), |n| done = n).expect("download");
+        assert_eq!(done, size);
+        assert!(matches_digest(&package, &digest));
+        std::fs::write(&cache, "changed").expect("tamper");
+        assert!(!net::verified_copy(&cache, &package, &digest), "never overwrite an existing destination");
+        assert!(matches_digest(&package, &digest));
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn linked_update_cache_and_destination_are_never_used() {
+        let temp = nocturne_store::testing::TempDir::new("update-link");
+        let file = temp.path().join("personal");
+        std::fs::write(&file, RELEASE).expect("file");
+        let digest = sha256_file(&file).expect("checksum");
+        let link = temp.path().join("download.bin");
+        std::os::unix::fs::symlink(&file, &link).expect("link");
+        assert!(!net::verified_copy(&link, &temp.path().join("stage"), &digest));
+        assert!(!net::verified_copy(&file, &link, &digest));
+        assert!(matches_digest(&file, &digest));
     }
 
     #[test]
@@ -917,10 +1151,25 @@ mod tests {
     }
 
     #[test]
+    fn inherited_appimage_environment_cannot_redirect_a_separate_install() {
+        let temp = nocturne_store::testing::TempDir::new("appimage-source");
+        let root = temp.path().canonicalize().expect("folder");
+        let mount = root.join("mount");
+        let packaged = mount.join("usr/bin/nocturne");
+        let image = root.join("Nocturne.AppImage");
+        std::fs::create_dir_all(mount.join("usr/bin")).expect("mount");
+        std::fs::write(&image, RELEASE).expect("image");
+        std::fs::write(&packaged, RELEASE).expect("executable");
+        assert_eq!(appimage_for(&packaged, &mount, &image).as_deref(), Some(image.as_path()));
+        assert!(appimage_for(Path::new("/usr/bin/nocturne"), &mount, &image).is_none());
+    }
+
+    #[test]
     fn the_install_kind_follows_where_nocturne_runs_from() {
         let windows = |exe: &str| Machine { os: "windows", exe: exe.into(), program_files: vec![r"C:\Program Files".into()], ..Machine::default() };
         assert_eq!(Install::of(&windows(r"C:\Program Files\Nocturne\nocturne.exe")), Install::WindowsMsi);
         assert_eq!(Install::of(&windows(r"c:\program files\Nocturne\nocturne.exe")), Install::WindowsMsi);
+        assert_eq!(Install::of(&windows(r"\\?\C:\Program Files\Nocturne\nocturne.exe")), Install::WindowsMsi);
         assert_eq!(Install::of(&windows(r"C:\Program Files Extra\nocturne.exe")), Install::WindowsPortable);
         assert_eq!(Install::of(&windows(r"D:\Tools\nocturne\nocturne.exe")), Install::WindowsPortable);
         let linux = |exe: &str, appimage: Option<&str>, debian: bool, redhat: bool| Machine {
@@ -938,6 +1187,7 @@ mod tests {
         let mac = Machine { os: "macos", exe: "/Applications/Nocturne.app/Contents/MacOS/nocturne".into(), ..Machine::default() };
         assert_eq!(Install::of(&mac), Install::MacApp);
         assert_eq!(bundle_of(&mac.exe), Some(PathBuf::from("/Applications/Nocturne.app")));
+        assert_eq!(bundle_of(Path::new("/Applications/Other.app/Contents/Resources/bin/nocturne")), None);
         assert_eq!(Install::of(&Machine { os: "macos", exe: "/Users/a/target/release/nocturne".into(), ..Machine::default() }), Install::Other);
     }
 
@@ -990,17 +1240,45 @@ mod tests {
     fn paths_in_scripts_keep_spaces_quotes_and_percent_signs() {
         assert_eq!(sh_quote(Path::new("/home/a b/it's.AppImage")), r"'/home/a b/it'\''s.AppImage'");
         assert_eq!(cmd_quote(Path::new(r"C:\Users\100% me\x.msi")), r#""C:\Users\100%% me\x.msi""#);
-        let msi = msi_script(42, Path::new(r"C:\T\n.msi"), Path::new(r"C:\Program Files\Nocturne\nocturne.exe"));
+        let hash = "a".repeat(64);
+        let msi = msi_script(42, Path::new(r"C:\T\n.msi"), Path::new(r"C:\Program Files\Nocturne\nocturne.exe"), &hash);
         assert!(msi.contains("PID eq 42"), "{msi}");
         assert!(msi.contains(r#"msiexec /i "C:\T\n.msi" /passive /norestart"#), "{msi}");
         assert!(msi.ends_with("start \"\" \"C:\\Program Files\\Nocturne\\nocturne.exe\"\r\n"), "{msi}");
-        let portable = portable_script(7, Path::new(r"C:\T\u\p"), Path::new(r"D:\nc"), Path::new(r"D:\nc\nocturne.exe"));
-        assert!(portable.contains(r#"robocopy "C:\T\u\p" "D:\nc" /E"#), "{portable}");
-        let mac = mac_script(9, Path::new("/tmp/N.dmg"), Path::new("/Applications/Nocturne.app"));
+        let portable = portable_script(7, Path::new(r"C:\T\u\p"), Path::new(r"D:\nc"), Path::new(r"D:\nc\nocturne.exe"), &hash, &hash);
+        assert!(msi.contains("Get-FileHash") && msi.contains("3010") && msi.contains("if errorlevel 1 exit /b 1"));
+        assert!(portable.contains("Get-FileHash") && portable.contains("$undo.GetEnumerator()"));
+        assert!(portable.contains("if errorlevel 1 exit /b 1"));
+        let mac = mac_script(9, Path::new("/tmp/N.dmg"), Path::new("/Applications/Nocturne.app"), "0");
         assert!(mac.contains("kill -0 9"), "{mac}");
         assert!(mac.contains(r#"ditto "$src" "$stage/new.app""#), "{mac}");
         assert!(mac.contains("mktemp -d ") && mac.contains(".nocturne-update.XXXXXXXX"));
         assert!(!mac.contains("Nocturne.app.old") && !mac.contains("Nocturne.app.new"));
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn deferred_appimage_swap_rejects_changed_bytes_and_restores_an_immediate_launch_failure() {
+        use std::os::unix::fs::PermissionsExt;
+        let temp = nocturne_store::testing::TempDir::new("update-appimage-retry");
+        let target = temp.path().join("old image");
+        let new = temp.path().join("new image");
+        let old = "#!/bin/sh\nexit 0\n";
+        std::fs::write(&target, old).expect("previous");
+        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755)).expect("permissions");
+        std::fs::write(&new, RELEASE).expect("staged file");
+        let digest = sha256_file(&new).expect("checksum");
+        std::fs::write(&new, "#!/bin/sh\nexit 1\n").expect("changed");
+        // Use the PID of a process that has already exited.
+        let mut ended = std::process::Command::new("/bin/sh").arg("-c").arg("exit 0").spawn().expect("shell");
+        let pid = ended.id();
+        ended.wait().expect("wait");
+        let run = |hash: &str| std::process::Command::new("/bin/sh").arg("-c").arg(appimage_script(pid, &new, &target, hash)).status().expect("run");
+        assert!(!run(&digest).success());
+        assert_eq!(std::fs::read_to_string(&target).expect("previous"), old);
+        let digest = sha256_file(&new).expect("checksum");
+        assert!(run(&digest).success());
+        assert_eq!(std::fs::read_to_string(&target).expect("restored"), old);
     }
 
     /// The AppImage script really waits for the old process, swaps the file and starts the new
@@ -1021,7 +1299,8 @@ mod tests {
         let pid = waiting.id();
         let reaper = std::thread::spawn(move || waiting.wait());
         let script = dir.path().join("install.sh");
-        std::fs::write(&script, appimage_script(pid, &new, &target)).expect("script");
+        let hash = sha256_file(&new).expect("checksum");
+        std::fs::write(&script, appimage_script(pid, &new, &target, &hash)).expect("script");
         let started = std::time::Instant::now();
         let status = std::process::Command::new("/bin/sh").arg(&script).status().expect("run");
         let _ = reaper.join();

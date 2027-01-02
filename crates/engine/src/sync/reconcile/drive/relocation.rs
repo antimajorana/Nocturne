@@ -135,7 +135,14 @@ pub(super) fn recover_completed(
                 _ => continue,
             },
         };
-        if has_files(baseline, dir) || !in_notebook(local, dir) || !in_notebook(remote, dir) {
+        if has_files(baseline, dir) || !in_notebook(remote, dir) {
+            continue;
+        }
+        // Older versions renamed pages before installing newly created
+        // parents. An interruption can leave those markers absent locally.
+        // Require an explicit, unique checkpoint ID under a known notebook
+        // in that case, never the legacy hash-only fallback.
+        if !(in_notebook(local, dir) || prior_ids.contains_key(remote_id) && in_notebook(baseline, previous_dir)) {
             continue;
         }
         if read_note_id(&local_path_for(root, rel)?, rel)?.as_deref() == Some(remote_id) {

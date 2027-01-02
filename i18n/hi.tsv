@@ -1011,3 +1011,680 @@
 @id	ui.android.inbox_empty	Inbox में कोई मेल खाती फ़ाइल नहीं है।
 @id	ui.android.inbox_error	Inbox उपलब्ध नहीं है। स्टोरेज फिर से जोड़कर दोबारा प्रयास करें।
 @id	ui.android.inbox_changed	फ़ाइल या गंतव्य बदल गया है। Inbox दोबारा खोलें।
+@id	ui.a_new_section_in_the_chosen_notebook	चुनी हुई नोटबुक में नया सेक्शन
+@id	ui.android_no_file_picker	Android पर फ़िलहाल यह फ़ाइल डायलॉग उपलब्ध नहीं है। नोटबुक Android/data/io.github.antimajorana.nocturne/files/Nocturne में हैं।
+@id	ui.the_line_changed_put_the_link_in_again	पंक्ति बदल गई। लिंक फिर डालें
+@id	ui.select_words_in_one_line_for_a_link	लिंक के लिए एक पंक्ति में शब्द चुनें
+@id	ui.that_address_cannot_be_used_for_a_link	यह पता लिंक के लिए मान्य नहीं है
+@id	ui.remove_link	लिंक हटाएँ
+@id	ui.text_to_display	दिखाया जाने वाला टेक्स्ट
+@id	ui.font_size_box	फ़ॉन्ट का आकार
+@id	ui.font_family	फ़ॉन्ट परिवार
+@id	ui.font_family_box	फ़ॉन्ट का नाम
+@id	ui.pick_date	तारीख चुनें
+@id	ui.pick_time	समय चुनें
+@id	ui.am	पूर्वाह्न
+@id	ui.pm	अपराह्न
+@id	ui.pick_date_and_time	तारीख और समय चुनें
+@id	ui.today	आज
+@id	ui.month_1	जनवरी
+@id	ui.month_2	फ़रवरी
+@id	ui.month_3	मार्च
+@id	ui.month_4	अप्रैल
+@id	ui.month_5	मई
+@id	ui.month_6	जून
+@id	ui.month_7	जुलाई
+@id	ui.month_8	अगस्त
+@id	ui.month_9	सितंबर
+@id	ui.month_10	अक्टूबर
+@id	ui.month_11	नवंबर
+@id	ui.month_12	दिसंबर
+@id	ui.weekday_short_0	रवि
+@id	ui.weekday_short_1	सोम
+@id	ui.weekday_short_2	मंगल
+@id	ui.weekday_short_3	बुध
+@id	ui.weekday_short_4	गुरु
+@id	ui.weekday_short_5	शुक्र
+@id	ui.weekday_short_6	शनि
+@id	ui.loading_fonts	फ़ॉन्ट लोड हो रहे हैं…
+@id	ui.mixed	मिश्रित
+@id	ui.font_catalog_unavailable	डिवाइस पर इंस्टॉल फ़ॉन्ट की सूची नहीं मिल सकी।
+@id	ui.subscript	अधोलिखित
+@id	ui.superscript	उपरिलिखित
+@id	ui.inline_mark_whole_line	इस चयन या कर्सर की जगह पर यह फ़ॉर्मैट उपलब्ध नहीं है। पूरी पंक्ति चुनें।
+@id	ui.fonts_unavailable	ये फ़ॉन्ट लोड नहीं हुए। इनके बदले दूसरे फ़ॉन्ट दिख रहे हैं — {fonts}
+@id	ui.cannot_read_the_picture_error	तस्वीर पढ़ नहीं सके — {error}
+@id	ui.click_in_the_words_whose_formatting_to_copy	फ़ॉर्मैट कॉपी करने के लिए शब्दों पर क्लिक करें
+@id	ui.pick_the_words_to_give_that_formatting	यह फ़ॉर्मैट लगाने के लिए शब्द चुनें
+@id	ui.format_painter_keeps_painting_until_escape	Escape दबाने तक फ़ॉर्मैट पेंटर चालू रहेगा
+@id	ui.format_painter_put_down	फ़ॉर्मैट पेंटर बंद है
+@id	ui.format_painter_tip	कर्सर का फ़ॉर्मैट अगले चुने हुए शब्दों पर लगाएँ। Escape तक चालू रखने के लिए डबल-क्लिक करें।
+@id	ui.snap_boxes_to_the_page_s_grid_hold_alt_to_place_one_freely	बॉक्स खिसकाने या उनका आकार बदलने पर उन्हें पेज के ग्रिड से मिलाएँ। खुलकर खिसकाने के लिए Alt दबाए रखें।
+@id	ui.snap_to_grid	ग्रिड से मिलाएँ
+@id	ui.sort_ascending_2	क्रम लगाएँ\nआरोही
+@id	ui.sort_descending_2	क्रम लगाएँ\nअवरोही
+@id	ui.sort_the_rows_by_the_caret_s_column_a_to_z	कर्सर वाले कॉलम से पंक्तियों को A से Z और 1 से 9 तक लगाएँ। शीर्षक ऊपर रहेगा।
+@id	ui.sort_the_rows_by_the_caret_s_column_z_to_a	कर्सर वाले कॉलम से पंक्तियों को Z से A और 9 से 1 तक लगाएँ। शीर्षक ऊपर रहेगा।
+@id	ui.the_rows_are_already_in_that_order	पंक्तियाँ इसी क्रम में हैं
+@id	ui.new_section_button	+ नया सेक्शन
+@id	ui.it_is_in_place_now	अब {place} में है
+@id	ui.move_or_copy_title_to	“{title}” को कहाँ ले जाएँ या कॉपी करें?
+@id	ui.moved	ले जाया गया
+@id	ui.move	ले जाएँ
+@id	ui.move_or_copy	ले जाएँ या कॉपी करें
+@id	ui.move_or_copy_ellipsis	ले जाएँ या कॉपी करें…
+@id	ui.save_picture_as	तस्वीर इस रूप में सहेजें…
+@id	ui.saved_picture_as_path	तस्वीर {path} में सहेजी गई
+@id	ui.this_is_the_first_page	यह पहला पेज है
+@id	ui.this_is_the_last_page	यह आखिरी पेज है
+@id	ui.kept_in_this_tab	इसी टैब में रखा है
+@id	ui.session_only_storage_notice	अस्थायी नोट्स। टैब फिर लोड करने या बंद करने पर बदलाव मिट जाएँगे।
+@id	ui.session_storage_guard_failed	टैब बंद करने की चेतावनी चालू नहीं हुई। टैब फिर लोड करने या बंद करने से पहले नोट्स कॉपी करें।
+@id	ui.table_align_left	बाएँ\nसंरेखित करें
+@id	ui.table_align_left_tip	शब्द सेल के बाएँ किनारे पर लगाएँ
+@id	ui.table_align_center	बीच में
+@id	ui.table_align_center_tip	शब्द सेल के बीच में रखें
+@id	ui.table_align_right	दाएँ\nसंरेखित करें
+@id	ui.table_align_right_tip	शब्द सेल के दाएँ किनारे पर लगाएँ
+@id	ui.table_shading	भराव
+@id	ui.table_shading_tip	चुने हुए सेल के पीछे का रंग
+@id	ui.list_the_tagged_notes_and_go_to_them	टैग वाले नोट्स देखें और उन पर जाएँ
+@id	ui.tags_summary	टैग सारांश
+@id	ui.close_the_tags_summary	टैग सारांश बंद करें
+@id	ui.tags_look_in	यहाँ खोजें
+@id	ui.tags_scope_this_page	यह पृष्ठ
+@id	ui.tags_scope_this_section	यह सेक्शन
+@id	ui.tags_scope_this_notebook	यह नोटबुक
+@id	ui.tags_scope_all_notebooks	सभी नोटबुक
+@id	ui.tags_only_unchecked_to_do_items	केवल अधूरे काम
+@id	ui.refresh	रीफ़्रेश करें
+@id	ui.look_again_for_tagged_notes	टैग वाले नोट्स फिर खोजें
+@id	ui.no_tagged_notes_here	यहाँ टैग वाले नोट्स नहीं हैं।
+@id	ui.tags_empty_line	(खाली पंक्ति)
+@id	ui.scroll_the_page_sideways	पेज को आड़ा स्क्रॉल करें
+@id	ui.collect_all	सब\nसमेटें
+@id	ui.collect_all_tip	पेज पर बिखरे बॉक्स और स्याही को फिर पास लाएँ
+@id	ui.page_templates	पेज\nटेम्पलेट
+@id	ui.page_templates_tip	टेम्पलेट से नया पेज बनाएँ या यह पेज टेम्पलेट के रूप में सहेजें
+@id	ui.close_the_page_templates	पेज टेम्पलेट बंद करें
+@id	ui.page_templates_hint	इस सेक्शन में पेज जोड़ने के लिए टेम्पलेट पर क्लिक करें।
+@id	ui.add_a_page_from_this_template	इस टेम्पलेट से सेक्शन में पेज जोड़ें
+@id	ui.no_saved_templates	अभी कोई टेम्पलेट नहीं सहेजा है।
+@id	ui.save_current_page_as_a_template	मौजूदा पेज को टेम्पलेट बनाकर सहेजें
+@id	ui.template_name	टेम्पलेट का नाम
+@id	ui.save_as_template	टेम्पलेट के रूप में सहेजें
+@id	ui.page_from_template	{name} टेम्पलेट से नया पेज
+@id	ui.saved_as_template	पेज को {name} टेम्पलेट के रूप में सहेजा
+@id	ui.open_a_section_first_for_a_template	पहले नए पेज के लिए सेक्शन खोलें
+@id	ui.template_category_academic	पढ़ाई
+@id	ui.template_category_blank	खाली
+@id	ui.template_category_business	व्यवसाय
+@id	ui.template_category_planners	योजनाकार
+@id	ui.template_category_mine	मेरे टेम्पलेट
+@id	ui.template_lecture_notes	व्याख्यान नोट्स
+@id	ui.template_study_guide	अध्ययन मार्गदर्शिका
+@id	ui.template_college_ruled	बारीक लाइनें
+@id	ui.template_grid	ग्रिड
+@id	ui.template_meeting_notes	मीटिंग नोट्स
+@id	ui.template_project_overview	प्रोजेक्ट का सारांश
+@id	ui.template_to_do_list	कामों की सूची
+@id	ui.template_weekly_planner	साप्ताहिक योजना
+@id	ui.insert_space_tip	जगह बढ़ाने के लिए नीचे खींचें, घटाने के लिए ऊपर
+@id	ui.insert_space_how	जहाँ जगह चाहिए वहाँ नीचे खींचें, घटाने के लिए ऊपर। टूल छोड़ने के लिए Esc दबाएँ।
+@id	ui.pen_keys_typing	टाइपिंग (Alt+0)
+@id	ui.pen_keys_picked	पेन {number} (Alt+{number})
+@id	ui.spreadsheet_gridcraft_is_not_installed	स्प्रेडशीट के लिए GridCraft इंस्टॉल नहीं है
+@id	ui.redo_stroke	स्ट्रोक\nफिर बनाएँ
+@id	ui.put_back_the_stroke_undo_stroke_took_back	हटाया गया स्ट्रोक वापस लाएँ
+@id	ui.version_and_updates	संस्करण और अपडेट
+@id	ui.you_are_running_version	आप Nocturne {version} चला रहे हैं।
+@id	ui.check_for_updates	अपडेट जाँचें
+@id	ui.open_the_releases_page	रिलीज़ पेज खोलें
+@id	ui.update_checking	नया संस्करण खोज रहे हैं…
+@id	ui.update_up_to_date	Nocturne का नवीनतम संस्करण {version} इंस्टॉल है।
+@id	ui.update_downloading_of	Nocturne {version} डाउनलोड हो रहा है — {total} MB में से {done}…
+@id	ui.update_downloading	Nocturne {version} डाउनलोड हो रहा है — {done} MB…
+@id	ui.update_verifying	Nocturne {version} का मिलान प्रकाशित चेकसम से कर रहे हैं…
+@id	ui.update_restarting	Nocturne {version} तैयार है। इंस्टॉल करने के लिए ऐप बंद होकर फिर खुलेगा।
+@id	ui.update_handed	Nocturne {version} डाउनलोड करके सिस्टम इंस्टॉलर में खोला गया।
+@id	ui.update_manual	Nocturne {version} उपलब्ध है। इस कंप्यूटर पर इसे इंस्टॉल करने के लिए रिलीज़ पेज से डाउनलोड करें।
+@id	ui.update_manual_this_build	यह बिल्ड खुद अपडेट नहीं कर सकता। नवीनतम संस्करण रिलीज़ पेज पर है।
+@id	ui.update_failed	अपडेट विफल रहा — {reason}
+@id	ui.drag_to_move_around_the_page	पेज पर घूमने के लिए खींचें
+@id	ui.insert_table_2	तालिका डालें…
+@id	ui.number_of_columns	कॉलम की संख्या
+@id	ui.number_of_rows	पंक्तियों की संख्या
+@id	ui.table_size_limits	कॉलम 1 से {columns} तक। पंक्तियाँ 1 से {rows} तक।
+@id	ui.delete_table_2	तालिका\nहटाएँ
+@id	ui.take_the_whole_table_out	पूरी तालिका हटाएँ
+@id	ui.put_the_caret_in_a_table_first	पहले कर्सर तालिका में रखें
+@id	ui.deleted_the_table	तालिका हटाई गई
+@id	ui.point_at_the_page_without_drawing_on_it	बिना रेखा खींचे पेज पर इशारा करें
+@id	ui.laser_pointer_put_down	लेज़र पॉइंटर बंद है
+@id	ui.rule_line_colour	लाइनों का रंग
+@id	ui.automatic_rule_lines	स्वचालित लाइनें
+@id	ui.the_lines_are_colour	पेज की लाइनों का रंग {colour} है
+@id	ui.the_lines_are_the_theme_s_own_colour	पेज की लाइनों का रंग थीम से लिया है
+@id	ui.colour_lines	{colour} रंग की लाइनें
+@id	ui.this_picture_cannot_be_turned_here	इस तस्वीर को घुमा या पलट नहीं सकते
+@id	ui.rotated_the_picture	तस्वीर घुमाई गई
+@id	ui.flipped_the_picture	तस्वीर पलटी गई
+@id	ui.rotated_the_picture_ink_on_the_page_stays_where_it_is	तस्वीर घुमाई गई। पेज पर स्याही अपनी जगह है
+@id	ui.flipped_the_picture_ink_on_the_page_stays_where_it_is	तस्वीर पलटी गई। पेज पर स्याही अपनी जगह है
+@id	ui.ios_no_file_picker	iPadOS यहाँ डेस्कटॉप का फ़ोल्डर चयन नहीं खोल सकता। फ़ोल्डर फ़ाइलें > मेरे iPad पर > Nocturne में रखें या सिंक करें। फ़ाइलें आयात करने के लिए शेयर > Nocturne चुनें।
+@id	ui.finger_drawing	उँगली से\nबनाएँ
+@id	ui.finger_drawing_tip	स्क्रॉल की जगह एक उँगली से बनाएँ
+@id	ui.toggle_eraser	एरेसर\nबदलें
+@id	ui.toggle_eraser_tip	एरेसर और मौजूदा लेखन टूल के बीच बदलें (Alt+E)
+@id	ui.pressure_curve	दबाव वक्र
+@id	ui.pressure_curve_tip	पेन के दबाव से स्ट्रोक की मोटाई कैसे बदले, तय करें
+@id	ui.curve_linear	रैखिक
+@id	ui.curve_soft	हल्का
+@id	ui.curve_firm	कड़ा
+@id	ui.curve_scurve	S आकार
+@id	ui.curve_custom	कस्टम
+@id	ui.collapse_minimap	कैनवास का छोटा नक्शा समेटें
+@id	ui.eraser_auto_return	अपने आप पेन पर लौटें
+@id	ui.eraser_auto_return_tip	स्याही मिटाकर एरेसर उठाते ही पिछले पेन पर लौटें
+@id	ui.eraser_auto_short	स्वचालित
+@id	ui.expand_minimap	कैनवास का छोटा नक्शा फैलाएँ
+@id	ui.fit_all	सब फ़िट करें
+@id	ui.fit_all_content_tip	ज़ूम और स्थिति बदलकर पेज के सभी बॉक्स और स्ट्रोक दिखाएँ
+@id	ui.fit_all_short	फ़िट करें
+@id	ui.drive_checking	सिंक फ़ाइल की जाँच हो रही है…
+@id	ui.drive_create	सिंक फ़ाइल बनाएँ
+@id	ui.drive_disconnect	Drive डिस्कनेक्ट करें
+@id	ui.drive_disconnected	Drive डिस्कनेक्ट है। नोटबुक और सिंक फ़ाइल जस की तस हैं।
+@id	ui.drive_exported	फ़ाइलें में सहेजा। लिंक पूरा करने के लिए “सिंक फ़ाइल खोलें” चुनें और Drive में नया दस्तावेज़ चुनें।
+@id	ui.drive_import	PDF या तस्वीर के लिए नोटबुक टूल खोलें और Drive में फ़ाइल चुनें।
+@id	ui.drive_in_files	फ़ाइलें में सिंक दस्तावेज़
+@id	ui.drive_intro_desktop	कंप्यूटर पर Google Drive से सिंक होने वाला फ़ोल्डर चुनें। एक सिंक फ़ाइल बनाएँ और वही दूसरे डिवाइस पर खोलें।
+@id	ui.drive_intro_ios	फ़ाइलें में Drive चुनें। नए नाम से फ़ाइल बनाएँ। पुरानी फ़ाइल बदलने पर वह मिट जाएगी। सभी डिवाइस पर वही सिंक फ़ाइल खोलें।
+@id	ui.drive_kdrive	kDrive
+@id	ui.drive_name	Google Drive
+@id	ui.drive_open	सिंक फ़ाइल खोलें
+@id	ui.drive_path_invalid	ऐसी फ़ाइल चुनें जिसका नाम Nocturne पढ़ सके।
+@id	ui.drive_pending	फ़ाइल जोड़ने के लिए “सहेजें” या शुरू करने के लिए “अभी सिंक करें” चुनें।
+@id	ui.drive_picker_busy	फ़ाइलें में पिछली फ़ाइल का चयन पूरा करें।
+@id	ui.drive_saved	Google Drive सिंक सेटिंग सहेजी गईं।
+@id	ui.drive_scope	लाइब्रेरी की सभी नोटबुक सिंक होती हैं। ZIP एन्क्रिप्टेड नहीं है। गुम फ़ाइलें वापस आती हैं और टकराव वाले बदलाव अलग कॉपी में सहेजे जाते हैं।
+@id	ui.drive_summary	Google Drive फ़ाइल जाँची। भेजे {up}, मिले {down}, टकराव की कॉपी {conflicts}। डिवाइस बदलने से पहले अपलोड पूरा होने दें।
+@id	ui.drive_unavailable	Drive सिंक के लिए iPad पर फ़ाइलें ऐप या कंप्यूटर पर सिंक फ़ोल्डर चाहिए।
+@id	ui.kdrive_advanced_section	सिंक के उन्नत विकल्प
+@id	ui.kdrive_auto_sync_label	शुरू करने, लौटने और बदलाव के बाद अपने आप सिंक करें
+@id	ui.kdrive_clear_token	टोकन हटाएँ
+@id	ui.kdrive_convert_notebooks_md_btn	मौजूदा नोटबुक के नए पेज Markdown (cmgfm) में बनाएँ
+@id	ui.kdrive_converted_notebooks_md	अब आपकी नोटबुक के नए पेज Markdown (cmgfm) में बनेंगे।
+@id	ui.kdrive_drive_id_auto_hint	अपने आप पहचानें
+@id	ui.kdrive_drive_id_label	Drive ID (वैकल्पिक)
+@id	ui.kdrive_endpoint_label	kDrive API पता
+@id	ui.kdrive_markdown_default_label	Kandinsky के लिए नई नोटबुक और पेज डिफ़ॉल्ट रूप से Markdown (cmgfm) में बनाएँ
+@id	ui.kdrive_propagate_deletes_label	हटाना सिंक करें (फ़ाइलें ट्रैश में जाएँगी)
+@id	ui.kdrive_remote_folder_label	kDrive फ़ोल्डर पथ
+@id	ui.kdrive_settings_saved	kDrive सिंक सेटिंग सहेजी गईं।
+@id	ui.kdrive_sync_cancelled	सिंक रद्द हुआ।
+@id	ui.kdrive_sync_finished_summary	kDrive सिंक पूरा। अपलोड {up}, डाउनलोड {down}, टकराव {conflicts}
+@id	ui.kdrive_sync_in_progress	नोटबुक सिंक हो रही हैं…
+@id	ui.kdrive_sync_intro	‘drive’ अनुमति वाले निजी API टोकन से नोटबुक के सामान्य फ़ोल्डर Infomaniak kDrive के साथ सिंक करें। मुफ़्त प्लान भी समर्थित हैं।
+@id	ui.kdrive_sync_now_btn	अभी सिंक करें
+@id	ui.kdrive_sync_tip	Google Drive या kDrive से नोटबुक सिंक करें या सेट अप करें
+@id	ui.kdrive_sync_title	क्लाउड सिंक
+@id	ui.kdrive_sync_unsupported_build	इस ब्राउज़र या बिल्ड में kDrive नेटवर्क सिंक उपलब्ध नहीं है।
+@id	ui.kdrive_token_cleared	सहेजा गया निजी kDrive API टोकन हटाया।
+@id	ui.kdrive_token_label	निजी API टोकन (‘drive’ अनुमति)
+@id	ui.kdrive_token_paste_hint	अपना Infomaniak निजी API टोकन पेस्ट करें
+@id	ui.kdrive_token_saved_hint	टोकन सुरक्षित है। बदलने के लिए नया लिखें
+@id	ui.minimap_canvas_tip	कैनवास का छोटा नक्शा। पेज पर आगे बढ़ने के लिए टैप करें या खींचें
+@id	ui.notebooks	नोटबुक
+@id	ui.open_file_and_options	फ़ाइल, नोटबुक और विकल्प खोलें
+@id	ui.pen_colour	पेन का रंग
+@id	ui.pen_thickness	पेन की मोटाई
+@id	ui.studio_cycle_paper_lines	कागज़ की लाइनें बदलें (बिना लाइन / लाइन / ग्रिड)
+@id	ui.studio_toggle_drawer	नोटबुक पैनल दिखाएँ या छिपाएँ
+@id	ui.sync_setup_short	सिंक करें…
+@id	ui.syncing_short	सिंक जारी
+@id	ui.toggle_minimap_tip	अनंत कैनवास का समेटने योग्य छोटा नक्शा दिखाएँ या छिपाएँ
+@id	ui.object_eraser	ऑब्जेक्ट एरेसर
+@id	ui.pixel_eraser	पिक्सेल एरेसर
+@id	ui.eraser_size_named	एरेसर का आकार {size}
+@id	ui.tool_settings_eraser	एरेसर
+@id	ui.tool_bar_position	टूलबार की जगह
+@id	ui.dock_tool_write	पाठ
+@id	ui.dock_tool_pens	पेन
+@id	ui.dock_tool_eraser	एरेसर
+@id	ui.dock_tool_lasso	लैसो
+@id	ui.dock_tool_select	चयन करें
+@id	ui.dock_tool_shapes	आकृतियाँ
+@id	ui.dock_tool_history	पूर्ववत और फिर से करें
+@id	ui.move_earlier_named	{tool} को पहले लाएँ
+@id	ui.move_later_named	{tool} को बाद में रखें
+@id	ui.add_colour_named	{tool} में रंग जोड़ें
+@id	ui.remove_colour_named	{tool} से रंग हटाएँ
+@id	ui.colour_slot_named	{tool} का रंग {n}
+@id	ui.convert_to_latex	LaTeX में बदलें
+@id	ui.reading_the_handwriting	लिखावट पढ़ रहे हैं…
+@id	ui.latex_source	LaTeX
+@id	ui.insert_equation	समीकरण डालें
+@id	ui.latex_not_typeset	इस LaTeX को अभी दिखाना संभव नहीं। इसे जैसा लिखा है वैसा ही रखेंगे।
+@id	ui.ink_changed_not_converted	पढ़ते समय स्याही बदल गई। कुछ नहीं बदला गया।
+@id	ui.equation_inserted	लिखावट को समीकरण से बदला। पूर्ववत करने से स्याही वापस आएगी।
+@id	ui.recognise_handwritten_equations	हाथ से लिखे समीकरण पहचानें
+@id	ui.recognition_service	पहचान सेवा
+@id	ui.recognition_service_open	पहचान सेवा…
+@id	ui.recognition_sends_picture	बदलने के लिए चुनी गई सेवा को केवल चुनी स्याही की तस्वीर भेजी जाती है। पहचान बंद होने पर कुछ नहीं भेजते।
+@id	ui.service_address	पता
+@id	ui.model_name	मॉडल
+@id	ui.service_key	कुंजी
+@id	ui.app_id	ऐप आईडी
+@id	ui.key_is_kept	इस सेवा की कुंजी सहेजी हुई है।
+@id	ui.no_key_kept	इस सेवा की कोई कुंजी सहेजी नहीं है।
+@id	ui.forget_key	कुंजी हटाएँ
+@id	ui.save_service	सहेजें
+@id	ui.recognition_service_saved	पहचान सेवा सहेजी गई।
+@id	ui.ocr_provider_anthropic	Anthropic
+@id	ui.ocr_provider_gemini	Gemini
+@id	ui.ocr_provider_openai	OpenAI
+@id	ui.ocr_provider_mathpix	Mathpix
+@id	ui.ocr_provider_custom	कस्टम
+@id	ui.ocr_error_disabled	समीकरण पहचान बंद है।
+@id	ui.ocr_error_not_configured	समीकरण पहचान के लिए पहले टूल सेटिंग्स में सेवा और कुंजी चुनें।
+@id	ui.ocr_error_unsupported	इस बिल्ड में समीकरण पहचान उपलब्ध नहीं है।
+@id	ui.ocr_error_no_ink	पढ़ने के लिए स्याही नहीं है।
+@id	ui.ocr_error_auth	पहचान सेवा ने कुंजी स्वीकार नहीं की।
+@id	ui.ocr_error_busy	पहचान सेवा व्यस्त है। थोड़ी देर बाद फिर कोशिश करें।
+@id	ui.ocr_error_refused	सेवा ने इसे पढ़ने से मना किया।
+@id	ui.ocr_error_cut_off	पहचान सेवा का जवाब अधूरा मिला।
+@id	ui.ocr_error_status	पहचान सेवा ने कोड {code} दिया।
+@id	ui.ocr_error_transport	पहचान सेवा से संपर्क नहीं हुआ।
+@id	ui.ocr_error_bad_reply	पहचान सेवा ने LaTeX नहीं भेजा।
+@id	ui.library_recents	हाल के
+@id	ui.library_handwrite	हाथ से लिखें
+@id	ui.library_type	टाइप करें
+@id	ui.library_import	आयात
+@id	ui.library_import_document	दस्तावेज़ आयात करें
+@id	ui.library_import_picture	तस्वीर आयात करें
+@id	ui.library_no_recent_pages	हाल में कोई पेज नहीं खोला।
+@id	ui.back_to_library	लाइब्रेरी पर लौटें
+@id	ui.library_view_heading	लाइब्रेरी दृश्य
+@id	ui.library_view_grid	लाइब्रेरी ग्रिड
+@id	ui.library_view_tree	नोटबुक ट्री
+@id	ui.use_classic_tree	नोटबुक ट्री दिखाएँ
+@id	ui.use_library_grid	लाइब्रेरी ग्रिड दिखाएँ
+@id	ui.dock_tool_picture	तस्वीर
+@id	ui.dock_tool_math_ocr	गणित OCR
+@id	ui.dock_insert_picture	चित्र डालें
+@id	ui.dock_math_ocr	समीकरण पहचानें
+@id	ui.ocr_provider_apple_vision	Apple Vision
+@id	ui.ocr_provider_local_model	स्थानीय मॉडल
+@id	ui.ocr_apple_vision_desc	iPad, iPhone और Mac पर Apple Vision मुफ़्त और ऑफ़लाइन काम करता है। डेटा डिवाइस पर ही रहता है।
+@id	ui.ocr_apple_vision_ready	इस डिवाइस पर उपलब्ध है। API कुंजी नहीं चाहिए।
+@id	ui.ocr_apple_vision_unavailable	Apple Vision केवल iPad, iPhone और Mac पर है। मुफ़्त स्थानीय मॉडल या क्लाउड सेवा चुनें।
+@id	ui.ocr_local_model_desc	Pix2Text MFR 1.5 (MIT लाइसेंस, लगभग 114 MiB) डाउनलोड के बाद इस डिवाइस पर मुफ़्त और ऑफ़लाइन चलता है।
+@id	ui.ocr_local_model_unsupported	इस बिल्ड में स्थानीय मॉडल डाउनलोड नहीं कर सकते।
+@id	ui.ocr_model_installed	इंस्टॉल है (लगभग 114 MiB)। ऑफ़लाइन पहचान तैयार है।
+@id	ui.ocr_model_not_installed	डाउनलोड नहीं हुआ (लगभग 114 MiB)।
+@id	ui.ocr_model_downloading	मॉडल डाउनलोड… {done} / {total} MiB ({percent}%)
+@id	ui.ocr_model_download	मुफ़्त मॉडल डाउनलोड करें
+@id	ui.ocr_model_remove	मॉडल हटाएँ
+@id	ui.ocr_mathpix_incomplete	Mathpix को ऐप आईडी और कुंजी दोनों चाहिए।
+@id	ui.ocr_error_model_not_installed	पहले टूल सेटिंग्स → पहचान सेवा में स्थानीय गणित मॉडल डाउनलोड करें।
+@id	ui.handwriting_ocr_enable	लिखावट पहचानें (टेक्स्ट)
+@id	ui.handwriting_ocr_enable_tip	लैसो से चुनी लिखावट को टेक्स्ट में बदलना चालू करें।
+@id	ui.ocr_convert_to_text	टेक्स्ट में बदलें
+@id	ui.ocr_convert_to_text_tip	चुने हस्तलिखित नोट्स को संपादन योग्य टेक्स्ट में बदलें।
+@id	ui.ocr_text_window_title	लिखावट पहचानें
+@id	ui.ocr_text_edit_label	पहचाना गया टेक्स्ट
+@id	ui.ocr_insert_text	टेक्स्ट डालें
+@id	ui.canvas_layout	कैनवास लेआउट
+@id	ui.canvas_infinite	अनंत कैनवास
+@id	ui.canvas_portrait	खड़े पेज
+@id	ui.canvas_landscape	आड़े पेज
+@id	ui.paste_ink	स्याही पेस्ट करें
+@id	ui.no_ink_on_clipboard	क्लिपबोर्ड पर स्याही नहीं है
+@id	ui.cannot_paste_ink	कॉपी की गई स्याही पेस्ट नहीं हुई
+@id	ui.dock_pen_slot	{tool} {slot}, रंग {colour}
+@id	ui.quick_access_separate	अलग पंक्ति में दिखाएँ
+@id	ui.quick_access_inline	उसी पंक्ति में दिखाएँ
+@id	ui.scratchpad_discard	रफ़ पैड छोड़ें
+@id	ui.scratchpad_save	नए पेज के रूप में सहेजें
+@id	ui.scratchpad_saved	रफ़ पैड सहेजा गया
+@id	ui.scratchpad_close_confirm	बिना सहेजा रफ़ पैड हटाएँ?
+@id	ui.scratchpad_save_failed	रफ़ पैड नहीं सहेजा गया। {error}
+@id	ui.pen_pressure_sensitivity	दबाव संवेदनशीलता
+@id	ui.ios_import_from_files	फ़ाइलें
+@id	ui.ios_import_from_photos	फ़ोटो
+@id	ui.ios_file_picker_failed	चयन विंडो खोलने या फ़ाइल आयात करने में विफल।
+@id	ui.ios_shared_file_failed	शेयर किया दस्तावेज़ नहीं खुला।
+@id	ui.ios_finish_scratchpad_to_open_item	मिली हुई सामग्री खोलने के लिए रफ़ पैड सहेजें या छोड़ें।
+@id	ui.library_search_results	खोज के नतीजे
+@id	ui.no_backlinks	किसी पेज से इस पेज का लिंक नहीं है।
+@id	ui.no_equations_in_open_notebooks	खुली नोटबुक में समीकरण नहीं हैं।
+@id	ui.equation_reference_missing	लिंक वाला समीकरण नहीं मिला।
+@id	ui.equation_reference_number	समीकरण {number}
+@id	ui.equation_reference_select_text	समीकरण का संदर्भ जहाँ डालना है, वहाँ क्लिक या टैप करें।
+@id	ui.bookmark_name	इस दृश्य को नाम दें
+@id	ui.bookmark_save	दृश्य सहेजें
+@id	ui.last_stroke	आखिरी स्ट्रोक
+@id	ui.recent_tabs	हाल के पेज के टैब
+@id	ui.stop_writing_focus	फ़ुल स्क्रीन लेखन छोड़ें
+@id	ui.reference_source	स्रोत पर जाएँ
+@id	ui.reference_swap	पेजों की जगह बदलें
+@id	ui.split_choose	दूसरा पेज चुनें
+@id	ui.pin_close	संदर्भ बंद करें
+@id	ui.pdf_margin	दोनों ओर अतिरिक्त हाशिया
+@id	ui.pdf_saved	टिप्पणियों वाला PDF {path} में सहेजा
+@id	ui.pdf_not_ready	निर्यात से पहले प्रिंटआउट के सभी पेज लोड होने दें।
+@id	ui.reference_fit	फ़िट करें
+@id	ui.reference_zoom_out	−
+@id	ui.reference_zoom_in	+
+@id	ui.split_empty	विभाजित दृश्य के लिए एक और पेज बनाएँ।
+@id	ui.pdf_continue	हाशियों के भीतर लिखें
+@id	ui.canvas_bookmarks_short	बुकमार्क
+@id	ui.cloud_sync_heading	क्लाउड सिंक
+@id	ui.left_handed	बाएँ हाथ के लिए लेआउट
+@id	ui.auto_hide	लिखते समय टूल छिपाएँ
+@id	ui.tap_gestures	दो उँगलियों से पूर्ववत, तीन से फिर करें
+@id	ui.swipe_recents	हाल के पेज के लिए किनारे से स्वाइप करें
+@id	ui.ivory	हाथीदाँत
+@id	ui.glacier	हिमनद
+@id	ui.midnight	आधी रात
+@id	ui.graphite	ग्रेफ़ाइट
+@id	ui.page_order	पेज का क्रम
+@id	ui.reopen_page	बंद पेज फिर खोलें
+@id	ui.library.select_pages	पेज चुनें
+@id	ui.library.cancel_selection	चयन रद्द करें
+@id	ui.library.delete_selected	चुने हुए हटाएँ
+@id	ui.library.duplicate_selected	चुने पेजों की कॉपी बनाएँ
+@id	ui.library.select_page	पेज चुनें
+@id	ui.library.move_to_section	सेक्शन में ले जाएँ
+@id	ui.library.move_here	यहाँ ले आएँ
+@id	ui.library.bin_confirmation	इन पेज और इनके उपपेजों को “हटाए गए पेज” में ले जाएँ?
+@id	ui.library.selection_changed	चयन बदल गया। पेज फिर चुनें।
+@id	ui.library.batch_result	चुने हुए {total} पेज में से {done} पूरे
+@id	ui.library.duplicates	बनी कॉपी · {count}
+@id	ui.ink_search	खोज में जोड़ें और स्याही रखें
+@id	ui.ink_indexed	अब इस डिवाइस पर स्याही खोज सकते हैं
+@id	ui.pdf_outline	विषय सूची
+@id	ui.pdf_sheets	पृष्ठ
+@id	ui.pdf_marks	टिप्पणियाँ
+@id	ui.pdf_ink_count	{count} स्याही स्ट्रोक
+@id	ui.pdf_text_read	टेक्स्ट पढ़ें
+@id	ui.pdf_write_after	इसके बाद लिखने का पन्ना डालें
+@id	ui.pdf_leaf	लिखने का पन्ना
+@id	ui.pdf_leaf_error	लिखने का पन्ना नहीं बना। {error}
+@id	ui.pdf_unmark	इस पन्ने के हाइलाइट हटाएँ
+@id	ui.pdf_blank_result	मेल खाता पेज नहीं मिला
+@id	ui.pdf_copied	PDF टेक्स्ट कॉपी किया
+@id	ui.pdf_text_error	टाइप किया नोट नहीं दिख सका। निर्यात के लिए इसे छोटा करें या कई बॉक्स में बाँटें।
+@id	ui.pdf_ink_forget	स्याही से पहचाना टेक्स्ट हटाएँ
+@id	ui.pdf_ink_forgotten	इस पेज की खोज के लिए पहचाना टेक्स्ट हटाया
+@id	ui.pdf_no_outline	दस्तावेज़ में शीर्षक नहीं हैं। देखने के लिए “पेज” खोलें।
+@id	ui.pdf_no_marks	यहाँ देखने के लिए पन्ने पर लिखें या कोई अंश हाइलाइट करें।
+@id	ui.library.selected_count	चुने पेज · {count}
+@id	ui.pdf_select_all	सारा टेक्स्ट चुनें
+@id	ui.pdf_one_stroke	स्याही का 1 स्ट्रोक
+@id	ui.research.equation	समीकरण
+@id	ui.research.heading	शीर्षक
+@id	ui.research.definition	परिभाषा
+@id	ui.research.theorem	प्रमेय
+@id	ui.research.lemma	उपप्रमेय
+@id	ui.research.proof	प्रमाण
+@id	ui.research.example	उदाहरण
+@id	ui.research.result	परिणाम
+@id	ui.research.title	शोध
+@id	ui.research.search	पेज के शीर्षक, कथन, समीकरण या लिंक खोजें
+@id	ui.research.current_page	यह पृष्ठ
+@id	ui.research.current_notebook	यह नोटबुक
+@id	ui.research.all_notebooks	सभी खुली नोटबुक
+@id	ui.research.all	सभी
+@id	ui.research.equations	समीकरण
+@id	ui.research.statements	कथन
+@id	ui.research.outline	रूपरेखा
+@id	ui.research.related	संबंधित पेज
+@id	ui.research.refresh	रीफ़्रेश करें
+@id	ui.research.unreadable	कुछ पेज नहीं पढ़ सके। फिर कोशिश के लिए रीफ़्रेश करें।
+@id	ui.research.insert	शोध ब्लॉक डालें
+@id	ui.research.insert_hint	मौजूदा पंक्ति के बाद शीर्षक और पैराग्राफ़ जोड़ें। दोनों पेज फ़ॉर्मैट में यह ढाँचा बना रहेगा।
+@id	ui.research.writable_required	सामग्री डालने के लिए संपादन योग्य पेज खोलें।
+@id	ui.research.statement_hint	कथन की शुरुआत शीर्षक या मोटे अक्षरों के लेबल जैसे प्रमेय, परिभाषा या प्रमाण से होती है।
+@id	ui.research.link_source	स्रोत पर जाएँ
+@id	ui.research.open_related	लिंक वाला पेज खोलें
+@id	ui.research.copy_link	लिंक कॉपी करें
+@id	ui.research.jump	इस ब्लॉक पर जाएँ
+@id	ui.research.reference	संदर्भ डालें
+@id	ui.research.copy_latex	LaTeX कॉपी करें
+@id	ui.research.backlinks	इस पेज के लिंक
+@id	ui.research.empty	शोध सामग्री नहीं मिली। खोज का दायरा या शब्द बदलें।
+@id	ui.research.copied	कॉपी किया गया
+@id	ui.research.statement_placeholder	यहाँ लिखें।
+@id	ui.research.heading_level	शीर्षक {level}
+@id	ui.citation.bibliography_title	संदर्भ
+@id	ui.citation.saved	संदर्भ लाइब्रेरी सहेजी गई
+@id	ui.citation.imported	BibTeX आयात हुआ। मिलती कुंजियाँ अपडेट हुईं
+@id	ui.citation.copied	BibTeX कॉपी किया
+@id	ui.citation.syntax_error	अक्षर {position} के पास BibTeX नहीं पढ़ सके। मँझले कोष्ठक, उद्धरण चिह्न और अल्पविराम जाँचें।
+@id	ui.citation.limit_error	लाइब्रेरी में 1,000 संदर्भ और 2 MB तक डेटा रख सकते हैं।
+@id	ui.citation.invalid_error	अलग उद्धरण कुंजी और शीर्षक दें। अधूरे कोष्ठक या अंत में बैकस्लैश जाँचें।
+@id	ui.citation.storage_error	स्थानीय संदर्भ लाइब्रेरी पढ़ या सहेज नहीं सके।
+@id	ui.citation.title	संदर्भ और उद्धरण
+@id	ui.citation.local_hint	संदर्भ लाइब्रेरी इसी डिवाइस पर रहती है। नोट्स में उद्धरण साधारण [key] लिंक हैं।
+@id	ui.citation.search	शीर्षक, लेखक, वर्ष, DOI, URL या उद्धरण कुंजी खोजें
+@id	ui.citation.export	लाइब्रेरी BibTeX में कॉपी करें
+@id	ui.citation.insert_bibliography	उद्धृत ग्रंथसूची डालें
+@id	ui.citation.bibliography_hint	पहले संपादन योग्य पेज में [key] उद्धरण जोड़ें। केवल मिलते संदर्भ शामिल होंगे।
+@id	ui.citation.import_title	BibTeX पेस्ट करें
+@id	ui.citation.import_hint	BibTeX प्रविष्टियाँ पेस्ट करें। आयात में नई कुंजियाँ जुड़ेंगी और मिलती हुई अपडेट होंगी। समूह और अतिरिक्त फ़ील्ड बने रहेंगे।
+@id	ui.citation.import	BibTeX आयात करें
+@id	ui.citation.edit_title	संदर्भ जोड़ें या बदलें
+@id	ui.citation.key	उद्धरण कुंजी
+@id	ui.citation.field_title	शीर्षक
+@id	ui.citation.author	लेखक
+@id	ui.citation.year	वर्ष
+@id	ui.citation.doi	DOI
+@id	ui.citation.url	URL
+@id	ui.citation.save	संदर्भ सहेजें
+@id	ui.citation.cited	इस पेज पर उद्धृत
+@id	ui.citation.cite	पेज पर उद्धरण डालें
+@id	ui.citation.writable_required	उद्धरण डालने के लिए संपादन योग्य पेज खोलें।
+@id	ui.citation.copy_entry	BibTeX कॉपी करें
+@id	ui.citation.edit	संपादन
+@id	ui.citation.remove	लाइब्रेरी से हटाएँ
+@id	ui.citation.empty	मेल खाते संदर्भ नहीं मिले। संदर्भ जोड़ें या BibTeX पेस्ट करें।
+@id	ui.citation.entry_type	BibTeX प्रविष्टि प्रकार
+@id	ui.citation.key_hint	उद्धरण कुंजियाँ नहीं बदलतीं, ताकि मौजूदा [key] उद्धरण मेल खाते रहें।
+@id	ui.citation.new	नया संदर्भ
+@id	ui.recovery.title	बैकअप और रिकवरी
+@id	ui.recovery.review	सिंक टकराव जाँचें
+@id	ui.recovery.preview	पूर्वावलोकन
+@id	ui.recovery.includes_ink	टेक्स्ट और स्याही साथ बहाल करें। पहले मौजूदा संस्करण सहेजेंगे। अटैचमेंट जैसे हैं वैसे रहेंगे।
+@id	ui.recovery.legacy	यह पुराना संस्करण केवल टेक्स्ट बहाल करता है। मौजूदा लिखावट और अटैचमेंट बने रहेंगे।
+@id	ui.recovery.no_preview	पूर्वावलोकन उपलब्ध नहीं
+@id	ui.recovery.no_ink	इस संस्करण में लिखावट नहीं है।
+@id	ui.recovery.bad_book	जारी रखने के लिए नोटबुक चुनें।
+@id	ui.recovery.working	इस नोटबुक पर काम चल रहा है…
+@id	ui.recovery.pending	पिछले सिंक के बाद स्थानीय बदलाव
+@id	ui.recovery.backups	बैकअप
+@id	ui.recovery.conflicts	टकराव
+@id	ui.recovery.check	नोटबुक जाँच
+@id	ui.recovery.pref_error	यह सेटिंग सहेजी नहीं गई।
+@id	ui.recovery.interrupted	काम रुक गया। फिर कोशिश करें।
+@id	ui.recovery.created	बैकअप सहेजा और जाँचा गया।
+@id	ui.recovery.deleted	बैकअप हटाया गया।
+@id	ui.recovery.exported	{file} में निर्यात किया
+@id	ui.recovery.kept	{name} में अलग कॉपी बनाई
+@id	ui.recovery.create	अभी बैकअप लें
+@id	ui.recovery.daily	ऐप खुला हो तो रोज़ बैकअप लें। आखिरी सात रखें।
+@id	ui.recovery.manual	मैन्युअल
+@id	ui.recovery.automatic	स्वचालित
+@id	ui.recovery.confirm_delete	यह बैकअप हमेशा के लिए हटाएँ?
+@id	ui.recovery.restore_copy	कॉपी बनाकर बहाल करें
+@id	ui.recovery.export	ZIP निर्यात करें
+@id	ui.recovery.conflict_hint	दोनों फ़ाइलों की तुलना करें। टकराव को समीक्षित चिह्नित करने पर दोनों फ़ाइलें डिस्क पर रहेंगी।
+@id	ui.recovery.show_reviewed	समीक्षित दिखाएँ
+@id	ui.recovery.current	मौजूदा फ़ाइल
+@id	ui.recovery.incoming	टकराव की कॉपी
+@id	ui.recovery.keep	कॉपी को नया पेज बनाकर सहेजें
+@id	ui.recovery.recovered_name	{name} (बहाल)
+@id	ui.recovery.compare	तुलना करें
+@id	ui.recovery.unmark	समीक्षा बाकी चिह्नित करें
+@id	ui.recovery.mark	समीक्षित चिह्नित करें
+@id	ui.recovery.clear	जाँचने के लिए कोई टकराव नहीं है।
+@id	ui.recovery.check_hint	गुम या दोहरी आईडी, अस्पष्ट पेज फ़ाइलें और नाम की समस्याएँ खोजें। जाँच से फ़ाइलें नहीं बदलेंगी।
+@id	ui.recovery.run_check	नोटबुक जाँचें
+@id	ui.recovery.report	जाँचे आइटम · {count}    समस्याएँ · {issues}
+@id	ui.citation.remove_confirm	इस डिवाइस की संदर्भ लाइब्रेरी से [{key}] हटाएँ? मौजूदा नोट्स और लिंक नहीं बदलेंगे।
+@id	ui.citation.remove_cancel	संदर्भ रखें
+@id	ui.citation.remove_confirm_action	संदर्भ हटाएँ
+@id	ui.research.indexing	पेज पढ़ रहे हैं…
+@id	ui.folio.preview	लिंक पूर्वावलोकन
+@id	ui.folio.missing	स्रोत बदल गया या उपलब्ध नहीं है।
+@id	ui.folio.open	स्रोत खोलें
+@id	ui.folio.status	सहेजने और सिंक की स्थिति
+@id	ui.folio.local	इस डिवाइस पर
+@id	ui.folio.none	अभी कोई सत्यापित बैकअप नहीं
+@id	ui.folio.nosync	अभी कोई सिंक दर्ज नहीं
+@id	ui.folio.select	पहले नोटबुक चुनें।
+@id	ui.folio.pending	स्थानीय रूप से सहेजा। सिंक बाकी है।
+@id	ui.folio.saving	बिना सहेजे बदलाव
+@id	ui.folio.check	सहेजने या सिंक की स्थिति देखें
+@id	ui.folio.applied	लेआउट बहाल हुआ
+@id	ui.undo_page.renamed	नया नाम {title}
+@id	ui.undo_page.empty	पूर्ववत करने के लिए कोई पेज क्रिया नहीं है।
+@id	ui.undo_page.busy	सिंक या रिकवरी पूरी होने दें, फिर पूर्ववत करें।
+@id	ui.undo_page.changed	क्रिया के बाद पेज बदल गया। रीफ़्रेश करके उसकी जगह या शीर्षक जाँचें।
+@id	ui.undo_page.original_changed	पेज की मूल जगह बदल गई। फिर कोशिश से पहले नोटबुक और सेक्शन जाँचें।
+@id	ui.undo_page.done	पेज की क्रिया पूर्ववत हुई।
+@id	ui.undo_page.original_occupied	मूल जगह खाली नहीं है
+@id	ui.undo_page.safe_destination	{place} में {folder} फ़ोल्डर का उपयोग करके बहाल करें?
+@id	ui.undo_page.restore_beside	मौजूदा पेज के पास बहाल करें
+@id	ui.undo_page.undo	पेज की क्रिया पूर्ववत करें
+@id	ui.cover.edit	कवर बदलें
+@id	ui.cover.title	कवर का शीर्षक
+@id	ui.cover.plain	सादा कवर
+@id	ui.cover.symbol	विषय चिह्न
+@id	ui.cover.none	कोई नहीं
+@id	ui.pencil_wheel.title	Pencil शॉर्टकट
+@id	ui.pencil_wheel.pen	सक्रिय पेन इस्तेमाल करें
+@id	ui.smart_zoom.action	स्मार्ट ज़ूम
+@id	ui.smart_zoom.hint	पेज बड़ा करें या पिछले दृश्य में लौटें
+@id	ui.paper.pdf_import	PDF आयात
+@id	ui.paper.pdf_import_preparing	पहला पन्ना तैयार हो रहा है…
+@id	ui.paper.pdf_import_progress	{total} में से {completed} पन्ने तैयार
+@id	ui.paper.pdf_import_cancelled	PDF आयात रद्द हुआ
+@id	ui.paper.pdf_import_failed	PDF आयात अचानक रुक गया
+@id	ui.paper.pdf_import_error	PDF आयात नहीं हुआ। {error}
+@id	ui.paper.pdf_import_destination	लक्ष्य पेज उपलब्ध नहीं है
+@id	ui.paper.pdf_figure	चित्र का अंश लें
+@id	ui.paper.pdf_figure_help	चित्र पर खींचकर रखने वाला हिस्सा चुनें।
+@id	ui.paper.pdf_figure_clip	चुना हिस्सा इस्तेमाल करें
+@id	ui.paper.pdf_quote_clip	चुना अंश उद्धृत करें
+@id	ui.paper.pdf_excerpt_destination	अंश कहाँ रखें?
+@id	ui.paper.pdf_excerpt_here	इसी पेज पर डालें
+@id	ui.paper.pdf_excerpt_new_note	नए नोट में डालें
+@id	ui.paper.pdf_excerpt_source	मूल PDF
+@id	ui.paper.pdf_excerpt_saved	PDF अंश सहेजा गया
+@id	ui.paper.pdf_excerpt_unavailable	मूल PDF का चुना हिस्सा उपलब्ध नहीं है
+@id	ui.folio.sync_error	सिंक पर ध्यान दें
+@id	ui.folio.sync_retry	फिर सिंक करें
+@id	ui.folio.sync_hint	नोटबुक सेवा जोड़ने के लिए क्लाउड सिंक इस्तेमाल करें।
+@id	ui.paper.study_cover	एक चरण छिपाएँ
+@id	ui.paper.study_reveal	अगला दिखाएँ
+@id	ui.paper.study_reset	सब छिपाएँ
+@id	ui.paper.study_remove	आखिरी आवरण हटाएँ
+@id	ui.paper.study_done	हो गया
+@id	ui.paper.study_drag	जिस चरण को छिपाना है उस पर आयत खींचें।
+@id	ui.paper.study_progress	{total} में से {revealed} चरण दिखे
+@id	ui.paper.study_limit	इस पेज पर अध्ययन आवरण की सीमा पूरी हुई
+@id	ui.undo_page.already_active	यह पेज लाइब्रेरी में पहले से है। पूर्ववत करने से एक और कॉपी बनेगी।
+@id	ui.folio.replaced	सहेजना रुका है। मूल पेज ले जाया या बदला गया। विंडो खुली रखें और फिर कोशिश करने से पहले मूल फ़ोल्डर बहाल करें।
+@id	ui.paper.pdf_import_cancelling	पिछला PDF आयात अभी रुक रहा है। थोड़ी देर बाद फिर कोशिश करें।
+@id	ui.beta.write	लिखें
+@id	ui.beta.navigate	नेविगेशन
+@id	ui.beta.organize	व्यवस्थित करें
+@id	ui.beta.navigation	पेज पर दो उँगलियों से खींचकर घूमें। ज़ूम के लिए उँगलियाँ पास लाएँ या फैलाएँ। आखिरी स्ट्रोक पर लौटने के लिए छोटे नक्शे पर दो बार टैप करें। हाल के पेज कैनवास मेन्यू में देखें।
+@id	ui.beta.organization	लाइब्रेरी में पेज मेन्यू खोलकर “ले जाएँ” चुनें। नोटबुक और सेक्शन चुनें। पेज बहाल करने के लिए लाइब्रेरी मेन्यू में “हटाए गए पेज” खोलें।
+@id	ui.beta.practice	यहाँ बनाएँ या नमूना स्ट्रोक आज़माएँ, फिर पूर्ववत करें। अभ्यास कभी नहीं सहेजा जाता।
+@id	ui.beta.try	स्ट्रोक आज़माएँ
+@id	ui.beta.undo	स्ट्रोक पूर्ववत करें
+@id	ui.beta.panic	आखिरी अनपेक्षित त्रुटि का संस्करण
+@id	ui.beta.privacy	विंडो बंद करने तक ड्राफ़्ट यहीं रहेगा। सार्वजनिक रिपोर्ट में पेस्ट करने से पहले इसे जाँचें। लॉग और नोटबुक शामिल नहीं हैं।
+@id	ui.beta.consent	अनपेक्षित त्रुटि पर ऐप का संस्करण याद रखें
+@id	ui.beta.describe	क्या हुआ? निजी जानकारी न डालें।
+@id	ui.beta.preview	रिपोर्ट पूर्वावलोकन
+@id	ui.beta.copy	रिपोर्ट कॉपी करें
+@id	ui.beta.github	GitHub पर सार्वजनिक इश्यू खोलें
+@id	ui.beta.paste	रिपोर्ट शेयर करने के लिए GitHub पर पेस्ट करें।
+@id	ui.beta.forget	क्रैश रिकॉर्ड हटाएँ
+@id	ui.beta.notify	दिन में एक बार अपडेट की सूचना दें
+@id	ui.beta.available	Nocturne {version} उपलब्ध है
+@id	ui.beta.current	अप टू डेट · नवीनतम रिलीज़ {version}
+@id	ui.beta.offline	GitHub से संपर्क नहीं हुआ। ऑनलाइन होने पर फिर कोशिश करें।
+@id	ui.beta.manual	यहाँ अपने आप जाँच उपलब्ध नहीं है। नवीनतम रिलीज़ GitHub पर देखें।
+@id	ui.beta.compatibility	अपडेट से पहले
+@id	ui.beta.review	इस डिवाइस की सभी खुली नोटबुक के फ़ॉर्मैट जाँचें। जाँच फ़ाइलें बिना बदले पढ़ती है। अपडेट से पहले बैकअप रखें।
+@id	ui.beta.native	जाँच के लिए इंस्टॉल किए ऐप में नोटबुक खोलें।
+@id	ui.beta.scan	नोटबुक जाँचें
+@id	ui.beta.scan_failed	जाँच रुक गई। फिर कोशिश करें।
+@id	ui.beta.incompatible	अपडेट से पहले जाँचें · {count}
+@id	ui.beta.ready	फ़ॉर्मैट टकराव नहीं · जाँचे फ़ोल्डर {count}
+@id	ui.beta.install	डाउनलोड और इंस्टॉल करें
+@id	ui.beta.guide	मार्गदर्शिका
+@id	ui.beta.feedback	फ़ीडबैक
+@id	ui.beta.warning	बदलाव नहीं सहेजे गए। स्टोरेज जाँचकर फिर कोशिश करें।
+@id	ui.check_for_updates_hint	डाउनलोड से पहले GitHub पर नवीनतम रिलीज़ देखें और नोटबुक जाँचें। स्वचालित सूचनाएँ डिफ़ॉल्ट रूप से बंद हैं।
+@id	ui.pen_stabilization	स्ट्रोक स्थिरीकरण
+@id	ui.pen_opacity	अपारदर्शिता
+@id	ui.pen_beautify	लिखावट चिकनी करें
+@id	ui.beta.github_info	GitHub पर दस्तावेज़ देखें, समस्याएँ बताएँ और विकास की खबर रखें।
+@id	ui.beta.copy_manual	क्लिपबोर्ड उपलब्ध नहीं। पूर्वावलोकन चुनकर खुद कॉपी करें।
+@id	ui.beta.changed	दूसरी रिलीज़ उपलब्ध है। इंस्टॉल करने से पहले जाँचें।
+@id	ui.research.symbol_favourites	पसंदीदा
+@id	ui.research.symbol_recent	हाल में इस्तेमाल किए
+@id	ui.research.symbol_available	अंतर्निहित चिह्न
+@id	ui.research.symbol_custom	अपना LaTeX चिह्न या व्यंजक
+@id	ui.research.symbol_use_custom	अपने चिह्न का पूर्वावलोकन
+@id	ui.research.symbol_unfavourite	पसंदीदा से हटाएँ
+@id	ui.research.symbol_favourite	पसंदीदा में जोड़ें
+@id	ui.research.symbol_insert	प्रतीक सम्मिलित करें
+@id	ui.research.symbol_storage_error	चिह्न पैलेट सहेजा नहीं गया।
+@id	ui.research.align_equation	बराबर के चिह्नों पर मिलाएँ
+@id	ui.research.align_hint	कर्सर ऐसे अलग समीकरण में रखें जिसकी कम से कम दो पंक्तियों में बराबर का चिह्न हो।
+@id	ui.research.fold_proof	प्रमाण समेटें
+@id	ui.research.expand_proof	प्रमाण फैलाएँ
+@id	ui.research.proof_hint	प्रमाण का शीर्षक चुनें।
+@id	ui.research.concepts	अवधारणाएँ
+@id	ui.research.dependencies	समीकरण की निर्भरताएँ
+@id	ui.research.graph	शोध ग्राफ़
+@id	ui.research.graph_contains	शामिल है
+@id	ui.research.graph_links	लिंक है
+@id	ui.research.graph_cites	उद्धृत करता है
+@id	ui.research.graph_depends	निर्भर है
+@id	ui.research.dependencies_hint	अलग समीकरण के ठीक ऊपर के ब्लॉक में LaTeX संदर्भ या समीकरण लिंक से निर्भरता बनती है।
+@id	ui.research.graph_incoming	आने वाले संबंध
+@id	ui.research.graph_outgoing	जाने वाले संबंध
+@id	ui.research.graph_open_node	चुना आइटम खोलें
+@id	ui.research.graph_no_edges	चुने दायरे में इस आइटम का कोई संबंध नहीं है।
+@id	ui.research.concepts_hint	संबंधित नोट्स और शोधपत्र खोजने के लिए गणित या भौतिकी की अवधारणा खोजें।
+@id	ui.research.concept_match	संबंधित अवधारणा
+@id	ui.research.concept_limit	पहले 100 नतीजे दिख रहे हैं। सूची छोटी करने के लिए खोज और सटीक करें।
+@id	ui.research.annotation_note	नोट खोलें
+@id	ui.research.annotation_pdf	मूल PDF पर जाएँ
+@id	ui.research.annotation_missing	लिंक वाला PDF अंश बदल गया या उपलब्ध नहीं है।
+@id	ui.citation.import_zotero_title	Zotero, CSL JSON या BibTeX आयात करें
+@id	ui.citation.import_zotero_hint	Zotero से CSL JSON या BibTeX में निर्यात करें। आयात में समान कुंजी वाले रिकॉर्ड बदले जाते हैं।
+@id	ui.citation.import_paste	पेस्ट किए संदर्भ आयात करें
+@id	ui.citation.import_file	संदर्भ फ़ाइल आयात करें
+@id	ui.folio.edge_top	ऊपर
+@id	ui.folio.edge_bottom	नीचे
+@id	ui.folio.edge_left	बाएँ
+@id	ui.folio.edge_right	दाएँ
+@id	ui.canvas_letter_portrait	US Letter खड़ा
+@id	ui.canvas_letter_landscape	US Letter आड़ा
+@id	ui.canvas_a3_portrait	A3 खड़ा
+@id	ui.canvas_a3_landscape	A3 आड़ा
+@id	ui.canvas_square	वर्ग
+@id	ui.canvas_widescreen	वाइडस्क्रीन (16∶9)
+@id	ui.notion	Notion
+@id	ui.obsidian	Obsidian
+@id	ui.paper_white	सफ़ेद
+@id	ui.paper_black	काला

@@ -38,7 +38,11 @@ request sends no notebook data.
   **Install update** when you are ready to close Nocturne. Without automatic
   downloads, choose **Download and install**. Either action saves your work,
   checks open notebooks and verifies the release again. Linux DEB and RPM packages
-  open in your system installer.
+  open in your system installer. If the download stops, choose **Check for updates**
+  again. Nocturne discards interrupted transfers on retry and verifies any cached
+  package before using it. A damaged cache requires a fresh download. If Nocturne
+  does not reopen after installation, launch it manually and check the version.
+  If necessary, reinstall from the release page after backing up your notebooks.
 - **iPad and iPhone** can open the Nocturne update source in **SideStore** or
   **AltStore**. Choose the installer you already use. If it does not open, tap
   **Copy link** and add it under **Sources** in your installer. Finish the update

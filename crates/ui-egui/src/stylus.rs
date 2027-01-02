@@ -292,6 +292,16 @@ impl Stylus {
         self.contacts.values().filter(|c| !c.is_stylus).count()
     }
 
+    /// Retain the anchors of a two-finger pan. Either finger can be
+    /// the first to lift, and their centroid is no longer a valid anchor.
+    pub(crate) fn finger_pair(&self) -> Option<[(egui::TouchId, egui::Pos2); 2]> {
+        if self.contacts.len() != 2 {
+            return None;
+        }
+        let mut fingers = self.contacts.iter().filter(|(_, c)| !c.is_stylus && c.pos.is_finite()).map(|(&id, c)| (id, c.pos));
+        Some([fingers.next()?, fingers.next()?])
+    }
+
     /// Total active touch contacts currently touching the glass.
     pub fn active_contact_count(&self) -> usize {
         self.contacts.len()

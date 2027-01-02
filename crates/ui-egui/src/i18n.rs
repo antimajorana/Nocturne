@@ -280,6 +280,23 @@ mod tests {
     }
 
     #[test]
+    fn each_shipped_language_renders_safety_messages_and_version_numbers() {
+        for &code in OFFERED {
+            let language = I18N.from_code(code).expect("shipped locale");
+            if is_pseudo(language) {
+                continue;
+            }
+            for id in ["ui.drive_scope", "ui.recovery.item_hint", "ui.check_for_updates_hint"] {
+                assert_ne!(lookup_id(language, id), lookup_id(Lang::EN, id), "{code} fell back to English for {id}");
+            }
+            let message = format_message_for(code, "You are running Nocturne {version}.", &[("version", "2.0.0")]);
+            assert_eq!(message.matches("2.0.0").count(), 1, "{code} version missing or duplicated in {message}");
+            let size = format_message_for(code, "{size} KB", &[("size", "123")]);
+            assert!(size.contains("123") && !size.contains(['{', '}']), "{code} invalid backup size: {size}");
+        }
+    }
+
+    #[test]
     fn spanish_catalog_translates_ui_messages_and_counts() {
         assert_eq!(normalize_preference("ES"), "es");
         assert_eq!(translate_for("es", "Interface language"), "Idioma de la interfaz");

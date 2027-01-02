@@ -394,16 +394,37 @@ fn parse_catalog(path: &Path) -> Result<CatalogRows, String> {
     Ok(rows)
 }
 
+// Keep repeated fields. A translated warning may reorder two names, but
+// silently dropping either one can make a recovery action ambiguous.
+fn fields(mut value: &str) -> Option<Vec<&str>> {
+    let mut names = Vec::new();
+    while let Some((before, after)) = value.split_once('{') {
+        let (name, rest) = after.split_once('}')?;
+        if before.contains('}') || name.contains('{') {
+            return None;
+        }
+        names.push(name);
+        value = rest;
+    }
+    names.sort_unstable();
+    (!value.contains('}')).then_some(names)
+}
+
 fn catalog_problems(english: &BTreeMap<String, String>, locales: &BTreeMap<String, BTreeMap<String, String>>) -> Vec<String> {
     let mut problems = Vec::new();
     for code in ["en-XA", "ar-XB"] {
-        let Some(rows) = locales.get(code) else {
+        if !locales.contains_key(code) {
             problems.push(format!("missing required pseudo catalog {code}"));
-            continue;
-        };
-        for id in english.keys() {
-            if !rows.contains_key(id) {
-                problems.push(format!("{code} is missing English UI ID {id}"));
+        }
+    }
+    for (code, rows) in locales {
+        for (id, source) in english {
+            match rows.get(id) {
+                None => problems.push(format!("{code} is missing English UI ID {id}")),
+                Some(value) if fields(value).is_none_or(|names| Some(names) != fields(source)) => {
+                    problems.push(format!("{code} UI ID {id} has different placeholders"))
+                }
+                Some(_) => (),
             }
         }
         for id in rows.keys() {
@@ -455,24 +476,14 @@ fn load_catalogs(root: &Path) -> Result<Catalogs, Vec<String>> {
 
 fn validate_catalogs(catalogs: &Catalogs) -> Vec<String> {
     let mut problems = catalog_problems(&catalogs.english, &catalogs.locales);
-    for code in catalogs.locales.keys() {
-        let locale = &catalogs.locales[code];
-        for id in locale.keys() {
-            if !catalogs.english.contains_key(id) {
-                problems.push(format!("{code} has stale UI ID {id}"));
-            }
+    for (code, locale) in &catalogs.locales {
+        let empty = BTreeSet::new();
+        let plurals = catalogs.locale_plurals.get(code).unwrap_or(&empty);
+        for source in plurals.difference(&catalogs.english_plurals) {
+            problems.push(format!("{code} has stale plural source {source:?}"));
         }
-        if let Some(plurals) = catalogs.locale_plurals.get(code) {
-            for source in plurals {
-                if !catalogs.english_plurals.contains(source) {
-                    problems.push(format!("{code} has stale plural source {source:?}"));
-                }
-            }
-            if matches!(code.as_str(), "en-XA" | "ar-XB") {
-                for source in catalogs.english_plurals.difference(plurals) {
-                    problems.push(format!("{code} is missing English plural source {source:?}"));
-                }
-            }
+        for source in catalogs.english_plurals.difference(plurals) {
+            problems.push(format!("{code} is missing English plural source {source:?}"));
         }
         if matches!(code.as_str(), "en-XA" | "ar-XB") {
             for (id, value) in locale {
@@ -537,17 +548,7 @@ pub(crate) fn run(root: &Path) -> Result<(), String> {
             }
         }
     }
-    for (code, rows) in &catalogs.locales {
-        if matches!(code.as_str(), "en-XA" | "ar-XB") {
-            continue;
-        }
-        let missing = catalogs.english.keys().filter(|id| !rows.contains_key(*id)).count();
-        let actual_plurals = catalogs.locale_plurals.get(code);
-        let missing_plural = catalogs.english_plurals.iter().filter(|source| actual_plurals.is_none_or(|actual| !actual.contains(*source))).count();
-        if missing > 0 || missing_plural > 0 {
-            println!("i18n-audit: {code}: {missing} untranslated IDs, {missing_plural} untranslated plural forms (English fallback)");
-        }
-    }
+    println!("i18n-audit: checked {} locale catalogs against English, including plural forms and placeholders", catalogs.locales.len());
     println!("i18n-audit: checked {} Rust files, {} English IDs, {} source findings", files.len(), catalogs.english.len(), findings);
     if problems.is_empty() {
         println!("i18n-audit: passed with no source findings");
@@ -596,6 +597,24 @@ mod tests {
     fn exemption_without_a_reason_is_rejected() {
         let source = "fn draw(ui: &mut Ui) { ui.label(\"T\"); // i18n-exempt:\n}";
         assert!(scan_source("sample.rs", source, &BTreeSet::new()).iter().any(|problem| problem.message.contains("requires a reason")));
+    }
+
+    #[test]
+    fn release_catalogs_require_all_messages_plural_sources_and_fields() {
+        let mut catalogs = Catalogs::default();
+        catalogs.english.insert("ui.destination".into(), "{file} in {book}".into());
+        catalogs.english.insert("ui.undo".into(), "Undo".into());
+        catalogs.english_plurals.insert("{n} page|{n} pages".into());
+        catalogs.locales.insert("fr".into(), BTreeMap::from([("ui.destination".into(), "Dans {book}".into())]));
+        let issues = validate_catalogs(&catalogs);
+        assert!(issues.iter().any(|issue| issue.contains("fr is missing English UI ID ui.undo")));
+        assert!(issues.iter().any(|issue| issue.contains("fr UI ID ui.destination has different placeholders")));
+        assert!(issues.iter().any(|issue| issue.contains("fr is missing English plural")));
+        assert_eq!(fields("{file} in {book}"), fields("Dans {book}, {file}"));
+        assert_ne!(fields("{book}"), fields("{book}, {book}"));
+        assert_eq!(fields("{{size}} KB"), None);
+        assert_eq!(fields("{size} KB}"), None);
+        assert_eq!(fields("Size {size"), None);
     }
 
     #[test]

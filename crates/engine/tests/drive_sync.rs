@@ -191,3 +191,88 @@ fn annotated_drawing() -> String {
     drawing.strokes.push(stroke);
     svg::write(&drawing, svg::Flavour::Editable)
 }
+
+#[test]
+fn interrupted_bulk_moves_into_a_new_notebook_stay_visible_and_resume_without_duplicates() {
+    const MOVES: usize = 64;
+    let temp = TempDir::new("drive-interrupted-bulk-moves");
+    let mut sender = device(&temp, "sender");
+    let mut receiver = device(&temp, "receiver");
+    let document = temp.path().join("Research.zip");
+    sync::DriveFile::create(&document, sender.root()).expect("create shared document");
+    link(&mut sender, &document);
+    link(&mut receiver, &document);
+
+    let book = ops::create_notebook(sender.root(), "Research", None, &sender.settings).expect("source notebook");
+    let source = ops::create_node(&book, "Current", NodeKind::Section, None, &sender.settings).expect("section");
+    let mut originals = Vec::new();
+    let drawing = annotated_drawing();
+    for i in 0..MOVES {
+        let format = PageFormat::ALL[i % PageFormat::ALL.len()];
+        let path = ops::create_node(&source, &format!("Sample {i:03}"), NodeKind::Page, Some(format), &sender.settings).expect("note");
+        let child = ops::create_node(&path, "Details", NodeKind::Page, Some(format), &sender.settings).expect("details");
+        fs::write(path.join(ATTACHMENT), format!("Measurements {i}")).expect("initial attachment");
+        fs::write(child.join("ink.svg"), &drawing).expect("editable drawing");
+        originals.push(path);
+    }
+    sync_now(&mut sender);
+    sync_now(&mut receiver);
+    let before = page_locations(receiver.root());
+    assert_eq!(before.len(), MOVES * 2);
+
+    let archive = ops::create_notebook(sender.root(), "Archive", None, &sender.settings).expect("new notebook");
+    let target = ops::create_node(&archive, "Filed", NodeKind::Section, None, &sender.settings).expect("new section");
+    for (i, path) in originals.iter().enumerate() {
+        let original = receiver.root().join(relative(sender.root(), path));
+        if i.is_multiple_of(8) {
+            fs::write(original.join(ATTACHMENT), format!("Receiver measurements {i}")).expect("receiver's offline edit");
+        }
+        let moved = ops::move_node(path, &target).expect("move the note and its subpage");
+        page::save_body(&moved, &format!("Sender observations {i}")).expect("edit after moving");
+    }
+    let expected = page_locations(sender.root());
+    assert!(expected.keys().eq(before.keys()));
+    // A real obstruction in the earliest ordinary download interrupts apply
+    // after renaming the pages, before saving the new checkpoint.
+    let blocker = "00-reading.bin";
+    fs::write(sender.root().join(blocker), b"instrument reading").expect("shared reading");
+    fs::create_dir(receiver.root().join(blocker)).expect("block the file");
+    assert_eq!(count(&sync_now(&mut sender), "moved_remote"), MOVES);
+    let error = receiver.run("sync.now", &Params::new()).expect_err("download must stop at the occupied name");
+    assert!(error.to_string().contains(blocker), "{error}");
+    assert_eq!(page_locations(receiver.root()), expected, "the moved pages must be visible even before retry");
+    assert!(receiver.root().join("archive/_node.toml").is_file());
+    assert!(receiver.root().join("archive/filed/_node.toml").is_file());
+    for path in &originals {
+        assert!(!receiver.root().join(relative(sender.root(), path)).exists());
+    }
+    drop(receiver);
+    let mut receiver = device(&temp, "receiver");
+    fs::remove_dir(receiver.root().join(blocker)).expect("free the occupied name");
+    let retry = sync_now(&mut receiver);
+    assert_eq!(count(&retry, "conflicts"), 0);
+    assert_eq!(count(&retry, "moved_local"), 0);
+    assert_eq!(count(&retry, "downloaded"), MOVES + 1);
+    assert_eq!(count(&sync_now(&mut sender), "downloaded"), MOVES / 8);
+    let mut fresh = device(&temp, "fresh");
+    link(&mut fresh, &document);
+    sync_now(&mut fresh);
+    let inventory = file_inventory(sender.root());
+    let revision = sync::sha256_file(&document).expect("shared archive");
+    for device in [&mut sender, &mut receiver, &mut fresh] {
+        let final_pass = sync_now(device);
+        for field in ["uploaded", "downloaded", "moved_local", "moved_remote", "conflicts"] {
+            assert_eq!(count(&final_pass, field), 0, "{field} after retry");
+        }
+        assert_eq!(page_locations(device.root()), expected);
+        assert_eq!(file_inventory(device.root()), inventory);
+        for (i, path) in originals.iter().enumerate() {
+            let note = device.root().join("archive/filed").join(path.file_name().expect("page directory"));
+            assert!(page::load_page(&note).expect("merged note").body.contains(&format!("Sender observations {i}")));
+            let attachment = if i.is_multiple_of(8) { format!("Receiver measurements {i}") } else { format!("Measurements {i}") };
+            assert_eq!(fs::read_to_string(note.join(ATTACHMENT)).expect("merged attachment"), attachment);
+            assert_eq!(fs::read_to_string(note.join("details/ink.svg")).expect("drawing"), drawing);
+        }
+    }
+    assert_eq!(sync::sha256_file(&document).expect("steady shared archive"), revision);
+}

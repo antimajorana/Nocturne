@@ -1380,3 +1380,30 @@ fn a_newly_installed_page_is_protected_before_its_later_files() {
     assert_ne!(node_id(&local), node_id(&previous));
     assert!(!local.join("z-later.bin").exists());
 }
+
+#[test]
+fn an_interrupted_legacy_rename_into_an_unmarked_parent_keeps_the_last_shared_revision() {
+    for format in PageFormat::ALL {
+        let test = TempDir::new("drive-retry-unmarked-parent");
+        let (sender, receiver, doc) = prepare_devices(&test, format);
+        let book = ops::create_notebook(sender.root(), "Archive", Some(format), &sender.settings).expect("archive");
+        let section = ops::create_node(&book, "Filed", NodeKind::Section, None, &sender.settings).expect("section");
+        let moved = ops::move_node(&sender.root().join(SOURCE_PAGE), &section).expect("move page");
+        save_edit(&moved, format, "Update after moving");
+        sync(&sender, &doc);
+
+        // Previous releases renamed first and installed the parent metadata
+        // afterwards. Reopen that on-disk state with the old checkpoint.
+        let destination = receiver.root().join("archive/filed/plan");
+        fs::create_dir_all(receiver.root().join("archive/filed")).expect("create the parent directories");
+        fs::rename(receiver.root().join(SOURCE_PAGE), &destination).expect("interrupted rename");
+        drop(receiver);
+        let receiver = open_device(&test, "receiver");
+        let report = sync(&receiver, &doc);
+        assert!(report.conflicts.is_empty(), "{report:?}");
+        assert!(page::load_page(&destination).expect("merged page").body.contains("Update after moving"));
+        assert_eq!(page_locations(&receiver), page_locations(&sender));
+        assert_eq!(file_hashes(&receiver), file_hashes(&sender));
+        assert_no_source(&receiver);
+    }
+}

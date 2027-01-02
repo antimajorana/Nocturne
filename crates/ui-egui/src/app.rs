@@ -1155,6 +1155,7 @@ const SOFT_KEYBOARD_MIN_INSET_PTS: f32 = 80.0;
 enum FingerPanState {
     #[default]
     Idle,
+    TwoFingers([(egui::TouchId, egui::Pos2); 2]),
     Pending {
         id: egui::TouchId,
         start_pos: egui::Pos2,
@@ -10392,9 +10393,7 @@ impl NocturneApp {
 
         let math_preview_open = matches!(self.math_ocr.as_ref().map(|c| &c.stage), Some(crate::math_ocr::Stage::Preview { .. }));
         if self.study.marking()
-            || history_swipe
             || stylus_active
-            || multi_touch_active
             || finger_drawing
             || self.show_source
             || self.dialog.is_some()
@@ -10405,7 +10404,28 @@ impl NocturneApp {
             self.finger_pan = FingerPanState::Idle;
             self.finger_handle_drag = None;
             self.reset_smart_zoom_tap();
+        } else if multi_touch_active || history_swipe {
+            // Reserve the current positions, not the midpoint. The finger
+            // that stays down after a pinch will not get a second Start.
+            self.finger_pan = if multi_touch_active {
+                self.stylus
+                    .finger_pair()
+                    .filter(|pair| pair.iter().all(|(_, p)| self.canvas_pointer_unoccluded(ui.ctx(), *p)))
+                    .map_or(FingerPanState::Idle, FingerPanState::TwoFingers)
+            } else {
+                // A horizontal edge swipe can still turn into a vertical pan.
+                self.stylus.primary_finger_touch().map_or(FingerPanState::Idle, |(id, last_pos)| FingerPanState::Scrolling { id, last_pos })
+            };
+            self.finger_handle_drag = None;
+            self.reset_smart_zoom_tap();
         } else if pointer_origin == crate::stylus::PointerOrigin::Finger {
+            if let FingerPanState::TwoFingers(previous) = self.finger_pan {
+                self.finger_pan = self
+                    .stylus
+                    .primary_finger_touch()
+                    .and_then(|(id, _)| previous.into_iter().find(|(old, _)| *old == id))
+                    .map_or(FingerPanState::Idle, |(id, last_pos)| FingerPanState::Scrolling { id, last_pos });
+            }
             let write_handles_active = self.pointer == ribbon::Pointer::Write && !self.show_source && !self.space_tool;
             let ink_grab_active = matches!(self.pointer, ribbon::Pointer::Lasso | ribbon::Pointer::Pick) && !self.show_source && !self.space_tool;
             let events = ui.input(|i| i.events.clone());
@@ -10505,11 +10525,11 @@ impl NocturneApp {
             self.space_tool = false;
             self.sync_tool_state_to_session();
         }
-        if in_scratchpad {
+        // A two-finger or UIKit pan can leave the paper shifted while
+        // ScrollArea is at zero. Reverse that shift with the same path or
+        // the first single-finger drag back toward the top goes nowhere.
+        if finger_pan_delta != egui::Vec2::ZERO {
             self.apply_external_pan(finger_pan_delta);
-            finger_pan_delta = egui::Vec2::ZERO;
-        } else if finger_pan_delta.x != 0.0 && finger_pan_delta.x.is_finite() {
-            self.pan_canvas_x_with_margin(finger_pan_delta.x);
         }
         let held_ink_touch_drag = matches!(self.pointer, ribbon::Pointer::Write | ribbon::Pointer::Lasso | ribbon::Pointer::Pick)
             && (self.finger_handle_drag.is_some() || finger_handle_ended);
@@ -11204,7 +11224,7 @@ impl NocturneApp {
                 preview::begin_note_layout(ui, !in_scratchpad && ed.blocks.iter().any(workspace::is_printout));
                 let page_outer = ui.available_rect_before_wrap();
                 let ext_scroll_y = std::mem::take(&mut self.pending_external_scroll_y);
-                let total_scroll_y = ext_scroll_y + finger_pan_delta.y + wheel_scroll_y;
+                let total_scroll_y = ext_scroll_y + wheel_scroll_y;
                 let prev_scroll_y = self.page_scroll_y;
                 let mut scroll_area = egui::ScrollArea::vertical().id_salt("page-main").auto_shrink([false, false]).scroll_source(scroll);
                 if let Some(target_y) = self.pending_scroll_offset_y.take() {
@@ -16971,6 +16991,43 @@ mod m2_regression_tests {
         let origin = h.state().editor.as_ref().expect("editor").origin;
         let after = (view.center() - origin) / 1.5;
         assert!((before - after).length() < 2.0, "{before:?} should remain at the center, got {after:?}");
+    }
+
+    #[test]
+    fn interrupted_pan_reverses_immediately_with_either_surviving_finger() {
+        use egui::TouchPhase::{Cancel, End, Move, Start};
+        let (_t, mut app, _s) = setup_app("m2-pan-interrupted", "Scroll\n");
+        app.hide_title = true;
+        app.set_finger_drawing(false);
+        app.ribbon_act(ribbon::Act::InkPointer(ribbon::Pointer::Draw));
+        let mut h: H = egui_kittest::Harness::builder()
+            .with_size(vec2(1180.0, 820.0))
+            .with_accessibility_check(false)
+            .build_ui_state(|ui, app| app.show(ui), app);
+        settle(&mut h);
+        let center = h.state().page_view_rect.expect("view").center();
+        let touch = |id, phase, pos| egui::Event::Touch { device_id: egui::TouchDeviceId(1), id: egui::TouchId(id), phase, pos, force: None };
+        for (keep, end) in [(1, End), (2, End), (1, Cancel), (2, Cancel)] {
+            let at = |id| if id == 1 { center - vec2(45., 0.) } else { center + vec2(45., 0.) };
+            // A UIKit pan has already carried the paper above the view.
+            h.state_mut().apply_external_pan(vec2(0., -40.));
+            h.input_mut().events.extend([egui::Event::PointerMoved(at(1)), touch(1, Start, at(1)), touch(2, Start, at(2))]);
+            h.step();
+            let before = h.state().canvas_pan.y;
+            let other = 3 - keep;
+            h.input_mut().events.extend([touch(other, end, at(other)), touch(keep, Move, at(keep) + vec2(0., 14.))]);
+            h.step();
+            assert!((h.state().canvas_pan.y - before - 14.).abs() < 0.1, "first delta after {end:?}");
+            for dy in [-4., 7., -3., 40.] {
+                h.input_mut().events.push(touch(keep, Move, at(keep) + vec2(0., dy)));
+                h.step();
+                assert!((h.state().canvas_pan.y - before - dy).abs() < 0.1, "reverse by finger {keep}");
+            }
+            h.input_mut().events.push(touch(keep, End, at(keep) + vec2(0., 40.)));
+            h.step();
+            assert_eq!(h.state().pointer, ribbon::Pointer::Draw);
+            assert!(h.state().pad.as_ref().expect("pad").is_empty());
+        }
     }
 
     #[test]

@@ -423,7 +423,7 @@
 @id	ui.no_pages_match	没有匹配的页面。
 @id	ui.no_saved_versions_yet_nocturne_keeps_a_copy_when_th_aa2e25acad	暂无保存的版本。Nocturne 会在页面更改时保留副本。
 @id	ui.none	无
-@id	ui.normal_view	Normal\nview
+@id	ui.normal_view	普通\n视图
 @id	ui.not_built	未构建
 @id	ui.not_built_2	未构建
 @id	ui.not_built_yet	尚未构建
@@ -435,7 +435,7 @@
 @id	ui.notebook_created	笔记本已创建
 @id	ui.notebook_information	笔记本信息
 @id	ui.notebook_recycle_bin_2	笔记本回收站
-@id	ui.notebook_recycle_bin_3	Notebook\nRecycle Bin
+@id	ui.notebook_recycle_bin_3	笔记本\n回收站
 @id	ui.notebooks_2	笔记本
 @id	ui.notebooks_and_pages_in_their_own_columns	笔记本和页面各自独立成列
 @id	ui.notebooks_and_sections_in_one_column_pages_in_the_next	笔记本和章节在同一列，页面在下一列
@@ -497,7 +497,7 @@
 @id	ui.page_setup	页面设置
 @id	ui.page_source	页面源码
 @id	ui.page_versions_2	页面版本
-@id	ui.page_versions_4	Page\nVersions
+@id	ui.page_versions_4	页面\n版本
 @id	ui.page_width	页面宽度
 @id	ui.pages	页面
 @id	ui.paper_behind_the_page	{paper} 在页面后方
@@ -790,14 +790,14 @@
 @id	ui.welcome_wizard_finish	完成
 @id	ui.welcome_wizard_done_title	谢谢
 @id	ui.welcome_wizard_done_body	Nocturne 已准备就绪。您的选择已保存。只有在重置偏好设置后，此设置才会再次出现。
-@id	ui.duplicate	Duplicate
-@id	ui.ink_paste_page_full	This page already has {have} strokes; pages hold at most {max}.
-@id	ui.ink_paste_partial	Pasted {pasted} of {total} strokes; pages hold at most {max}.
-@id	ui.ink_paste_non_editable	Could not paste the copied ink because the clipboard SVG is not editable Nocturne ink.
-@id	ui.ink_paste_empty	There are no ink strokes to paste.
-@id	ui.notes_as_plain_folders_pick_a_page_to_start	Notes as plain folders. Pick a page in the sidebar to open it.
-@id	ui.more_commands_to_the_left	More commands to the left
-@id	ui.more_commands_to_the_right	More commands to the right
+@id	ui.duplicate	创建副本
+@id	ui.ink_paste_page_full	此页已有 {have} 个笔画。每页最多容纳 {max} 个笔画。
+@id	ui.ink_paste_partial	已粘贴 {pasted}/{total} 个笔画。每页最多容纳 {max} 个笔画。
+@id	ui.ink_paste_non_editable	剪贴板中的 SVG 不是可编辑的 Nocturne 墨迹，无法粘贴。
+@id	ui.ink_paste_empty	没有可粘贴的墨迹。
+@id	ui.notes_as_plain_folders_pick_a_page_to_start	笔记保存在普通文件夹中。在侧栏选择页面即可打开。
+@id	ui.more_commands_to_the_left	查看更多左侧命令
+@id	ui.more_commands_to_the_right	查看更多右侧命令
 @id	ui.notebook_tools	笔记本工具
 @id	ui.all_commands	所有命令
 @id	ui.command_groups	命令组
@@ -944,7 +944,7 @@
 @id	ui.minimize_drawing_tools	收起绘图工具
 @id	ui.page_links	页面与链接
 @id	ui.page_templates_title	页面模板
-@id	ui.panning_hand_2	平移工具
+@id	ui.panning_hand_2	平移\n工具
 @id	ui.paper.study_mode	学习模式
 @id	ui.pdf_beside	在打印件旁新建笔记
 @id	ui.pdf_section	PDF 和文件
@@ -1014,3 +1014,677 @@
 @id	ui.android.inbox_empty	Inbox 中没有匹配的文件。
 @id	ui.android.inbox_error	Inbox 不可用。请重新连接存储设备后重试。
 @id	ui.android.inbox_changed	文件或目标位置已更改。请重新打开 Inbox。
+@id	ui.a_new_section_in_the_chosen_notebook	在所选笔记本中新建章节
+@id	ui.android_no_file_picker	Android 暂不支持此文件对话框。笔记本位于 Android/data/io.github.antimajorana.nocturne/files/Nocturne。
+@id	ui.the_line_changed_put_the_link_in_again	此行已更改，请重新插入链接
+@id	ui.select_words_in_one_line_for_a_link	请在同一行内选择要添加链接的文字
+@id	ui.that_address_cannot_be_used_for_a_link	此地址不能用作链接
+@id	ui.remove_link	移除链接
+@id	ui.text_to_display	显示文字
+@id	ui.font_size_box	字号
+@id	ui.font_family	字体系列
+@id	ui.font_family_box	字体名称
+@id	ui.pick_date	选择日期
+@id	ui.pick_time	选择时间
+@id	ui.am	上午
+@id	ui.pm	下午
+@id	ui.pick_date_and_time	选择日期和时间
+@id	ui.today	今天
+@id	ui.month_1	一月
+@id	ui.month_2	二月
+@id	ui.month_3	三月
+@id	ui.month_4	四月
+@id	ui.month_5	五月
+@id	ui.month_6	六月
+@id	ui.month_7	七月
+@id	ui.month_8	八月
+@id	ui.month_9	九月
+@id	ui.month_10	十月
+@id	ui.month_11	十一月
+@id	ui.month_12	十二月
+@id	ui.weekday_short_0	日
+@id	ui.weekday_short_1	一
+@id	ui.weekday_short_2	二
+@id	ui.weekday_short_3	三
+@id	ui.weekday_short_4	四
+@id	ui.weekday_short_5	五
+@id	ui.weekday_short_6	六
+@id	ui.loading_fonts	正在加载字体…
+@id	ui.mixed	混合
+@id	ui.font_catalog_unavailable	无法列出此设备上已安装的字体。
+@id	ui.subscript	下标
+@id	ui.superscript	上标
+@id	ui.inline_mark_whole_line	此格式暂不适用于当前选区或光标位置。请选择整行。
+@id	ui.fonts_unavailable	以下字体无法加载，已改用备用字体：{fonts}
+@id	ui.click_in_the_words_whose_formatting_to_copy	点击要复制其格式的文字
+@id	ui.pick_the_words_to_give_that_formatting	选择要应用该格式的文字
+@id	ui.format_painter_keeps_painting_until_escape	按 Esc 键前可连续使用格式刷
+@id	ui.format_painter_put_down	已关闭格式刷
+@id	ui.format_painter_tip	将光标处的格式复制到接下来选择的文字。双击可连续使用格式刷，按 Esc 键结束。
+@id	ui.snap_boxes_to_the_page_s_grid_hold_alt_to_place_one_freely	移动框或调整大小时对齐页面网格。按住 Alt 键可自由放置。
+@id	ui.snap_to_grid	对齐网格
+@id	ui.sort_ascending_2	升序\n排序
+@id	ui.sort_descending_2	降序\n排序
+@id	ui.sort_the_rows_by_the_caret_s_column_a_to_z	按光标所在列将各行升序排列（A 到 Z，1 到 9），表头保持在顶部。
+@id	ui.sort_the_rows_by_the_caret_s_column_z_to_a	按光标所在列将各行降序排列（Z 到 A，9 到 1），表头保持在顶部。
+@id	ui.the_rows_are_already_in_that_order	各行已按此顺序排列
+@id	ui.new_section_button	+ 新建章节
+@id	ui.it_is_in_place_now	现在位于{place}
+@id	ui.move_or_copy_title_to	将“{title}”移动或复制到
+@id	ui.moved	已移动
+@id	ui.move	移动
+@id	ui.move_or_copy	移动或复制
+@id	ui.move_or_copy_ellipsis	移动或复制…
+@id	ui.this_is_the_first_page	已是第一页
+@id	ui.this_is_the_last_page	已是最后一页
+@id	ui.kept_in_this_tab	保留在此标签页中
+@id	ui.session_only_storage_notice	笔记仅在本次会话中保留。重新加载或关闭此标签页后，更改将丢失。
+@id	ui.session_storage_guard_failed	无法启用关闭标签页时的警告。重新加载或关闭此标签页前，请复制笔记。
+@id	ui.table_align_left	左\n对齐
+@id	ui.table_align_left_tip	将单元格中的文字左对齐
+@id	ui.table_align_center	居中
+@id	ui.table_align_center_tip	将单元格中的文字居中
+@id	ui.table_align_right	右\n对齐
+@id	ui.table_align_right_tip	将单元格中的文字右对齐
+@id	ui.table_shading	底纹
+@id	ui.table_shading_tip	所选单元格的背景色
+@id	ui.list_the_tagged_notes_and_go_to_them	列出带标签的笔记并跳转至相应位置
+@id	ui.tags_summary	标签摘要
+@id	ui.close_the_tags_summary	关闭标签摘要
+@id	ui.tags_look_in	查找范围
+@id	ui.tags_scope_this_page	此页面
+@id	ui.tags_scope_this_section	本章节
+@id	ui.tags_scope_this_notebook	此笔记本
+@id	ui.tags_scope_all_notebooks	所有笔记本
+@id	ui.tags_only_unchecked_to_do_items	仅显示未勾选的待办事项
+@id	ui.refresh	刷新
+@id	ui.look_again_for_tagged_notes	重新查找带标签的笔记
+@id	ui.no_tagged_notes_here	此处没有带标签的笔记。
+@id	ui.tags_empty_line	（空行）
+@id	ui.scroll_the_page_sideways	横向滚动页面
+@id	ui.collect_all	全部\n归拢
+@id	ui.collect_all_tip	将页面上分散的框和墨迹重新聚拢
+@id	ui.page_templates	页面\n模板
+@id	ui.page_templates_tip	从模板新建页面，或将此页保存为模板
+@id	ui.close_the_page_templates	关闭页面模板
+@id	ui.page_templates_hint	点击模板即可在本章节中添加页面。
+@id	ui.add_a_page_from_this_template	使用此模板在本章节中添加页面
+@id	ui.no_saved_templates	还没有保存的模板。
+@id	ui.save_current_page_as_a_template	将当前页面保存为模板
+@id	ui.template_name	模板名称
+@id	ui.save_as_template	另存为模板
+@id	ui.page_from_template	从“{name}”模板新建页面
+@id	ui.saved_as_template	已将此页保存为模板“{name}”
+@id	ui.open_a_section_first_for_a_template	请先打开要添加新页面的章节
+@id	ui.template_category_academic	学习
+@id	ui.template_category_blank	空白
+@id	ui.template_category_business	商务
+@id	ui.template_category_planners	计划表
+@id	ui.template_category_mine	我的模板
+@id	ui.template_lecture_notes	课堂笔记
+@id	ui.template_study_guide	学习指南
+@id	ui.template_college_ruled	窄横线纸
+@id	ui.template_grid	方格
+@id	ui.template_meeting_notes	会议记录
+@id	ui.template_project_overview	项目概览
+@id	ui.template_to_do_list	待办清单
+@id	ui.template_weekly_planner	周计划表
+@id	ui.insert_space_tip	在页面上向下拖动以增加空白，向上拖动以减少空白
+@id	ui.insert_space_how	在所需位置向下拖动以增加空白，向上拖动以减少空白。按 Esc 键退出工具。
+@id	ui.pen_keys_typing	键入 (Alt+0)
+@id	ui.pen_keys_picked	钢笔 {number} (Alt+{number})
+@id	ui.spreadsheet_gridcraft_is_not_installed	电子表格功能需要安装 GridCraft
+@id	ui.redo_stroke	重做\n笔画
+@id	ui.put_back_the_stroke_undo_stroke_took_back	恢复上次撤销的笔画
+@id	ui.version_and_updates	版本和更新
+@id	ui.you_are_running_version	当前运行的是 Nocturne {version}。
+@id	ui.check_for_updates	检查更新
+@id	ui.open_the_releases_page	打开发布页
+@id	ui.update_checking	正在查找新版本…
+@id	ui.update_up_to_date	Nocturne 已是最新版本 {version}。
+@id	ui.update_downloading_of	正在下载 Nocturne {version}（{done}/{total} MB）…
+@id	ui.update_downloading	正在下载 Nocturne {version}（{done} MB）…
+@id	ui.update_verifying	正在用已公布的校验和验证下载的 Nocturne {version}…
+@id	ui.update_restarting	Nocturne {version} 已就绪。应用将关闭以安装更新，随后自动重启。
+@id	ui.update_handed	已下载 Nocturne {version} 并在系统安装程序中打开。
+@id	ui.update_manual	Nocturne {version} 已发布。此电脑无法在应用内安装更新，请前往发布页下载。
+@id	ui.update_manual_this_build	此构建版本不支持应用内更新。请前往发布页获取最新版本。
+@id	ui.update_failed	更新失败：{reason}
+@id	ui.drag_to_move_around_the_page	拖动以在页面内移动
+@id	ui.insert_table_2	插入表格…
+@id	ui.number_of_columns	列数
+@id	ui.number_of_rows	行数
+@id	ui.table_size_limits	列数为 1 至 {columns}，行数为 1 至 {rows}。
+@id	ui.delete_table_2	删除\n表格
+@id	ui.take_the_whole_table_out	删除整个表格
+@id	ui.put_the_caret_in_a_table_first	请先将光标放在表格中
+@id	ui.deleted_the_table	已删除表格
+@id	ui.point_at_the_page_without_drawing_on_it	在页面上指示位置，不留下笔迹
+@id	ui.laser_pointer_put_down	已关闭激光笔
+@id	ui.rule_line_colour	格线颜色
+@id	ui.automatic_rule_lines	自动格线颜色
+@id	ui.the_lines_are_colour	页面格线颜色为{colour}
+@id	ui.the_lines_are_the_theme_s_own_colour	页面格线使用主题颜色
+@id	ui.colour_lines	{colour}格线
+@id	ui.this_picture_cannot_be_turned_here	此图片无法旋转或翻转
+@id	ui.rotated_the_picture	已旋转图片
+@id	ui.flipped_the_picture	已翻转图片
+@id	ui.rotated_the_picture_ink_on_the_page_stays_where_it_is	已旋转图片，页面上的墨迹保持原位
+@id	ui.flipped_the_picture_ink_on_the_page_stays_where_it_is	已翻转图片，页面上的墨迹保持原位
+@id	ui.ios_no_file_picker	iPadOS 无法在此打开桌面版文件夹选择器。请将文件夹放入或同步到“文件”>“我的 iPad”>“Nocturne”，或通过“共享”>“Nocturne”导入文件。
+@id	ui.finger_drawing	手指\n绘图
+@id	ui.finger_drawing_tip	单指滑动时绘图而非滚动
+@id	ui.toggle_eraser	切换\n橡皮擦
+@id	ui.toggle_eraser_tip	在橡皮擦与当前书写工具间切换 (Alt+E)
+@id	ui.pressure_curve	压感曲线
+@id	ui.pressure_curve_tip	调整不同笔压对应的笔画粗细
+@id	ui.curve_linear	线性
+@id	ui.curve_soft	轻柔
+@id	ui.curve_firm	偏硬
+@id	ui.curve_scurve	S 形曲线
+@id	ui.curve_custom	自定义
+@id	ui.collapse_minimap	折叠画布小地图
+@id	ui.eraser_auto_return	自动切回钢笔
+@id	ui.eraser_auto_return_tip	擦除墨迹并抬起橡皮擦后，自动切回之前使用的钢笔
+@id	ui.eraser_auto_short	自动
+@id	ui.expand_minimap	展开画布小地图
+@id	ui.fit_all	显示全部
+@id	ui.fit_all_content_tip	调整缩放比例和位置，让页面上的所有容器和墨迹都在视野内
+@id	ui.fit_all_short	适应窗口
+@id	ui.drive_checking	正在检查同步文件…
+@id	ui.drive_create	创建同步文件
+@id	ui.drive_disconnect	断开云端硬盘连接
+@id	ui.drive_disconnected	已断开云端硬盘连接。笔记本和同步文件均未更改。
+@id	ui.drive_exported	已保存到“文件”。请选择“打开同步文件”，再选取云端硬盘中的新文档以完成关联。
+@id	ui.drive_import	如需使用 PDF 或图片，请从“笔记本工具”中选取云端硬盘里的文件。
+@id	ui.drive_in_files	“文件”中的同步文档
+@id	ui.drive_intro_desktop	请选择由桌面版 Google 云端硬盘同步的文件夹。创建一个同步文件，然后在其他设备上打开同一文件。
+@id	ui.drive_intro_ios	在“文件”中选择云端硬盘，用新名称创建文件。替换文件会清除原有内容。然后在各设备上打开同一同步文件。
+@id	ui.drive_kdrive	kDrive
+@id	ui.drive_name	Google Drive
+@id	ui.drive_open	打开同步文件
+@id	ui.drive_path_invalid	请选择文件名可被 Nocturne 识别的文件。
+@id	ui.drive_pending	选择“保存”以关联此文件，或选择“立即同步”以开始同步。
+@id	ui.drive_picker_busy	请先在“文件”中完成上一次文件选择。
+@id	ui.drive_saved	已保存 Google 云端硬盘同步设置。
+@id	ui.drive_scope	将同步此资料库中的所有笔记本。ZIP 文件未加密。缺失的文件将恢复，发生冲突的修改将另存为副本。
+@id	ui.drive_summary	已检查 Google 云端硬盘文件。已发送 {up} 项，接收 {down} 项，产生 {conflicts} 份冲突副本。请等待云端硬盘上传完成后再切换设备。
+@id	ui.drive_unavailable	云端硬盘文件同步需要 iPad 上的“文件”应用或电脑上的同步文件夹。
+@id	ui.kdrive_advanced_section	高级同步选项
+@id	ui.kdrive_auto_sync_label	自动同步（启动、恢复使用及编辑后）
+@id	ui.kdrive_clear_token	清除令牌
+@id	ui.kdrive_convert_notebooks_md_btn	将现有笔记本的新页面格式设为 Markdown (cmgfm)
+@id	ui.kdrive_converted_notebooks_md	已将用户笔记本的新页面格式设为 Markdown (cmgfm)。
+@id	ui.kdrive_drive_id_auto_hint	自动检测
+@id	ui.kdrive_drive_id_label	云端硬盘 ID（可选）
+@id	ui.kdrive_endpoint_label	kDrive API 端点
+@id	ui.kdrive_markdown_default_label	为适配 Kandinsky，将新笔记本和页面的默认格式设为 Markdown (cmgfm)
+@id	ui.kdrive_propagate_deletes_label	同步文件删除操作（将已删除文件移至回收站）
+@id	ui.kdrive_remote_folder_label	kDrive 文件夹路径
+@id	ui.kdrive_settings_saved	已保存 kDrive 同步设置。
+@id	ui.kdrive_sync_cancelled	已取消同步。
+@id	ui.kdrive_sync_finished_summary	kDrive 同步完成。上传 {up} 项，下载 {down} 项，冲突 {conflicts} 项
+@id	ui.kdrive_sync_in_progress	正在同步笔记本…
+@id	ui.kdrive_sync_intro	使用具有“drive”权限的个人 API 令牌，将普通笔记本文件夹与 Infomaniak kDrive（包括免费方案）同步。
+@id	ui.kdrive_sync_now_btn	立即同步
+@id	ui.kdrive_sync_tip	通过 Google 云端硬盘或 kDrive 设置或执行笔记本同步
+@id	ui.kdrive_sync_title	云同步
+@id	ui.kdrive_sync_unsupported_build	当前浏览器或运行时版本不支持 kDrive 网络同步。
+@id	ui.kdrive_token_cleared	已移除保存的 kDrive 个人 API 令牌。
+@id	ui.kdrive_token_label	个人 API 令牌（“drive”权限）
+@id	ui.kdrive_token_paste_hint	粘贴 Infomaniak 个人 API 令牌
+@id	ui.kdrive_token_saved_hint	令牌已安全保存（输入可替换）
+@id	ui.minimap_canvas_tip	画布小地图。轻点或拖动以移动页面视图
+@id	ui.notebooks	笔记本
+@id	ui.open_file_and_options	打开文件、笔记本和选项
+@id	ui.pen_colour	钢笔颜色
+@id	ui.pen_thickness	钢笔粗细
+@id	ui.studio_cycle_paper_lines	循环切换纸张格线（无 / 横线 / 方格）
+@id	ui.studio_toggle_drawer	显示或隐藏笔记本侧栏
+@id	ui.sync_setup_short	同步…
+@id	ui.syncing_short	正在同步
+@id	ui.toggle_minimap_tip	显示或隐藏无限画布的可折叠小地图
+@id	ui.object_eraser	对象橡皮擦
+@id	ui.pixel_eraser	像素橡皮擦
+@id	ui.eraser_size_named	橡皮擦大小 {size}
+@id	ui.tool_settings_eraser	橡皮擦
+@id	ui.tool_bar_position	工具栏位置
+@id	ui.dock_tool_write	文本
+@id	ui.dock_tool_pens	钢笔
+@id	ui.dock_tool_eraser	橡皮擦
+@id	ui.dock_tool_lasso	套索
+@id	ui.dock_tool_select	选择
+@id	ui.dock_tool_shapes	形状
+@id	ui.dock_tool_history	撤销和重做
+@id	ui.move_earlier_named	前移{tool}
+@id	ui.move_later_named	后移{tool}
+@id	ui.add_colour_named	为{tool}添加颜色
+@id	ui.remove_colour_named	从{tool}移除颜色
+@id	ui.colour_slot_named	{tool}颜色 {n}
+@id	ui.convert_to_latex	转换为 LaTeX
+@id	ui.reading_the_handwriting	正在识别手写内容…
+@id	ui.latex_source	LaTeX
+@id	ui.insert_equation	插入公式
+@id	ui.latex_not_typeset	此 LaTeX 暂时无法排版，将保留原文。
+@id	ui.ink_changed_not_converted	识别期间墨迹发生了变化，未替换任何内容。
+@id	ui.equation_inserted	已将手写内容替换为公式。撤销即可恢复墨迹。
+@id	ui.recognise_handwritten_equations	识别手写公式
+@id	ui.recognition_service	识别服务
+@id	ui.recognition_service_open	识别服务…
+@id	ui.recognition_sends_picture	转换时仅将所选墨迹的图片发送至此处指定的服务。关闭识别后不会发送任何内容。
+@id	ui.service_address	地址
+@id	ui.model_name	模型
+@id	ui.service_key	密钥
+@id	ui.app_id	应用 ID
+@id	ui.key_is_kept	已保存此服务的密钥。
+@id	ui.no_key_kept	未保存此服务的密钥。
+@id	ui.forget_key	删除已保存的密钥
+@id	ui.save_service	保存
+@id	ui.recognition_service_saved	已保存识别服务。
+@id	ui.ocr_provider_anthropic	Anthropic
+@id	ui.ocr_provider_gemini	Gemini
+@id	ui.ocr_provider_openai	OpenAI
+@id	ui.ocr_provider_mathpix	Mathpix
+@id	ui.ocr_provider_custom	自定义
+@id	ui.ocr_error_disabled	公式识别已关闭。
+@id	ui.ocr_error_not_configured	识别公式前需要指定服务和密钥。请打开“工具设置”。
+@id	ui.ocr_error_unsupported	此构建版本不支持公式识别。
+@id	ui.ocr_error_no_ink	没有可供识别的墨迹。
+@id	ui.ocr_error_auth	识别服务拒绝了此密钥。
+@id	ui.ocr_error_busy	识别服务繁忙，请稍后重试。
+@id	ui.ocr_error_refused	识别服务拒绝识别此内容。
+@id	ui.ocr_error_cut_off	识别服务的响应被截断。
+@id	ui.ocr_error_status	识别服务返回状态码 {code}。
+@id	ui.ocr_error_transport	无法连接到识别服务。
+@id	ui.ocr_error_bad_reply	识别服务未返回 LaTeX 内容。
+@id	ui.library_recents	最近使用
+@id	ui.library_handwrite	手写
+@id	ui.library_type	键入文字
+@id	ui.library_import	导入
+@id	ui.library_import_document	导入文档
+@id	ui.library_import_picture	导入图片
+@id	ui.library_no_recent_pages	还没有最近使用的页面。
+@id	ui.back_to_library	返回资料库
+@id	ui.library_view_heading	资料库视图
+@id	ui.library_view_grid	资料库网格
+@id	ui.library_view_tree	笔记本树状图
+@id	ui.use_classic_tree	使用笔记本树状图
+@id	ui.use_library_grid	使用资料库网格
+@id	ui.dock_tool_picture	图片
+@id	ui.dock_tool_math_ocr	公式 OCR
+@id	ui.dock_insert_picture	插入图片
+@id	ui.dock_math_ocr	识别公式
+@id	ui.ocr_provider_apple_vision	Apple Vision
+@id	ui.ocr_provider_local_model	本地模型
+@id	ui.ocr_apple_vision_desc	iPad、iPhone 和 Mac 内置的 Apple Vision 可免费离线识别。数据不会离开此设备。
+@id	ui.ocr_apple_vision_ready	此设备支持，无需 API 密钥。
+@id	ui.ocr_apple_vision_unavailable	Apple Vision 仅适用于 Apple 设备（iPad、iPhone 和 Mac）。请选择免费本地模型或云服务。
+@id	ui.ocr_local_model_desc	下载 Pix2Text MFR 1.5（MIT 许可，约 114 MiB）后，即可在本设备上免费离线使用。
+@id	ui.ocr_local_model_unsupported	此构建版本不支持可下载的本地模型。
+@id	ui.ocr_model_installed	已安装（约 114 MiB）。可以离线识别。
+@id	ui.ocr_model_not_installed	尚未下载（约 114 MiB）。
+@id	ui.ocr_model_downloading	正在下载模型… {done} / {total} MiB ({percent}%)
+@id	ui.ocr_model_download	下载免费模型
+@id	ui.ocr_model_remove	移除模型
+@id	ui.ocr_mathpix_incomplete	Mathpix 同时需要应用 ID 和密钥。
+@id	ui.ocr_error_model_not_installed	请先在“工具设置”→“识别服务”中下载本地数学模型。
+@id	ui.handwriting_ocr_enable	识别手写文字
+@id	ui.handwriting_ocr_enable_tip	启用套索选中手写墨迹的文本转换功能。
+@id	ui.ocr_convert_to_text	转换为文本
+@id	ui.ocr_convert_to_text_tip	将选中的手写笔记转换为可编辑的文本。
+@id	ui.ocr_text_window_title	识别手写内容
+@id	ui.ocr_text_edit_label	识别出的文本
+@id	ui.ocr_insert_text	插入文本
+@id	ui.canvas_layout	画布布局
+@id	ui.canvas_infinite	无限画布
+@id	ui.canvas_portrait	纵向页面
+@id	ui.canvas_landscape	横向页面
+@id	ui.paste_ink	粘贴墨迹
+@id	ui.no_ink_on_clipboard	剪贴板中没有墨迹
+@id	ui.cannot_paste_ink	无法粘贴已复制的墨迹
+@id	ui.dock_pen_slot	{tool} {slot}，{colour}
+@id	ui.quick_access_separate	单独成行显示
+@id	ui.quick_access_inline	行内显示
+@id	ui.scratchpad_discard	丢弃草稿纸
+@id	ui.scratchpad_save	另存为新页面
+@id	ui.scratchpad_saved	已保存草稿纸
+@id	ui.scratchpad_close_confirm	要丢弃未保存的草稿纸吗？
+@id	ui.scratchpad_save_failed	无法保存草稿纸。{error}
+@id	ui.pen_pressure_sensitivity	压感灵敏度
+@id	ui.ios_import_from_files	文件
+@id	ui.ios_import_from_photos	照片
+@id	ui.ios_file_picker_failed	无法打开选择器或导入所选文件。
+@id	ui.ios_shared_file_failed	无法打开共享文档。
+@id	ui.ios_finish_scratchpad_to_open_item	请先保存或丢弃草稿纸，再打开收到的项目。
+@id	ui.library_search_results	搜索结果
+@id	ui.no_backlinks	没有页面链接到此页。
+@id	ui.no_equations_in_open_notebooks	打开的笔记本中没有公式。
+@id	ui.equation_reference_missing	找不到链接指向的公式。
+@id	ui.equation_reference_number	公式 {number}
+@id	ui.equation_reference_select_text	请点击或轻点要插入公式引用的位置。
+@id	ui.bookmark_name	为此视图命名
+@id	ui.bookmark_save	保存视图
+@id	ui.last_stroke	最后一笔
+@id	ui.recent_tabs	最近的页面标签页
+@id	ui.stop_writing_focus	退出全屏书写
+@id	ui.reference_source	前往来源
+@id	ui.reference_swap	交换页面
+@id	ui.split_choose	选择第二个页面
+@id	ui.pin_close	关闭参考
+@id	ui.pdf_margin	两侧附加边距
+@id	ui.pdf_saved	已将带批注的 PDF 保存至 {path}
+@id	ui.pdf_not_ready	请等待所有打印页加载完成后再导出。
+@id	ui.reference_fit	适应窗口
+@id	ui.reference_zoom_out	−
+@id	ui.reference_zoom_in	+
+@id	ui.split_empty	请再创建一个页面以使用分屏视图。
+@id	ui.pdf_continue	在页边距内书写
+@id	ui.canvas_bookmarks_short	书签
+@id	ui.cloud_sync_heading	云同步
+@id	ui.left_handed	左手布局
+@id	ui.auto_hide	书写时隐藏工具
+@id	ui.tap_gestures	双指撤销，三指重做
+@id	ui.swipe_recents	从边缘轻扫查看最近的页面
+@id	ui.ivory	象牙白
+@id	ui.glacier	冰川蓝
+@id	ui.midnight	午夜蓝
+@id	ui.graphite	石墨灰
+@id	ui.page_order	页面顺序
+@id	ui.reopen_page	重新打开已关闭的页面
+@id	ui.library.select_pages	选择多个页面
+@id	ui.library.cancel_selection	取消选择
+@id	ui.library.delete_selected	删除所选项
+@id	ui.library.duplicate_selected	创建所选项的副本
+@id	ui.library.select_page	选择页面
+@id	ui.library.move_to_section	移至章节
+@id	ui.library.move_here	移到这里
+@id	ui.library.bin_confirmation	要将这些页面及其子页面移至“已删除的页面”吗？
+@id	ui.library.selection_changed	选区有变，请重新选择页面。
+@id	ui.library.batch_result	已处理选中页面 {done}/{total}
+@id	ui.library.duplicates	已创建副本 · {count} 份
+@id	ui.ink_search	建立索引并保留墨迹
+@id	ui.ink_indexed	现在可在本设备上搜索墨迹
+@id	ui.pdf_outline	目录
+@id	ui.pdf_sheets	页面
+@id	ui.pdf_marks	批注
+@id	ui.pdf_ink_count	{count} 个墨迹笔画
+@id	ui.pdf_text_read	阅读文本
+@id	ui.pdf_write_after	在此页后插入书写页
+@id	ui.pdf_leaf	书写页
+@id	ui.pdf_leaf_error	无法创建书写页。{error}
+@id	ui.pdf_unmark	清除此页的高亮
+@id	ui.pdf_blank_result	没有匹配的页面
+@id	ui.pdf_copied	已复制 PDF 文本
+@id	ui.pdf_text_error	无法渲染键入的笔记。请缩短内容或拆分成较小的文本块后再导出。
+@id	ui.pdf_ink_forget	移除墨迹转写文本
+@id	ui.pdf_ink_forgotten	已移除此页用于搜索的转写文本
+@id	ui.pdf_no_outline	此文档没有内嵌标题。请通过“页面”浏览。
+@id	ui.pdf_no_marks	在页面上书写或高亮段落后，即可在此查看。
+@id	ui.library.selected_count	已选页面 · {count}
+@id	ui.pdf_select_all	选择全部文本
+@id	ui.pdf_one_stroke	1 个墨迹笔画
+@id	ui.research.equation	公式
+@id	ui.research.heading	标题
+@id	ui.research.definition	定义
+@id	ui.research.theorem	定理
+@id	ui.research.lemma	引理
+@id	ui.research.proof	证明
+@id	ui.research.example	示例
+@id	ui.research.result	结果
+@id	ui.research.title	研究
+@id	ui.research.search	搜索页面标题、命题、公式或链接
+@id	ui.research.current_page	此页面
+@id	ui.research.current_notebook	此笔记本
+@id	ui.research.all_notebooks	所有打开的笔记本
+@id	ui.research.all	全部
+@id	ui.research.equations	公式
+@id	ui.research.statements	命题
+@id	ui.research.outline	大纲
+@id	ui.research.related	相关页面
+@id	ui.research.refresh	刷新
+@id	ui.research.unreadable	部分页面无法读取。请刷新后重试。
+@id	ui.research.insert	插入研究块
+@id	ui.research.insert_hint	在当前行后添加标题和段落。两种页面格式均保留此结构。
+@id	ui.research.writable_required	请打开可编辑的页面以插入内容。
+@id	ui.research.statement_hint	命题使用标题或开头的粗体标签标注，例如“定理”“定义”或“证明”。
+@id	ui.research.link_source	前往来源
+@id	ui.research.open_related	打开链接的页面
+@id	ui.research.copy_link	复制链接
+@id	ui.research.jump	转到此块
+@id	ui.research.reference	插入引用
+@id	ui.research.copy_latex	复制 LaTeX
+@id	ui.research.backlinks	指向此页的链接
+@id	ui.research.empty	没有匹配的研究条目。请更改搜索范围或关键词。
+@id	ui.research.copied	已复制
+@id	ui.research.statement_placeholder	在此输入。
+@id	ui.research.heading_level	标题 {level}
+@id	ui.citation.bibliography_title	参考文献
+@id	ui.citation.saved	已保存参考文献库
+@id	ui.citation.imported	已导入 BibTeX 并更新键名匹配的条目
+@id	ui.citation.copied	已复制 BibTeX
+@id	ui.citation.syntax_error	无法读取第 {position} 个字符附近的 BibTeX。请检查花括号、引号和逗号。
+@id	ui.citation.limit_error	文献库最多支持 1,000 条文献和 2 MB 数据。
+@id	ui.citation.invalid_error	请填写唯一的引用键和标题。检查花括号是否配对、末尾是否有反斜杠。
+@id	ui.citation.storage_error	无法读取或保存本地参考文献库。
+@id	ui.citation.title	参考文献与引用
+@id	ui.citation.local_hint	参考文献库保留在本设备上。引文在笔记中显示为普通的 [key] 链接。
+@id	ui.citation.search	搜索标题、作者、年份、DOI、URL 或引用键
+@id	ui.citation.export	将文献库复制为 BibTeX
+@id	ui.citation.insert_bibliography	插入已引用的文献列表
+@id	ui.citation.bibliography_hint	请先在可编辑页面添加 [key] 格式的引文。仅包含匹配的文献。
+@id	ui.citation.import_title	粘贴 BibTeX
+@id	ui.citation.import_hint	请粘贴 BibTeX 条目。导入将添加新键并更新键名匹配的条目，同时保留分组和附加字段。
+@id	ui.citation.import	导入 BibTeX
+@id	ui.citation.edit_title	添加或编辑参考文献
+@id	ui.citation.key	引用键
+@id	ui.citation.field_title	标题
+@id	ui.citation.author	作者
+@id	ui.citation.year	年份
+@id	ui.citation.doi	DOI
+@id	ui.citation.url	URL
+@id	ui.citation.save	保存参考文献
+@id	ui.citation.cited	此页已引用
+@id	ui.citation.cite	在页面中引用
+@id	ui.citation.writable_required	请打开可编辑的页面以插入引文。
+@id	ui.citation.copy_entry	复制 BibTeX
+@id	ui.citation.edit	编辑
+@id	ui.citation.remove	从文献库移除
+@id	ui.citation.empty	没有匹配的文献。请添加参考文献或粘贴 BibTeX。
+@id	ui.citation.entry_type	BibTeX 条目类型
+@id	ui.citation.key_hint	为保持与现有 [key] 引文的关联，引用键不可修改。
+@id	ui.citation.new	新建参考文献
+@id	ui.recovery.title	备份与恢复
+@id	ui.recovery.review	检查同步冲突
+@id	ui.recovery.preview	预览
+@id	ui.recovery.includes_ink	将先保存当前版本，再同时恢复文本和墨迹。附件保持不变。
+@id	ui.recovery.legacy	此旧版本只能恢复文本。现有手写内容和附件保持不变。
+@id	ui.recovery.no_preview	无法预览
+@id	ui.recovery.no_ink	此版本中没有手写内容。
+@id	ui.recovery.bad_book	请选择笔记本以继续。
+@id	ui.recovery.working	正在处理此笔记本…
+@id	ui.recovery.pending	上次同步后的本地更改
+@id	ui.recovery.backups	备份
+@id	ui.recovery.conflicts	冲突
+@id	ui.recovery.check	笔记本检查
+@id	ui.recovery.pref_error	无法保存此偏好设置。
+@id	ui.recovery.interrupted	操作已停止，请重试。
+@id	ui.recovery.created	已保存并验证备份。
+@id	ui.recovery.deleted	已删除备份。
+@id	ui.recovery.exported	已导出至 {file}
+@id	ui.recovery.kept	已在 {name} 创建独立副本
+@id	ui.recovery.create	立即备份
+@id	ui.recovery.daily	打开期间每天备份，保留最近七份。
+@id	ui.recovery.manual	手动
+@id	ui.recovery.automatic	自动
+@id	ui.recovery.confirm_delete	要永久删除此备份吗？
+@id	ui.recovery.restore_copy	恢复为副本
+@id	ui.recovery.export	导出 ZIP
+@id	ui.recovery.conflict_hint	请比较这两个文件。将冲突标记为已检查后，两个文件仍会保留在磁盘上。
+@id	ui.recovery.show_reviewed	显示已检查项
+@id	ui.recovery.current	当前文件
+@id	ui.recovery.incoming	冲突副本
+@id	ui.recovery.keep	将副本保存为新页面
+@id	ui.recovery.recovered_name	{name}（已恢复）
+@id	ui.recovery.compare	比较
+@id	ui.recovery.unmark	标记为未检查
+@id	ui.recovery.mark	标记为已检查
+@id	ui.recovery.clear	没有待检查的冲突。
+@id	ui.recovery.check_hint	检查缺失或重复的 ID、对应关系不明的页面文件和命名问题。检查不会更改文件。
+@id	ui.recovery.run_check	检查笔记本
+@id	ui.recovery.report	已检查 · {count} 项    问题 · {issues} 项
+@id	ui.citation.remove_confirm	要从本设备的参考文献库中移除 [{key}] 吗？现有笔记及其链接保持不变。
+@id	ui.citation.remove_cancel	保留参考文献
+@id	ui.citation.remove_confirm_action	移除参考
+@id	ui.research.indexing	正在读取页面…
+@id	ui.folio.preview	链接预览
+@id	ui.folio.missing	来源已更改或不可用。
+@id	ui.folio.open	打开来源
+@id	ui.folio.status	保存与同步状态
+@id	ui.folio.local	在此设备上
+@id	ui.folio.none	尚无已验证的备份
+@id	ui.folio.nosync	尚无同步记录
+@id	ui.folio.select	请先选择笔记本。
+@id	ui.folio.pending	已在本地保存，等待同步。
+@id	ui.folio.saving	未保存的更改
+@id	ui.folio.check	查看保存或同步状态
+@id	ui.folio.applied	已恢复布局
+@id	ui.undo_page.renamed	已重命名为“{title}”
+@id	ui.undo_page.empty	没有可撤销的页面操作。
+@id	ui.undo_page.busy	请等待同步或恢复完成后再次尝试撤销。
+@id	ui.undo_page.changed	此页在操作后有更改。请刷新并检查当前位置或标题。
+@id	ui.undo_page.original_changed	页面的原始位置已更改。请检查所属笔记本和章节后重试。
+@id	ui.undo_page.done	已撤销页面操作。
+@id	ui.undo_page.original_occupied	原位置已被占用
+@id	ui.undo_page.safe_destination	要使用文件夹“{folder}”在 {place} 恢复吗？
+@id	ui.undo_page.restore_beside	在现有页面旁恢复
+@id	ui.undo_page.undo	撤销页面操作
+@id	ui.cover.edit	编辑封面
+@id	ui.cover.title	封面标题
+@id	ui.cover.plain	纯色封面
+@id	ui.cover.symbol	学科符号
+@id	ui.cover.none	无
+@id	ui.pencil_wheel.title	Pencil 快捷操作
+@id	ui.pencil_wheel.pen	使用当前钢笔
+@id	ui.smart_zoom.action	智能缩放
+@id	ui.smart_zoom.hint	放大页面或返回之前的视图
+@id	ui.paper.pdf_import	正在导入 PDF
+@id	ui.paper.pdf_import_preparing	正在准备第一页…
+@id	ui.paper.pdf_import_progress	已准备 {completed}/{total} 页
+@id	ui.paper.pdf_import_cancelled	已取消 PDF 导入
+@id	ui.paper.pdf_import_failed	PDF 导入意外停止
+@id	ui.paper.pdf_import_error	PDF 导入失败。{error}
+@id	ui.paper.pdf_import_destination	目标页面不可用
+@id	ui.paper.pdf_figure	截取插图
+@id	ui.paper.pdf_figure_help	在图上拖动以选择要保留的区域。
+@id	ui.paper.pdf_figure_clip	使用所选区域
+@id	ui.paper.pdf_quote_clip	引用所选内容
+@id	ui.paper.pdf_excerpt_destination	要将摘录放在哪里？
+@id	ui.paper.pdf_excerpt_here	插入此页
+@id	ui.paper.pdf_excerpt_new_note	插入新笔记
+@id	ui.paper.pdf_excerpt_source	来源 PDF
+@id	ui.paper.pdf_excerpt_saved	已保存 PDF 摘录
+@id	ui.paper.pdf_excerpt_unavailable	所选 PDF 原文不可用
+@id	ui.folio.sync_error	同步需要处理
+@id	ui.folio.sync_retry	重试同步
+@id	ui.folio.sync_hint	请通过“云同步”连接笔记本服务。
+@id	ui.paper.study_cover	遮住一个步骤
+@id	ui.paper.study_reveal	揭示下一步
+@id	ui.paper.study_reset	全部遮住
+@id	ui.paper.study_remove	移除最后一个遮盖框
+@id	ui.paper.study_done	完成
+@id	ui.paper.study_drag	拖出矩形框，盖住要隐藏的步骤。
+@id	ui.paper.study_progress	已揭示 {revealed}/{total} 个步骤
+@id	ui.paper.study_limit	此页的学习遮盖框已达上限
+@id	ui.undo_page.already_active	此页面已在资料库中。撤销会再创建一份副本。
+@id	ui.folio.replaced	保存已暂停。原页面已移动或被替换。请保持此窗口打开，恢复原文件夹后重试。
+@id	ui.paper.pdf_import_cancelling	仍在停止上一次 PDF 导入。请稍后重试。
+@id	ui.beta.write	书写
+@id	ui.beta.navigate	浏览
+@id	ui.beta.organize	整理
+@id	ui.beta.navigation	双指拖动画面可在页内移动，捏合或张开双指可缩放。轻点小地图两次即可回到最后一笔。打开画布菜单可查看最近的页面。
+@id	ui.beta.organization	在资料库中打开页面菜单，选择“移动”，然后选择笔记本和章节。要恢复页面，请在资料库菜单中打开“已删除的页面”。
+@id	ui.beta.practice	在此绘图或试用示例笔画，再撤销试试。练习区的内容不会保存。
+@id	ui.beta.try	试写一笔
+@id	ui.beta.undo	撤销笔画
+@id	ui.beta.panic	最近一次意外错误发生的版本
+@id	ui.beta.privacy	草稿在此保留至窗口关闭。粘贴到公开议题之前请检查内容。报告不含日志或笔记本。
+@id	ui.beta.consent	发生意外错误时记录应用版本
+@id	ui.beta.describe	发生了什么？请勿填写私人信息。
+@id	ui.beta.preview	报告预览
+@id	ui.beta.copy	复制报告
+@id	ui.beta.github	在 GitHub 上新建公开议题
+@id	ui.beta.paste	如需分享，请将报告粘贴到 GitHub。
+@id	ui.beta.forget	清除崩溃记录
+@id	ui.beta.notify	每天接收一次更新通知
+@id	ui.beta.available	Nocturne {version} 已发布
+@id	ui.beta.current	已是最新版本 · 最新发布 {version}
+@id	ui.beta.offline	无法连接到 GitHub。请联网后重试。
+@id	ui.beta.manual	此处不支持自动检查。请在 GitHub 查看最新版本。
+@id	ui.beta.compatibility	更新前须知
+@id	ui.beta.review	检查此设备上所有已打开笔记本的格式。检查只读取文件，不会更改文件。请在更新前保留备份。
+@id	ui.beta.native	请在已安装的应用中打开笔记本以执行检查。
+@id	ui.beta.scan	检查笔记本
+@id	ui.beta.scan_failed	检查中断，请重试。
+@id	ui.beta.incompatible	更新前待检查项目 · {count} 项
+@id	ui.beta.ready	未发现格式冲突 · 已检查 {count} 个文件夹
+@id	ui.beta.install	下载并安装
+@id	ui.beta.guide	指南
+@id	ui.beta.feedback	反馈
+@id	ui.beta.warning	无法保存更改。请检查存储空间后重试。
+@id	ui.check_for_updates_hint	下载前请查看 GitHub 上的最新版本并检查笔记本。自动通知默认关闭。
+@id	ui.pen_stabilization	笔画防抖
+@id	ui.pen_opacity	不透明度
+@id	ui.pen_beautify	平滑手写笔迹
+@id	ui.beta.github_info	在 GitHub 上查阅文档、报告问题并跟进开发进展。
+@id	ui.beta.copy_manual	剪贴板不可用。请选择预览内容并手动复制。
+@id	ui.beta.changed	当前可用的版本已变化。请在安装前查看。
+@id	ui.research.symbol_favourites	收藏夹
+@id	ui.research.symbol_recent	最近使用
+@id	ui.research.symbol_available	内置符号
+@id	ui.research.symbol_custom	自定义 LaTeX 符号或表达式
+@id	ui.research.symbol_use_custom	预览自定义符号
+@id	ui.research.symbol_unfavourite	从收藏夹移除
+@id	ui.research.symbol_favourite	添加到收藏夹
+@id	ui.research.symbol_insert	插入符号
+@id	ui.research.symbol_storage_error	无法保存符号面板。
+@id	ui.research.align_equation	按等号对齐
+@id	ui.research.align_hint	请将光标放入至少有两行包含等号的独立公式中。
+@id	ui.research.fold_proof	折叠证明
+@id	ui.research.expand_proof	展开证明
+@id	ui.research.proof_hint	请选择证明标题。
+@id	ui.research.concepts	概念
+@id	ui.research.dependencies	公式依赖关系
+@id	ui.research.graph	研究图谱
+@id	ui.research.graph_contains	包含
+@id	ui.research.graph_links	链接到
+@id	ui.research.graph_cites	引用
+@id	ui.research.graph_depends	依赖于
+@id	ui.research.dependencies_hint	依赖关系来自 LaTeX 引用，或独立公式正上方内容块中的公式链接。
+@id	ui.research.graph_incoming	传入连接
+@id	ui.research.graph_outgoing	传出连接
+@id	ui.research.graph_open_node	打开所选项
+@id	ui.research.graph_no_edges	此项在所选范围内没有关联。
+@id	ui.research.concepts_hint	搜索数学或物理概念，查找相关笔记和论文。
+@id	ui.research.concept_match	相关概念
+@id	ui.research.concept_limit	仅显示前 100 项匹配结果。请细化查询以缩小范围。
+@id	ui.research.annotation_note	打开笔记
+@id	ui.research.annotation_pdf	前往来源 PDF
+@id	ui.research.annotation_missing	链接的 PDF 摘录已更改或不可用。
+@id	ui.citation.import_zotero_title	导入 Zotero、CSL JSON 或 BibTeX
+@id	ui.citation.import_zotero_hint	请从 Zotero 导出为 CSL JSON 或 BibTeX。导入将替换键名相同的记录。
+@id	ui.citation.import_paste	导入粘贴的参考文献
+@id	ui.citation.import_file	导入参考文献文件
+@id	ui.folio.edge_top	顶部
+@id	ui.folio.edge_bottom	底部
+@id	ui.folio.edge_left	左侧
+@id	ui.folio.edge_right	右侧
+@id	ui.canvas_letter_portrait	美式信纸纵向
+@id	ui.canvas_letter_landscape	美式信纸横向
+@id	ui.canvas_a3_portrait	A3 纵向
+@id	ui.canvas_a3_landscape	A3 横向
+@id	ui.canvas_square	方形
+@id	ui.canvas_widescreen	宽屏 (16∶9)
+@id	ui.notion	Notion
+@id	ui.obsidian	Obsidian
+@id	ui.paper_white	白色
+@id	ui.paper_black	黑色
