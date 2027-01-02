@@ -4,16 +4,8 @@ title: Shapes
 
 # Shapes
 
-Choose a shape in the **Draw** tab, then drag on the page. Each shape is an editable ink stroke. Select it to move or resize it, or use **Undo stroke** to remove it.
+Choose **Shapes** in the pencil case and drag on the page. Select a shape and drag the circular arrow to rotate it.
 
-The ten shapes are arranged in the same two-column order as the **Shapes** group.
+Line and arrow · Rectangle and rounded rectangle · Square and ellipse · Circle and diamond · Triangle and star · Pentagon and hexagon
 
-| Left | Right |
-|---|---|
-| Line | Arrow |
-| Rectangle | Rounded |
-| Square | Ellipse |
-| Circle | Diamond |
-| Triangle | Star |
-
-Next: [Handwriting and drawing](../handwriting-and-drawing/).
+[Next · Handwriting and drawing](../handwriting-and-drawing/)

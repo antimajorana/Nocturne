@@ -10,6 +10,10 @@ use std::time::Instant;
 const WARMUP: usize = 10;
 const N: usize = 80;
 
+fn stress() -> bool {
+    std::env::var("NOCTURNE_STRESS").as_deref() == Ok("1")
+}
+
 fn sample(name: &str, mut work: impl FnMut(usize)) {
     let mut times = Vec::with_capacity(N);
     for i in 0..WARMUP + N {
@@ -30,18 +34,20 @@ fn large_notebook_and_dense_ink() {
     let settings = Settings::at(temp.path().join("settings.toml"));
     let book = ops::create_notebook(&root, "Physics", Some(PageFormat::Html), &settings).expect("notebook");
     let section = ops::create_node(&book, "Lectures", NodeKind::Section, None, &settings).expect("section");
-    for i in 1..=2000 {
+    let page_count: usize = if stress() { 10_000 } else { 2000 };
+    for i in 1..=u32::try_from(page_count).expect("fixture size") {
         ops::create_node_at(&section, &format!("Lecture {i}"), NodeKind::Page, None, &settings, Some(i * 10)).expect("page");
     }
     let initial = Session::new(&root, settings).expect("scan");
     let pages = &initial.tree()[0].children[0].children;
-    assert_eq!(pages.len(), 2000);
+    assert_eq!(pages.len(), page_count);
     let first = pages[0].path.clone();
-    let mut favourites: Vec<_> = pages.iter().rev().step_by(5).map(|p| (p.info.id.as_str(), None)).collect();
+    let mut favourites: Vec<_> = pages.iter().rev().step_by(page_count / 400).map(|p| (p.info.id.as_str(), None)).collect();
     // Older clients saved paths. A second entry for the same page must not change its rank.
-    favourites.insert(1, ("", Some(&pages[4].path)));
+    favourites.insert(1, ("", Some(&pages[page_count / 400 - 1].path)));
     initial.settings.set("favourite_pages", &serde_json::to_string(&favourites).expect("encode")).expect("save");
-    let expected = [pages[1999].path.clone(), pages[4].path.clone()];
+    let expected = [pages[page_count - 1].path.clone(), pages[page_count / 400 - 1].path.clone()];
+    let ink_pages: Vec<_> = pages.iter().take(if stress() { 5 } else { 1 }).map(|p| p.path.clone()).collect();
     drop(initial);
     let mut session = Session::new(&root, Settings::at(temp.path().join("settings.toml"))).expect("reload");
     let ranked = session.favourite_pages();
@@ -58,7 +64,7 @@ fn large_notebook_and_dense_ink() {
     let view = Rect::from_min_size(Pos2::ZERO, vec2(1180.0, 820.0));
     let input = || RawInput { screen_rect: Some(view), ..Default::default() };
     let tokens = Theme::DEFAULT.tokens();
-    sample("2,000-page grid", |_| {
+    sample(&format!("{page_count}-page grid"), |_| {
         let mut output = ctx.run_ui(input(), |ui| {
             grid.show(ui, &mut session, &tokens, false, false);
         });
@@ -68,7 +74,8 @@ fn large_notebook_and_dense_ink() {
     assert!(grid.cached_counts(&first).is_some());
 
     let mut drawing = Drawing::new(12000.0, 12000.0);
-    for n in 0..8000 {
+    let per_page = if stress() { 20_000 } else { 8000 };
+    for n in 0..per_page {
         let (x, y) = if n == 0 { (9000.0, 9000.0) } else { (24.0 * (n % 100) as f32, 30.0 * (n / 100) as f32) };
         let mut stroke = Stroke::new(Tool::Pen, Rgb::BLACK, 2.0);
         for k in 0..8 {
@@ -76,12 +83,17 @@ fn large_notebook_and_dense_ink() {
         }
         drawing.add(stroke);
     }
-    std::fs::write(first.join("ink.svg"), svg::write(&drawing, svg::Flavour::Editable)).expect("persist");
-    page::save_body(&first, r#"<p><img src="ink.svg" alt="Ink"></p>"#).expect("reference the drawing");
+    let encoded = svg::write(&drawing, svg::Flavour::Editable);
     drop(drawing);
-    let pad = Pad::of_page(&first);
-    let bounds = pad.stroke_bounds();
-    assert_eq!(bounds.len(), 8000);
+    let mut bounds = Vec::new();
+    for dir in &ink_pages {
+        std::fs::write(dir.join("ink.svg"), &encoded).expect("persist");
+        page::save_body(dir, r#"<p><img src="ink.svg" alt="Ink"></p>"#).expect("reference the drawing");
+        let pad = Pad::of_page(dir);
+        bounds = pad.stroke_bounds();
+        assert_eq!(bounds.len(), per_page);
+    }
+    println!("Reloaded {} strokes on {} pages, measuring one page", ink_pages.len() * per_page, ink_pages.len());
     sample("appending ink to minimap", |i| {
         let strokes = &bounds[..bounds.len() - (N + WARMUP - 1) + i];
         let mut output = ctx.run_ui(input(), |ui| {
@@ -100,7 +112,8 @@ fn printout_previews() {
     image::RgbaImage::from_pixel(200, 240, image::Rgba([25, 75, 120, 255])).save(&source).expect("image");
     let mut cache = nocturne_ui_egui::library_thumbs::ThumbCache::default();
     let mut pages = Vec::new();
-    for i in 0..320 {
+    let count = if stress() { 1000 } else { 320 };
+    for i in 0..count {
         let page = temp.path().join(format!("page-{i}"));
         std::fs::create_dir_all(page.join("assets")).expect("create assets");
         std::fs::write(page.join("index.md"), "---\ntitle: Printed\n---\n\n![Page 1](assets/test.pdf.printout-001.png)\n").expect("page");
@@ -113,7 +126,8 @@ fn printout_previews() {
         assert_eq!(thumb.printout.as_ref().expect("printout").size, [200, 240]);
     }
     let retained = pages.iter().filter(|page| cache.cached_counts(page).is_some()).count();
-    println!("320 thumbnails in {:?}, {retained} retained", start.elapsed());
+    assert_eq!(retained, 128);
+    println!("{count} thumbnails in {:?}, {retained} retained", start.elapsed());
     peak_memory();
 }
 

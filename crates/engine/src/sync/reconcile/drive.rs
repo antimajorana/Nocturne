@@ -3,7 +3,10 @@
 
 #[cfg(test)]
 mod move_tests;
+mod purge;
 mod relocation;
+
+pub(crate) use purge::purge_local_copy;
 
 use super::{StagedDownload, StagedSync, SyncError, SyncReport, SyncStage, local_path_for};
 use crate::sync::manifest::{
@@ -453,14 +456,12 @@ fn protected_pages(
             continue;
         };
         let dir = prefix.trim_end_matches('/');
-        if local.range(prefix.clone()..).next().is_some_and(|(key, _)| key.starts_with(&prefix)) {
+        if has_local_files(&prefix, local) {
             return Err(refused(&format!(
                 "Local files occupy {dir} in Drive's copy of a deleted page. Move the local files to another folder, then sync again."
             )));
         }
-        let prior = baseline.range(prefix.clone()..).take_while(|(key, _)| key.starts_with(&prefix));
-        let current = remote.range(prefix.clone()..).take_while(|(key, _)| key.starts_with(&prefix));
-        if !prior.map(|(key, old)| (key, &old.remote_fingerprint)).eq(current.map(|(key, new)| (key, &new.hash))) {
+        if !unchanged_subtree(&prefix, baseline, remote) {
             if trash.contains(receipt) {
                 return Err(super::restore_before_sync(receipt));
             }
@@ -470,7 +471,40 @@ fn protected_pages(
         }
         removed.push(prefix);
     }
+    // A recycled section or group owns its _node.toml and any sibling
+    // files too. Restoring even one of them would occupy the restore path.
+    for (dir, receipts) in recycled {
+        check_cancel(cancel)?;
+        let prefix = format!("{dir}/");
+        if !trash.contains(&dir)
+            && remote.contains_key(&format!("{prefix}_node.toml"))
+            && receipts.iter().any(|receipt| std::fs::symlink_metadata(receipt.join("_node.toml")).is_ok_and(|info| info.is_file()))
+        {
+            // A new local section may reuse the path before the original
+            // leaves Trash. Never blend the two by replacing Drive's metadata.
+            if has_local_files(&prefix, local) {
+                purge::guard_folder_reuse(root, &dir, local, remote)?;
+                continue;
+            }
+            if !unchanged_subtree(&prefix, baseline, remote) {
+                return Err(refused(&format!(
+                    "The folder at {dir} in Drive changed. Restore {dir} from Deleted pages on this device, then sync again."
+                )));
+            }
+            removed.push(prefix);
+        }
+    }
     Ok(removed)
+}
+
+fn has_local_files(prefix: &str, local: &BTreeMap<String, LocalEntry>) -> bool {
+    local.range(prefix.to_owned()..).next().is_some_and(|(key, _)| key.starts_with(prefix))
+}
+
+fn unchanged_subtree(prefix: &str, baseline: &BTreeMap<String, ManifestEntry>, remote: &BTreeMap<String, Entry>) -> bool {
+    let prior = baseline.range(prefix.to_owned()..).take_while(|(key, _)| key.starts_with(prefix));
+    let current = remote.range(prefix.to_owned()..).take_while(|(key, _)| key.starts_with(prefix));
+    prior.map(|(key, old)| (key, &old.remote_fingerprint)).eq(current.map(|(key, new)| (key, &new.hash)))
 }
 
 fn matching_receipt<'a>(index: &str, remote: &Entry, recycled: &'a BTreeMap<String, Vec<PathBuf>>) -> Option<&'a str> {
@@ -586,14 +620,33 @@ pub(super) fn stage_drive_sync(
         all = local.keys().chain(remote.keys()).chain(baseline.keys()).cloned().collect();
         validate_paths(local_root, &all)?;
     }
-    let removed_pages = protected_pages(local_root, &local, &remote, &baseline, &moves, &trash, cancel)?;
+    let mut skipped = protected_pages(local_root, &local, &remote, &baseline, &moves, &trash, cancel)?;
+    let mut omitted_folders = BTreeSet::new();
+    for dir in manifest.omitted_folders {
+        check_cancel(cancel)?;
+        let prefix = format!("{dir}/");
+        if has_local_files(&prefix, &local) {
+            purge::guard_folder_reuse(local_root, &dir, &local, &remote)?;
+        } else if remote.range(prefix.clone()..).next().is_some_and(|(key, _)| key.starts_with(&prefix))
+            && unchanged_subtree(&prefix, &baseline, &remote)
+        {
+            // A changed shared copy or a new page in the same folder
+            // supersedes the omission and is reconciled normally.
+            skipped.push(prefix);
+            omitted_folders.insert(dir);
+        }
+    }
+    // Merge overlapping receipts, so a child prefix cannot obscure its
+    // parent's later siblings during the binary search below.
+    skipped.sort_unstable();
+    skipped.dedup_by(|child, parent| child.starts_with(parent.as_str()));
     for rel in all {
         check_cancel(cancel)?;
         if !trash.is_empty() && super::in_trash(&rel, &trash).is_some() {
             continue;
         }
-        let preceding = removed_pages.partition_point(|prefix| prefix.as_str() <= rel.as_str());
-        if preceding > 0 && rel.starts_with(&removed_pages[preceding - 1]) {
+        let preceding = skipped.partition_point(|prefix| prefix.as_str() <= rel.as_str());
+        if preceding > 0 && rel.starts_with(&skipped[preceding - 1]) {
             continue;
         }
         let here = local.get(&rel);
@@ -655,6 +708,7 @@ pub(super) fn stage_drive_sync(
         target_key,
         _stage: stage,
         manifest_entries: baseline,
+        omitted_folders,
         manifest_page_ids: remote.into_iter().filter_map(|(rel, entry)| entry.note_id.filter(|id| id.len() <= 128).map(|id| (rel, id))).collect(),
         downloads,
         local_trashes: Vec::new(),

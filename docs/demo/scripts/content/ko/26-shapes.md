@@ -4,16 +4,8 @@ title: 도형
 
 # 도형
 
-Choose a shape in the **Draw** tab, then drag on the page. Each shape is an editable ink stroke. Select it to move or resize it, or use **Undo stroke** to remove it.
+필통에서 **도형**을 선택하고 페이지에서 펜을 드래그하세요. 도형을 선택한 뒤 원형 화살표를 드래그하면 회전합니다.
 
-The ten shapes are arranged in the same two-column order as the **Shapes** group.
+직선과 화살표 · 직사각형과 둥근 직사각형 · 정사각형과 타원 · 원과 마름모 · 삼각형과 별 · 오각형과 육각형
 
-| Left | Right |
-|---|---|
-| Line | Arrow |
-| Rectangle | Rounded |
-| Square | Ellipse |
-| Circle | Diamond |
-| Triangle | Star |
-
-Next: [Handwriting and drawing](../handwriting-and-drawing/).
+[다음 · 손글씨와 그리기](../handwriting-and-drawing/)

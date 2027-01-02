@@ -23,7 +23,7 @@ Jede Seite in diesem Abschnitt zeigt einen Teil von Nocturne, auf der Seite selb
 - [Bilder und Dateien](../pictures-and-files/): Eine Datei auf die Seite ziehen.
 - [Zwei Seitenformate](../page-formats/): HTML oder Markdown, Ihre Wahl.
 - [Synchronisieren und sichern](../sync-and-backup/): Den Ordner dorthin legen, wo Ihr Dienst hinschaut.
-- [Nach Ihrem Geschmack](../make-it-yours/) - 13 Paletten und neun Notizbuchfarben.
+- [Nach Ihrem Geschmack](../make-it-yours/) - 18 Paletten und neun Notizbuchfarben.
 - [Von rechts nach links](../right-to-left/): Arabisch, Hebräisch, Persisch und Urdu.
 - [Formen](../shapes/): alle zehn Zeichenformen.
 - [Handschrift und Zeichnen](../handwriting-and-drawing/): bearbeitbare Tintenstriche.

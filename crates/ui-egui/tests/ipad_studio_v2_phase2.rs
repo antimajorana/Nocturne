@@ -470,3 +470,72 @@ fn a_pen_that_trembles_while_it_rests_still_straightens_its_line() {
         desk.app.ink_pressures()
     );
 }
+
+/// The same round handle opens exact commands on tap and previews a rotation on drag.
+#[test]
+fn drag_turn_previews_then_commits_the_lasso_once_and_tap_can_flip_it() {
+    use nocturne_ink::{Dab, Drawing, Stroke, Tool, svg};
+    let tmp = TempDir::new("held-turn-drag");
+    let (session, page) = session_with_page(&tmp);
+    let mut drawing = Drawing::new(820., 1100.);
+    for y in [225., 275., 485.] {
+        let mut stroke = Stroke::new(Tool::Pen, Rgb::BLACK, 3.);
+        stroke.add(Dab::new(150., y, 1.));
+        stroke.add(Dab::new(350., y, 1.));
+        drawing.add(stroke);
+    }
+    let file = page.join("ink.svg");
+    std::fs::write(&file, svg::write(&drawing, svg::Flavour::Editable)).expect("fixture");
+    let mut app = NocturneApp::new(session);
+    app.open_path(&page.to_string_lossy());
+    app.ribbon_act_for_test(ribbon::Act::InkPointer(ribbon::Pointer::Lasso));
+    let mut h = Harness::builder().with_size(SCREEN).with_accessibility_check(false).build_ui_state(|ui, app: &mut NocturneApp| app.show(ui), app);
+    h.ctx.set_os(OperatingSystem::IOS);
+    h.run_steps(6);
+    let origin = h.state().editor_origin().expect("page origin");
+    let start = origin + vec2(120., 195.);
+    h.hover_at(start);
+    h.drag_at(start);
+    h.step();
+    for at in [vec2(380., 195.), vec2(380., 305.), vec2(120., 305.), vec2(120., 195.)] {
+        h.hover_at(origin + at);
+        h.step();
+    }
+    h.drop_at(start);
+    h.run_steps(6);
+    assert_eq!(h.state().held_ink_count(), 2);
+    let handle = h.get_by_label("Rotate selection").rect();
+    let pivot = origin + vec2(250., 250.);
+    assert!(handle.bottom() < pivot.y - 25. && handle.width() >= 44.);
+    let end = pivot + vec2(pivot.y - handle.center().y, 0.);
+    let original_bounds = h.state().ink_bounds();
+    h.hover_at(handle.center());
+    h.drag_at(handle.center());
+    h.step();
+    h.hover_at(pivot + vec2(60., -60.));
+    h.step();
+    h.hover_at(end);
+    h.run_steps(3);
+    assert_eq!(h.state().ink_bounds(), original_bounds, "preview leaves the page alone");
+    h.drop_at(end);
+    h.run_steps(5);
+    h.state_mut().save_page_now();
+    let read = || svg::read(&std::fs::read_to_string(&file).expect("ink")).expect("editable").0;
+    let mut expected = drawing.clone();
+    assert!(nocturne_ink::pick::rotate(&mut expected, &[0, 1], 90));
+    assert_eq!(read().strokes, expected.strokes);
+    h.get_by_label("Rotate selection").click();
+    h.run_steps(5);
+    h.get_by_label("Flip Vertical").click();
+    h.run_steps(5);
+    h.state_mut().save_page_now();
+    let rotated = expected.strokes.clone();
+    assert!(nocturne_ink::pick::flip(&mut expected, &[0, 1], false));
+    assert_eq!(read().strokes, expected.strokes);
+    for strokes in [rotated, drawing.strokes] {
+        h.state_mut().ribbon_act_for_test(ribbon::Act::Undo);
+        h.run_steps(3);
+        h.state_mut().save_page_now();
+        assert_eq!(read().strokes, strokes);
+    }
+}

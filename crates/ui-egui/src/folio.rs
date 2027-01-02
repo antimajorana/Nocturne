@@ -137,10 +137,14 @@ pub(crate) fn options(ctx: &Context) -> FolioOptions {
 }
 
 pub(crate) fn surface(ctx: &Context, t: &crate::theme::Tokens) -> egui::Color32 {
-    if options(ctx).opaque || ctx.data(|d| d.get_temp::<bool>(Id::new("folio-busy-paper"))).unwrap_or(true) {
+    if options(ctx).opaque
+        || t.theme.accent == crate::theme::Accent::HighContrast
+        || ctx.data(|d| d.get_temp::<bool>(Id::new("folio-busy-paper"))).unwrap_or(true)
+    {
         t.surface_elevated
     } else {
-        t.surface_elevated.gamma_multiply(0.94)
+        let alpha = if t.theme.accent == crate::theme::Accent::Glass { 0.86 } else { 0.94 };
+        t.surface_elevated.gamma_multiply(alpha)
     }
 }
 

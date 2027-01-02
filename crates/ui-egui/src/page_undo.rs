@@ -12,6 +12,10 @@ pub(super) struct NodeRef {
 }
 
 impl NodeRef {
+    pub(super) fn id(&self) -> &str {
+        &self.id
+    }
+
     pub(super) fn new(path: &Path) -> Option<Self> {
         let path = std::fs::canonicalize(path).ok()?;
         let info = tree::read_node(&path)?;

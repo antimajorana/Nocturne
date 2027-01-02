@@ -5,7 +5,7 @@ use std::f32::consts::TAU;
 use super::{ROUND_STEPS, Shape, along};
 use crate::Dab;
 
-/// Recognizes a held line, arrow, triangle, square, rectangle, diamond, circle or ellipse.
+/// Recognizes held lines, arrows, polygons, five-pointed stars, circles and ellipses.
 /// The result is a clean trace in page coordinates, using the supplied pressure throughout.
 /// `zoom` converts page coordinates to screen points for the minimum gesture size.
 pub fn recognize_held(drawn: &[Dab], zoom: f32, pressure: f32) -> Option<(Shape, Vec<Dab>)> {
@@ -26,7 +26,9 @@ pub fn recognize_held(drawn: &[Dab], zoom: f32, pressure: f32) -> Option<(Shape,
             // Start the closed polygon search on an extreme of the outline so the pen's
             // start and end along a side are treated as part of that side.
             let outline: Vec<_> = drawn[anchor..].iter().chain(&drawn[..=anchor]).copied().collect();
-            return polygon(&outline, size, pressure).or_else(|| oval(&outline, zoom, pressure));
+            return polygon(&outline, size, pressure)
+                .or_else(|| regular_outline(&outline, size, pressure))
+                .or_else(|| oval(&outline, zoom, pressure));
         }
         if let Some(arrow) = arrow(drawn, size, zoom, pressure) {
             return Some((Shape::Arrow, arrow));
@@ -117,6 +119,70 @@ fn polygon(outline: &[Dab], size: f32, pressure: f32) -> Option<(Shape, Vec<Dab>
         (cx - ux - vx, cy - uy - vy),
     ];
     Some((shape, along(&points, pressure)))
+}
+
+/// A five-pointed star can be drawn by crossing the middle or following
+/// its perimeter. Match the actual order of the corners in both cases.
+/// Fitting the orientation from every vertex avoids an axis-aligned snap.
+fn regular_outline(outline: &[Dab], size: f32, pressure: f32) -> Option<(Shape, Vec<Dab>)> {
+    let tolerance = size * 0.032;
+    // A whole side can be parallel to the chord. A tiny rounding error can
+    // then pick the middle of that side as a bend. Remove such extra points
+    // only when the complete merged edge passes the same straightness test.
+    let mut corners = bends(outline, tolerance, 15)?;
+    let mut i = 1;
+    while i + 1 < corners.len() {
+        if straight(&outline[corners[i - 1]..=corners[i + 1]], tolerance) {
+            corners.remove(i);
+        } else {
+            i += 1;
+        }
+    }
+    let count = corners.len().checked_sub(1)?;
+    if !matches!(count, 5 | 6 | 10) || corners.windows(2).any(|w| !straight(&outline[w[0]..=w[1]], tolerance)) {
+        return None;
+    }
+    let vertices: Vec<_> = corners[..count].iter().map(|&i| outline[i]).collect();
+    let n = count as f32;
+    let cx = vertices.iter().map(|v| v.x).sum::<f32>() / n;
+    let cy = vertices.iter().map(|v| v.y).sum::<f32>() / n;
+    let candidates: &[(Shape, f32)] = match count {
+        5 => &[(Shape::Pentagon, 1.), (Shape::Star, 2.)],
+        6 => &[(Shape::Hexagon, 1.)],
+        _ => &[(Shape::Star, 1.)],
+    };
+    for &(shape, steps) in candidates {
+        for direction in [-1., 1.] {
+            let unit = |i: usize| {
+                let angle = direction * TAU * steps * i as f32 / n;
+                let scale = if count == 10 && i % 2 == 1 { 0.382 } else { 1. };
+                (scale * angle.cos(), scale * angle.sin())
+            };
+            // Least squares rotation and uniform scale about the centroid.
+            let (mut dot, mut det, mut weight) = (0., 0., 0.);
+            for (i, p) in vertices.iter().enumerate() {
+                let (u, v) = unit(i);
+                let (x, y) = (p.x - cx, p.y - cy);
+                dot += u * x + v * y;
+                det += u * y - v * x;
+                weight += u * u + v * v;
+            }
+            let mut points = Vec::with_capacity(count + 1);
+            for (i, p) in vertices.iter().enumerate() {
+                let (u, v) = unit(i);
+                let (x, y) = (cx + (u * dot - v * det) / weight, cy + (u * det + v * dot) / weight);
+                if (p.x - x).hypot(p.y - y) > size * 0.075 {
+                    break;
+                }
+                points.push((x, y));
+            }
+            if points.len() == count {
+                points.push(points[0]);
+                return Some((shape, along(&points, pressure)));
+            }
+        }
+    }
+    None
 }
 
 fn oval(outline: &[Dab], zoom: f32, pressure: f32) -> Option<(Shape, Vec<Dab>)> {
@@ -462,6 +528,26 @@ mod tests {
         assert_eq!(shape, Shape::Rectangle);
         assert!(fitted.len() <= crate::MAX_DABS);
         assert_eq!(fitted.first(), fitted.last());
+    }
+
+    #[test]
+    fn fits_regular_polygons_and_both_star_paths_in_either_direction() {
+        for (shape, sides, step) in [(Shape::Pentagon, 5, 1), (Shape::Hexagon, 6, 1), (Shape::Star, 5, 2), (Shape::Star, 10, 1)] {
+            let mut points: Vec<_> = (0..=sides)
+                .map(|i| {
+                    let a = TAU * (i * step) as f32 / sides as f32;
+                    let r = if sides == 10 && i % 2 == 1 { 19. } else { 50. };
+                    (r * a.cos() + (i % 3) as f32 * 0.65, r * a.sin())
+                })
+                .collect();
+            for turn in [0.39, -0.75] {
+                let dabs = fitted(&tilted(&points, turn), shape);
+                assert_eq!(dabs.first(), dabs.last());
+                points.reverse();
+            }
+        }
+        let irregular = [(0., -70.), (50., -21.), (18., 36.), (-23., 38.), (-37., -19.), (0., -70.)];
+        assert!(recognize_held(&tilted(&irregular, 0.1), 1., 0.6).is_none());
     }
 
     #[test]

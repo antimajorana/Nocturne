@@ -952,7 +952,25 @@ impl Pad {
     }
 
     pub fn rotate_held(&mut self, degrees: i16) -> bool {
-        if self.is_tool_drag_active() || !pick::rotate(&mut self.drawing, &self.held, degrees) {
+        self.transform_held(|drawing, held| pick::rotate(drawing, held, degrees))
+    }
+
+    pub fn flip_held(&mut self, horizontal: bool) -> bool {
+        self.transform_held(|drawing, held| pick::flip(drawing, held, horizontal))
+    }
+
+    /// Keep the resulting outline selected so it can be transformed or recoloured immediately.
+    pub fn fit_held(&mut self) -> bool {
+        self.transform_held(|drawing, held| {
+            let Some(index) = nocturne_ink::shapes::fit_selection(drawing, held) else { return false };
+            held.clear();
+            held.push(index);
+            true
+        })
+    }
+
+    fn transform_held(&mut self, apply: impl FnOnce(&mut Drawing, &mut Vec<usize>) -> bool) -> bool {
+        if self.is_tool_drag_active() || !apply(&mut self.drawing, &mut self.held) {
             return false;
         }
         self.invalidate_render();
@@ -2433,6 +2451,31 @@ mod tests {
         pad.save().expect("delete after pending save");
         assert!(!pad.file.exists());
         assert!(!pad.has_unsaved_changes());
+    }
+
+    #[test]
+    fn fit_selection_keeps_outline_selected_and_undo_restores_every_edge() {
+        let temp = TempDir::new("ink-fit-selection");
+        let mut pad = Pad::of_page(temp.path());
+        let points = [(10., 10.), (100., 100.), (10., 100.), (10., 10.)];
+        for pair in points.windows(2) {
+            let mut edge = Stroke::default();
+            for &(x, y) in pair {
+                edge.add(Dab::new(x, y, 0.5));
+            }
+            draw(&mut pad, edge);
+        }
+        let edges = pad.drawing.strokes.clone();
+        pad.hold_touching((0., 0., 120., 120.));
+        assert!(pad.fit_held());
+        pad.settle();
+        let outline = pad.held_strokes();
+        assert_eq!(outline.len(), 1);
+        assert_eq!(pad.drawing.strokes, outline);
+        assert!(pad.undo());
+        assert_eq!(pad.drawing.strokes, edges);
+        assert!(pad.redo());
+        assert_eq!(pad.drawing.strokes, outline);
     }
 
     #[test]

@@ -797,6 +797,7 @@
 @id	ui.more_commands_to_the_right	More commands to the right
 @id	ui.notebook_tools	نوٹ بک کے ٹولز
 @id	ui.all_commands	تمام کمانڈز
+@id	ui.command_groups	کمانڈ کے گروپ
 @id	ui.close_commands	کمانڈز بند کریں
 @id	ui.folio_reference	حوالہ
 @id	ui.folio_previous_page	پچھلا صفحہ
@@ -906,6 +907,7 @@
 @id	ui.trash.hint	لائبریری کے کوڑے دان سے اس نوٹ بک کو اس کے بیک اپ اور حذف شدہ صفحات سمیت بحال کریں۔
 @id	ui.trash.external	یہ نوٹ بک لائبریری سے باہر ہے۔ آپ اس کی فائلیں حذف کیے بغیر اسے حالیہ نوٹ بکس کی فہرست سے ہٹا سکتے ہیں۔
 @id	ui.trash.purge	یہ نوٹ بک، اس کے بیک اپ اور حذف شدہ صفحات اس آلے سے مستقل طور پر حذف ہو جائیں گے۔ مطابقت پذیری کے وقت کلاؤڈ میں محفوظ کاپی واپس آ سکتی ہے۔
+@id	ui.trash.drive_purge	مقامی کاپی مستقل طور پر حذف ہو جائے گی۔ Google Drive اپنی کاپی رکھے گا۔ دوسرے آلے پر تبدیلیوں سے یہ دوبارہ ظاہر ہو سکتی ہے۔
 @id	ui.trash.collision	ایک اور نوٹ بک یہ فولڈر استعمال کر رہی ہے۔ پہلے اسے منتقل کریں، پھر اس نوٹ بک کو بحال کریں۔
 @id	ui.scratchpad_resume	اسکریچ پیڈ پر کام جاری رکھیں
 @id	ui.scratchpad_recovered	اسکریچ پیڈ بحال ہو گیا
@@ -917,3 +919,48 @@
 @id	ui.pdf_ink_hint	برآمد شدہ فائل میں خاکے کے اندر کی تحریر اور ٹائپ شدہ نوٹس کے ساتھ ریڈر میں نمایاں کیا گیا متن بھی شامل ہوتا ہے۔ جن اقتباسات کی جگہ متعین نہ ہو سکے وہ PDF میں تبصرے بن جاتے ہیں۔ اصل فائل میں کوئی تبدیلی نہیں ہوتی۔
 @id	ui.pdf_highlight_help	متن کو نقل یا نمایاں کرنے کے لیے منتخب کریں۔ نمایاں کیا گیا متن اس آلے پر محفوظ ہوتا ہے اور حاشیوں سمیت برآمد کی گئی PDF میں بھی شامل ہوتا ہے۔
 @id	ui.recovery.backup_hint	بیک اپ میں صفحات، ہاتھ سے لکھی ہوئی تحریر اور منسلکات شامل ہیں۔ یہ کوڑے دان میں بھی اسی نوٹ بک کے اندر رہتے ہیں۔ بحال کرنے سے الگ کاپی بنتی ہے۔
+@id	ui.ink_fit	شکل درست کریں
+@id	ui.ink_fit_help	ایک لکیر یا ایک ہی قلم سے بنائے گئے ۳ سے ۶ متصل اضلاع منتخب کریں۔
+@id	ui.pentagon	پنج ضلعی
+@id	ui.hexagon	شش ضلعی
+@id	ui.high_contrast	زیادہ تضاد
+@id	ui.flip_horizontal	افقی پلٹیں
+@id	ui.flip_vertical	عمودی پلٹیں
+@id	ui.annotate_pdf	PDF پرنٹ آؤٹ شامل کریں
+@id	ui.backlinks	واپسی کے روابط
+@id	ui.canvas_bookmarks	کینوس کے بُک مارکس
+@id	ui.canvas_last_stroke	قلم کی آخری لکیر پر لوٹیں
+@id	ui.citation_open	حوالہ جات
+@id	ui.export_pdf	تبصروں سمیت PDF برآمد کریں
+@id	ui.file_insert	فائل منسلک کریں
+@id	ui.folio.search_commands	کمانڈز تلاش کریں
+@id	ui.folio.settings	کینوس کی ترجیحات
+@id	ui.insert_equation_reference	مساوات کا حوالہ شامل کریں
+@id	ui.insert_table	جدول شامل کریں
+@id	ui.kdrive_sync_open_btn	کلاؤڈ سنک…
+@id	ui.minimize_drawing_tools	ڈرائنگ کے اوزار چھوٹے کریں
+@id	ui.page_links	صفحات اور روابط
+@id	ui.page_templates_title	صفحے کے سانچے
+@id	ui.panning_hand_2	حرکت دینے\nوالا ہاتھ
+@id	ui.paper.study_mode	مطالعے کا موڈ
+@id	ui.pdf_beside	پرنٹ آؤٹ کے ساتھ نئے نوٹس
+@id	ui.pdf_section	PDF اور فائلیں
+@id	ui.pdf_study	پرنٹ آؤٹ کا مطالعہ کریں
+@id	ui.picture_insert	تصویر شامل کریں
+@id	ui.reference_close_symbol	×
+@id	ui.reference_pin	انتخاب یا منظر پن کریں
+@id	ui.reference_title	تیرتی ہوئی حوالہ ونڈو
+@id	ui.research.annotations	PDF پر تبصرے
+@id	ui.research.math_symbols	ریاضی کی علامتوں کا پیلیٹ
+@id	ui.research_open	تحقیق
+@id	ui.rotate_left_90	90° بائیں گھمائیں
+@id	ui.rotate_right_90	90° دائیں گھمائیں
+@id	ui.scratchpad	رف پیڈ
+@id	ui.show_minimap	کینوس کا چھوٹا نقشہ دکھائیں
+@id	ui.split_close	منقسم منظر بند کریں
+@id	ui.split_open	صفحے کا منظر تقسیم کریں
+@id	ui.sync_short	سنک کریں
+@id	ui.toggle_minimap	کینوس کا چھوٹا نقشہ
+@id	ui.underline	خط کشیدہ کریں
+@id	ui.workspace_view	تحریر اور نیویگیشن
+@id	ui.writing_focus	پوری اسکرین پر لکھیں

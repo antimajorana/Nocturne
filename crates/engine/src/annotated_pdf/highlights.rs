@@ -227,14 +227,14 @@ mod tests {
         let mut kids = Vec::new();
         let mut body = String::new();
         let mut sheets = Vec::new();
-        const COUNT: usize = 128;
-        for n in 1..=COUNT {
+        let count: usize = if std::env::var("NOCTURNE_STRESS").as_deref() == Ok("1") { 1000 } else { 128 };
+        for n in 1..=count {
             let mut page = dictionary! {
                 "Type" => "Page", "Parent" => parent, "Contents" => content,
                 "MediaBox" => vec![0.into(), 0.into(), 100.into(), 100.into()],
                 "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } }
             };
-            if n == COUNT {
+            if n == count {
                 // An existing stamp retains the rendered fallback. The page also
                 // has an off-origin crop and a 90° rotation.
                 page.set("Annots", vec![Object::Dictionary(dictionary! { "Subtype" => "Stamp" })]);
@@ -246,7 +246,7 @@ mod tests {
             body.push_str(&format!("![{n}]({name})\n\n"));
             sheets.push(Sheet { src: name, x: 0.0, y: n as f32 * 110.0, width: 100.0, height: 100.0 });
         }
-        doc.objects.insert(parent, Object::Dictionary(dictionary! { "Type" => "Pages", "Kids" => kids, "Count" => COUNT as i64 }));
+        doc.objects.insert(parent, Object::Dictionary(dictionary! { "Type" => "Pages", "Kids" => kids, "Count" => count as i64 }));
         let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => parent });
         doc.trailer.set("Root", catalog);
         doc.save(&src).unwrap();
@@ -268,16 +268,16 @@ mod tests {
         ]
         .into();
         let Output::Json(pages) = session.run("page.pdf_text", &args).unwrap() else { panic!("reader") };
-        for index in [0, COUNT - 1] {
+        for index in [0, count - 1] {
             args.insert("key".into(), pages[index]["key"].as_str().unwrap().to_owned());
             session.run("page.pdf_highlight", &args).unwrap();
         }
         let Output::Path(path) = session.run("page.annotated_pdf", &args).unwrap() else { panic!("export") };
         let exported = Document::load(path).unwrap();
-        assert_eq!(exported.get_pages().len(), COUNT);
+        assert_eq!(exported.get_pages().len(), count);
         for (page, id) in exported.get_pages() {
             let annotations = exported.get_page_annotations(id).unwrap();
-            if !matches!(page, 1 | 128) {
+            if page != 1 && page as usize != count {
                 assert!(annotations.is_empty());
                 continue;
             }

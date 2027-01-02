@@ -797,6 +797,7 @@
 @id	ui.more_commands_to_the_right	More commands to the right
 @id	ui.notebook_tools	Инструменты блокнота
 @id	ui.all_commands	Все команды
+@id	ui.command_groups	Группы команд
 @id	ui.close_commands	Закрыть команды
 @id	ui.folio_reference	Материал
 @id	ui.folio_previous_page	Предыдущая страница
@@ -906,6 +907,7 @@
 @id	ui.trash.hint	В корзине библиотеки можно восстановить этот блокнот вместе с резервными копиями и удалёнными страницами.
 @id	ui.trash.external	Этот блокнот находится вне библиотеки. Его можно убрать из списка недавних, сохранив все файлы.
 @id	ui.trash.purge	Блокнот, его резервные копии и удалённые страницы будут безвозвратно удалены с этого устройства. При синхронизации копия из облака может появиться снова.
+@id	ui.trash.drive_purge	Локальная копия будет удалена навсегда. Копия на Google Диске сохранится. После изменений на другом устройстве она может появиться снова.
 @id	ui.trash.collision	Эту папку уже использует другой блокнот. Сначала переместите его, затем восстановите этот блокнот.
 @id	ui.scratchpad_resume	Продолжить черновик
 @id	ui.scratchpad_recovered	Черновик восстановлен
@@ -917,3 +919,48 @@
 @id	ui.pdf_ink_hint	В PDF войдут штрихи и текст внутри рамки, а также выделения из режима чтения. Отрывки, для которых не удалось определить положение, станут комментариями в PDF. Оригинал останется без изменений.
 @id	ui.pdf_highlight_help	Выделите текст, чтобы скопировать его или отметить цветом. Пометки сохраняются на этом устройстве и включаются в экспортируемый PDF с аннотациями.
 @id	ui.recovery.backup_hint	Резервные копии содержат страницы, штрихи и вложения. Они хранятся в самом блокноте, даже в корзине. При восстановлении создаётся отдельная копия.
+@id	ui.ink_fit	Выровнять фигуру
+@id	ui.ink_fit_help	Выберите один штрих или 3–6 соединённых сторон, нарисованных одним пером.
+@id	ui.pentagon	Пятиугольник
+@id	ui.hexagon	Шестиугольник
+@id	ui.high_contrast	Высокий контраст
+@id	ui.flip_horizontal	Отразить по горизонтали
+@id	ui.flip_vertical	Отразить по вертикали
+@id	ui.annotate_pdf	Вставить распечатку PDF
+@id	ui.backlinks	Обратные ссылки
+@id	ui.canvas_bookmarks	Закладки на холсте
+@id	ui.canvas_last_stroke	К последнему штриху
+@id	ui.citation_open	Цитаты
+@id	ui.export_pdf	Экспортировать PDF с пометками
+@id	ui.file_insert	Прикрепить файл
+@id	ui.folio.search_commands	Поиск команд
+@id	ui.folio.settings	Настройки холста
+@id	ui.insert_equation_reference	Вставить ссылку на уравнение
+@id	ui.insert_table	Вставить таблицу
+@id	ui.kdrive_sync_open_btn	Облачная синхронизация…
+@id	ui.minimize_drawing_tools	Свернуть инструменты рисования
+@id	ui.page_links	Страницы и ссылки
+@id	ui.page_templates_title	Шаблоны страниц
+@id	ui.panning_hand_2	Рука для\nперемещения
+@id	ui.paper.study_mode	Режим учёбы
+@id	ui.pdf_beside	Новые заметки рядом с распечаткой
+@id	ui.pdf_section	PDF и файлы
+@id	ui.pdf_study	Изучить распечатку
+@id	ui.picture_insert	Вставить изображение
+@id	ui.reference_close_symbol	×
+@id	ui.reference_pin	Закрепить выделение или область просмотра
+@id	ui.reference_title	Плавающее окно с образцом
+@id	ui.research.annotations	Пометки в PDF
+@id	ui.research.math_symbols	Палитра математических символов
+@id	ui.research_open	Исследование
+@id	ui.rotate_left_90	Повернуть влево на 90°
+@id	ui.rotate_right_90	Повернуть вправо на 90°
+@id	ui.scratchpad	Черновик
+@id	ui.show_minimap	Показать мини-карту холста
+@id	ui.split_close	Закрыть разделённый вид
+@id	ui.split_open	Разделить область просмотра
+@id	ui.sync_short	Синхронизировать
+@id	ui.toggle_minimap	Мини-карта холста
+@id	ui.underline	Подчеркнуть
+@id	ui.workspace_view	Письмо и навигация
+@id	ui.writing_focus	Письмо на весь экран

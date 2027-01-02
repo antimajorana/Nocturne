@@ -4,16 +4,8 @@ title: شکلیں
 
 # شکلیں
 
-Choose a shape in the **Draw** tab, then drag on the page. Each shape is an editable ink stroke. Select it to move or resize it, or use **Undo stroke** to remove it.
+قلم دان سے **شکلیں** منتخب کریں اور صفحے پر قلم کھینچیں۔ کسی شکل کو گھمانے کے لیے اسے منتخب کریں اور گول تیر کھینچیں۔
 
-The ten shapes are arranged in the same two-column order as the **Shapes** group.
+لکیر اور تیر · مستطیل اور گول کونوں والا مستطیل · مربع اور بیضوی شکل · دائرہ اور معین · مثلث اور ستارہ · پنج ضلعی اور شش ضلعی
 
-| Left | Right |
-|---|---|
-| Line | Arrow |
-| Rectangle | Rounded |
-| Square | Ellipse |
-| Circle | Diamond |
-| Triangle | Star |
-
-Next: [Handwriting and drawing](../handwriting-and-drawing/).
+[اگلا · ہاتھ سے لکھائی اور ڈرائنگ](../handwriting-and-drawing/)

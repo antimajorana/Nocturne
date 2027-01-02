@@ -18,6 +18,8 @@ pub(super) struct Reader {
     rows: Vec<Row>,
     tab: Tab,
     query: String,
+    results: Option<Results>,
+    offset: usize,
     current: Option<usize>,
     selection: Option<[usize; 2]>,
     copied: bool,
@@ -27,10 +29,87 @@ pub(super) struct Reader {
     reveal_range: Option<[usize; 2]>,
 }
 
+const BATCH: usize = 16;
+
+struct Results {
+    tab: Tab,
+    needle: String,
+    matches: Vec<(usize, String)>,
+}
+
 impl Reader {
     pub(super) fn search(&self) -> &str {
         &self.query
     }
+
+    // Rows only change on open or after editing a highlight. Keep matching and
+    // summary generation off the pan path even when every sheet matches.
+    fn refresh_results(&mut self) {
+        let needle = self.query.trim().to_lowercase();
+        if self.results.as_ref().is_some_and(|last| last.tab == self.tab && last.needle == needle) {
+            return;
+        }
+        let number = (self.tab == Tab::Pages).then(|| sheet_number(&needle)).flatten();
+        let matches = self
+            .rows
+            .iter()
+            .enumerate()
+            .filter_map(|(i, row)| {
+                if let Some(number) = number {
+                    if i + 1 != number {
+                        return None;
+                    }
+                    return Some((i, row.description(self.tab, "").unwrap_or_default()));
+                }
+                row.description(self.tab, &needle).map(|detail| (i, detail))
+            })
+            .collect();
+        self.offset = 0;
+        self.results = Some(Results { tab: self.tab, needle, matches });
+    }
+}
+
+fn sheet_number(query: &str) -> Option<usize> {
+    query.strip_prefix('#')?.parse().ok()
+}
+
+// TextEdit and stored highlights use character offsets. Byte positions in
+// lowercased text cannot be used directly, e.g. after İ or an accented letter.
+fn first_match(text: &str, needle: &str) -> Option<[usize; 2]> {
+    if needle.is_empty() {
+        return None;
+    }
+    let start = text.to_lowercase().find(needle)?;
+    let end = start + needle.len();
+    let mut offset = 0;
+    let mut first = None;
+    for (i, c) in text.chars().enumerate() {
+        offset += c.to_lowercase().map(char::len_utf8).sum::<usize>();
+        if offset > start {
+            first.get_or_insert(i);
+        }
+        if offset >= end {
+            return Some([first?, i + 1]);
+        }
+    }
+    None
+}
+
+fn result_controls(ui: &mut Ui, offset: &mut usize, count: usize, t: &crate::theme::Tokens) -> bool {
+    if count <= BATCH {
+        return false;
+    }
+    let before = *offset;
+    ui.horizontal_wrapped(|ui| {
+        if touch_button(ui, tl_id!("ui.previous"), ButtonKind::Secondary, before > 0, t).clicked() {
+            *offset = before.saturating_sub(BATCH);
+        }
+        ui.label(format!("{}–{} / {count}", before + 1, (before + BATCH).min(count)));
+        if touch_button(ui, tl_id!("ui.next"), ButtonKind::Secondary, before + BATCH < count, t).clicked() {
+            *offset = before + BATCH;
+        }
+    });
+    before != *offset
 }
 
 struct Row {
@@ -178,12 +257,24 @@ impl NocturneApp {
         self.dialog = Some(Dialog::NotebookTools(Panel::Study));
     }
 
+    pub(in crate::app) fn request_pdf_search(&mut self, query: &str) -> bool {
+        if !self.open_reader_for_command() {
+            return false;
+        }
+        self.workspace.reader.query = query.to_owned();
+        true
+    }
+
+    fn open_reader_for_command(&mut self) -> bool {
+        self.open_reader();
+        matches!(self.dialog, Some(Dialog::NotebookTools(Panel::Study)))
+    }
+
     pub(in crate::app) fn request_pdf_excerpt(&mut self, kind: &str) -> bool {
         if !matches!(kind, "text" | "figure") {
             return false;
         }
-        self.open_reader();
-        if !matches!(self.dialog, Some(Dialog::NotebookTools(Panel::Study))) {
+        if !self.open_reader_for_command() {
             return false;
         }
         self.workspace.reader.prefer_figure = kind == "figure";
@@ -341,18 +432,23 @@ impl NocturneApp {
                         ui.selectable_value(&mut reader.tab, tab, egui::RichText::new(label).size(15.0));
                     }
                 });
-                ui.add(
+                let field = ui.add(
                     egui::TextEdit::singleline(&mut reader.query)
                         .id(Id::unique("pdf-reader-search"))
-                        .hint_text(tl_id!("ui.search"))
+                        .hint_text(if reader.tab == Tab::Pages {
+                            format!("{}  ·  #42", tl_id!("ui.search"))
+                        } else {
+                            tl_id!("ui.search").to_owned()
+                        })
                         .desired_width(ui.available_width())
                         .char_limit(180),
                 );
-                let needle = reader.query.trim().to_lowercase();
-                let mut count = 0;
-                for (index, row) in reader.rows.iter().enumerate() {
-                    let Some(detail) = row.description(reader.tab, &needle) else { continue };
-                    count += 1;
+                reader.refresh_results();
+                let Some(results) = &reader.results else { return };
+                let count = results.matches.len();
+                result_controls(ui, &mut reader.offset, count, &t);
+                for &(index, ref detail) in results.matches.iter().skip(reader.offset).take(BATCH) {
+                    let row = &reader.rows[index];
                     ui.push_id(index, |ui| {
                         egui::Frame::NONE.fill(t.faint).corner_radius(14).inner_margin(10).show(ui, |ui| {
                             ui.set_width(ui.available_width());
@@ -377,6 +473,11 @@ impl NocturneApp {
                                     && touch_button(ui, tl_id!("ui.pdf_text_read"), ButtonKind::Secondary, true, &t).clicked()
                                 {
                                     reader.current = Some(index);
+                                    reader.reveal_range = if results.tab == Tab::Pages && sheet_number(&results.needle).is_none() {
+                                        row.page.as_ref().and_then(|p| first_match(&p.text, &results.needle))
+                                    } else {
+                                        None
+                                    };
                                     reader.selection = None;
                                     reader.copied = false;
                                 }
@@ -399,7 +500,11 @@ impl NocturneApp {
                         });
                     });
                 }
+                if result_controls(ui, &mut reader.offset, count, &t) {
+                    field.scroll_to_me(Some(egui::Align::Min));
+                }
                 if count == 0 {
+                    let needle = &results.needle;
                     ui.label(match reader.tab {
                         Tab::Outline if needle.is_empty() => tl_id!("ui.pdf_no_outline"),
                         Tab::Marks if needle.is_empty() => tl_id!("ui.pdf_no_marks"),
@@ -450,6 +555,7 @@ impl NocturneApp {
                         && let Some(page) = &mut self.workspace.reader.rows[index].page
                     {
                         page.highlights = spans;
+                        self.workspace.reader.results = None;
                     }
                 }
             }
@@ -495,9 +601,15 @@ impl Row {
             && let Some(page) = &self.page
         {
             parts.extend(page.headings.iter().cloned());
-            if tab == Tab::Pages && !needle.is_empty() && page.text.to_lowercase().contains(needle) {
-                let line = page.text.lines().find(|line| line.to_lowercase().contains(needle)).unwrap_or_default();
-                parts.push(line.to_owned());
+            if tab == Tab::Pages
+                && let Some([start, end]) = first_match(&page.text, needle)
+            {
+                let from = start.saturating_sub(28);
+                let mut snippet = passage(&page.text, [from, end + 70]);
+                if from > 0 {
+                    snippet.insert(0, '…');
+                }
+                parts.insert(0, snippet);
             }
         }
         if tab != Tab::Outline {
@@ -555,6 +667,41 @@ fn highlighted_text(text: &str, spans: &[[usize; 2]], foreground: egui::Color32,
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reader_search_handles_unicode_offsets_and_sheet_numbers() {
+        let src = "İstanbul — ΣΧΕΔΙΟ, Résumé · λ = 2π";
+        for (needle, found) in [("résumé", "Résumé"), ("λ", "λ"), ("i", "İ"), ("σχεδιο", "ΣΧΕΔΙΟ")] {
+            assert_eq!(passage(src, first_match(src, needle).expect("match")), found);
+        }
+        assert_eq!(first_match(src, ""), None);
+        assert_eq!(first_match(src, "absent"), None);
+        let mut reader = Reader::default();
+        for n in 1..=1000 {
+            reader.rows.push(Row {
+                sheet: Sheet { src: format!("lecture-{n}"), x: 0., y: 0., width: 100., height: 100. },
+                page: None,
+                ink: 0,
+                notes: vec![format!("Week {n}")],
+            });
+        }
+        reader.refresh_results();
+        assert_eq!(reader.results.as_ref().expect("pages").matches.len(), 1000);
+        reader.offset = BATCH;
+        reader.refresh_results();
+        assert_eq!(reader.offset, BATCH);
+        reader.query = "#1000".into();
+        reader.refresh_results();
+        assert_eq!(reader.offset, 0);
+        assert_eq!(reader.results.as_ref().expect("jump").matches, vec![(999, "Week 1000".to_owned())]);
+        reader.query = "#0".into();
+        reader.refresh_results();
+        assert!(reader.results.as_ref().expect("out of range").matches.is_empty());
+        reader.tab = Tab::Marks;
+        reader.query = "week 619".into();
+        reader.refresh_results();
+        assert_eq!(reader.results.as_ref().expect("note").matches, vec![(618, "Week 619".to_owned())]);
+    }
+
     #[test]
     fn text_selections_are_character_offsets_and_leave_the_source_intact() {
         let text = "Résumé · λ = 2π";

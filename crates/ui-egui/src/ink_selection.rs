@@ -31,13 +31,18 @@ fn turn_icon(p: &egui::Painter, rect: Rect, color: Color32) {
 // sampled so that turning a large selection never re-tessellates its full SVG.
 fn preview(ui: &mut Ui, pad: &Pad, degrees: i16, t: &Tokens) {
     let Some([x0, y0, x1, y1]) = pad.held_bounds() else { return };
-    let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), 106.), egui::Sense::hover());
+    let height = (ui.ctx().content_rect().height() - 196.).clamp(48., 106.);
+    let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), egui::Sense::hover());
     let p = ui.painter_at(area);
     p.rect(area, 10., t.editor, (1., t.border_subtle), egui::StrokeKind::Inside);
     let scale = (area.height() - 12.) / (x1 - x0).hypot(y1 - y0).max(1.);
     let pivot = pos2((x0 + x1) * 0.5, (y0 + y1) * 0.5);
     let rotation = egui::emath::Rot2::from_angle(f32::from(degrees).to_radians());
-    let transform = |d: &nocturne_ink::Dab| area.center() + rotation * ((pos2(d.x, d.y) - pivot) * scale);
+    sample_ink(&p, pad, pivot, area.center(), rotation, scale, t);
+}
+
+fn sample_ink(p: &egui::Painter, pad: &Pad, pivot: egui::Pos2, at: egui::Pos2, rotation: egui::emath::Rot2, scale: f32, t: &Tokens) {
+    let transform = |d: &nocturne_ink::Dab| at + rotation * ((pos2(d.x, d.y) - pivot) * scale);
     let budget = (4096 / pad.holding().max(1)).max(2);
     for stroke in pad.held_preview() {
         let Some(last) = stroke.dabs.last() else { continue };
@@ -69,21 +74,146 @@ fn selection_popup(resp: &Response, anchor: Rect, view: Rect, t: &Tokens) -> egu
     }
 }
 
-fn rotation_menu(ui: &mut Ui, pad: &Pad, anchor: Rect, view: Rect, t: &Tokens, acts: &mut Vec<Act>) {
-    let resp = button(ui, tl_id!("ui.rotate_selection"), |p, rect| turn_icon(p, rect, t.text));
+fn strip_edge(selection: Rect, view: Rect, below: bool) -> f32 {
+    if below { selection.bottom() + 10. } else { (selection.top() - 10.).max(view.top() + 52.) }
+}
+
+/// Reserve the full row including the angle button, so folding the handle
+/// into the strip never pushes a button underneath another floating control.
+fn strip_position(selection: Rect, view: Rect, occupied: &[Rect], writable: bool) -> (egui::Pos2, bool) {
+    let count = if writable { 6. } else { 1. };
+    let width = (count * TARGET + 8.).min(view.width());
+    let columns = ((width - 8.) / TARGET).floor().max(1.);
+    let height = (count / columns).ceil() * TARGET + 8.;
+    let first_below = selection.bottom() + 10. + height <= view.bottom();
+    for below in [first_below, !first_below] {
+        let edge = strip_edge(selection, view, below);
+        let top = if below { edge } else { edge - height };
+        let alongside = occupied.iter().flat_map(|r| [r.right() + 6., r.left() - width - 6.]);
+        for x in std::iter::once(selection.center().x - width * 0.5).chain(alongside) {
+            let left = x.clamp(view.left(), (view.right() - width).max(view.left()));
+            let target = Rect::from_min_size(pos2(left, top), vec2(width, height));
+            if view.expand(0.5).contains_rect(target) && !occupied.iter().any(|r| r.expand(3.).intersects(target)) {
+                return (pos2(target.center().x, edge), below);
+            }
+        }
+    }
+    // A very small viewport can leave no unobstructed row. Keep the menu
+    // within the canvas even if the user has to fold a dock to make space.
+    (pos2(selection.center().x.clamp(view.left(), view.right()), strip_edge(selection, view, first_below)), first_below)
+}
+
+/// Keep the control on the far side of the ink from the action strip. A
+/// clipped selection has a different visible midpoint from its page pivot,
+/// so in that case we keep the angle menu in the strip instead.
+fn handle_position(selection: Rect, view: Rect, strip_below: bool, occupied: &[Rect]) -> Option<(egui::Pos2, egui::Pos2)> {
+    if !view.shrink(1.).contains_rect(selection) || selection.width().min(selection.height()) < 6. {
+        return None;
+    }
+    let vertical = if strip_below { (selection.center_top(), vec2(0., -42.)) } else { (selection.center_bottom(), vec2(0., 42.)) };
+    // A tall selection may not leave enough space above or below the ink.
+    // Try the sides next, but never let the hit target cover the action strip.
+    let strip_edge = strip_edge(selection, view, strip_below);
+    let candidates = [vertical, (selection.right_center(), vec2(42., 0.)), (selection.left_center(), vec2(-42., 0.))];
+    candidates.into_iter().find_map(|(attachment, offset)| {
+        let center = attachment + offset;
+        let target = Rect::from_center_size(center, vec2(TARGET, TARGET));
+        let clear = if strip_below { target.bottom() < strip_edge } else { target.top() > strip_edge };
+        (clear && view.contains_rect(target) && !occupied.iter().any(|r| r.expand(3.).intersects(target))).then_some((attachment, center))
+    })
+}
+
+/// Measure from the actual press, not the centre of the icon. Recalculate
+/// from the original angle each frame to avoid accumulating rounding errors.
+fn angle_between(from: egui::Vec2, to: egui::Vec2) -> Option<i16> {
+    if !from.is_finite() || !to.is_finite() || from.length() < 1. || to.length() < 8. {
+        return None;
+    }
+    let angle = (from.x * to.y - from.y * to.x).atan2(from.dot(to)).to_degrees();
+    let snap = (angle / 15.).round() * 15.;
+    #[allow(clippy::cast_possible_truncation)]
+    Some(if (snap - angle).abs() <= 2. { snap } else { angle.round() } as i16)
+}
+
+/// A preview never changes the pad. Only a primary release commits a
+/// command, so Escape, a second finger and interrupted touches are harmless.
+fn drag_turn(resp: &Response, selection: Rect, view: Rect, pad: &Pad, t: &Tokens, acts: &mut Vec<Act>) {
+    let ctx = &resp.ctx;
+    let id = resp.id.with(("turn", &pad.file));
+    let state = ctx.data_mut(|d| d.remove_temp::<(egui::Vec2, i16)>(id));
+    let primary = egui::PointerButton::Primary;
+    let releasing = resp.drag_stopped_by(primary);
+    if !(resp.dragged_by(primary) || releasing)
+        || ctx.input(|i| {
+            !i.focused
+                || i.multi_touch().is_some()
+                || i.key_pressed(egui::Key::Escape)
+                || i.events.iter().any(|e| matches!(e, egui::Event::Touch { phase: egui::TouchPhase::Cancel, .. }))
+        })
+    {
+        return;
+    }
+    let pivot = selection.center();
+    let (from, previous) = if resp.drag_started_by(primary) {
+        (ctx.input(|i| i.pointer.press_origin()).unwrap_or(resp.rect.center()) - pivot, 0)
+    } else if let Some(state) = state {
+        state
+    } else {
+        return;
+    };
+    let at = ctx.pointer_interact_pos();
+    let degrees = at.and_then(|p| angle_between(from, p - pivot)).unwrap_or(previous);
+    if releasing {
+        if degrees != 0 {
+            acts.push(Act::InkRotateSelection(degrees));
+        }
+        ctx.request_repaint();
+        return;
+    }
+    ctx.data_mut(|d| d.insert_temp(id, (from, degrees)));
+    let painter = ctx.layer_painter(resp.layer_id).with_clip_rect(view);
+    let rotation = egui::emath::Rot2::from_angle(f32::from(degrees).to_radians());
+    let corners = [selection.left_top(), selection.right_top(), selection.right_bottom(), selection.left_bottom()];
+    let outline = corners.into_iter().map(|p| pivot + rotation * (p - pivot)).collect();
+    painter.add(egui::Shape::closed_line(outline, Stroke::new(1.5, t.accent)));
+    if let Some([x0, y0, x1, y1]) = pad.held_bounds() {
+        let center = pos2((x0 + x1) * 0.5, (y0 + y1) * 0.5);
+        // The visible selection has a three-point margin on each side.
+        let scale = (selection.width().max(selection.height()) - 6.) / (x1 - x0).max(y1 - y0).max(0.001);
+        sample_ink(&painter, pad, center, pivot, rotation, scale, t);
+    }
+    painter.circle_filled(pivot, 3., t.accent);
+    let badge = Rect::from_center_size(pivot - vec2(0., 22.), vec2(54., 26.));
+    painter.rect(badge, 12., t.surface_elevated, (1., t.border), egui::StrokeKind::Inside);
+    painter.text(badge.center(), Align2::CENTER_CENTER, format!("{degrees}°"), egui::FontId::proportional(14.), t.text);
+    ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+}
+
+fn flip_icon(p: &egui::Painter, rect: Rect, horizontal: bool, color: Color32) {
+    let point = |x, y| rect.center() + if horizontal { vec2(x, y) } else { vec2(y, x) };
+    p.line_segment([point(0., -10.), point(0., 10.)], Stroke::new(1., color));
+    for side in [-1., 1.] {
+        let triangle = vec![point(side * 3., -7.), point(side * 3., 7.), point(side * 10., 7.)];
+        p.add(egui::Shape::closed_line(triangle, Stroke::new(1.6, color)));
+    }
+}
+
+fn rotation_menu(resp: &Response, pad: &Pad, anchor: Rect, view: Rect, t: &Tokens, acts: &mut Vec<Act>) {
     let id = resp.id.with("degrees");
     if resp.clicked() {
-        ui.data_mut(|d| d.remove::<i16>(id));
+        resp.ctx.data_mut(|d| d.remove::<i16>(id));
     }
-    selection_popup(&resp, anchor, view, t).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+    selection_popup(resp, anchor, view, t).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
         crate::ribbon::mark_popup_open(ui.ctx());
         let mut degrees = ui.data(|d| d.get_temp::<i16>(id).unwrap_or_default());
-        let width = (ui.ctx().content_rect().width() - 40.).clamp(150., 254.);
+        let screen = ui.ctx().content_rect().size();
+        let width = (screen.x - 40.).clamp(150., 254.);
         ui.set_width(width);
         ui.spacing_mut().interact_size.y = TARGET;
-        ui.vertical(|ui| {
-            ui.horizontal(|ui| {
-                let w = (width - ui.spacing().item_spacing.x * 2.) / 3.;
+        egui::ScrollArea::vertical().max_height((screen.y - 36.).max(TARGET)).show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.;
+                let w = ((width - 16.) / 5.).max(TARGET);
                 let half_turn = format!("{} 180°", tl_id!("ui.rotate_apply"));
                 for (n, title, label) in
                     [(-90, "−90°", tl_id!("ui.rotate_left_90")), (90, "+90°", tl_id!("ui.rotate_right_90")), (180, "180°", half_turn.as_str())]
@@ -95,7 +225,22 @@ fn rotation_menu(ui: &mut Ui, pad: &Pad, anchor: Rect, view: Rect, t: &Tokens, a
                         ui.close();
                     }
                 }
+                for (horizontal, label) in [(true, tl_id!("ui.flip_horizontal")), (false, tl_id!("ui.flip_vertical"))] {
+                    let r = ui.add_sized(vec2(w, TARGET), egui::Button::new("").corner_radius(12));
+                    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+                    flip_icon(ui.painter(), r.rect, horizontal, t.text);
+                    if r.on_hover_text(label).clicked() {
+                        acts.push(Act::InkFlipSelection(horizontal));
+                        ui.close();
+                    }
+                }
             });
+            if matches!(pad.holding(), 1 | 3..=6)
+                && ui.add_sized(vec2(width, TARGET), egui::Button::new(tl_id!("ui.ink_fit")).corner_radius(12)).clicked()
+            {
+                acts.push(Act::InkFitSelection);
+                ui.close();
+            }
             preview(ui, pad, degrees, t);
             ui.spacing_mut().slider_width = (width - 72.).max(60.);
             let angle = ui.add(egui::Slider::new(&mut degrees, -180..=180).suffix("°").handle_shape(egui::style::HandleShape::Circle));
@@ -155,15 +300,23 @@ fn colour_menu(ui: &mut Ui, anchor: Rect, view: Rect, t: &Tokens, acts: &mut Vec
     });
 }
 
-pub(crate) fn selection_actions(ctx: &Context, selection: Rect, view: Rect, pad: &Pad, writable: bool, t: &Tokens, acts: &mut Vec<Act>) -> Rect {
-    let below = selection.bottom() + 62. <= view.bottom();
-    let x = selection.center().x.clamp(view.left(), view.right());
-    let y = if below { selection.bottom() + 10. } else { (selection.top() - 10.).max(view.top() + 52.) };
-    egui::Area::new(Id::unique("ink-selection-actions"))
+pub(crate) fn selection_actions(
+    ctx: &Context,
+    selection: Rect,
+    view: Rect,
+    occupied: &[Rect],
+    pad: &Pad,
+    writable: bool,
+    t: &Tokens,
+    acts: &mut Vec<Act>,
+) -> Rect {
+    let (position, below) = strip_position(selection, view, occupied, writable);
+    let handle = if writable { handle_position(selection, view, below, occupied) } else { None };
+    let strip = egui::Area::new(Id::unique("ink-selection-actions"))
         .order(Order::Foreground)
         .movable(false)
         .pivot(if below { Align2::CENTER_TOP } else { Align2::CENTER_BOTTOM })
-        .fixed_pos(pos2(x, y))
+        .fixed_pos(position)
         .constrain_to(view)
         .show(ctx, |ui| {
             egui::Frame::NONE
@@ -198,9 +351,13 @@ pub(crate) fn selection_actions(ctx: &Context, selection: Rect, view: Rect, pad:
                         {
                             acts.push(Act::InkDuplicateSelection);
                         }
-                        let toolbar = Rect::from_min_size(ui.min_rect().min, vec2(6. * TARGET, TARGET));
+                        let slots = if handle.is_some() { 5. } else { 6. };
+                        let toolbar = Rect::from_min_size(ui.min_rect().min, vec2(slots * TARGET, TARGET));
                         let anchor = selection.union(toolbar.expand(4.));
-                        rotation_menu(ui, pad, anchor, view, t, acts);
+                        if handle.is_none() {
+                            let resp = button(ui, tl_id!("ui.rotate_selection"), |p, rect| turn_icon(p, rect, t.text));
+                            rotation_menu(&resp, pad, anchor, view, t, acts);
+                        }
                         colour_menu(ui, anchor, view, t, acts);
                         if button(ui, tl_id!("ui.delete"), |p, rect| icons::paint(p, rect, Icon::RecycleBin, t.text)).clicked() {
                             acts.push(Act::InkDeleteSelection);
@@ -209,5 +366,74 @@ pub(crate) fn selection_actions(ctx: &Context, selection: Rect, view: Rect, pad:
                 });
         })
         .response
-        .rect
+        .rect;
+    let Some((attachment, center)) = handle else { return strip };
+    let response = egui::Area::new(Id::unique("ink-rotation-handle"))
+        .order(Order::Foreground)
+        .movable(false)
+        .pivot(Align2::CENTER_CENTER)
+        .fixed_pos(center)
+        .default_size(vec2(TARGET, TARGET))
+        .constrain_to(view)
+        .show(ctx, |ui| {
+            let resp = ui.add_sized(vec2(TARGET, TARGET), egui::Button::new("").frame(false).corner_radius(22).sense(egui::Sense::click_and_drag()));
+            let label = tl_id!("ui.rotate_selection");
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+            let p = ctx.layer_painter(resp.layer_id).with_clip_rect(view);
+            let center = resp.rect.center();
+            p.line_segment([attachment, center], Stroke::new(1.5, t.accent));
+            p.circle(center, 16., t.surface_elevated, Stroke::new(1.5, t.accent));
+            turn_icon(&p, Rect::from_center_size(center, vec2(21., 21.)), t.accent);
+            let resp = resp.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text(label);
+            drag_turn(&resp, selection, view, pad, t, acts);
+            rotation_menu(&resp, pad, selection.union(strip).union(resp.rect), view, t, acts);
+        })
+        .response;
+    strip.union(response.rect)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drag_turn_snaps_in_both_directions_and_ignores_the_pivot() {
+        let from = vec2(0., -100.);
+        assert_eq!(angle_between(from, vec2(100., -2.)), Some(90));
+        assert_eq!(angle_between(from, vec2(-100., 2.)), Some(-90));
+        assert_eq!(angle_between(from, vec2(75., -100.)), Some(37));
+        assert_eq!(angle_between(from, vec2(1., -1.)), None);
+        assert_eq!(angle_between(from, vec2(f32::NAN, 1.)), None);
+    }
+
+    #[test]
+    fn drag_turn_avoids_the_map_side_case_and_bottom_tray() {
+        let view = Rect::from_min_size(egui::Pos2::ZERO, vec2(640., 420.));
+        let ink = Rect::from_center_size(pos2(500., 200.), vec2(72., 108.));
+        let map = Rect::from_min_max(pos2(450., 0.), pos2(640., 132.));
+        let case = Rect::from_min_max(pos2(560., 140.), pos2(640., 380.));
+        let occupied = [map, case];
+        let (position, below) = strip_position(ink, view, &occupied, true);
+        assert!(below && position.x + 136. < case.left());
+        let (_, handle) = handle_position(ink, view, below, &occupied).expect("free space on the left");
+        assert!(handle.x < ink.left());
+        let tray = Rect::from_min_max(pos2(0., 260.), view.max);
+        let (position, below) = strip_position(ink, view, &[tray], true);
+        assert!(!below && position.y < ink.top());
+        assert!(handle_position(ink, view, below, &[tray]).is_some_and(|(_, p)| p.y + TARGET / 2. < tray.top()));
+    }
+
+    #[test]
+    fn drag_turn_uses_the_side_opposite_the_toolbar_and_falls_back_when_clipped() {
+        let view = Rect::from_min_size(egui::Pos2::ZERO, vec2(320., 460.));
+        let ink = Rect::from_center_size(view.center(), vec2(180., 96.));
+        assert!(handle_position(ink, view, true, &[]).is_some_and(|(_, p)| p.y + TARGET / 2. < ink.top()));
+        assert!(handle_position(ink, view, false, &[]).is_some_and(|(_, p)| p.y - TARGET / 2. > ink.bottom()));
+        let near_top = ink.translate(vec2(0., -140.));
+        assert!(handle_position(near_top, view, true, &[]).is_some_and(|(_, p)| p.x - TARGET / 2. > near_top.right()));
+        let near_bottom = ink.translate(vec2(48., 140.));
+        assert!(handle_position(near_bottom, view, false, &[]).is_some_and(|(_, p)| p.x + TARGET / 2. < near_bottom.left()));
+        assert!(handle_position(near_top.expand2(vec2(30., 0.)), view, true, &[]).is_none());
+        assert!(handle_position(ink.translate(vec2(-200., 0.)), view, false, &[]).is_none());
+    }
 }

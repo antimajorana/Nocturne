@@ -24,6 +24,7 @@ pub use kdrive::{KDriveClient, RemoteEntry};
 pub use manifest::{is_excluded_rel_path, sha256_bytes, sha256_file};
 pub(crate) use provider::open_drive_document;
 pub use provider::{SyncProvider, drive_available, drive_library_key, forget_drive_grant, register_drive_opener};
+pub(crate) use reconcile::drive::purge_local_copy;
 pub use reconcile::drive::{DriveDocument, DriveFile, VerifiedDrive, create_drive_document, inspect_drive_document};
 pub use reconcile::{StagedSync, apply_staged_sync, apply_staged_sync_observing_moves, run_sync_blocking, stage_sync};
 pub use transport::{

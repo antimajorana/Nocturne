@@ -797,6 +797,7 @@
 @id	ui.more_commands_to_the_right	More commands to the right
 @id	ui.notebook_tools	ノートブックのツール
 @id	ui.all_commands	すべてのコマンド
+@id	ui.command_groups	コマンド グループ
 @id	ui.close_commands	コマンドを閉じる
 @id	ui.folio_reference	参照
 @id	ui.folio_previous_page	前のページ
@@ -906,6 +907,7 @@
 @id	ui.trash.hint	ライブラリのゴミ箱から、バックアップや削除済みのページも含めてこのノートブックを復元できます。
 @id	ui.trash.external	このノートブックはライブラリの外にあります。ファイルを残したまま、最近開いた項目から削除できます。
 @id	ui.trash.purge	このデバイスからノートブックとそのバックアップ、削除済みのページを完全に削除します。同期すると、クラウド上のコピーが再び表示されることがあります。
+@id	ui.trash.drive_purge	このデバイスのコピーは完全に削除されます。Google ドライブのコピーは残ります。他のデバイスで変更すると再び表示されることがあります。
 @id	ui.trash.collision	別のノートブックがこのフォルダを使用しています。先にそのノートブックを移動してから、このノートブックを復元してください。
 @id	ui.scratchpad_resume	メモパッドを再開
 @id	ui.scratchpad_recovered	メモパッドを復元しました
@@ -917,3 +919,48 @@
 @id	ui.pdf_ink_hint	枠内の手書きと入力したメモに加え、リーダーのハイライトも書き出します。位置を特定できない箇所は PDF のコメントになります。原本は変更されません。
 @id	ui.pdf_highlight_help	テキストを選択してコピーまたはハイライトできます。ハイライトはこのデバイスに保存され、注釈付き PDF にも書き出されます。
 @id	ui.recovery.backup_hint	バックアップにはページ、手書き、添付ファイルが含まれます。ゴミ箱に移動してもノートブック内に残ります。復元すると別のコピーが作成されます。
+@id	ui.ink_fit	図形に整える
+@id	ui.ink_fit_help	1 本の線、または同じペンで描いたつながった 3～6 辺を選択してください。
+@id	ui.pentagon	五角形
+@id	ui.hexagon	六角形
+@id	ui.high_contrast	ハイコントラスト
+@id	ui.flip_horizontal	左右反転
+@id	ui.flip_vertical	上下反転
+@id	ui.annotate_pdf	PDF の印刷イメージを挿入
+@id	ui.backlinks	バックリンク
+@id	ui.canvas_bookmarks	キャンバスのブックマーク
+@id	ui.canvas_last_stroke	最後のストロークに戻る
+@id	ui.citation_open	引用
+@id	ui.export_pdf	注釈付き PDF をエクスポート
+@id	ui.file_insert	ファイルを添付
+@id	ui.folio.search_commands	コマンドを検索
+@id	ui.folio.settings	キャンバスの環境設定
+@id	ui.insert_equation_reference	数式への参照を挿入
+@id	ui.insert_table	表を挿入
+@id	ui.kdrive_sync_open_btn	クラウド同期…
+@id	ui.minimize_drawing_tools	描画ツールを最小化
+@id	ui.page_links	ページとリンク
+@id	ui.page_templates_title	ページ テンプレート
+@id	ui.panning_hand_2	手のひら\nツール
+@id	ui.paper.study_mode	学習モード
+@id	ui.pdf_beside	印刷イメージの横にノートを作成
+@id	ui.pdf_section	PDF とファイル
+@id	ui.pdf_study	印刷イメージを読んで学習
+@id	ui.picture_insert	画像を挿入
+@id	ui.reference_close_symbol	×
+@id	ui.reference_pin	選択範囲または表示範囲を固定
+@id	ui.reference_title	フローティング参照ウィンドウ
+@id	ui.research.annotations	PDF の注釈
+@id	ui.research.math_symbols	数学記号パレット
+@id	ui.research_open	リサーチ
+@id	ui.rotate_left_90	左に 90° 回転
+@id	ui.rotate_right_90	右に 90° 回転
+@id	ui.scratchpad	下書き用メモ
+@id	ui.show_minimap	キャンバスのミニマップを表示
+@id	ui.split_close	分割表示を閉じる
+@id	ui.split_open	ページを分割表示
+@id	ui.sync_short	同期
+@id	ui.toggle_minimap	キャンバスのミニマップ
+@id	ui.underline	下線
+@id	ui.workspace_view	手書きとナビゲーション
+@id	ui.writing_focus	全画面で書く

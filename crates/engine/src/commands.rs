@@ -215,7 +215,7 @@ fn trash_restore(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
 }
 
 fn trash_purge(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
-    notebook_trash::purge(s.root(), req(p, "id")?)?;
+    crate::sync::purge_local_copy(s.root(), &s.settings, None, req(p, "id")?)?;
     Ok(Output::None)
 }
 
@@ -232,7 +232,7 @@ fn recycle_restore(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
 
 fn recycle_purge(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
     let notebook = s.resolve(req(p, "notebook")?)?;
-    recycle::purge(&notebook, req(p, "id")?)?;
+    crate::sync::purge_local_copy(s.root(), &s.settings, Some(&notebook), req(p, "id")?)?;
     Ok(Output::None)
 }
 
@@ -464,6 +464,19 @@ fn ui_rotate_ink(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
     Ok(Output::Json(serde_json::json!({"action": "rotate_ink", "degrees": degrees})))
 }
 
+fn ui_fit_ink(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    recovery_params(p, &[])?;
+    Ok(Output::Json(serde_json::json!({"action": "fit_ink"})))
+}
+
+fn ui_flip_ink(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    let axis = req(p, "axis")?.trim();
+    if p.len() != 1 || !matches!(axis, "horizontal" | "vertical") {
+        return Err(EngineError::BadParam("flip ink requires only axis, horizontal or vertical".into()));
+    }
+    Ok(Output::Json(serde_json::json!({"action": "flip_ink", "axis": axis})))
+}
+
 fn ui_undo_page_operation(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
     open_window_panel(p, "undo_page_operation")
 }
@@ -494,6 +507,15 @@ fn ui_study(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
 
 fn ui_cover(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
     open_window_panel(p, "cover")
+}
+
+fn ui_pdf_search(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    recovery_params(p, &["query"])?;
+    let query = req(p, "query")?;
+    if query.trim().is_empty() || query.chars().count() > 180 || query.chars().any(char::is_control) {
+        return Err(EngineError::BadParam("query must contain 1–180 characters on one line".into()));
+    }
+    Ok(Output::Json(serde_json::json!({"action":"open","panel":"pdf_search","query":query})))
 }
 
 fn ui_pdf_excerpt(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
@@ -1553,6 +1575,20 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
         run: ui_rotate_ink,
     },
     CommandSpec {
+        id: "ui.flip_ink",
+        label: "Flip the current ink selection in the active window",
+        params: "axis (required): horizontal or vertical",
+        changes_tree: false,
+        run: ui_flip_ink,
+    },
+    CommandSpec {
+        id: "ui.fit_ink",
+        label: "Snap a selected stroke or separately drawn polygon sides to one editable shape",
+        params: "",
+        changes_tree: false,
+        run: ui_fit_ink,
+    },
+    CommandSpec {
         id: "ui.undo_page_operation",
         label: "Undo the most recent page move, rename or deletion",
         params: "",
@@ -1593,6 +1629,13 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
         params: "",
         changes_tree: false,
         run: ui_cover,
+    },
+    CommandSpec {
+        id: "ui.pdf_search",
+        label: "Find text or a sheet in the current printout",
+        params: "query (required): text or # followed by a sheet number, up to 180 characters",
+        changes_tree: false,
+        run: ui_pdf_search,
     },
     CommandSpec {
         id: "ui.pdf_excerpt",
@@ -1830,6 +1873,28 @@ mod tests {
         }
         assert!(s.run("ui.rotate_ink", &p(&[])).is_err());
         assert!(s.run("ui.rotate_ink", &p(&[("degrees", "45"), ("path", "unrelated")])).is_err());
+    }
+
+    #[test]
+    fn fit_ink_uses_the_active_selection_only() {
+        let t = TempDir::new("fit-ink");
+        let mut s = session(&t);
+        let Output::Json(out) = s.run("ui.fit_ink", &p(&[])).expect("shape") else { panic!("expected fit instruction") };
+        assert_eq!(out, serde_json::json!({"action":"fit_ink"}));
+        assert!(s.run("ui.fit_ink", &p(&[("path", "other")])).is_err());
+    }
+
+    #[test]
+    fn flip_ink_accepts_only_one_explicit_axis() {
+        let t = TempDir::new("flip-ink");
+        let mut s = session(&t);
+        for axis in ["horizontal", "vertical"] {
+            let Output::Json(out) = s.run("ui.flip_ink", &p(&[("axis", axis)])).expect("axis") else { panic!("expected flip instruction") };
+            assert_eq!(out, serde_json::json!({"action":"flip_ink", "axis":axis}));
+        }
+        for args in [p(&[]), p(&[("axis", "diagonal")]), p(&[("axis", "vertical"), ("path", "other")])] {
+            assert!(s.run("ui.flip_ink", &args).is_err());
+        }
     }
 
     mod recovery_commands {
@@ -2093,6 +2158,11 @@ mod tests {
             assert!(s.run("ui.folio", &p(&[("layouts", "[{}]")])).is_err());
             assert_eq!(json_run(&mut s, "ui.folio", &[]), with_layouts);
             assert_eq!(json_run(&mut s, "ui.folio", &[("reset", "true")]), default);
+            assert_eq!(json_run(&mut s, "ui.pdf_search", &[("query", "#42")])["query"], "#42");
+            for bad in [" ", "a\nb", &"λ".repeat(181)] {
+                assert!(s.run("ui.pdf_search", &p(&[("query", bad)])).is_err());
+            }
+            assert!(s.run("ui.pdf_search", &p(&[("query", "word"), ("path", "other")])).is_err());
             assert_eq!(json_run(&mut s, "ui.pdf_excerpt", &[("kind", "figure")])["kind"], "figure");
             assert!(s.run("ui.pdf_excerpt", &p(&[("kind", "other")])).is_err());
         }

@@ -587,7 +587,7 @@ fn converted_math_block_round_trips_identically_in_cmgfm_and_html_and_passes_all
     }
 
     let all_themes = Theme::all();
-    assert_eq!(all_themes.len(), 26);
+    assert_eq!(all_themes.len(), 36);
     for theme in all_themes {
         let (t, label) = (theme.tokens(), theme.label());
         for (fg, bg, min) in

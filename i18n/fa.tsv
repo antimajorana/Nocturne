@@ -797,6 +797,7 @@
 @id	ui.more_commands_to_the_right	More commands to the right
 @id	ui.notebook_tools	ابزارهای دفترچه
 @id	ui.all_commands	همهٔ فرمان‌ها
+@id	ui.command_groups	گروه‌های فرمان
 @id	ui.close_commands	بستن فرمان‌ها
 @id	ui.folio_reference	مرجع
 @id	ui.folio_previous_page	صفحهٔ قبل
@@ -906,6 +907,7 @@
 @id	ui.trash.hint	می‌توانید این دفترچه را همراه با نسخه‌های پشتیبان و صفحه‌های حذف‌شده‌اش از سطل زبالهٔ کتابخانه بازیابی کنید.
 @id	ui.trash.external	این دفترچه خارج از کتابخانه است. می‌توانید آن را بدون حذف فایل‌هایش از فهرست موارد اخیر بردارید.
 @id	ui.trash.purge	این دفترچه، نسخه‌های پشتیبان و صفحه‌های حذف‌شدهٔ آن برای همیشه از این دستگاه حذف می‌شوند. هنگام همگام‌سازی ممکن است نسخه‌ای از فضای ابری برگردد.
+@id	ui.trash.drive_purge	نسخهٔ محلی برای همیشه حذف می‌شود. Google Drive نسخهٔ خود را نگه می‌دارد. تغییرات در دستگاهی دیگر ممکن است آن را بازگرداند.
 @id	ui.trash.collision	دفترچهٔ دیگری از این پوشه استفاده می‌کند. ابتدا آن را جابه‌جا و سپس این دفترچه را بازیابی کنید.
 @id	ui.scratchpad_resume	ادامهٔ کار روی چرک‌نویس
 @id	ui.scratchpad_recovered	چرک‌نویس بازیابی شد
@@ -917,3 +919,48 @@
 @id	ui.pdf_ink_hint	دست‌نوشته‌ها و یادداشت‌های تایپ‌شدهٔ داخل کادر، همراه با متن‌های برجسته‌شده در حالت مطالعه، در خروجی قرار می‌گیرند. بخش‌هایی که محل آن‌ها مشخص نیست به‌صورت نظر در PDF ذخیره می‌شوند. فایل اصلی تغییر نمی‌کند.
 @id	ui.pdf_highlight_help	برای کپی یا برجسته کردن متن، آن را انتخاب کنید. بخش‌های برجسته‌شده روی این دستگاه ذخیره می‌شوند و در خروجی PDF حاشیه‌نویسی‌شده هم می‌آیند.
 @id	ui.recovery.backup_hint	نسخه‌های پشتیبان شامل صفحه‌ها، دست‌نوشته‌ها و پیوست‌ها هستند و حتی در سطل زباله هم داخل این دفترچه می‌مانند. بازیابی یک نسخهٔ جداگانه ایجاد می‌کند.
+@id	ui.ink_fit	تنظیم شکل
+@id	ui.ink_fit_help	یک خط یا ۳ تا ۶ ضلع متصل را که با یک قلم رسم شده‌اند انتخاب کنید.
+@id	ui.pentagon	پنج‌ضلعی
+@id	ui.hexagon	شش‌ضلعی
+@id	ui.high_contrast	کنتراست بالا
+@id	ui.flip_horizontal	وارونگی افقی
+@id	ui.flip_vertical	وارونگی عمودی
+@id	ui.annotate_pdf	درج نسخهٔ چاپی PDF
+@id	ui.backlinks	پیوندهای ورودی
+@id	ui.canvas_bookmarks	نشانک‌های بوم
+@id	ui.canvas_last_stroke	بازگشت به آخرین حرکت قلم
+@id	ui.citation_open	استنادها
+@id	ui.export_pdf	صدور PDF همراه با حاشیه‌نویسی
+@id	ui.file_insert	پیوست فایل
+@id	ui.folio.search_commands	جستجوی فرمان‌ها
+@id	ui.folio.settings	تنظیمات بوم
+@id	ui.insert_equation_reference	درج ارجاع به معادله
+@id	ui.insert_table	درج جدول
+@id	ui.kdrive_sync_open_btn	همگام‌سازی ابری…
+@id	ui.minimize_drawing_tools	کوچک کردن ابزارهای رسم
+@id	ui.page_links	صفحه‌ها و پیوندها
+@id	ui.page_templates_title	الگوهای صفحه
+@id	ui.panning_hand_2	دست برای\nجابه‌جایی
+@id	ui.paper.study_mode	حالت مطالعه
+@id	ui.pdf_beside	یادداشت‌های جدید کنار نسخهٔ چاپی
+@id	ui.pdf_section	PDF و فایل‌ها
+@id	ui.pdf_study	مطالعهٔ نسخهٔ چاپی
+@id	ui.picture_insert	درج تصویر
+@id	ui.reference_close_symbol	×
+@id	ui.reference_pin	سنجاق کردن انتخاب یا نما
+@id	ui.reference_title	پنجرهٔ مرجع شناور
+@id	ui.research.annotations	حاشیه‌نویسی‌های PDF
+@id	ui.research.math_symbols	صفحهٔ نمادهای ریاضی
+@id	ui.research_open	پژوهش
+@id	ui.rotate_left_90	چرخش ۹۰ درجه به چپ
+@id	ui.rotate_right_90	چرخش ۹۰ درجه به راست
+@id	ui.scratchpad	چرک‌نویس
+@id	ui.show_minimap	نمایش نقشهٔ کوچک بوم
+@id	ui.split_close	بستن نمای دو بخشی
+@id	ui.split_open	تقسیم نمای صفحه
+@id	ui.sync_short	همگام‌سازی
+@id	ui.toggle_minimap	نقشهٔ کوچک بوم
+@id	ui.underline	زیرخط
+@id	ui.workspace_view	نوشتن و پیمایش
+@id	ui.writing_focus	نوشتن در حالت تمام‌صفحه

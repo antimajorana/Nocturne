@@ -6,7 +6,7 @@ title: Hazlo tuyo
 
 ## Temas
 
-Abre **… > Ajustes > Tema**. Elige una muestra entre 13 paletas, cada una con versión clara y oscura, para 26 combinaciones. Activa el seguimiento del ajuste claro u oscuro del sistema para cambiar de modo automáticamente.
+Abre **… > Ajustes > Tema**. Elige una muestra entre 18 paletas, cada una con versión clara y oscura, para 36 combinaciones. Activa el seguimiento del ajuste claro u oscuro del sistema para cambiar de modo automáticamente.
 
 Abre **… > Ajustes > Papel predeterminado**, elige **Color personalizado**, selecciona un color RGB y pulsa **Guardar**. El ajuste se aplica a las páginas nuevas y existentes en este dispositivo. Las páginas con un color propio lo conservan. Para restablecerlo, elige **Seguir el tema** y pulsa **Guardar**. Para cambiar el color de una sola página, abre **… > Color y plantilla de página** y elige una muestra, o elige **Color personalizado** y pulsa **Aplicar color**. Elige la muestra **Papel predeterminado** para volver a usar el ajuste del dispositivo en esa página. En el mismo panel puedes elegir una de las nueve disposiciones.
 

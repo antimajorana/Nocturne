@@ -302,7 +302,7 @@ mod tests {
     #[test]
     fn rgb_picker_and_custom_button_render_across_all_themes() {
         let themes = Theme::all();
-        assert_eq!(themes.len(), 26);
+        assert_eq!(themes.len(), 36);
         let sample = Rgb(0x42, 0x9b, 0xc3);
         for theme in themes {
             let ctx = egui::Context::default();

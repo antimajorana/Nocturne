@@ -12,8 +12,10 @@
 use crate::{Dab, MAX_DABS};
 
 mod held;
+mod selection;
 
 pub use held::recognize_held;
+pub use selection::fit_selection;
 
 /// The shapes offered, in the order the ribbon shows them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,10 +30,12 @@ pub enum Shape {
     Diamond,
     Triangle,
     Star,
+    Pentagon,
+    Hexagon,
 }
 
 impl Shape {
-    pub const ALL: [Shape; 10] = [
+    pub const ALL: [Shape; 12] = [
         Shape::Line,
         Shape::Arrow,
         Shape::Rectangle,
@@ -42,6 +46,8 @@ impl Shape {
         Shape::Diamond,
         Shape::Triangle,
         Shape::Star,
+        Shape::Pentagon,
+        Shape::Hexagon,
     ];
 
     /// The name it is stored and scripted by.
@@ -57,6 +63,8 @@ impl Shape {
             Shape::Diamond => "diamond",
             Shape::Triangle => "triangle",
             Shape::Star => "star",
+            Shape::Pentagon => "pentagon",
+            Shape::Hexagon => "hexagon",
         }
     }
 
@@ -73,6 +81,8 @@ impl Shape {
             Shape::Diamond => "Diamond",
             Shape::Triangle => "Triangle",
             Shape::Star => "Star",
+            Shape::Pentagon => "Pentagon",
+            Shape::Hexagon => "Hexagon",
         }
     }
 
@@ -82,7 +92,7 @@ impl Shape {
 
     /// True for the ones that are drawn inside a square, however the drag was shaped.
     fn even(self) -> bool {
-        matches!(self, Shape::Square | Shape::Circle | Shape::Star)
+        matches!(self, Shape::Square | Shape::Circle | Shape::Star | Shape::Pentagon | Shape::Hexagon)
     }
 
     /// True for a shape that comes back to where it started.
@@ -135,6 +145,17 @@ pub fn trace(shape: Shape, from: (f32, f32), to: (f32, f32), pressure: f32) -> V
         Shape::Diamond => vec![(cx, top), (right, cy), (cx, bottom), (left, cy), (cx, top)],
         Shape::Triangle => vec![(cx, top), (right, bottom), (left, bottom), (cx, top)],
         Shape::Star => star(cx, cy, rx, ry),
+        Shape::Pentagon | Shape::Hexagon => {
+            let count = if shape == Shape::Pentagon { 5 } else { 6 };
+            let mut corners: Vec<_> = (0..count)
+                .map(|i| {
+                    let a = std::f32::consts::TAU * i as f32 / count as f32;
+                    (cx + rx * a.sin(), cy - ry * a.cos())
+                })
+                .collect();
+            corners.push(corners[0]);
+            corners
+        }
     };
     along(&points, pressure)
 }
@@ -345,7 +366,7 @@ mod tests {
             assert_eq!(Shape::parse(shape.id()), Some(shape));
             assert_eq!(Shape::parse(&shape.id().to_uppercase()), Some(shape));
         }
-        assert_eq!(Shape::parse("hexagon"), None);
+        assert_eq!(Shape::parse("decagon"), None);
     }
 
     #[test]

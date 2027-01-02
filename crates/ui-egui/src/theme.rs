@@ -1,4 +1,4 @@
-//! Themes: light and dark, each with thirteen accents. The UI reads colours
+//! Themes: light and dark, each with eighteen accents. The UI reads colours
 //! from `Tokens` and never uses literal colours.
 //!
 //! Every text and accent colour is checked against its background (WCAG contrast) when
@@ -76,10 +76,15 @@ pub enum Accent {
     Graphite,
     Notion,
     Obsidian,
+    Glass,
+    Atelier,
+    Blueprint,
+    Academic,
+    HighContrast,
 }
 
 impl Accent {
-    pub const ALL: [Accent; 13] = [
+    pub const ALL: [Accent; 18] = [
         Accent::Default,
         Accent::Red,
         Accent::Green,
@@ -93,6 +98,11 @@ impl Accent {
         Accent::Graphite,
         Accent::Notion,
         Accent::Obsidian,
+        Accent::Glass,
+        Accent::Atelier,
+        Accent::Blueprint,
+        Accent::Academic,
+        Accent::HighContrast,
     ];
 
     pub fn id(self) -> &'static str {
@@ -110,6 +120,11 @@ impl Accent {
             Accent::Graphite => "graphite",
             Accent::Notion => "notion",
             Accent::Obsidian => "obsidian",
+            Accent::Glass => "glass",
+            Accent::Atelier => "atelier",
+            Accent::Blueprint => "blueprint",
+            Accent::Academic => "academic",
+            Accent::HighContrast => "high-contrast",
         }
     }
 
@@ -128,6 +143,11 @@ impl Accent {
             Accent::Graphite => "Graphite",
             Accent::Notion => "Notion",
             Accent::Obsidian => "Obsidian",
+            Accent::Glass => "Glass",
+            Accent::Atelier => "Atelier",
+            Accent::Blueprint => "Blueprint",
+            Accent::Academic => "Academic",
+            Accent::HighContrast => "High contrast",
         }
     }
 
@@ -149,6 +169,11 @@ impl Accent {
             Accent::Glacier => ((0x24, 0x61, 0xa0), (0x8c, 0xc3, 0xee)),
             Accent::Midnight => ((0x62, 0x4b, 0x99), (0xc1, 0xad, 0xf0)),
             Accent::Graphite => ((0x51, 0x59, 0x62), (0xc2, 0xc9, 0xd0)),
+            Accent::Glass => ((0x00, 0x65, 0x83), (0x81, 0xdf, 0xfa)),
+            Accent::Atelier => ((0x9c, 0x43, 0x1f), (0xff, 0xb5, 0x81)),
+            Accent::Blueprint => ((0x00, 0x54, 0x9c), (0x6a, 0xd6, 0xff)),
+            Accent::Academic => ((0x17, 0x5c, 0x48), (0x88, 0xd6, 0xba)),
+            Accent::HighContrast => ((0x00, 0x24, 0x86), (0xff, 0xe9, 0x5c)),
             Accent::Notion => ((0x28, 0x68, 0x99), (0x76, 0xb7, 0xe8)),
             Accent::Obsidian => ((0x6a, 0x42, 0xc0), (0xb6, 0x9a, 0xff)),
         };
@@ -166,6 +191,11 @@ impl Accent {
             | Accent::Midnight
             | Accent::Graphite
             | Accent::Notion
+            | Accent::Glass
+            | Accent::Atelier
+            | Accent::Blueprint
+            | Accent::Academic
+            | Accent::HighContrast
             | Accent::Obsidian => 0.0,
             _ => {
                 if mode.is_dark() {
@@ -185,6 +215,16 @@ impl Accent {
     ///   warm hues with navy blue.
     fn base_surfaces(self, dark: bool) -> (Color32, Color32, Color32, Color32, Color32) {
         match (self, dark) {
+            (Accent::Glass, false) => (rgb((230, 243, 250)), rgb((249, 253, 255)), rgb((214, 233, 245)), rgb((16, 40, 58)), rgb((65, 93, 110))),
+            (Accent::Glass, true) => (rgb((23, 41, 54)), rgb((9, 25, 36)), rgb((35, 57, 72)), rgb((232, 248, 255)), rgb((157, 189, 205))),
+            (Accent::Atelier, false) => (rgb((247, 235, 219)), rgb((255, 249, 236)), rgb((236, 221, 202)), rgb((51, 35, 25)), rgb((108, 80, 60))),
+            (Accent::Atelier, true) => (rgb((46, 34, 26)), rgb((32, 24, 18)), rgb((65, 48, 36)), rgb((255, 239, 218)), rgb((202, 174, 151))),
+            (Accent::Blueprint, false) => (rgb((226, 238, 251)), rgb((242, 249, 255)), rgb((209, 227, 247)), rgb((10, 36, 76)), rgb((57, 81, 114))),
+            (Accent::Blueprint, true) => (rgb((13, 41, 78)), rgb((6, 29, 61)), rgb((23, 55, 96)), rgb((226, 244, 255)), rgb((161, 197, 234))),
+            (Accent::Academic, false) => (rgb((234, 239, 230)), rgb((254, 253, 247)), rgb((221, 229, 218)), rgb((29, 41, 31)), rgb((79, 94, 80))),
+            (Accent::Academic, true) => (rgb((30, 43, 37)), rgb((20, 29, 25)), rgb((42, 57, 49)), rgb((241, 247, 235)), rgb((171, 194, 179))),
+            (Accent::HighContrast, false) => (Color32::WHITE, Color32::WHITE, rgb((238, 238, 238)), Color32::BLACK, rgb((49, 49, 49))),
+            (Accent::HighContrast, true) => (Color32::BLACK, Color32::BLACK, rgb((32, 32, 32)), Color32::WHITE, rgb((221, 221, 221))),
             (Accent::Notion, false) => (rgb((247, 247, 245)), Color32::WHITE, rgb((238, 238, 235)), rgb((46, 45, 42)), rgb((99, 98, 93))),
             (Accent::Notion, true) => (rgb((34, 34, 33)), rgb((26, 26, 25)), rgb((47, 47, 45)), rgb((241, 240, 237)), rgb((176, 175, 169))),
             (Accent::Obsidian, false) => (rgb((242, 240, 249)), rgb((254, 253, 255)), rgb((230, 227, 241)), rgb((38, 34, 48)), rgb((97, 91, 115))),
@@ -193,7 +233,7 @@ impl Accent {
             (Accent::Ivory, true) => (rgb((39, 28, 31)), rgb((27, 19, 22)), rgb((53, 38, 42)), rgb((246, 236, 234)), rgb((183, 162, 163))),
             (Accent::Glacier, false) => (rgb((237, 245, 250)), rgb((248, 252, 255)), rgb((222, 235, 244)), rgb((25, 39, 49)), rgb((82, 102, 117))),
             (Accent::Glacier, true) => (rgb((23, 36, 45)), rgb((15, 25, 33)), rgb((33, 49, 61)), rgb((231, 242, 249)), rgb((151, 174, 189))),
-            (Accent::Midnight, true) => (rgb((19, 24, 50)), rgb((11, 15, 35)), rgb((31, 37, 67)), rgb((237, 237, 251)), rgb((163, 164, 196))),
+            (Accent::Midnight, true) => (rgb((14, 14, 28)), Color32::BLACK, rgb((31, 37, 67)), rgb((237, 237, 251)), rgb((163, 164, 196))),
             (Accent::Midnight, false) => (rgb((243, 241, 249)), rgb((253, 251, 255)), rgb((233, 229, 244)), rgb((35, 29, 48)), rgb((99, 91, 115))),
             (Accent::Graphite, true) => (rgb((36, 37, 39)), rgb((24, 25, 27)), rgb((49, 51, 54)), rgb((239, 241, 243)), rgb((169, 173, 178))),
             (Accent::Graphite, false) => (rgb((242, 243, 244)), rgb((253, 253, 253)), rgb((230, 232, 234)), rgb((31, 33, 36)), rgb((96, 100, 105))),
@@ -586,6 +626,11 @@ impl Tokens {
     /// or the text metrics used to align handwriting on the page.
     pub(crate) fn radius(&self, regular: u8) -> u8 {
         match self.theme.accent {
+            Accent::Glass => regular.saturating_add(5).min(24),
+            Accent::Atelier => regular.saturating_add(2).min(18),
+            Accent::Blueprint => regular.min(4),
+            Accent::Academic => regular.min(7),
+            Accent::HighContrast => regular.min(8),
             Accent::Notion => match regular {
                 0..=4 => 3,
                 5..=10 => 5,
@@ -617,10 +662,11 @@ impl Tokens {
         let editor = mix(editor0, acc, tint * 0.5);
         let faint = mix(faint0, acc, tint);
         let border_base = if dark { surface_elevated } else { panel };
-        let border = faint_line(border_base, text, 3.0);
-        let border_subtle = faint_line(border_base, text, 1.55);
-        let disabled = faint_line(border_base, text, 3.0);
-        let container_border = faint_line(editor, text, 2.5);
+        let high_contrast = theme.accent == Accent::HighContrast;
+        let border = faint_line(border_base, text, if high_contrast { 7. } else { 3. });
+        let border_subtle = faint_line(border_base, text, if high_contrast { 4.5 } else { 1.55 });
+        let disabled = faint_line(border_base, text, if high_contrast { 4.5 } else { 3. });
+        let container_border = faint_line(editor, text, if high_contrast { 4.5 } else { 2.5 });
         let muted = ensure_contrast(ensure_contrast(muted0, panel, 4.5, dark), surface_elevated, 4.5, dark);
         let accent = ensure_contrast(ensure_contrast(acc, panel, 3.0, dark), surface_elevated, 3.0, dark);
         let accent_text = ensure_contrast(ensure_contrast(acc, panel, 4.5, dark), surface_elevated, 4.5, dark);
@@ -727,7 +773,10 @@ impl Tokens {
 
     /// Drop shadow for floating modals and elevated dialogs.
     pub fn shadow_floating(&self) -> egui::Shadow {
-        if self.theme.accent == Accent::Notion {
+        if self.theme.accent == Accent::HighContrast {
+            return egui::Shadow::NONE;
+        }
+        if matches!(self.theme.accent, Accent::Notion | Accent::Blueprint | Accent::Academic) {
             return egui::Shadow { offset: [0, 4], blur: 14, spread: 0, color: Color32::from_black_alpha(if self.is_dark() { 96 } else { 32 }) };
         }
         if self.is_dark() {
@@ -739,7 +788,10 @@ impl Tokens {
 
     /// Drop shadow for transient menus, dropdowns, and popovers.
     pub fn shadow_popup(&self) -> egui::Shadow {
-        if self.theme.accent == Accent::Notion {
+        if self.theme.accent == Accent::HighContrast {
+            return egui::Shadow::NONE;
+        }
+        if matches!(self.theme.accent, Accent::Notion | Accent::Blueprint | Accent::Academic) {
             return egui::Shadow { offset: [0, 2], blur: 8, spread: 0, color: Color32::from_black_alpha(if self.is_dark() { 80 } else { 24 }) };
         }
         if self.is_dark() {
@@ -839,9 +891,22 @@ mod tests {
     }
 
     #[test]
+    fn high_contrast_provides_strong_control_boundaries_in_both_modes() {
+        for mode in [Mode::Light, Mode::Dark] {
+            let t = Theme { mode, accent: Accent::HighContrast }.tokens();
+            assert!(contrast(t.text, t.editor) > 20.);
+            assert!(contrast(t.text, t.panel) > 20.);
+            assert!(contrast(t.muted, t.panel) >= 7.);
+            assert!(contrast(t.border, t.surface_elevated) >= 7.);
+            assert!(contrast(t.border_subtle, t.surface_elevated) >= 4.5);
+            assert_eq!(t.shadow_popup(), egui::Shadow::NONE);
+        }
+    }
+
+    #[test]
     fn all_theme_ids_are_distinct() {
         let all = Theme::all();
-        assert_eq!(all.len(), 26);
+        assert_eq!(all.len(), 36);
         let ids: std::collections::HashSet<String> = all.iter().map(|t| t.id()).collect();
         assert_eq!(ids.len(), all.len());
         let toks: Vec<Tokens> = all.iter().map(|t| t.tokens()).collect();
@@ -860,7 +925,8 @@ mod tests {
         let graphite = Theme { mode: Mode::Dark, accent: Accent::Graphite }.tokens();
         assert!(ivory.editor.r() > ivory.editor.b() && ivory.accent.r() > ivory.accent.b());
         assert!(glacier.editor.b() > glacier.editor.r() && glacier.accent.b() > glacier.accent.r());
-        assert!(midnight.editor.b() > midnight.editor.r() && midnight.accent.b() > midnight.accent.r());
+        assert_eq!(midnight.editor, Color32::BLACK);
+        assert!(midnight.accent.b() > midnight.accent.r());
         assert!(graphite.editor.r().abs_diff(graphite.editor.b()) <= 3);
         assert!(graphite.accent.r().abs_diff(graphite.accent.b()) <= 20);
         for tokens in [ivory, glacier, midnight, graphite] {

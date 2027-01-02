@@ -184,8 +184,6 @@ pub enum Act {
     /// Open the Page Templates pane: new pages from templates, and this page kept as one
     /// (issue #173).
     PageTemplates,
-    /// Something OneNote has that Nocturne does not: say so plainly.
-    NotBuilt(&'static str),
     /// Change the shape of the table the caret is in.
     Table(crate::pageedit::TableEdit),
     /// Table > Delete Table: the whole table the caret is in.
@@ -240,11 +238,16 @@ pub enum Act {
     InkDeleteSelection,
     InkColourSelection(Rgb),
     InkRotateSelection(i16),
+    /// Reflect a group around its centre, horizontally when true.
+    InkFlipSelection(bool),
+    InkFitSelection,
     InkPaste,
     /// Put a drawing on the page at the caret.
     InkInsert,
     /// Save the drawing beside the page as a plain picture, with no pen readings in it.
     InkExportPlain,
+    /// Search available commands, including tools for the current page.
+    SearchCommands,
     /// The user picked another tab.
     Tab(String),
 }
@@ -1375,16 +1378,6 @@ fn home_tab(ui: &mut Ui, view: &View<'_>, t: &Tokens, acts: &mut Vec<Act>) {
             acts.push(Act::FindTags);
         }
     });
-    group(ui, crate::tl_id!("ui.email"), t, |ui| {
-        if big(ui, Icon::Attach, crate::tl_id!("ui.send_page_3"), crate::tl_id!("ui.not_built"), t).clicked() {
-            acts.push(Act::NotBuilt("Send Page"));
-        }
-    });
-    group(ui, crate::tl_id!("ui.meetings"), t, |ui| {
-        if big(ui, Icon::Page, crate::tl_id!("ui.meeting_details_3"), crate::tl_id!("ui.not_built"), t).clicked() {
-            acts.push(Act::NotBuilt("Meeting Details"));
-        }
-    });
 }
 
 /// A static name for a style, so an act can carry it.
@@ -1461,8 +1454,6 @@ fn gallery(ui: &mut Ui, which: &'static str, current: &str, t: &Tokens, acts: &m
                                 picked = true;
                             }
                         }
-                        ui.separator();
-                        ui.add_enabled(false, egui::Label::new(egui::RichText::new(crate::tl_id!("ui.customize_tags_not_built")).color(t.muted)));
                     }
                 });
             })
@@ -1554,10 +1545,7 @@ fn equation_gallery(ui: &mut Ui, t: &Tokens, acts: &mut Vec<Act>) {
     ui.data_mut(|d| d.insert_temp(open_id, open));
 }
 
-/// OneNote's alignment button: a menu of alignment, then the paragraph's direction under a
-/// separator, in that order. Left, centre and right are not built and say so; Justify is,
-/// and is the one of the four Nocturne has an answer for that no other note taking
-/// application does (see `nocturne_text::kashida`).
+/// Paragraph justification and writing direction, including the three kashida strengths.
 fn align_menu(ui: &mut Ui, t: &Tokens, acts: &mut Vec<Act>) {
     let resp = small(
         ui,
@@ -1585,16 +1573,6 @@ fn align_menu(ui: &mut Ui, t: &Tokens, acts: &mut Vec<Act>) {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.set_min_width(200.0);
                     ui.spacing_mut().item_spacing = vec2(2.0, 1.0);
-                    for (icon, label, what) in [
-                        (Icon::AlignLeft, "Align Left", "Align left"),
-                        (Icon::AlignCenter, "Center", "Centring"),
-                        (Icon::AlignRight, "Align Right", "Align right"),
-                    ] {
-                        if floating::menu_row(ui, Some(Glyph::Icon(icon)), label, t).clicked() {
-                            acts.push(Act::NotBuilt(what));
-                            picked = true;
-                        }
-                    }
                     // Word's three, under the names Word gives them, so a writer of Arabic
                     // meets what they already know. They decide how many kashidas a line
                     // may take; `docs/rtl-in-word-and-onenote.md` has the comparison.
@@ -1815,9 +1793,7 @@ fn mark_button(ui: &mut Ui, mark: Mark, label: &str, tip: &str, on: bool, t: &To
     resp.on_hover_text(tip)
 }
 
-/// OneNote's Insert tab, group for group and in its order. What Nocturne can do is
-/// wired; what it cannot is greyed and says so, so the tab is an honest map of where the
-/// work is rather than a short list of what happens to exist.
+/// Insert content from the keyboard, the file picker or a gallery.
 fn insert_tab(ui: &mut Ui, view: &View<'_>, t: &Tokens, acts: &mut Vec<Act>) {
     group(ui, crate::tl_id!("ui.insert"), t, |ui| {
         // OneNote's tool: a drag on the page adds room there, or takes it away (issue #164).
@@ -1868,22 +1844,14 @@ fn insert_tab(ui: &mut Ui, view: &View<'_>, t: &Tokens, acts: &mut Vec<Act>) {
         }
     });
     group(ui, crate::tl_id!("ui.images"), t, |ui| {
-        soon(ui, Icon::Clip, "Screen\nClipping", t);
         if pictures_menu(ui, t, acts) {
             acts.push(Act::AddPicture);
         }
-    });
-    group(ui, crate::tl_id!("ui.media"), t, |ui| {
-        soon(ui, Icon::Video, "Online\nVideo", t);
     });
     group(ui, crate::tl_id!("ui.links"), t, |ui| {
         if big(ui, Icon::Link, crate::tl_id!("ui.link"), crate::tl_id!("ui.a_link_to_a_page_or_an_address"), t).clicked() {
             acts.push(Act::Insert("link"));
         }
-    });
-    group(ui, crate::tl_id!("ui.recording"), t, |ui| {
-        soon(ui, Icon::Mic, "Transcribe", t);
-        soon(ui, Icon::Video, "Record\nVideo", t);
     });
     group(ui, crate::tl_id!("ui.time_stamp"), t, |ui| {
         if big(ui, Icon::Calendar, crate::tl_id!("ui.date"), crate::tl_id!("ui.today_s_date"), t).clicked() {
@@ -1913,7 +1881,6 @@ fn insert_tab(ui: &mut Ui, view: &View<'_>, t: &Tokens, acts: &mut Vec<Act>) {
         if big(ui, Icon::Diagram, crate::tl_id!("ui.diagram"), crate::tl_id!("ui.a_mermaid_diagram_kept_as_its_source"), t).clicked() {
             acts.push(Act::Insert("diagram"));
         }
-        soon(ui, Icon::Sticker, "Stickers", t);
     });
 }
 
@@ -2101,8 +2068,7 @@ fn shade_swatch(ui: &mut Ui, colour: Option<nocturne_model::NodeColor>, here: bo
 /// OneNote's Table button: a grid to pick the size from, the way OneNote picks one.
 ///
 /// Running the pointer over the grid lights the cells up to it and names the size, and a
-/// click puts a table of that size on the page. OneNote's menu ends with a dialog and a
-/// new Excel spreadsheet; the dialog is not built, and the spreadsheet is GridCraft's.
+/// click puts a table of that size on the page. The dialog also accepts typed sizes.
 fn table_menu(ui: &mut Ui, view: &View<'_>, t: &Tokens, acts: &mut Vec<Act>) {
     const MOST: usize = 8;
     const SIDE: f32 = 17.0;
@@ -2715,7 +2681,6 @@ fn modify_tool(ui: &mut Ui, id: egui::Id, under: Rect, i: usize, nib: Nib, rack_
                     if more_colours && let Some(rgb) = crate::ink_color::show_rgb_picker(ui, id.with("rgb-picker"), nib.colour, t) {
                         acts.push(Act::InkRack(RackEdit::Set(i, Nib { colour: rgb, ..nib })));
                     }
-                    popup_action_button(ui, crate::tl_id!("ui.eyedropper"), false, t.accent_text, t, crate::tl_id!("ui.eyedropper_not_built"));
                     crate::tool_settings::nib_adjustments(ui, i, nib, acts);
                     if popup_action_button(
                         ui,
@@ -2998,7 +2963,7 @@ fn shapes_group(ui: &mut Ui, view: &View<'_>, t: &Tokens, acts: &mut Vec<Act>) {
         row(ui, &[Shape::Line, Shape::Arrow, Shape::Rectangle]);
         row(ui, &[Shape::RoundedRectangle, Shape::Square, Shape::Ellipse]);
         row(ui, &[Shape::Circle, Shape::Diamond, Shape::Triangle]);
-        row(ui, &[Shape::Star]);
+        row(ui, &[Shape::Star, Shape::Pentagon, Shape::Hexagon]);
     });
 }
 
@@ -3024,24 +2989,8 @@ fn shape_button(ui: &mut Ui, shape: nocturne_ink::shapes::Shape, here: bool, t: 
     resp.on_hover_text(crate::i18n::format_message_id("ui.shape_drag_on_the_page_to_draw_one", &[("shape", shape_label)]))
 }
 
-fn soon(ui: &mut Ui, icon: Icon, label: &str, t: &Tokens) {
-    let dim = Tokens { accent: t.disabled, text: t.disabled, ..*t };
-    let resp = ui.add_enabled_ui(false, |ui| big(ui, icon, label, crate::tl_id!("ui.not_built_yet"), &dim)).inner;
-    resp.on_hover_text(crate::i18n::format_message_id("ui.label_not_built_yet", &[("label", crate::tl!(label))]));
-}
-
-/// OneNote's History tab, with the same groups and controls. Nocturne does not yet keep
-/// unread flags or authors, so those controls are visible but disabled.
+/// Page history and deleted items share the same recovery entry points as the canvas.
 fn history_tab(ui: &mut Ui, view: &View<'_>, t: &Tokens, acts: &mut Vec<Act>) {
-    group(ui, crate::tl_id!("ui.unread"), t, |ui| {
-        soon(ui, Icon::PageStack, "Next\nUnread", t);
-        soon(ui, Icon::Todo, "Mark as\nRead", t);
-    });
-    group(ui, crate::tl_id!("ui.authors"), t, |ui| {
-        soon(ui, Icon::Clock, "Recent\nEdits", t);
-        soon(ui, Icon::Search, "Find by\nAuthor", t);
-        soon(ui, Icon::Page, "Hide\nAuthors", t);
-    });
     group(ui, crate::tl_id!("ui.history"), t, |ui| {
         if ui
             .add_enabled_ui(view.has_page, |ui| {
@@ -3206,8 +3155,7 @@ fn draw_tab(ui: &mut Ui, view: &View<'_>, t: &Tokens, acts: &mut Vec<Act>) {
     });
 }
 
-/// OneNote's Table tab, which appears while the caret is in a table. What Nocturne can
-/// do to a table is wired; the rest is greyed where a OneNote user looks for it.
+/// Table editing is available while the caret is in a table.
 fn table_tab(ui: &mut Ui, view: &View<'_>, t: &Tokens, acts: &mut Vec<Act>) {
     use crate::pageedit::TableEdit as E;
     use crate::pageedit::TableSpan as S;
@@ -3246,10 +3194,6 @@ fn table_tab(ui: &mut Ui, view: &View<'_>, t: &Tokens, acts: &mut Vec<Act>) {
         if big(ui, Icon::TableColumn, crate::tl_id!("ui.insert_column_right_2"), crate::tl_id!("ui.a_column_right_of_the_caret_s"), t).clicked() {
             acts.push(Act::Table(E::InsertColumn(false)));
         }
-    });
-    group(ui, crate::tl_id!("ui.merge"), t, |ui| {
-        soon(ui, Icon::Table, "Merge\nCells", t);
-        soon(ui, Icon::Table, "Split\nCells", t);
     });
     group(ui, crate::tl_id!("ui.format"), t, |ui| {
         // One button that says what it will do, the way OneNote's does: it reads Hide
@@ -3389,8 +3333,6 @@ pub(crate) fn canvas_layout_choices(ui: &mut Ui, current: nocturne_store::page::
 }
 
 fn view_tab(ui: &mut Ui, source: bool, view: &View<'_>, t: &Tokens, acts: &mut Vec<Act>) {
-    // The groups OneNote's View tab has, in its order: Views, Layout, Tools, Page Setup,
-    // Zoom, Window. What Nocturne does not have says so rather than being left out.
     group(ui, crate::tl_id!("ui.views"), t, |ui| {
         if big(ui, Icon::Page, crate::tl_id!("ui.normal_view"), crate::tl_id!("ui.the_page_beside_the_notebooks"), t).clicked() && view.full_page {
             acts.push(Act::ToggleFullPage);
@@ -3406,9 +3348,6 @@ fn view_tab(ui: &mut Ui, source: bool, view: &View<'_>, t: &Tokens, acts: &mut V
         {
             acts.push(Act::ToggleFullPage);
         }
-        rows(ui, |ui| {
-            not_built(ui, crate::tl_id!("ui.dock_to_desktop"), t);
-        });
     });
     group(ui, crate::tl_id!("ui.layout"), t, |ui| {
         rows(ui, |ui| {
@@ -3427,13 +3366,6 @@ fn view_tab(ui: &mut Ui, source: bool, view: &View<'_>, t: &Tokens, acts: &mut V
             {
                 acts.push(Act::TogglePanes);
             }
-            not_built(ui, crate::tl_id!("ui.tabs_layout"), t);
-        });
-    });
-    group(ui, crate::tl_id!("ui.tools"), t, |ui| {
-        rows(ui, |ui| {
-            not_built(ui, crate::tl_id!("ui.immersive_reader"), t);
-            not_built(ui, crate::tl_id!("ui.live_captions"), t);
         });
     });
     group(ui, crate::tl_id!("ui.page_setup"), t, |ui| {
@@ -3542,8 +3474,6 @@ fn view_tab(ui: &mut Ui, source: bool, view: &View<'_>, t: &Tokens, acts: &mut V
             {
                 acts.push(Act::ToggleAlwaysOnTop);
             }
-            not_built(ui, crate::tl_id!("ui.new_window"), t);
-            not_built(ui, crate::tl_id!("ui.new_quick_note"), t);
         });
     });
     group(ui, crate::tl_id!("ui.appearance"), t, |ui| {
@@ -3564,28 +3494,6 @@ fn view_tab(ui: &mut Ui, source: bool, view: &View<'_>, t: &Tokens, acts: &mut V
             acts.push(Act::ToggleSource);
         }
     });
-    // One Window group only (#256): it is the one above, with the working Always on top.
-    // Dock to desktop is in Views, where OneNote has it.
-}
-
-/// A control that is listed so nobody goes looking for it, and says it is not built.
-/// Something OneNote has that Nocturne does not, among the small controls: drawn as a
-/// greyed chip the size of a control rather than as a line of writing, so a row of them
-/// reads as buttons that are off and not as a paragraph.
-// i18n-ui-text: label
-fn not_built(ui: &mut Ui, label: &str, t: &Tokens) {
-    let label = crate::tl!(label);
-    let font = egui::FontId::proportional(11.5);
-    let width = ui.painter().layout_no_wrap(label.to_string(), font.clone(), t.disabled).size().x + 12.0;
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, SMALL_H), Sense::hover());
-    let painter = ui.painter_at(rect);
-    painter.rect_stroke(rect, crate::theme::RADIUS_CONTROL, egui::Stroke::new(1.0, t.border_subtle), egui::StrokeKind::Inside);
-    painter.text(rect.center(), Align2::CENTER_CENTER, label, font, t.disabled);
-    // Unavailable, and said so to screen readers and automation as well as on screen: a
-    // placeholder is never an enabled button, whatever the ui around it is (#257).
-    let name = crate::i18n::format_message_id("ui.label_not_built", &[("label", label)]);
-    resp.widget_info(move || egui::WidgetInfo::labeled(egui::WidgetType::Button, false, &name));
-    resp.on_hover_text(crate::i18n::format_message_id("ui.label_not_built_yet", &[("label", crate::tl!(label))]));
 }
 
 /// A compact action in the ink-tool popup. The same treatment is used for unavailable

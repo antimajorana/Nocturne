@@ -143,8 +143,8 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
   - Finger drawing is off by default, is remembered in `settings.toml`, and its switch in
     Folio is the labelled `Draw with finger` entry of the Tool Settings screen (the
     ellipsis on the pencil case).
-- **The two erasers and hold to straighten (2026-11-20) are tested on the host only.** What they
-  do, and what is still open:
+- **Erasers, shape recognition and ink selection have host tests.** Physical iPad
+  and Pencil behaviour still needs verification.
   - The eraser has a kind (`ink.eraser_mode`: `object` takes the whole stroke, `pixel` cuts out
     what is under it) and a width of its own (`ink.eraser_width`: `s` 6, `m` 12, `l` 24, `xl` 40
     points across, or a number from 2 to 80). Both are kept in `settings.toml`. A fresh install
@@ -159,17 +159,27 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
   - A drag of either eraser is one step to undo. The eraser shows a ring as wide as itself
     while it is over the page.
   - Select the active eraser again to open its kind and size above the tool bar.
-  - Holding a pen or mouse within five screen points for two seconds fits a line,
-    arrow, triangle, square, rectangle, diamond, circle or ellipse. The minimum span
-    is 12 screen points for lines and 28 for other shapes. One continuous stroke is
-    required. Open curves, handwriting and noisy outlines can still be ambiguous.
-    A straight line follows the tip until release. Undo restores the original stroke.
-    The recognition switch is `ink.hold_to_straighten`. Stars and rounded rectangles
-    are available through the shape tools.
-  - Select or lasso one or more ink strokes, including drawn shapes, to turn the
-    group by a whole number of degrees. The window command `ui.rotate_ink` operates
-    on the active page selection. Pictures retain their own quarter turns. Rotation
-    of text boxes, mixed selections and PDF backgrounds is unavailable.
+  - Holding the tip within five screen points for two seconds fits a line, arrow,
+    triangle, square, rectangle, diamond, regular pentagon or hexagon, five-pointed
+    star, circle or ellipse. Draw a star by tracing its perimeter or crossing its centre.
+    Hold recognition requires a continuous stroke spanning at least 12 screen points
+    for lines or 28 for other shapes. A line follows the tip until release. Undo
+    restores the original stroke. The setting is `ink.hold_to_straighten`. Rounded
+    rectangles are available from Shapes. Noisy outlines and handwriting can still
+    be ambiguous.
+  - **Snap to shape** (`ui.fit_ink`) recognises one selected stroke or a closed loop
+    of three to six separately drawn straight sides. Each side must use the same pen
+    settings. The sides can be reversed or out of order. Only triangles, rectangles,
+    squares, diamonds and regular pentagons or hexagons qualify for this multi-stroke
+    edit. The size thresholds use page points regardless of zoom. The result is one
+    editable stroke at the topmost selected layer with uniform median pressure.
+    Undo restores the separate strokes and their original pressures.
+  - Drag the circular arrow to preview rotation in whole degrees. The handle snaps
+    within 2° of a multiple of 15°. A clipped selection or a lack of room moves the
+    rotation controls into the selection bar. Tap the arrow for a slider, angle entry,
+    quarter turns, a half turn and horizontal or vertical flips. `ui.rotate_ink` and
+    `ui.flip_ink` act on the ink selected on the active page. Pictures retain their
+    own controls. Text boxes, mixed selections and PDF backgrounds cannot rotate.
   - Host tests exercise upward panning after changing from Write to Draw, including
     movement across the top edge and gestures ending between frames. Physical
     Pencil and touch behaviour still needs verification on an iPad.
@@ -197,9 +207,10 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
   - A pinned reference stays frozen until you refresh it. Refreshing a text selection shows the full source page. Split view allows
     editing on one side at a time. Use Swap pages to edit the other side.
   - Native apps keep one local scratchpad draft per notebook beside the device settings.
+    Only one window can edit the same draft at a time. Close that scratchpad before
+    reopening it in another window. If discarding fails, the drawing stays open for retry.
     Recovery uses the last completed write. An interrupted stroke or a write still in progress
-    may be missing. Saving as a page or discarding clears the draft. Session-only browser
-    storage cannot restore scratch work after the tab closes.
+    may be missing. Session-only browser storage cannot restore scratch work after the tab closes.
     Bookmarks and restored view positions are local to the device.
   - Annotated PDF export includes ink and basic typed notes inside sheet bounds and selected margins.
     It imports original PDF pages as forms when possible and falls back to printout images.
@@ -213,8 +224,11 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
 - **Google Drive sync** uses [a ZIP document](how-to/google-drive.md) in a synced desktop folder or the iPad Files app.
   Android and web builds lack this file picker. An upload on another device is invisible until the provider delivers it.
   The document is unencrypted and covers the notebooks folder. Synced pages with a unique ID can move between
-  notebooks. Copies keep separate IDs. Deletions remain local. An unchanged page or notebook in the library's **Trash**
-  stays there. A remote edit or move pauses sync until you restore the item. Different pages using the
+  notebooks. Copies keep separate IDs. Deletions remain local. An unchanged page, section or notebook in **Trash**
+  stays there. A remote edit or move pauses sync until you restore the item. After permanent deletion,
+  the device remembers identified folders in that Drive document's local sync history. A changed
+  shared copy, a different document or a reset sync history can bring the item back. Unidentified
+  items and missing files can also return. Different pages using the
   same folder also pause sync until you move one. A first sync or duplicate IDs cannot establish
   which path was original. Keep separate backups and let
   Drive finish uploading before switching devices. Live Google Drive and iPad Files access still need device checks.
@@ -624,31 +638,28 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
   can be searched. Baking those five into the picture needs a text shaping library, which is not
   installed here. Three pages show paper and page colour: the one about writing is college
   ruled, the one about tags is squared and warm, the one about making it yours is teal.
-- **Pen and drawing.** The pen writes anywhere on the page, as OneNote's does. The ink of a
-  page is `ink.svg` in the page's own folder; a page never drawn on has no such file, and a
-  page rubbed clean loses it. When a page opens and after each edit, Nocturne checks the
-  page text against the ink files in its folder. It restores missing references and
-  removes references to drawings that are gone. It recognises its own SVG namespace,
-  so it leaves other SVG pictures alone. Each drawing stores the original pen readings
-  alongside the picture, keeping the strokes editable.
-  Built: the Draw tab; five nibs (pen, pencil, fountain pen, brush pen, highlighter); a
-  rack the owner arranges, with Add, a right-click menu, a Modify Tool editor for colour
-  and thickness, and the whole rack remembered between runs; a pressure sensitivity wedge;
-  an eraser; undo; Save picture; picking ink up with Select or a lasso to move, stretch, rotate
-  or delete it; and ten regular shapes - line, arrow, rectangle, rounded rectangle, square,
-  ellipse, circle, diamond, triangle and star - drawn by dragging out the two corners they
-  sit between. A drawn shape is ink like any other stroke, so the eraser, Select and Undo
-  Stroke all work on it; it is not kept as a shape that can be turned back into a perfect
-  circle later, and the file does not say which shape it was.
-  The window also switches by itself, as OneNote does: a pen that touches the page while the
-  caret is the pointer picks up the pen last in hand, colour and thickness and all, and draws
-  with it from that touch on; typing while an ink tool is in hand goes back to the caret, the
-  words landing where it was. Per-`TouchId` contact tracking (`stylus.rs`) isolates concurrent
-  palm/finger touches from stylus input. By default, 1-finger touch scrolls/pans and 2-finger
-  pinch zooms while a stylus draws immediately; the Draw tab's `Finger drawing` toggle
-  (`ink.finger_drawing`) switches 1-finger touches to drawing, `ink.toggle_eraser` (`Alt+E`)
-  switches between the eraser and the active/previous writing tool, and tapping into text blocks
-  enters writing mode. Monotonic cubic Bezier pressure-response curves (`Linear`, `Soft`, `Firm`,
+- **Pen and drawing.** You can write anywhere on a page. Nocturne keeps the strokes in
+  `ink.svg` beside the page text. It creates this file with the first stroke and
+  removes it when you erase all the ink. Opening or editing the page reconciles
+  references to Nocturne drawings with the available files. The app uses its own SVG
+  namespace to distinguish drawings from imported pictures. Each drawing stores
+  editable stroke samples alongside the visible outlines.
+  The floating pencil case holds five nibs (pen, pencil, fountain pen, brush pen
+  and highlighter). It saves the rack order, colours, thicknesses and pressure
+  settings. Select and Lasso can move, stretch, rotate, flip, recolour or delete ink.
+  The Shapes picker offers twelve tools. Drag to draw a line, arrow, rectangle,
+  rounded rectangle, square, ellipse, circle, diamond, triangle, star, pentagon or
+  hexagon. The result is editable ink. The saved stroke contains the pen readings
+  without a shape label. **Snap to shape** fits the selected ink geometrically.
+  In text mode, a stylus touching the page starts drawing with the previous pen,
+  colour and thickness. Typing returns to the caret. Nocturne tracks each contact
+  by `TouchId` (`stylus.rs`) to isolate concurrent
+  palm/finger touches from stylus input. By default, one finger pans, a two-finger pinch
+  zooms and a stylus draws immediately. **Tool settings > Draw with finger**
+  (`ink.finger_drawing`) switches single-finger touches to drawing. `ink.toggle_eraser`
+  (`Alt+E`) switches between the eraser and the previous writing tool. Tapping into
+  a text block enters writing mode. Monotonic cubic Bezier pressure-response curves
+  (`Linear`, `Soft`, `Firm`,
   `S-curve`, saved in `pen_pressure_curve` and optional `nc:curve` without altering raw `Dab`
   readings) and bounded velocity-based lookahead stroke prediction preview (`predict_tail`, render-only
   and never saved to `ink.svg`) are built. Neutral dark ink (`#202020`, dark greys) is inverted

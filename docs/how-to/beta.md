@@ -20,7 +20,7 @@ Each release includes SHA256SUMS.txt. If a checksum differs, discard the downloa
 2. Use **… > Move page**. Check both sections and choose **Undo page operation**. Reopen the notebook and check that one copy remains.
 3. Tap the save indicator beside **…**. Check that the page is saved locally. Create a backup and export a ZIP to a separate location. On smaller screens, use **… > Notebook Safety > Backups and recovery**.
 4. Try [writing, reading and study tools](ipad.md). With a sample PDF, compare an annotated export against the original.
-5. If you use [Google Drive](google-drive.md), start with a test notebook and a separate sync file. Finish syncing one device before editing on another. Google Drive shares edits and moves. Deletions stay local, and a shared copy can return after permanent deletion. Keep independent backups.
+5. If you use [Google Drive](google-drive.md), start with a test notebook and a separate sync file. Finish syncing one device before editing on another. Google Drive shares edits and moves. Deletions stay local. Drive keeps its copy, and a shared edit can bring it back after permanent deletion. Keep independent backups.
 
 ## Help, updates and compatibility
 

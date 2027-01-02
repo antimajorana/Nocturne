@@ -172,7 +172,7 @@ pub fn set_containers(dir: &Path, arrangement: &[Container]) -> Result<()> {
     }
     let body = boxes::write(format, &blocks, wanted);
     check_page_size(&body)?;
-    let out = with_body(format, &text, &body, &iso_now());
+    let out = with_body(format, &text, &body, &iso_now(), None)?;
     write_atomic_locked(&file, &without_old_boxes(format, &out))
 }
 
@@ -529,11 +529,28 @@ fn with_justified(format: PageFormat, text: &str, marked: &justify::Justified) -
 /// Saves the editable part of a page, keeping its metadata and updating `updated`.
 /// Returns the new `updated` timestamp.
 pub fn save_body(dir: &Path, body: &str) -> Result<String> {
-    save_body_with_marks(dir, body, None, None)
+    save_body_for_page(dir, body, None)
+}
+
+/// Recheck the page ID captured by a queued save, under the writer lock and
+/// against the same file used to preserve metadata. A different page may have
+/// taken over this folder while the job was waiting for a previous write.
+pub fn save_body_for_page(dir: &Path, body: &str, expected_id: Option<&str>) -> Result<String> {
+    save_body_checked(dir, body, expected_id, None, None)
 }
 
 /// Saves the body and any affected block-indexed layout marks in one atomic write.
 pub fn save_body_with_marks(dir: &Path, body: &str, columns: Option<&tablecols::Widths>, justified: Option<&justify::Justified>) -> Result<String> {
+    save_body_checked(dir, body, None, columns, justified)
+}
+
+fn save_body_checked(
+    dir: &Path,
+    body: &str,
+    expected_id: Option<&str>,
+    columns: Option<&tablecols::Widths>,
+    justified: Option<&justify::Justified>,
+) -> Result<String> {
     let _guard = versions::lock()?;
     versions::recover_restore(dir)?;
     if body.len() > MAX_PAGE_BYTES {
@@ -542,7 +559,7 @@ pub fn save_body_with_marks(dir: &Path, body: &str, columns: Option<&tablecols::
     let (format, file) = page_file(dir).ok_or_else(|| StoreError::NotFound(format!("{} is not a page", dir.display())))?;
     let text = fs::read_to_string(&file).map_err(|e| StoreError::io("read", &file, e))?;
     let now = iso_now();
-    let out = with_body(format, &text, body, &now);
+    let out = with_body(format, &text, body, &now, expected_id)?;
     // A body with its boxes in the text says everything the older line said, so the line goes.
     let mut out = if boxes::read(format, body).1.is_some() { without_old_boxes(format, &out) } else { out };
     if let Some(columns) = columns {
@@ -555,13 +572,22 @@ pub fn save_body_with_marks(dir: &Path, body: &str, columns: Option<&tablecols::
     Ok(now)
 }
 
-fn with_body(format: PageFormat, text: &str, body: &str, updated: &str) -> String {
+fn with_body(format: PageFormat, text: &str, body: &str, updated: &str, expected_id: Option<&str>) -> Result<String> {
+    let replaced = || StoreError::invalid("the original page moved or was replaced before saving");
     match format {
-        PageFormat::Html => html::set_meta(&html::replace_inner(text, body), "nocturne:updated", updated),
+        PageFormat::Html => {
+            if expected_id.is_some() && html::meta(text, "nocturne:id").as_deref() != expected_id {
+                return Err(replaced());
+            }
+            Ok(html::set_meta(&html::replace_inner(text, body), "nocturne:updated", updated))
+        }
         PageFormat::Cmgfm => {
             let (front, _) = frontmatter::split_front(text);
+            if expected_id.is_some() && frontmatter::value(&front, "id").as_deref() != expected_id {
+                return Err(replaced());
+            }
             let front = if front.is_empty() { front } else { kv::replace_line(&front, "updated:", &format!("updated: {updated}")) };
-            format!("{front}\n{}", body.trim_start_matches('\n'))
+            Ok(format!("{front}\n{}", body.trim_start_matches('\n')))
         }
     }
 }

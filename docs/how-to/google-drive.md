@@ -26,12 +26,17 @@ Update both devices and sync the original page first. Tap **… > Move page**, c
 
 Use **Undo page operation** in the move confirmation to put the page back. When the original folder is occupied, Nocturne asks before restoring the page beside it. Sync again to publish the return move.
 
-Deletions stay local. While a previously synced page or notebook is in the library's **Trash**, its unchanged copy in Drive stays out of the active library. Other devices can still use the shared copy. Permanently deleting the local entry allows the shared copy to come back on the next sync. Other missing files can also return.
+Deletions stay local. While a previously synced page, section or notebook is in **Trash**, the unchanged copy in Drive stays out of this device's library. Other devices can still use it. If someone edits or moves the shared item, restore it from **Trash** before syncing again.
+
+**Delete permanently** removes the local copy. With the same Drive document connected, Nocturne remembers a previously synced item it can identify and skips its unchanged copy on this device. This includes the files inside the folder. The Drive document keeps the data. Use a private folder and keep independent backups.
+
+A shared item can reappear when someone edits it, adds an attachment, or moves it. Sync also checks for new data when you restore a local backup, change sync documents, or reset the device's sync history. Items deleted before a first sync, items with ambiguous identities and files removed outside Nocturne can return. If a sync is running, wait until it finishes before choosing **Delete permanently**.
 
 ## Resolve a sync problem
 
 - **A notebook changed in Trash.** Open **Trash > Deleted notebooks**, restore the notebook, then choose **Sync Now**. Review any conflicts before deciding what to keep.
 - **A deleted page changed or moved on another device.** Sync pauses and names the item to restore. Open **Trash** in the sidebar, find the item under its original notebook, tap **Restore**, then choose **Sync Now**. Restore a missing parent first.
+- **A different folder occupies a deleted section or notebook location.** Move the new local folder to another unused location before syncing again. This keeps the old shared files separate from the new local notebook or section.
 - **Different pages use the same folder.** Sync pauses before their ink or attachments can mix. Move the local page to a different section, then choose **Sync Now**. If the other page is in **Deleted pages**, restore it when you want it back.
 - **The same page moved to two places.** Sync lists both locations and each device keeps its version of the page. Move the local page to the notebook location listed for Drive, then choose **Sync Now**. For overlapping moves on one device, undo them, then move and sync each page separately.
 - **An item blocks a download.** Move the item away from the path named in the error, then choose **Sync Now**. A page may already be in its new folder when you retry. Sync can reuse the incoming conflict copy it saved before an interruption.

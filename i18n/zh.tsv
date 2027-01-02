@@ -800,6 +800,7 @@
 @id	ui.more_commands_to_the_right	More commands to the right
 @id	ui.notebook_tools	笔记本工具
 @id	ui.all_commands	所有命令
+@id	ui.command_groups	命令组
 @id	ui.close_commands	关闭命令
 @id	ui.folio_reference	参考
 @id	ui.folio_previous_page	上一页
@@ -909,6 +910,7 @@
 @id	ui.trash.hint	可从资料库的回收站恢复此笔记本，包括备份和已删除的页面。
 @id	ui.trash.external	此笔记本位于资料库之外。你可以从“最近打开”中移除它，文件会保留。
 @id	ui.trash.purge	这将从此设备永久删除该笔记本、备份和已删除的页面。同步后，云端副本可能会重新出现。
+@id	ui.trash.drive_purge	此设备上的副本将被永久删除。Google 云端硬盘会保留其副本。在其他设备上修改后，副本可能会再次出现。
 @id	ui.trash.collision	其他笔记本正在使用此文件夹。请先移走该笔记本，再恢复此笔记本。
 @id	ui.scratchpad_resume	继续使用草稿纸
 @id	ui.scratchpad_recovered	已恢复草稿纸
@@ -920,3 +922,48 @@
 @id	ui.pdf_ink_hint	导出边框内的手写笔迹和键入的笔记，以及阅读器中的高亮内容。无法定位的段落会作为 PDF 批注保存。原文件保持不变。
 @id	ui.pdf_highlight_help	选择文本即可复制或高亮。高亮内容保存在此设备上，导出带批注的 PDF 时也会包含这些内容。
 @id	ui.recovery.backup_hint	备份包括页面、笔迹和附件。即使移入回收站，备份也会保留在此笔记本中。恢复备份时会创建单独的副本。
+@id	ui.ink_fit	规整图形
+@id	ui.ink_fit_help	请选择一个笔画或使用同一支笔绘制的 3 至 6 条相连的边。
+@id	ui.pentagon	五边形
+@id	ui.hexagon	六边形
+@id	ui.high_contrast	高对比度
+@id	ui.flip_horizontal	水平翻转
+@id	ui.flip_vertical	垂直翻转
+@id	ui.annotate_pdf	插入 PDF 打印件
+@id	ui.backlinks	反向链接
+@id	ui.canvas_bookmarks	画布书签
+@id	ui.canvas_last_stroke	返回上一笔
+@id	ui.citation_open	引文
+@id	ui.export_pdf	导出带批注的 PDF
+@id	ui.file_insert	附加文件
+@id	ui.folio.search_commands	搜索命令
+@id	ui.folio.settings	画布偏好设置
+@id	ui.insert_equation_reference	插入公式引用
+@id	ui.insert_table	插入表格
+@id	ui.kdrive_sync_open_btn	云同步…
+@id	ui.minimize_drawing_tools	收起绘图工具
+@id	ui.page_links	页面与链接
+@id	ui.page_templates_title	页面模板
+@id	ui.panning_hand_2	平移工具
+@id	ui.paper.study_mode	学习模式
+@id	ui.pdf_beside	在打印件旁新建笔记
+@id	ui.pdf_section	PDF 和文件
+@id	ui.pdf_study	研读打印件
+@id	ui.picture_insert	插入图片
+@id	ui.reference_close_symbol	×
+@id	ui.reference_pin	固定所选内容或视图
+@id	ui.reference_title	浮动参考窗口
+@id	ui.research.annotations	PDF 批注
+@id	ui.research.math_symbols	数学符号面板
+@id	ui.research_open	研究
+@id	ui.rotate_left_90	向左旋转 90°
+@id	ui.rotate_right_90	向右旋转 90°
+@id	ui.scratchpad	草稿纸
+@id	ui.show_minimap	显示画布小地图
+@id	ui.split_close	关闭分屏视图
+@id	ui.split_open	分屏查看页面
+@id	ui.sync_short	同步
+@id	ui.toggle_minimap	画布小地图
+@id	ui.underline	下划线
+@id	ui.workspace_view	书写与导航
+@id	ui.writing_focus	全屏书写

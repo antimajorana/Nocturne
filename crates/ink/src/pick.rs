@@ -134,17 +134,29 @@ pub fn rotate(drawing: &mut Drawing, held: &[usize], degrees: i16) -> bool {
         270 => (-1., 0.),
         _ => f32::from(degrees).to_radians().sin_cos(),
     };
-    let turn = |d: &crate::Dab| {
+    transform(drawing, held, |d| {
         let (x, y) = (d.x - cx, d.y - cy);
         (cx + (cos * x - sin * y), cy + (sin * x + cos * y))
-    };
+    })
+}
+
+/// Mirror about the selection's shared centre. A horizontal flip exchanges
+/// left and right, a vertical flip exchanges top and bottom.
+pub fn flip(drawing: &mut Drawing, held: &[usize], horizontal: bool) -> bool {
+    let Some((x0, y0, x1, y1)) = bounds(drawing, held) else { return false };
+    transform(drawing, held, |d| if horizontal { (x0 + x1 - d.x, d.y) } else { (d.x, y0 + y1 - d.y) })
+}
+
+/// Validate the entire edit before writing the first reading. A bad point
+/// must leave the entire group and its enclosing sheet untouched.
+fn transform(drawing: &mut Drawing, held: &[usize], map: impl Fn(&crate::Dab) -> (f32, f32)) -> bool {
     let mut indices = held.to_vec();
     indices.sort_unstable();
     indices.dedup();
     let mut changed = false;
     for stroke in indices.iter().filter_map(|&i| drawing.strokes.get(i)) {
         for dab in &stroke.dabs {
-            let (x, y) = turn(dab);
+            let (x, y) = map(dab);
             if !(-1.0e6..=1.0e6).contains(&x) || !(-1.0e6..=1.0e6).contains(&y) {
                 return false;
             }
@@ -157,7 +169,7 @@ pub fn rotate(drawing: &mut Drawing, held: &[usize], degrees: i16) -> bool {
     for i in indices {
         if let Some(stroke) = drawing.strokes.get_mut(i) {
             for dab in &mut stroke.dabs {
-                (dab.x, dab.y) = turn(dab);
+                (dab.x, dab.y) = map(dab);
             }
         }
     }
@@ -243,6 +255,28 @@ mod tests {
         d.add(line(10.0, 60.0, 50.0));
         d.add(line(200.0, 300.0, 200.0));
         d
+    }
+
+    #[test]
+    fn flip_selection_mirrors_about_one_axis_and_preserves_every_reading() {
+        let mut d = sheet();
+        d.strokes[0].dabs[1].pressure = 0.3;
+        let original = d.strokes.clone();
+        let held = [0, 1, usize::MAX, 1];
+        assert!(!flip(&mut d, &[], true));
+        assert!(flip(&mut d, &held, true));
+        assert_eq!(d.strokes[0].dabs[0], Dab::new(60., 20., 1.));
+        assert_eq!(d.strokes[1].dabs[2], Dab::new(10., 50., 1.));
+        assert_eq!(d.strokes[0].dabs[1].pressure, 0.3);
+        assert!(flip(&mut d, &held, false));
+        assert_eq!(d.strokes[0].dabs[0], Dab::new(60., 50., 1.));
+        assert_eq!(d.strokes[1].dabs[2], Dab::new(10., 20., 1.));
+        assert_eq!(d.strokes[2], original[2]);
+        let svg = crate::svg::write(&d, crate::svg::Flavour::Editable);
+        let (mut reopened, _) = crate::svg::read(&svg).expect("mirror survives a save");
+        assert!(flip(&mut reopened, &held, false));
+        assert!(flip(&mut reopened, &held, true));
+        assert_eq!(reopened.strokes, original);
     }
 
     #[test]

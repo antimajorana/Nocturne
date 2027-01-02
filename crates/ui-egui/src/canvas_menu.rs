@@ -339,7 +339,7 @@ impl Shortcuts {
             (Icon::Settings, crate::tl_id!("ui.settings"), Act::Options),
         ];
         if !input.commands {
-            actions.push((Icon::Bars, crate::tl_id!("ui.all_commands"), Act::Tab("Home".into())));
+            actions.push((Icon::Bars, crate::tl_id!("ui.all_commands"), Act::SearchCommands));
         }
         let font = egui::FontId::proportional(13.5);
         let desired: Vec<_> = actions

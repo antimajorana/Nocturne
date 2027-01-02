@@ -797,6 +797,7 @@
 @id	ui.more_commands_to_the_right	Weitere Befehle rechts
 @id	ui.notebook_tools	Notizbuchtools
 @id	ui.all_commands	Alle Befehle
+@id	ui.command_groups	Befehlsgruppen
 @id	ui.close_commands	Befehle schließen
 @id	ui.folio_reference	Referenz
 @id	ui.folio_previous_page	Vorherige Seite
@@ -906,6 +907,7 @@
 @id	ui.trash.hint	Im Papierkorb der Bibliothek kannst du dieses Notizbuch mit seinen Sicherungen und gelöschten Seiten wiederherstellen.
 @id	ui.trash.external	Dieses Notizbuch liegt außerhalb der Bibliothek. Du kannst es aus „Zuletzt geöffnet“ entfernen, ohne seine Dateien zu löschen.
 @id	ui.trash.purge	Das Notizbuch, seine Sicherungen und gelöschten Seiten werden endgültig von diesem Gerät gelöscht. Beim Synchronisieren kann eine Kopie aus der Cloud wieder erscheinen.
+@id	ui.trash.drive_purge	Die lokale Kopie wird endgültig gelöscht. Die Kopie in Google Drive bleibt erhalten. Bei Änderungen auf einem anderen Gerät kann sie wieder erscheinen.
 @id	ui.trash.collision	Ein anderes Notizbuch verwendet diesen Ordner. Verschiebe es, bevor du dieses Notizbuch wiederherstellst.
 @id	ui.scratchpad_resume	Entwurf fortsetzen
 @id	ui.scratchpad_recovered	Entwurf wiederhergestellt
@@ -917,3 +919,48 @@
 @id	ui.pdf_ink_hint	Der Export enthält Stiftstriche und Text innerhalb des Rahmens sowie Markierungen aus der Leseansicht. Passagen ohne genaue Position erscheinen als PDF-Kommentare. Das Original bleibt unverändert.
 @id	ui.pdf_highlight_help	Wähle Text aus, um ihn zu kopieren oder hervorzuheben. Markierungen werden auf diesem Gerät gespeichert und mit dem kommentierten PDF exportiert.
 @id	ui.recovery.backup_hint	Sicherungen enthalten Seiten, Stiftstriche und Anhänge. Sie bleiben im Notizbuch, auch im Papierkorb. Beim Wiederherstellen entsteht eine separate Kopie.
+@id	ui.ink_fit	Form begradigen
+@id	ui.ink_fit_help	Einen Strich oder 3–6 verbundene Seiten desselben Stifts auswählen.
+@id	ui.pentagon	Fünfeck
+@id	ui.hexagon	Sechseck
+@id	ui.high_contrast	Hoher Kontrast
+@id	ui.flip_horizontal	Horizontal spiegeln
+@id	ui.flip_vertical	Vertikal spiegeln
+@id	ui.annotate_pdf	PDF-Ausdruck einfügen
+@id	ui.backlinks	Rückverweise
+@id	ui.canvas_bookmarks	Lesezeichen auf der Zeichenfläche
+@id	ui.canvas_last_stroke	Zum letzten Strich
+@id	ui.citation_open	Quellenangaben
+@id	ui.export_pdf	PDF mit Anmerkungen exportieren
+@id	ui.file_insert	Datei anhängen
+@id	ui.folio.search_commands	Befehle suchen
+@id	ui.folio.settings	Einstellungen für die Zeichenfläche
+@id	ui.insert_equation_reference	Gleichungsverweis einfügen
+@id	ui.insert_table	Tabelle einfügen
+@id	ui.kdrive_sync_open_btn	Cloud-Synchronisierung…
+@id	ui.minimize_drawing_tools	Zeichenwerkzeuge minimieren
+@id	ui.page_links	Seiten und Links
+@id	ui.page_templates_title	Seitenvorlagen
+@id	ui.panning_hand_2	Hand zum\nVerschieben
+@id	ui.paper.study_mode	Lernmodus
+@id	ui.pdf_beside	Neue Notizen neben dem Ausdruck
+@id	ui.pdf_section	PDFs und Dateien
+@id	ui.pdf_study	Ausdruck durchgehen
+@id	ui.picture_insert	Bild einfügen
+@id	ui.reference_close_symbol	×
+@id	ui.reference_pin	Auswahl oder Ansicht anheften
+@id	ui.reference_title	Schwebendes Referenzfenster
+@id	ui.research.annotations	PDF-Anmerkungen
+@id	ui.research.math_symbols	Mathematische Symbole
+@id	ui.research_open	Recherche
+@id	ui.rotate_left_90	90° nach links drehen
+@id	ui.rotate_right_90	90° nach rechts drehen
+@id	ui.scratchpad	Notizzettel
+@id	ui.show_minimap	Minikarte der Zeichenfläche anzeigen
+@id	ui.split_close	Geteilte Ansicht schließen
+@id	ui.split_open	Seitenansicht teilen
+@id	ui.sync_short	Synchronisieren
+@id	ui.toggle_minimap	Minikarte der Zeichenfläche
+@id	ui.underline	Unterstreichen
+@id	ui.workspace_view	Schreiben und Navigation
+@id	ui.writing_focus	Im Vollbild schreiben

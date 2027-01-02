@@ -6,7 +6,7 @@ title: Make it yours
 
 ## Themes
 
-Open **… > Settings > Theme**. Choose a swatch from 13 palettes, each with light and dark versions, for 26 combinations. Turn on **Follow the system light or dark setting** to switch modes automatically.
+Open **… > Settings > Theme**. Choose a swatch from 18 palettes, each with light and dark versions, for 36 combinations. Turn on **Follow the system light or dark setting** to switch modes automatically.
 
 Open **… > Settings > Default paper**, choose **Custom colour**, pick an RGB colour and select **Save**. This applies to new and existing pages on this device. Pages with their own colour keep it. To reset the device default, choose **Follow theme** and select **Save**. For one page, open **… > Page colour and template** and select a swatch, or choose **Custom colour** and then **Apply colour**. Select the **Default paper** swatch to use the device setting again. Use **Canvas layout** in the same panel to choose one of nine layouts.
 

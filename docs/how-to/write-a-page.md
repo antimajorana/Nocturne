@@ -35,12 +35,18 @@ notebooks folder.
 
 ## Find the page commands
 
-Open **More… > All commands** in the floating header. The command panel opens at the bottom of
-the window. **Ctrl+F1** on Windows and Linux or **Cmd+F1** on Mac toggles the same panel.
+Open **… > All commands** in the floating header. Tap **Search commands** or
+press **Ctrl+Shift+P** on Windows and Linux or **Cmd+Shift+P** on iPad and Mac.
+Type **insert table**, then tap the result or press **Enter**. Use **↑** and **↓**
+to move between results. **Escape** closes the panel. Your search stays out of
+the page text.
 
-**Home** has the marks and the blocks: bold, italic, strikethrough, code, a link, bullets,
-numbering, indent, quote and clear formatting; a Styles gallery for Heading 1 to 6, Page Title,
-Citation, Quote, Code and Normal; and the Tags gallery ([tag a line](tag-a-line.md)).
+For detailed controls, choose **Command groups** beside the search field.
+**Ctrl+F1** or **Cmd+F1** toggles the grouped panel.
+
+**Home** has formatting, lists, indents, links and quotes. Use the Styles
+gallery for headings, page titles, citations and code. Use the Tags gallery
+to [tag a line](tag-a-line.md).
 
 **Insert** has tables, pictures, files, links, equations, diagrams and today's date.
 
@@ -50,7 +56,7 @@ A style or a tag you ask for twice turns itself off again, as it does elsewhere.
 
 ## Font controls
 
-Select the words first, then use the font name or size box in **All commands > Home**. A selection can contain
+Select the words first, then use the font name or size box in **All commands > Command groups > Home**. A selection can contain
 different sizes and other marks. Changing its size keeps its words, bold/italic marks and
 unselected text. Safely mapped text selections across paragraphs are supported too.
 At a plain caret, a chosen size applies to the next text you type.
@@ -71,7 +77,7 @@ Some table-cell, raw-markup and ambiguous selections also remain unsupported; se
 
 ## Equations
 
-Choose **All commands > Insert > Equation** or type TeX between dollar signs. Write inline
+Choose **All commands > Command groups > Insert > Equation** or type TeX between dollar signs. Write inline
 equations like `$E = mc^2$` or put a display equation between `$$` lines. Nocturne draws
 fractions, roots, sums, integrals, matrices, cases, and accents in maths fonts. It keeps
 unrecognized formulas visible as text. [Write equations](write-equations.md)

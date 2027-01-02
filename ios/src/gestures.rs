@@ -572,6 +572,16 @@ pub fn egui_overlay_blocks_native_gesture_with_held_body(
     false
 }
 
+/// UIKit asks whether to *begin* a pan only after the finger has moved.
+/// A quick drag may already be outside a rotation handle, pen case or
+/// resize grip by then. Give those controls ownership at touch-down.
+/// The body of a selection still allows a second finger to join the pan.
+#[cfg(any(test, target_os = "ios"))]
+fn pan_accepts_origin(ctx: &egui::Context, uikit: [f32; 2], zoom_factor: f32) -> bool {
+    let Some([x, y]) = uikit_point_to_egui(uikit, zoom_factor) else { return false };
+    !egui_overlay_blocks_native_gesture_with_held_body(ctx, false, Some(egui::pos2(x, y)), false)
+}
+
 /// Returns `true` when an egui popup, modal, canvas-blocking overlay, or foreground UI chrome
 /// should block a native two-finger pinch gesture.
 ///
@@ -949,7 +959,7 @@ fn filter_egui_events(events: &mut Vec<egui::Event>, state: &mut GestureBridgeSt
 pub mod ios {
     use super::{
         GestureBridgeState, GestureHistoryAction, GestureRect, SharedGestureState, egui_overlay_blocks_native_gesture,
-        egui_overlay_blocks_native_gesture_with_held_body, egui_overlay_blocks_native_pinch, filter_egui_events,
+        egui_overlay_blocks_native_gesture_with_held_body, egui_overlay_blocks_native_pinch, filter_egui_events, pan_accepts_origin,
         should_begin_native_multi_finger_tap, should_begin_native_pan_for_input, should_begin_native_pinch_for_touches, should_receive_gesture_touch,
         should_receive_pinch_touch, uikit_point_to_egui,
     };
@@ -1108,7 +1118,15 @@ pub mod ios {
                         should_receive_pinch_touch(is_direct, major_radius_pts, stylus_active)
                     } else {
                         let is_pan = self.is_pan(gesture_recognizer);
-                        should_receive_gesture_touch(is_direct, major_radius_pts, stylus_active, is_pan)
+                        if !should_receive_gesture_touch(is_direct, major_radius_pts, stylus_active, is_pan) {
+                            false
+                        } else if !is_pan {
+                            true
+                        } else {
+                            let point = touch.locationInView(gesture_recognizer.view().as_deref());
+                            let zoom = self.ivars().state.try_borrow().map_or(1.0, |state| state.zoom_factor());
+                            pan_accepts_origin(&self.ivars().egui_ctx, [point.x as f32, point.y as f32], zoom)
+                        }
                     }
                 }
 
@@ -2114,6 +2132,32 @@ mod tests {
     }
 
     #[test]
+    fn a_fast_drag_from_a_rotation_handle_cannot_be_taken_over_by_native_pan() {
+        let ctx = egui::Context::default();
+        let origin = egui::pos2(296.0, 320.0);
+        for _ in 0..2 {
+            let raw =
+                egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1024.0, 768.0))), ..Default::default() };
+            let mut out = ctx.run_ui(raw, |ui| {
+                egui::Area::new(ui.scope_id().with("rotation-handle"))
+                    .movable(false)
+                    .order(egui::Order::Foreground)
+                    .fixed_pos(origin - egui::vec2(22.0, 22.0))
+                    .show(ui.ctx(), |ui| {
+                        ui.allocate_exact_size(egui::vec2(44.0, 44.0), egui::Sense::click_and_drag());
+                    });
+            });
+            out.textures_delta.clear();
+        }
+        let zoom = 1.5;
+        let to_uikit = |pt: egui::Pos2| [pt.x * zoom, pt.y * zoom];
+        let moved = origin + egui::vec2(48.0, 8.0);
+        assert!(!egui_overlay_blocks_native_gesture(&ctx, false, Some(moved)), "the later UIKit begin position is already on paper");
+        assert!(!pan_accepts_origin(&ctx, to_uikit(origin), zoom), "the handle owns the initial finger");
+        assert!(pan_accepts_origin(&ctx, to_uikit(moved), zoom), "a new touch on the canvas can pan immediately");
+    }
+
+    #[test]
     fn pinch_overlay_gating_allows_straddling_pill_and_handles_and_edge_placement() {
         let ctx = egui::Context::default();
         let pill_rect = egui::Rect::from_min_size(egui::pos2(420.0, 680.0), egui::vec2(180.0, 48.0));
@@ -2206,8 +2250,10 @@ mod tests {
         assert!(should_inject_canvas_long_press(&ctx, Some(view), false, center));
         // Two-finger pan (`block_held_body = false`) is also unblocked over the body.
         assert!(!egui_overlay_blocks_native_gesture_with_held_body(&ctx, false, Some(center), false));
+        assert!(pan_accepts_origin(&ctx, [center.x, center.y], 1.0));
         // Corner handles still block both long press and pan so resize drags stay responsive.
         assert!(!should_inject_canvas_long_press(&ctx, Some(view), false, corner.center()));
         assert!(egui_overlay_blocks_native_gesture_with_held_body(&ctx, false, Some(corner.center()), false));
+        assert!(!pan_accepts_origin(&ctx, [corner.center().x, corner.center().y], 1.0));
     }
 }

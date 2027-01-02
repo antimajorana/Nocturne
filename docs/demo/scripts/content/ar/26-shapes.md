@@ -4,16 +4,8 @@ title: الأشكال
 
 # الأشكال
 
-Choose a shape in the **Draw** tab, then drag on the page. Each shape is an editable ink stroke. Select it to move or resize it, or use **Undo stroke** to remove it.
+اختر **الأشكال** من مقلمة الأقلام واسحب القلم على الصفحة. لتدوير شكل، حدّده واسحب السهم الدائري.
 
-The ten shapes are arranged in the same two-column order as the **Shapes** group.
+خط وسهم · مستطيل ومستطيل مستدير الزوايا · مربع وشكل بيضاوي · دائرة ومعين · مثلث ونجمة · خماسي وسداسي
 
-| Left | Right |
-|---|---|
-| Line | Arrow |
-| Rectangle | Rounded |
-| Square | Ellipse |
-| Circle | Diamond |
-| Triangle | Star |
-
-Next: [Handwriting and drawing](../handwriting-and-drawing/).
+[التالي · الكتابة اليدوية والرسم](../handwriting-and-drawing/)

@@ -373,7 +373,7 @@ fn active_pen_artwork_moves_inward_on_every_edge_while_its_hit_target_stays_put(
 #[test]
 fn nib_colours_pass_all_themes_and_the_tray_renders_a_banded_ceramic_pen() {
     let themes = Theme::all();
-    assert_eq!(themes.len(), 26);
+    assert_eq!(themes.len(), 36);
     for theme in themes {
         let tokens: Tokens = theme.tokens();
         for rgb in NIB_COLOURS {

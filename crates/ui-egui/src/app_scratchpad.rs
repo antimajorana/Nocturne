@@ -2,8 +2,58 @@ use super::*;
 use crate::inkpad::Pad;
 use crate::ribbon::Pointer;
 
+// iOS keeps drafts inside the private application container. Reserve them
+// within this process so a suspended window never holds a filesystem lock.
+// The browser's in-memory notebook has no host filesystem locks either.
+#[cfg(any(test, target_os = "ios", target_arch = "wasm32"))]
+mod private_draft {
+    use std::collections::BTreeSet;
+    use std::path::{Path, PathBuf};
+    use std::sync::Mutex;
+
+    static OPEN: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+
+    pub(super) struct Lock(PathBuf);
+
+    impl Lock {
+        pub(super) fn acquire(path: &Path) -> std::io::Result<Self> {
+            let mut open = OPEN.lock().map_err(|_| std::io::Error::other("scratchpad registry unavailable"))?;
+            if !open.insert(path.to_path_buf()) {
+                return Err(std::io::ErrorKind::WouldBlock.into());
+            }
+            Ok(Self(path.to_path_buf()))
+        }
+    }
+
+    impl Drop for Lock {
+        fn drop(&mut self) {
+            if let Ok(mut open) = OPEN.lock() {
+                open.remove(&self.0);
+            }
+        }
+    }
+
+    #[test]
+    fn suspended_scratchpad_reserves_only_its_own_draft_until_the_window_closes() {
+        let temp = nocturne_store::testing::TempDir::new("private-draft");
+        let path = temp.path().join("draft.svg");
+        let first = Lock::acquire(&path).expect("first window");
+        assert!(Lock::acquire(&path).is_err());
+        let _other = Lock::acquire(&temp.path().join("other.svg")).expect("another notebook");
+        drop(first);
+        assert!(Lock::acquire(&path).is_ok());
+        assert_eq!(std::fs::read_dir(temp.path()).expect("read folder").count(), 0);
+    }
+}
+
+#[cfg(any(target_os = "ios", target_arch = "wasm32"))]
+use private_draft::Lock as DraftLock;
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
+type DraftLock = std::fs::File;
+
 pub(super) struct Scratchpad {
     pub(super) pad: Pad,
+    _draft_lock: Option<DraftLock>,
     parent: PathBuf,
     pub(super) confirming_discard: bool,
     pub(super) finger_drawing: bool,
@@ -16,6 +66,49 @@ pub(super) struct Scratchpad {
     previous_scroll_y: f32,
     previous_fit_width: bool,
     previous_fit_bounds: Option<egui::Rect>,
+}
+
+impl Drop for Scratchpad {
+    fn drop(&mut self) {
+        // Even when a window is torn down without going through the close
+        // dialog, join the writer and flush edits made while it was busy
+        // before the next window can recover the draft.
+        if !self.pad.file.as_os_str().is_empty()
+            && self.pad.has_unsaved_changes()
+            && let Err(error) = self.pad.save()
+        {
+            log::warn!("Could not flush a scratchpad draft on window teardown: {error}");
+        }
+    }
+}
+
+fn open_draft(file: PathBuf) -> std::io::Result<(Pad, Option<DraftLock>)> {
+    #[cfg(any(target_os = "ios", target_arch = "wasm32"))]
+    let lock = DraftLock::acquire(&file)?;
+    // The SVG is atomically replaced on every save. Lock a stable sidecar
+    // instead, so another window cannot recover and then discard a stale copy.
+    // The OS releases this lock on process exit, including a forced shutdown.
+    #[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
+    let lock = {
+        if let Some(parent) = file.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let path = file.with_extension("lock");
+        let mut options = std::fs::OpenOptions::new();
+        options.read(true).write(true);
+        let lock = match options.clone().create_new(true).open(&path) {
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                if !std::fs::symlink_metadata(&path)?.is_file() {
+                    return Err(std::io::Error::other("invalid scratchpad lock file"));
+                }
+                options.open(&path)?
+            }
+            other => other?,
+        };
+        lock.try_lock().map_err(std::io::Error::other)?;
+        lock
+    };
+    Ok((Pad::scratchpad(file)?, Some(lock)))
 }
 
 impl NocturneApp {
@@ -37,13 +130,13 @@ impl NocturneApp {
         self.recovery.draft_path(&self.session.settings).with_extension(format!("{key}.svg"))
     }
 
-    fn open_scratchpad_ink(&mut self) -> Option<Pad> {
+    fn open_scratchpad_ink(&mut self) -> Option<(Pad, Option<DraftLock>)> {
         if self.session_only_storage {
-            return Some(Pad::temporary());
+            return Some((Pad::temporary(), None));
         }
         let file = self.scratchpad_file(&self.editor.as_ref()?.dir);
-        match Pad::scratchpad(file) {
-            Ok(pad) => Some(pad),
+        match open_draft(file) {
+            Ok(draft) => Some(draft),
             Err(error) => {
                 log::warn!("Could not restore a scratchpad draft: {error}");
                 self.complain(crate::tl_id!("ui.scratchpad_draft_unreadable"));
@@ -103,12 +196,13 @@ impl NocturneApp {
         if self.is_dirty() {
             return;
         }
-        let Some(pad) = self.open_scratchpad_ink() else { return };
+        let Some((pad, draft_lock)) = self.open_scratchpad_ink() else { return };
         let bounds = pad.bounds();
         let was_source = self.show_source;
         self.set_show_source(false);
         self.scratchpad = Some(Scratchpad {
             pad,
+            _draft_lock: draft_lock,
             retry_after: None,
             parent,
             confirming_discard: false,
@@ -151,13 +245,13 @@ impl NocturneApp {
             if scratchpad.pad.strokes() > 0 || scratchpad.pad.gesture_active() {
                 scratchpad.confirming_discard = true;
             } else {
-                self.finish_scratchpad();
+                self.finish_scratchpad(false);
             }
             ctx.request_repaint();
         }
     }
 
-    fn finish_scratchpad(&mut self) -> bool {
+    fn finish_scratchpad(&mut self, saved_as_page: bool) -> bool {
         let mut cleared = true;
         if let Some(mut scratchpad) = self.scratchpad.take() {
             // A late background writer must never resurrect a discarded draft.
@@ -168,8 +262,19 @@ impl NocturneApp {
             {
                 self.complain(&crate::i18n::format_message_id("ui.scratchpad_draft_failed", &[("error", &error.to_string())]));
                 self.studio_notice = Some((self.status.clone(), Instant::now()));
+                if !saved_as_page {
+                    // A failed discard must not drop the only in-memory copy.
+                    // Keep the draft and its lock until the user can retry.
+                    scratchpad.confirming_discard = false;
+                    scratchpad.close_after_discard = false;
+                    self.scratchpad = Some(scratchpad);
+                    return false;
+                }
                 cleared = false;
             }
+            // This draft has been retired deliberately. Drop must not
+            // recreate it even if the last background checkpoint failed.
+            scratchpad.pad.file.clear();
             self.scratchpad_draft_exists = !cleared;
             self.pointer = scratchpad.previous_pointer;
             self.canvas_pan = scratchpad.previous_pan;
@@ -202,7 +307,7 @@ impl NocturneApp {
             self.complain(&crate::i18n::format_message_id("ui.scratchpad_save_failed", &[("error", &error)]));
             return;
         }
-        let cleared = self.finish_scratchpad();
+        let cleared = self.finish_scratchpad(true);
         self.show_source = false;
         self.expand_to(&page);
         self.open_page(&page);
@@ -299,7 +404,7 @@ impl NocturneApp {
         );
         if discard {
             let close = scratchpad.close_after_discard;
-            if self.finish_scratchpad() && close {
+            if self.finish_scratchpad(false) && close {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         } else if cancel || result.closed {
@@ -317,4 +422,52 @@ fn write_scratchpad_page(pad: &Pad, page: &Path) -> Result<(), String> {
     pad.write_scratchpad_to_page(page).map_err(|error| error.to_string())?;
     nocturne_store::page::save_body(page, &body).map_err(|error| error.to_string())?;
     Ok(())
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+    use nocturne_ink::{Dab, Drawing, Stroke};
+    use nocturne_store::{Settings, testing::TempDir};
+
+    #[test]
+    fn scratchpad_keeps_unsaved_ink_on_failed_discard_and_gives_the_next_window_the_last_write() {
+        let temp = TempDir::new("scratchpad-two-windows");
+        let settings = Settings::at(temp.path().join("settings.toml"));
+        settings.set("privacy_welcome_seen", "true").expect("settings");
+        let root = temp.path().join("notebooks");
+        let mut session = Session::new(&root, settings.clone()).expect("session");
+        let page = nocturne_engine::sample::create_sample(&mut session, None).expect("sample").md_page;
+        let ctx = Context::default();
+        let mut first = NocturneApp::new(session);
+        first.open_path(&page.to_string_lossy());
+        first.toggle_scratchpad(&ctx);
+        let draft = first.scratchpad_file(&page);
+        let mut stroke = Stroke::default();
+        stroke.dabs.push(Dab::new(1.0, 2.0, 0.6));
+        stroke.dabs.push(Dab::new(9.0, 7.0, 0.4));
+        let drawing = Drawing { width: 20.0, height: 20.0, strokes: vec![stroke], ..Default::default() };
+        assert!(first.scratchpad.as_mut().expect("draft").pad.paste_strokes(drawing.clone(), (25.0, 25.0)));
+        first.checkpoint_scratchpad(None);
+        let saved = temp.path().join("first.svg");
+        std::fs::rename(&draft, &saved).expect("keep first draft");
+        std::fs::create_dir(&draft).expect("block draft deletion");
+        assert!(first.scratchpad.as_mut().expect("draft").pad.paste_strokes(drawing.clone(), (60.0, 60.0)));
+        assert!(!first.finish_scratchpad(false));
+        assert_eq!(first.scratchpad.as_ref().expect("still editing").pad.strokes(), 2);
+        std::fs::remove_dir(&draft).expect("unblock draft");
+        std::fs::rename(saved, &draft).expect("restore first draft");
+
+        let mut second = NocturneApp::new(Session::new(&root, settings).expect("second window"));
+        second.open_path(&page.to_string_lossy());
+        second.toggle_scratchpad(&ctx);
+        assert!(!second.scratchpad_active(), "a second window cannot replace the older on-disk copy");
+        first.checkpoint_scratchpad(Some(&ctx));
+        assert!(first.scratchpad.as_mut().expect("draft").pad.paste_strokes(drawing, (90.0, 90.0)));
+        drop(first);
+        second.toggle_scratchpad(&ctx);
+        assert_eq!(second.scratchpad.as_ref().expect("recovered scratchpad").pad.strokes(), 3);
+        assert!(second.finish_scratchpad(false));
+        assert!(!draft.exists());
+    }
 }

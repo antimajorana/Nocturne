@@ -809,6 +809,7 @@
 @id	ui.more_commands_to_the_right	Plus de commandes à droite
 @id	ui.notebook_tools	Outils du carnet
 @id	ui.all_commands	Toutes les commandes
+@id	ui.command_groups	Groupes de commandes
 @id	ui.close_commands	Fermer les commandes
 @id	ui.folio_reference	Référence
 @id	ui.folio_previous_page	Page précédente
@@ -1234,6 +1235,7 @@
 @id	ui.trash.hint	Restaurez ce carnet, ses sauvegardes et ses pages supprimées depuis la corbeille de la bibliothèque.
 @id	ui.trash.external	Ce carnet se trouve hors de la bibliothèque. Vous pouvez le retirer des éléments récents sans supprimer ses fichiers.
 @id	ui.trash.purge	Le carnet, ses sauvegardes et ses pages supprimées seront définitivement effacés de cet appareil. Une copie dans le nuage peut réapparaître à la synchronisation.
+@id	ui.trash.drive_purge	La copie locale sera définitivement supprimée. Google Drive conserve sa copie. Des modifications sur un autre appareil peuvent la faire réapparaître.
 @id	ui.trash.collision	Un carnet utilise déjà ce dossier. Déplacez-le avant de restaurer celui-ci.
 @id	ui.scratchpad_resume	Reprendre le brouillon
 @id	ui.scratchpad_recovered	Brouillon récupéré
@@ -1242,3 +1244,38 @@
 @id	ui.reference_changed	Source modifiée
 @id	ui.reference_refresh_page	Actualiser la page entière
 @id	ui.layout_hint	Touchez une commande dans l’aperçu pour la déplacer.
+@id	ui.ink_fit	Ajuster la forme
+@id	ui.ink_fit_help	Sélectionnez un trait ou 3 à 6 côtés qui se touchent, tracés avec le même stylo.
+@id	ui.pentagon	Pentagone
+@id	ui.hexagon	Hexagone
+@id	ui.high_contrast	Contraste élevé
+@id	ui.flip_horizontal	Retourner horizontalement
+@id	ui.flip_vertical	Retourner verticalement
+@id	ui.annotate_pdf	Insérer une impression PDF
+@id	ui.backlinks	Liens entrants
+@id	ui.canvas_bookmarks	Signets du canevas
+@id	ui.canvas_last_stroke	Revenir au dernier trait
+@id	ui.export_pdf	Exporter le PDF annoté
+@id	ui.file_insert	Joindre un fichier
+@id	ui.insert_equation_reference	Insérer un renvoi à une équation
+@id	ui.insert_table	Insérer un tableau
+@id	ui.kdrive_sync_open_btn	Synchronisation cloud…
+@id	ui.page_links	Pages et liens
+@id	ui.page_templates_title	Modèles de page
+@id	ui.panning_hand_2	Main de\ndéplacement
+@id	ui.pdf_section	PDF et fichiers
+@id	ui.picture_insert	Insérer une image
+@id	ui.reference_close_symbol	×
+@id	ui.reference_pin	Épingler la sélection ou la vue
+@id	ui.reference_title	Référence flottante
+@id	ui.rotate_left_90	Pivoter de 90° vers la gauche
+@id	ui.rotate_right_90	Pivoter de 90° vers la droite
+@id	ui.scratchpad	Brouillon
+@id	ui.show_minimap	Afficher la minicarte du canevas
+@id	ui.split_close	Fermer la vue fractionnée
+@id	ui.split_open	Fractionner la vue de la page
+@id	ui.sync_short	Synchroniser
+@id	ui.toggle_minimap	Minicarte du canevas
+@id	ui.underline	Souligner
+@id	ui.workspace_view	Écriture et navigation
+@id	ui.writing_focus	Écriture en plein écran
