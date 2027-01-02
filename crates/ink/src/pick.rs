@@ -105,7 +105,7 @@ pub fn move_by(drawing: &mut Drawing, held: &[usize], dx: f32, dy: f32) {
     }
     let mut moved = false;
     for i in held {
-        if let Some(s) = drawing.strokes.get_mut(*i) {
+        if let Some(s) = drawing.strokes.get_mut(*i).filter(|s| !s.locked) {
             for d in &mut s.dabs {
                 #[allow(clippy::cast_possible_truncation)]
                 {
@@ -134,7 +134,7 @@ pub fn rotate(drawing: &mut Drawing, held: &[usize], degrees: i16) -> bool {
         270 => (-1., 0.),
         _ => f32::from(degrees).to_radians().sin_cos(),
     };
-    transform(drawing, held, |d| {
+    transform(drawing, held, |_, d| {
         let (x, y) = (d.x - cx, d.y - cy);
         (cx + (cos * x - sin * y), cy + (sin * x + cos * y))
     })
@@ -144,19 +144,23 @@ pub fn rotate(drawing: &mut Drawing, held: &[usize], degrees: i16) -> bool {
 /// left and right, a vertical flip exchanges top and bottom.
 pub fn flip(drawing: &mut Drawing, held: &[usize], horizontal: bool) -> bool {
     let Some((x0, y0, x1, y1)) = bounds(drawing, held) else { return false };
-    transform(drawing, held, |d| if horizontal { (x0 + x1 - d.x, d.y) } else { (d.x, y0 + y1 - d.y) })
+    transform(drawing, held, |_, d| if horizontal { (x0 + x1 - d.x, d.y) } else { (d.x, y0 + y1 - d.y) })
 }
 
 /// Validate the entire edit before writing the first reading. A bad point
 /// must leave the entire group and its enclosing sheet untouched.
-fn transform(drawing: &mut Drawing, held: &[usize], map: impl Fn(&crate::Dab) -> (f32, f32)) -> bool {
+pub(crate) fn transform(drawing: &mut Drawing, held: &[usize], map: impl Fn(usize, &crate::Dab) -> (f32, f32)) -> bool {
     let mut indices = held.to_vec();
     indices.sort_unstable();
     indices.dedup();
     let mut changed = false;
-    for stroke in indices.iter().filter_map(|&i| drawing.strokes.get(i)) {
+    for &i in &indices {
+        let Some(stroke) = drawing.strokes.get(i) else { continue };
+        if stroke.locked {
+            return false;
+        }
         for dab in &stroke.dabs {
-            let (x, y) = map(dab);
+            let (x, y) = map(i, dab);
             if !(-1.0e6..=1.0e6).contains(&x) || !(-1.0e6..=1.0e6).contains(&y) {
                 return false;
             }
@@ -169,7 +173,7 @@ fn transform(drawing: &mut Drawing, held: &[usize], map: impl Fn(&crate::Dab) ->
     for i in indices {
         if let Some(stroke) = drawing.strokes.get_mut(i) {
             for dab in &mut stroke.dabs {
-                (dab.x, dab.y) = map(dab);
+                (dab.x, dab.y) = map(i, dab);
             }
         }
     }
@@ -190,7 +194,7 @@ pub fn scale_about(drawing: &mut Drawing, held: &[usize], ox: f32, oy: f32, fx: 
     let (fx, fy) = (sane(fx), sane(fy));
     let mut scaled = false;
     for i in held {
-        if let Some(s) = drawing.strokes.get_mut(*i) {
+        if let Some(s) = drawing.strokes.get_mut(*i).filter(|s| !s.locked) {
             for d in &mut s.dabs {
                 #[allow(clippy::cast_possible_truncation)]
                 {
@@ -214,8 +218,18 @@ pub fn shift_below(drawing: &mut Drawing, y: f32, dy: f32) -> usize {
     if !y.is_finite() || !dy.is_finite() || dy == 0.0 {
         return 0;
     }
-    let below: Vec<usize> =
-        drawing.strokes.iter().enumerate().filter(|(_, s)| s.bounds().is_some_and(|(_, top, _, _)| top >= y)).map(|(i, _)| i).collect();
+    // A group straddling the cut stays entirely above it. Splitting
+    // a diagram across the inserted gap would destroy its layout.
+    let mut above = std::collections::BTreeSet::new();
+    let mut below = Vec::new();
+    for (i, s) in drawing.strokes.iter().enumerate() {
+        if !s.locked && s.bounds().is_some_and(|(_, top, _, _)| top >= y) {
+            below.push(i);
+        } else if s.group != 0 {
+            above.insert(s.group);
+        }
+    }
+    below.retain(|&i| !above.contains(&drawing.strokes[i].group));
     if below.is_empty() {
         return 0;
     }
@@ -226,7 +240,7 @@ pub fn shift_below(drawing: &mut Drawing, y: f32, dy: f32) -> usize {
 /// Takes the strokes at these places out, and gives back how many went. Places that are not
 /// there are ignored, so a stale selection cannot remove the wrong ink.
 pub fn remove(drawing: &mut Drawing, held: &[usize]) -> usize {
-    let mut going: Vec<usize> = held.iter().copied().filter(|i| *i < drawing.strokes.len()).collect();
+    let mut going: Vec<usize> = held.iter().copied().filter(|i| drawing.strokes.get(*i).is_some_and(|s| !s.locked)).collect();
     going.sort_unstable();
     going.dedup();
     for i in going.iter().rev() {

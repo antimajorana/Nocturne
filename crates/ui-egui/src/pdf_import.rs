@@ -6,9 +6,43 @@ use ::std::sync::atomic::AtomicBool;
 use ::std::sync::{Arc, Mutex};
 use nocturne_formats::{Block, Span};
 
+/// Keep the selected library container and its owners together while the
+/// chooser or PDF renderer is open. A replacement notebook can even reuse
+/// the original section, so the leaf ID alone cannot authorize an import.
+#[derive(Clone, PartialEq, Eq)]
+pub(super) struct ImportParent {
+    pub(super) path: PathBuf,
+    lineage: Vec<(NodeKind, String)>,
+}
+
+impl ImportParent {
+    pub(super) fn capture(session: &Session, target: &Path) -> Option<Self> {
+        let path = session.resolve(&path_str(target)).ok()?;
+        let mut lineage = Vec::new();
+        let mut dir = path.as_path();
+        loop {
+            let selected = crate::library_thumbs::find_node(session.tree(), dir)?;
+            let info = nocturne_store::tree::read_node(dir)?;
+            if info.kind == NodeKind::Page || info.id.is_empty() || selected.info.id != info.id || selected.info.kind != info.kind {
+                return None;
+            }
+            lineage.push((info.kind, info.id));
+            if info.kind == NodeKind::Notebook {
+                break;
+            }
+            dir = dir.parent()?;
+        }
+        Some(Self { path, lineage })
+    }
+
+    pub(super) fn current(&self, session: &Session) -> bool {
+        Self::capture(session, &self.path).as_ref() == Some(self)
+    }
+}
+
 pub(super) enum Destination {
     Existing(PathBuf, String),
-    New { section: PathBuf, title: Option<String>, shared: bool },
+    New { parent: ImportParent, title: Option<String>, shared: bool },
 }
 
 pub(super) struct Source {
@@ -90,12 +124,16 @@ impl Drop for Job {
 pub(super) struct Imports {
     active: Option<Job>,
     cancelling: Option<Job>,
-    queue: VecDeque<(PathBuf, String, PathBuf)>,
+    queue: VecDeque<(ImportParent, String, PathBuf)>,
     results: Vec<SharedCompletion>,
     handled: std::collections::HashMap<PathBuf, FileRevision>,
 }
 
 impl Imports {
+    pub(super) fn busy(&self) -> bool {
+        self.active.is_some() || self.cancelling.is_some() || !self.queue.is_empty()
+    }
+
     fn settle(&mut self, source: PathBuf, revision: Option<FileRevision>, result: Result<Option<PathBuf>, String>) {
         if let Some(revision) = &revision {
             self.handled.insert(source.clone(), revision.clone());
@@ -127,7 +165,12 @@ impl NocturneApp {
             && !imports.queue.iter().any(|(_, _, source)| source == &path)
             && !imports.results.iter().any(|completion| completion.source == path)
         {
-            imports.queue.push_back((section, title, path));
+            if let Some(parent) = ImportParent::capture(&self.session, &section) {
+                imports.queue.push_back((parent, title, path));
+            } else {
+                let revision = FileRevision::read(&path);
+                imports.settle(path, revision, Err(tl_id!("ui.paper.pdf_import_destination").into()));
+            }
         }
     }
 
@@ -156,8 +199,8 @@ impl NocturneApp {
         if self.is_dirty() {
             return;
         }
-        let Some((section, title, path)) = self.pdf_imports.queue.pop_front() else { return };
-        let destination = Destination::New { section, title: Some(title), shared: true };
+        let Some((parent, title, path)) = self.pdf_imports.queue.pop_front() else { return };
+        let destination = Destination::New { parent, title: Some(title), shared: true };
         if !self.start_pdf_import(destination, Source { path: path.clone(), picked: false }) {
             let revision = FileRevision::read(&path);
             self.pdf_imports.settle(path, revision, Err(self.status.clone()));
@@ -179,6 +222,15 @@ impl NocturneApp {
         self.pdf_imports.cancelling = Some(job);
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn start_new_pdf(&mut self, section: &Path, source: Source) {
+        let Some(parent) = ImportParent::capture(&self.session, section) else {
+            self.complain(tl_id!("ui.paper.pdf_import_destination"));
+            return;
+        };
+        self.start_pdf_import(Destination::New { parent, title: None, shared: false }, source);
+    }
+
     pub(super) fn start_pdf_import(&mut self, destination: Destination, source: Source) -> bool {
         if self.pdf_imports.cancelling.is_some() {
             self.complain(tl_id!("ui.paper.pdf_import_cancelling"));
@@ -189,6 +241,12 @@ impl NocturneApp {
         }
         self.save_now();
         if self.is_dirty() {
+            return false;
+        }
+        if let Destination::New { parent, .. } = &destination
+            && !parent.current(&self.session)
+        {
+            self.complain(tl_id!("ui.paper.pdf_import_destination"));
             return false;
         }
         let path = source.path.clone();
@@ -330,7 +388,11 @@ impl NocturneApp {
                 self.commit_printout(path, rendered)?;
                 Ok(path.clone())
             }
-            Destination::New { section, title, shared } => {
+            Destination::New { parent, title, shared } => {
+                if !parent.current(&self.session) {
+                    return Err(unavailable());
+                }
+                let section = &parent.path;
                 let old_page = self.editor.as_ref().map(|ed| ed.dir.clone());
                 let page = if let Some(title) = title {
                     let format = self.session.settings.global_format().0;
@@ -469,7 +531,7 @@ mod tests {
         let source = temp.path().join("cancel.pdf");
         std::fs::write(&source, printout::tests::sample_pdf(2)).expect("source");
         let mut app = NocturneApp::new(session);
-        let destination = Destination::New { section: section.clone(), title: None, shared: false };
+        let destination = Destination::New { parent: ImportParent::capture(&app.session, &section).expect("parent"), title: None, shared: false };
         assert!(app.start_pdf_import(destination, Source { path: source.clone(), picked: false }));
         let cancel = Arc::clone(&app.pdf_imports.active.as_ref().expect("active import").cancel);
         let ctx = Context::default();
@@ -484,7 +546,7 @@ mod tests {
         assert_eq!(nocturne_store::tree::child_dirs(&section), before);
         assert!(source.is_file(), "the original remains available for retry");
         assert!(app.pdf_imports.cancelling.is_some(), "the canceled worker keeps its slot until the queue drains it");
-        let destination = Destination::New { section: section.clone(), title: None, shared: false };
+        let destination = Destination::New { parent: ImportParent::capture(&app.session, &section).expect("parent"), title: None, shared: false };
         assert!(
             !app.start_pdf_import(destination, Source { path: source.clone(), picked: false }),
             "an immediate retry cannot start a second worker"
@@ -523,11 +585,83 @@ mod tests {
         std::fs::write(&source, printout::tests::sample_pdf(2)).expect("source");
         let rendered = printout::render(&source).expect("render");
         std::fs::remove_file(&rendered.pages()[1]).expect("lose the second sheet before publication");
-        let destination = Destination::New { section: section.clone(), title: Some("Attempted import".into()), shared: false };
+        let destination = Destination::New {
+            parent: ImportParent::capture(&session, &section).expect("parent"),
+            title: Some("Attempted import".into()),
+            shared: false,
+        };
         let mut app = NocturneApp::new(session);
         assert!(app.finish_pdf_import(&destination, &rendered).is_err());
         assert_eq!(nocturne_store::tree::child_dirs(&section), before, "the failed import leaves no blank page in the external notebook");
         assert!(source.is_file());
+    }
+
+    #[test]
+    fn rendered_pdf_cannot_enter_a_replacement_section_or_notebook_at_the_same_path() {
+        use nocturne_store::{ops, tree};
+        for replace_notebook in [false, true] {
+            let temp = TempDir::new("pdf-new-parent-replaced");
+            let settings = nocturne_store::Settings::at(temp.path().join("settings.toml"));
+            let mut session = Session::new(&temp.path().join("notebooks"), settings.clone()).expect("session");
+            let book = ops::create_notebook(session.root(), "Lab", None, &settings).expect("notebook");
+            let section = ops::create_node(&book, "Papers", NodeKind::Section, None, &settings).expect("section");
+            session.refresh();
+            let parent = ImportParent::capture(&session, &section).expect("initial location");
+            let mut app = NocturneApp::new(session);
+            let source = temp.path().join("original.pdf");
+            let bytes = printout::tests::sample_pdf(1);
+            std::fs::write(&source, &bytes).expect("source");
+            let destination = Destination::New { parent, title: None, shared: false };
+            assert!(app.start_pdf_import(destination, Source { path: source.clone(), picked: false }));
+            let job = app.pdf_imports.active.take().expect("worker");
+            let prior = temp.path().join("previous");
+            if replace_notebook {
+                std::fs::rename(&book, &prior).expect("move notebook away");
+                let replacement = ops::create_notebook(app.session.root(), "Lab", None, &settings).expect("replacement notebook");
+                assert_eq!(replacement, book);
+                // Even when the original section itself has been transferred,
+                // the new notebook is not the selected destination.
+                std::fs::rename(prior.join("papers"), &section).expect("reuse section");
+            } else {
+                std::fs::rename(&section, &prior).expect("move section away");
+                let replacement = ops::create_node(&book, "Papers", NodeKind::Section, None, &settings).expect("replacement section");
+                assert_eq!(replacement, section);
+            }
+            app.session.refresh();
+            let rendered = job.result.recv_timeout(Duration::from_secs(10)).expect("worker finishes").expect("rendered PDF");
+            let error = app.finish_pdf_import(&job.destination, &rendered).expect_err("reject different parent");
+            assert_eq!(error, tl_id!("ui.paper.pdf_import_destination"));
+            assert!(tree::child_dirs(&section).is_empty());
+            assert!(tree::child_dirs(&prior).is_empty());
+            assert_eq!(std::fs::read(&source).expect("source intact"), bytes);
+        }
+    }
+
+    #[test]
+    fn a_queued_pdf_rechecks_its_selected_parent_before_rendering() {
+        use nocturne_store::{ops, tree};
+        let temp = TempDir::new("pdf-queued-parent-replaced");
+        let settings = nocturne_store::Settings::at(temp.path().join("settings.toml"));
+        settings.set("privacy_welcome_seen", "true").expect("settings");
+        let mut session = Session::new(&temp.path().join("notebooks"), settings.clone()).expect("session");
+        let book = ops::create_notebook(session.root(), "Notes", None, &settings).expect("notebook");
+        session.refresh();
+        let mut app = NocturneApp::new(session);
+        let source = temp.path().join("shared.pdf");
+        std::fs::write(&source, printout::tests::sample_pdf(1)).expect("source");
+        app.queue_shared_pdf(book.clone(), "Notes".into(), source.clone());
+        assert_eq!(app.pdf_imports.queue.len(), 1);
+        std::fs::rename(&book, temp.path().join("previous")).expect("move aside");
+        let replacement = ops::create_notebook(app.session.root(), "Notes", None, &settings).expect("replacement");
+        assert_eq!(replacement, book);
+        app.session.refresh();
+        app.poll_shared_pdf_queue(&Context::default());
+        assert!(!app.pdf_imports.busy());
+        let completions = app.take_shared_pdf_completions();
+        assert_eq!(completions.len(), 1);
+        assert!(completions[0].result.is_err());
+        assert!(source.is_file());
+        assert!(tree::child_dirs(&book).is_empty());
     }
 
     #[test]

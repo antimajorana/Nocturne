@@ -453,11 +453,15 @@ mod tests {
         std::fs::rename(&draft, &saved).expect("keep first draft");
         std::fs::create_dir(&draft).expect("block draft deletion");
         assert!(first.scratchpad.as_mut().expect("draft").pad.paste_strokes(drawing.clone(), (60.0, 60.0)));
+        first.save_now();
+        assert!(first.update_blocked(), "a failed draft save must never permit an update restart");
         assert!(!first.finish_scratchpad(false));
         assert_eq!(first.scratchpad.as_ref().expect("still editing").pad.strokes(), 2);
         std::fs::remove_dir(&draft).expect("unblock draft");
         std::fs::rename(saved, &draft).expect("restore first draft");
 
+        first.save_now();
+        assert!(!first.update_blocked(), "a successful retry releases the restart guard");
         let mut second = NocturneApp::new(Session::new(&root, settings).expect("second window"));
         second.open_path(&page.to_string_lossy());
         second.toggle_scratchpad(&ctx);

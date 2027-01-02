@@ -2,7 +2,8 @@
 //!
 //! `rfd` has no Android backend. Android's pickers (the Storage Access Framework) are Java
 //! activities that answer through `onActivityResult`, which a native activity cannot receive
-//! without a Java shell and JNI. Until that shell exists, every dialog here picks nothing and
+//! without a Java shell and JNI. Supported actions use the in-app chooser in android_files.rs.
+//! Each remaining system dialog here picks nothing and
 //! leaves a note, which the window shows in its status line, so a button that needs a picker
 //! says why nothing happened instead of doing nothing.
 

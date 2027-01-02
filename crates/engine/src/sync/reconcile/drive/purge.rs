@@ -1,6 +1,6 @@
 //! Permanent deletion applies only to this device. The previously shared
 //! subtree remains in Drive and other devices keep their own copies.
-use super::{SyncStage, is_excluded_rel_path, load_manifest, make_target_key, relocation, scan_recycled_items, sha256_file};
+use super::{SyncStage, is_excluded_rel_path, load_checkpoint, make_target_key, relocation, scan_recycled_items, sha256_file};
 use crate::EngineError;
 use crate::sync::manifest::{SyncManifest, save_manifest};
 use crate::sync::{SyncError, SyncProvider, drive_library_key};
@@ -31,7 +31,7 @@ pub(crate) fn purge_local_copy(root: &Path, settings: &Settings, notebook: Optio
     let _stage = SyncStage::acquire(root).map_err(failed)?;
     let path = settings.path().with_file_name(format!("drive-{archive_id}.json"));
     let key = make_target_key(root, "google-drive", 0, &archive_id);
-    let mut previous = load_manifest(&path, &key);
+    let mut previous = load_checkpoint(&path, &key).map_err(failed)?;
     if previous.entries.is_empty() {
         return purge().map_err(Into::into);
     }
@@ -90,6 +90,16 @@ fn matching_folder(item: &Path, dir: &str, previous: &SyncManifest) -> Option<St
     (sha256_file(&file).ok()?.0 == old.remote_fingerprint).then(|| dir.to_owned())
 }
 
+pub(super) fn folder_identity(path: &Path) -> Result<Option<(nocturne_model::NodeKind, String)>, SyncError> {
+    use nocturne_model::{NodeKind, kv};
+    use std::io::Read;
+    let mut text = String::new();
+    std::fs::File::open(path).and_then(|file| file.take(relocation::NOTE_ID_PREFIX as u64).read_to_string(&mut text)).map_err(super::io_err)?;
+    let mut metadata = kv::parse(&text);
+    let kind = metadata.get("kind").and_then(|value| NodeKind::parse(value)).unwrap_or(NodeKind::Section);
+    Ok(metadata.remove("id").filter(|id| !id.is_empty()).map(|id| (kind, id)))
+}
+
 /// A notebook made under a recently purged name must never absorb the old
 /// notebook's private files. Page identity is checked by protected_pages.
 pub(super) fn guard_folder_reuse(
@@ -106,13 +116,8 @@ pub(super) fn guard_folder_reuse(
     if here.sha256 == shared.hash {
         return Ok(());
     }
-    let identity = |path: &Path| -> Result<String, SyncError> {
-        use std::io::Read;
-        let mut text = String::new();
-        std::fs::File::open(path).and_then(|file| file.take(relocation::NOTE_ID_PREFIX as u64).read_to_string(&mut text)).map_err(super::io_err)?;
-        nocturne_model::kv::parse(&text).remove("id").filter(|id| !id.is_empty()).ok_or_else(conflict)
-    };
-    if identity(&super::local_path_for(root, &metadata)?)? != identity(&shared.path)? {
+    let identity = folder_identity(&super::local_path_for(root, &metadata)?)?.ok_or_else(conflict)?;
+    if Some(identity) != folder_identity(&shared.path)? {
         return Err(conflict());
     }
     Ok(())

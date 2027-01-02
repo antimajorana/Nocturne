@@ -243,7 +243,7 @@ impl Graph {
                     equations.insert((page.path.as_path(), key.as_str()), node.clone());
                     let label = crate::i18n::format_message_id("ui.equation_reference_number", &[("number", &number.to_string())]);
                     graph.nodes.insert(node.clone(), format!("{label} · {} · {}", entry.text, page.title));
-                } else if !dependencies && entry.kind != Kind::Heading {
+                } else if !dependencies && !matches!(entry.kind, Kind::Heading | Kind::InlineMath) {
                     graph.nodes.insert(node.clone(), format!("{} · {}", entry.text, page.title));
                 }
                 if !dependencies && graph.nodes.contains_key(&node) {
@@ -586,13 +586,21 @@ mod tests {
             citations: Vec::new(),
             links: Vec::new(),
             entries: vec![
-                Entry { block: 1, kind: Kind::Equation, heading: None, text: "x=2".into(), equation: Some((1, "start".into())) },
+                Entry {
+                    block: 1,
+                    kind: Kind::Equation,
+                    heading: None,
+                    text: "x=2".into(),
+                    equation: Some((1, "start".into())),
+                    math_key: Some("x=2".into()),
+                },
                 Entry {
                     block: 2,
                     kind: Kind::Equation,
                     heading: None,
                     text: r"x^2=4\quad\eqref{start}\ref{missing}".into(),
                     equation: Some((2, "square".into())),
+                    math_key: Some("x^2=4".into()),
                 },
             ],
         };

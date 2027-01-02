@@ -3403,11 +3403,22 @@ fn the_equation_button_offers_equations_and_puts_the_one_picked_in_the_page() {
     for (name, _) in nocturne_ui_egui::ribbon::EQUATIONS {
         assert!(h.query_all_by_label(&format!("Equation: {name}")).count() >= 1, "{name} is in the list");
     }
+    let before = h.state().body().unwrap_or_default().to_owned();
     let row = h.get_by_label("Equation: Matrix").rect();
     ask(&mut h, "ui.click", json!({"x": row.center().x, "y": row.center().y})).expect("pick the matrix");
     for _ in 0..8 {
         pump(&mut h);
     }
+    settle(&mut h);
+    for (row, column, value) in [(1, 1, "a"), (1, 2, "b"), (2, 1, "c"), (2, 2, "d")] {
+        h.get_by_label(&format!("Row {row}, column {column}")).click();
+        h.run_steps(3);
+        h.input_mut().events.push(egui::Event::Text(value.into()));
+        h.run_steps(3);
+    }
+    assert_eq!(h.state().body(), Some(before.as_str()), "the matrix is a draft until inserted");
+    h.query_all_by_label("Insert").last().expect("Insert in the matrix editor").click();
+    h.run_steps(6);
     settle(&mut h);
     let body = h.state().body().unwrap_or_default().to_string();
     assert!(body.contains(r"\begin{pmatrix} a & b \\ c & d \end{pmatrix}"), "the matrix went into the page:\n{body}");

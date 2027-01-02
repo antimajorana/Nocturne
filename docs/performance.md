@@ -90,6 +90,18 @@ These measurements do not predict frame rates or battery use on an iPad.
   demand. Reducing the number of retained previews can increase disk reads
   when revisiting pages after a long scroll.
 
+## Dense ink editing
+
+The canvas uses cached bounds in chunks of 64 strokes to narrow picking and
+erasing to nearby ink. When a stroke moves or stretches, only the affected
+chunks need new stroke bounds. Moving existing strokes also invalidates
+the minimap overview. An eraser cut remaps stroke indices while retaining
+the original meshes for untouched strokes. A cut still has to walk the list
+to preserve drawing order and update the index. The test
+`dense_erase_and_drag_reuse_geometry_and_keep_pick_bounds_current` checks
+mesh sharing, picking, bounds and undo on 2,048 strokes. The timing table
+above predates these editing changes.
+
 ## Repeat on a physical iPad
 
 Use a private test library and the same release profile for both builds.

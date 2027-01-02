@@ -2,10 +2,8 @@
 //!
 //! `arboard` has no Android backend: Android's clipboard is the Java `ClipboardManager`
 //! service, reached only through JNI, and Nocturne has no unsafe code to make that call.
-//! Until an Android shell brings the clipboard across, this stand-in answers every request
-//! with the same error, so `clipboard::open` fails and the window says copy and paste do not
-//! reach other apps, rather than letting each paste fail in silence. Copy and paste inside
-//! Nocturne still work through egui's own in-app clipboard.
+//! Direct attempts to open the system board return an error. The Android activity
+//! supplies an app-local clipboard for formatted page text and editable ink.
 
 use std::borrow::Cow;
 use std::fmt;

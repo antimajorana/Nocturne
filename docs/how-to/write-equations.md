@@ -7,7 +7,8 @@ write TeX; the page keeps the TeX as plain text.
 
 - **More… > All commands > Insert > Equation** opens a gallery with fractions, roots, sums,
   integrals, limits, matrices, cases, aligned equations, the quadratic formula and more. Each is
-  drawn as it will look. Pick one and its TeX goes in at the caret, between dollar signs.
+  drawn as it will look. Choose **Matrix** for a grid. Other presets insert TeX between
+  dollar signs at the caret.
 - **Type it.** TeX between single dollar signs is an inline formula that flows with the words:
   `$E = mc^2$`. A block of its own goes between two lines of `$$`:
 
@@ -35,6 +36,20 @@ Click a display equation to edit the source. When it contains two or more rows w
 equals signs, **Align at equals signs** wraps the rows in a LaTeX `aligned` environment and
 aligns their first equals signs. Use line breaks or `\\` to separate rows. You can edit the
 result and keep the equation's existing reference label.
+
+## Create or edit a matrix
+
+1. Choose **Matrix** in the Equation gallery or **Notebook tools > Math symbol palette**.
+2. Select one to six rows and columns. Choose parentheses, brackets, vertical bars, braces
+   or **A** for no delimiters. Enter numbers or LaTeX such as `\alpha` in the cells.
+   An empty cell becomes zero. Resizing back restores hidden values until you close the editor.
+3. Check the preview and tap **Insert**. Inside a display equation, the matrix goes at the
+   caret. Elsewhere it becomes its own display equation after the current block or at the end.
+4. To change a standalone matrix, place the caret in the equation and open **Matrix** again.
+   Tap **Save** to replace the matrix and keep its existing equation label.
+
+The grid supports rectangular matrices with one level of cells, up to 88 characters each.
+Edit larger or nested matrices and matrices within longer expressions directly as LaTeX.
 
 ## What it draws
 
@@ -69,7 +84,7 @@ the smaller one.
 ## What is not there
 
 - Packages and anything that is not maths: chemistry (`\ce`), TikZ, and the like.
-- A visual formula editor. You edit the TeX.
+- A general visual formula editor. Outside the matrix grid you edit the TeX.
 - Every corner of LaTeX. KaTeX's own list of what it supports is the guide: if KaTeX does not draw
   it, Nocturne will not either. Nocturne has not been checked against all of that list.
 

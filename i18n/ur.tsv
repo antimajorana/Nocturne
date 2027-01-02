@@ -920,7 +920,7 @@
 @id	ui.pdf_highlight_help	متن کو نقل یا نمایاں کرنے کے لیے منتخب کریں۔ نمایاں کیا گیا متن اس آلے پر محفوظ ہوتا ہے اور حاشیوں سمیت برآمد کی گئی PDF میں بھی شامل ہوتا ہے۔
 @id	ui.recovery.backup_hint	بیک اپ میں صفحات، ہاتھ سے لکھی ہوئی تحریر اور منسلکات شامل ہیں۔ یہ کوڑے دان میں بھی اسی نوٹ بک کے اندر رہتے ہیں۔ بحال کرنے سے الگ کاپی بنتی ہے۔
 @id	ui.ink_fit	شکل درست کریں
-@id	ui.ink_fit_help	ایک لکیر یا ایک ہی قلم سے بنائے گئے ۳ سے ۶ متصل اضلاع منتخب کریں۔
+@id	ui.ink_fit_help	ایک ہی قلم سے زیادہ سے زیادہ چھ لکیروں میں بنائی گئی شکل یا تیر منتخب کریں۔
 @id	ui.pentagon	پنج ضلعی
 @id	ui.hexagon	شش ضلعی
 @id	ui.high_contrast	زیادہ تضاد
@@ -964,3 +964,727 @@
 @id	ui.underline	خط کشیدہ کریں
 @id	ui.workspace_view	تحریر اور نیویگیشن
 @id	ui.writing_focus	پوری اسکرین پر لکھیں
+@id	ui.ink_arrange	لکیریں ترتیب دیں
+@id	ui.ink_front	سب سے آگے لائیں
+@id	ui.ink_back	سب سے پیچھے بھیجیں
+@id	ui.ink_left	بائیں سیدھ میں لائیں
+@id	ui.ink_center	افقی وسط میں رکھیں
+@id	ui.ink_right	دائیں سیدھ میں لائیں
+@id	ui.ink_top	اوپر سیدھ میں لائیں
+@id	ui.ink_middle	عمودی وسط میں رکھیں
+@id	ui.ink_bottom	نیچے سیدھ میں لائیں
+@id	ui.ink_across	افقی طور پر تقسیم کریں
+@id	ui.ink_down	عمودی طور پر تقسیم کریں
+@id	ui.ink_nudge	ایک پوائنٹ منتقل کریں
+@id	ui.research.matrix	میٹرکس
+@id	ui.research.matrix_hint	ہر خانے میں LaTeX درج کریں۔ خالی خانوں میں صفر بھر دیا جائے گا۔
+@id	ui.research.matrix_cell	قطار {row}، کالم {column}
+@id	ui.research.copy_page_latex	صفحہ بطور LaTeX کاپی کریں
+@id	ui.research.inline_math	سطری فارمولا
+@id	ui.research.math_hint	علامت، LaTeX یا لیبل کے ذریعے تلاش کریں
+@id	ui.research.unhighlight	نمایاں رنگ ہٹائیں
+@id	ui.research.clear_marks	اس شیٹ سے تمام نمایاں رنگ ہٹائیں؟
+@id	ui.research.match_position	{total} میں سے نتیجہ {index}
+@id	ui.recovery.inspect	بیک اپ کی پڑتال
+@id	ui.recovery.verified	تصدیق شدہ فائلیں · {count} · {size}
+@id	ui.recovery.item_hint	صفحہ ہاتھ کی لکھائی اور منسلکات سمیت یا ایک فائل بطور منسلکہ بحال کریں۔ ہر بار اس نوٹ بک میں ایک نیا صفحہ بنتا ہے۔
+@id	ui.recovery.assets_only	صرف منسلکات
+@id	ui.recovery.recover_page	صفحہ بحال کریں
+@id	ui.recovery.recover_file	فائل بحال کریں
+@id	ui.beta.notice	نوٹ بک کا ڈیٹا بھیجے بغیر GitHub چیک کریں۔ انسٹال کرنے کا وقت آپ چنتے ہیں۔
+@id	ui.update.auto	اپ ڈیٹس خود بخود ڈاؤن لوڈ کریں
+@id	ui.update.ready	Nocturne {version} انسٹال کرنے کے لیے تیار ہے
+@id	ui.update.install	اپ ڈیٹ انسٹال کریں
+@id	ui.update.deferred	اپ ڈیٹ کے لیے Nocturne بند کرنے سے پہلے محفوظ کرنا مکمل کریں۔
+@id	ui.update.source	انسٹالر میں اپ ڈیٹ کا ماخذ شامل کریں۔ اگر وہ نہ کھلے تو لنک ذرائع میں کاپی کریں۔
+@id	ui.library.saved_searches	محفوظ تلاشیں
+@id	ui.library.save_search	تلاش محفوظ کریں
+@id	ui.library.remove_search	محفوظ تلاش ہٹائیں
+@id	ui.library.search_limit	آپ 160 حروف تک کی 16 تلاشیں محفوظ کر سکتے ہیں۔
+@id	ui.library.select_shown	دکھائے گئے سبھی منتخب کریں
+@id	ui.library.deselect_shown	دکھائے گئے صفحات کا انتخاب ہٹائیں
+@id	ui.ink_group	لکیروں کا گروپ بنائیں
+@id	ui.ink_ungroup	گروپ ختم کریں
+@id	ui.ink_lock	لکیریں مقفل کریں
+@id	ui.ink_unlock	قفل کھولیں
+@id	ui.android.inbox_hint	USB کے ذریعے اس فولڈر میں فائلیں کاپی کریں، پھر ریفریش دبائیں۔ نقل درآمد کرنے کے لیے فائل منتخب کریں۔
+@id	ui.android.inbox_empty	Inbox میں کوئی مماثل فائل نہیں ہے۔
+@id	ui.android.inbox_error	Inbox دستیاب نہیں۔ اسٹوریج دوبارہ منسلک کرکے پھر کوشش کریں۔
+@id	ui.android.inbox_changed	فائل یا منزل بدل گئی ہے۔ Inbox دوبارہ کھولیں۔
+@id	ui.a_new_section_in_the_chosen_notebook	منتخب نوٹ بک میں نیا سیکشن
+@id	ui.android_no_file_picker	Android پر فائل کا یہ ڈائیلاگ ابھی دستیاب نہیں۔ نوٹ بکس Android/data/io.github.antimajorana.nocturne/files/Nocturne میں ہیں۔
+@id	ui.the_line_changed_put_the_link_in_again	سطر بدل گئی ہے۔ لنک دوبارہ شامل کریں
+@id	ui.select_words_in_one_line_for_a_link	لنک کے لیے ایک سطر میں الفاظ منتخب کریں
+@id	ui.that_address_cannot_be_used_for_a_link	یہ پتہ لنک کے لیے درست نہیں
+@id	ui.remove_link	لنک ہٹائیں
+@id	ui.text_to_display	ظاہر ہونے والا متن
+@id	ui.font_size_box	فونٹ کا سائز
+@id	ui.font_family	فونٹ خاندان
+@id	ui.font_family_box	فونٹ کا نام
+@id	ui.pick_date	تاریخ منتخب کریں
+@id	ui.pick_time	وقت منتخب کریں
+@id	ui.am	قبل دوپہر
+@id	ui.pm	بعد دوپہر
+@id	ui.pick_date_and_time	تاریخ اور وقت منتخب کریں
+@id	ui.today	آج
+@id	ui.month_1	جنوری
+@id	ui.month_2	فروری
+@id	ui.month_3	مارچ
+@id	ui.month_4	اپریل
+@id	ui.month_5	مئی
+@id	ui.month_6	جون
+@id	ui.month_7	جولائی
+@id	ui.month_8	اگست
+@id	ui.month_9	ستمبر
+@id	ui.month_10	اکتوبر
+@id	ui.month_11	نومبر
+@id	ui.month_12	دسمبر
+@id	ui.weekday_short_0	اتوار
+@id	ui.weekday_short_1	پیر
+@id	ui.weekday_short_2	منگل
+@id	ui.weekday_short_3	بدھ
+@id	ui.weekday_short_4	جمعرات
+@id	ui.weekday_short_5	جمعہ
+@id	ui.weekday_short_6	ہفتہ
+@id	ui.loading_fonts	فونٹ لوڈ ہو رہے ہیں…
+@id	ui.mixed	ملے جلے
+@id	ui.font_catalog_unavailable	اس آلے پر نصب فونٹس کی فہرست نہیں مل سکی۔
+@id	ui.subscript	زیریں اشاریہ
+@id	ui.superscript	بالائی اشاریہ
+@id	ui.inline_mark_whole_line	اس انتخاب یا کرسر کی جگہ پر یہ فارمیٹ دستیاب نہیں۔ پوری سطر منتخب کریں۔
+@id	ui.fonts_unavailable	یہ فونٹ لوڈ نہیں ہوئے۔ ان کی جگہ متبادل فونٹ نظر آ رہے ہیں — {fonts}
+@id	ui.cannot_read_the_picture_error	تصویر نہیں پڑھی جا سکی — {error}
+@id	ui.click_in_the_words_whose_formatting_to_copy	فارمیٹ نقل کرنے کے لیے الفاظ پر کلک کریں
+@id	ui.pick_the_words_to_give_that_formatting	یہ فارمیٹ لگانے کے لیے الفاظ منتخب کریں
+@id	ui.format_painter_keeps_painting_until_escape	Escape دبانے تک فارمیٹ پینٹر فعال رہے گا
+@id	ui.format_painter_put_down	فارمیٹ پینٹر بند ہے
+@id	ui.format_painter_tip	کرسر کا فارمیٹ اگلے منتخب الفاظ پر لگائیں۔ Escape تک فعال رکھنے کے لیے دو بار کلک کریں۔
+@id	ui.snap_boxes_to_the_page_s_grid_hold_alt_to_place_one_freely	باکس منتقل کرتے یا سائز بدلتے وقت صفحے کی گرڈ سے ملائیں۔ آزادانہ حرکت کے لیے Alt دبائے رکھیں۔
+@id	ui.snap_to_grid	گرڈ سے ملائیں
+@id	ui.sort_ascending_2	ترتیب دیں\nصعودی
+@id	ui.sort_descending_2	ترتیب دیں\nنزولی
+@id	ui.sort_the_rows_by_the_caret_s_column_a_to_z	کرسر والے کالم سے قطاریں A سے Z اور 1 سے 9 تک ترتیب دیں۔ سرخی اوپر رہے گی۔
+@id	ui.sort_the_rows_by_the_caret_s_column_z_to_a	کرسر والے کالم سے قطاریں Z سے A اور 9 سے 1 تک ترتیب دیں۔ سرخی اوپر رہے گی۔
+@id	ui.the_rows_are_already_in_that_order	قطاریں پہلے ہی اس ترتیب میں ہیں
+@id	ui.new_section_button	+ نیا سیکشن
+@id	ui.it_is_in_place_now	اب {place} میں ہے
+@id	ui.move_or_copy_title_to	”{title}“ کو کہاں منتقل یا نقل کریں؟
+@id	ui.moved	منتقل ہو گیا
+@id	ui.move	منتقل کریں
+@id	ui.move_or_copy	منتقل یا نقل کریں
+@id	ui.move_or_copy_ellipsis	منتقل یا نقل کریں…
+@id	ui.save_picture_as	تصویر اس نام سے محفوظ کریں…
+@id	ui.saved_picture_as_path	تصویر {path} میں محفوظ ہو گئی
+@id	ui.this_is_the_first_page	یہ پہلا صفحہ ہے
+@id	ui.this_is_the_last_page	یہ آخری صفحہ ہے
+@id	ui.kept_in_this_tab	اسی ٹیب میں رکھا ہے
+@id	ui.session_only_storage_notice	عارضی نوٹس۔ ٹیب دوبارہ لوڈ یا بند کرنے پر تبدیلیاں مٹ جائیں گی۔
+@id	ui.session_storage_guard_failed	ٹیب بند کرنے کی تنبیہ فعال نہیں ہوئی۔ ٹیب دوبارہ لوڈ یا بند کرنے سے پہلے نوٹس نقل کریں۔
+@id	ui.table_align_left	بائیں\nسیدھ کریں
+@id	ui.table_align_left_tip	متن خانے کے بائیں کنارے سے ملائیں
+@id	ui.table_align_center	درمیان
+@id	ui.table_align_center_tip	متن خانے کے وسط میں رکھیں
+@id	ui.table_align_right	دائیں\nسیدھ کریں
+@id	ui.table_align_right_tip	متن خانے کے دائیں کنارے سے ملائیں
+@id	ui.table_shading	پس منظر
+@id	ui.table_shading_tip	منتخب خانوں کے پس منظر کا رنگ
+@id	ui.list_the_tagged_notes_and_go_to_them	ٹیگ والے نوٹس دیکھیں اور ان پر جائیں
+@id	ui.tags_summary	ٹیگز کا خلاصہ
+@id	ui.close_the_tags_summary	ٹیگز کا خلاصہ بند کریں
+@id	ui.tags_look_in	یہاں تلاش کریں
+@id	ui.tags_scope_this_page	یہ صفحہ
+@id	ui.tags_scope_this_section	یہ سیکشن
+@id	ui.tags_scope_this_notebook	یہ نوٹ بک
+@id	ui.tags_scope_all_notebooks	تمام نوٹ بکس
+@id	ui.tags_only_unchecked_to_do_items	صرف نامکمل کام
+@id	ui.refresh	تازہ کریں
+@id	ui.look_again_for_tagged_notes	ٹیگ والے نوٹس دوبارہ تلاش کریں
+@id	ui.no_tagged_notes_here	یہاں ٹیگ والے نوٹس نہیں ہیں۔
+@id	ui.tags_empty_line	(خالی سطر)
+@id	ui.scroll_the_page_sideways	صفحے کو پہلو کی طرف اسکرول کریں
+@id	ui.collect_all	سب\nسمیٹیں
+@id	ui.collect_all_tip	صفحے پر بکھرے باکس اور سیاہی دوبارہ قریب لائیں
+@id	ui.page_templates	صفحات کے\nسانچے
+@id	ui.page_templates_tip	سانچے سے نیا صفحہ بنائیں یا یہ صفحہ بطور سانچہ محفوظ کریں
+@id	ui.close_the_page_templates	صفحے کے سانچے بند کریں
+@id	ui.page_templates_hint	اس سیکشن میں صفحہ شامل کرنے کے لیے سانچے پر کلک کریں۔
+@id	ui.add_a_page_from_this_template	اس سانچے سے سیکشن میں صفحہ شامل کریں
+@id	ui.no_saved_templates	ابھی کوئی سانچہ محفوظ نہیں۔
+@id	ui.save_current_page_as_a_template	موجودہ صفحہ بطور سانچہ محفوظ کریں
+@id	ui.template_name	سانچے کا نام
+@id	ui.save_as_template	بطور سانچہ محفوظ کریں
+@id	ui.page_from_template	{name} سانچے سے نیا صفحہ
+@id	ui.saved_as_template	صفحہ بطور سانچہ {name} محفوظ ہو گیا
+@id	ui.open_a_section_first_for_a_template	پہلے نئے صفحے کا سیکشن کھولیں
+@id	ui.template_category_academic	تعلیم
+@id	ui.template_category_blank	خالی
+@id	ui.template_category_business	کاروبار
+@id	ui.template_category_planners	منصوبہ بندی
+@id	ui.template_category_mine	میرے سانچے
+@id	ui.template_lecture_notes	لیکچر کے نوٹس
+@id	ui.template_study_guide	مطالعے کی رہنمائی
+@id	ui.template_college_ruled	باریک سطور
+@id	ui.template_grid	گرڈ
+@id	ui.template_meeting_notes	اجلاس کے نوٹس
+@id	ui.template_project_overview	منصوبے کا جائزہ
+@id	ui.template_to_do_list	کاموں کی فہرست
+@id	ui.template_weekly_planner	ہفتہ وار منصوبہ
+@id	ui.insert_space_tip	جگہ بڑھانے کو نیچے کھینچیں، کم کرنے کو اوپر
+@id	ui.insert_space_how	جگہ بڑھانے کے لیے نیچے کھینچیں، کم کرنے کے لیے اوپر۔ ٹول چھوڑنے کے لیے Esc دبائیں۔
+@id	ui.pen_keys_typing	ٹائپنگ (Alt+0)
+@id	ui.pen_keys_picked	قلم {number} (Alt+{number})
+@id	ui.spreadsheet_gridcraft_is_not_installed	اسپریڈشیٹ کے لیے GridCraft نصب نہیں
+@id	ui.redo_stroke	اسٹروک\nبحال کریں
+@id	ui.put_back_the_stroke_undo_stroke_took_back	منسوخ کیا ہوا اسٹروک واپس لائیں
+@id	ui.version_and_updates	ورژن اور اپ ڈیٹس
+@id	ui.you_are_running_version	آپ Nocturne {version} استعمال کر رہے ہیں۔
+@id	ui.check_for_updates	اپ ڈیٹس دیکھیں
+@id	ui.open_the_releases_page	ریلیز کا صفحہ کھولیں
+@id	ui.update_checking	نیا ورژن تلاش ہو رہا ہے…
+@id	ui.update_up_to_date	Nocturne کا تازہ ترین ورژن {version} نصب ہے۔
+@id	ui.update_downloading_of	Nocturne {version} ڈاؤن لوڈ ہو رہا ہے — {total} MB میں سے {done}…
+@id	ui.update_downloading	Nocturne {version} ڈاؤن لوڈ ہو رہا ہے — {done} MB…
+@id	ui.update_verifying	Nocturne {version} کا شائع شدہ چیک سم سے موازنہ جاری ہے…
+@id	ui.update_restarting	Nocturne {version} تیار ہے۔ تنصیب کے لیے ایپ بند ہو کر دوبارہ کھلے گی۔
+@id	ui.update_handed	Nocturne {version} ڈاؤن لوڈ کر کے سسٹم انسٹالر میں کھولا گیا۔
+@id	ui.update_manual	Nocturne {version} دستیاب ہے۔ اس کمپیوٹر پر نصب کرنے کے لیے ریلیز کے صفحے سے ڈاؤن لوڈ کریں۔
+@id	ui.update_manual_this_build	یہ بلڈ خود اپ ڈیٹ نہیں ہو سکتا۔ تازہ ترین ورژن ریلیز کے صفحے پر ہے۔
+@id	ui.update_failed	اپ ڈیٹ ناکام رہا — {reason}
+@id	ui.drag_to_move_around_the_page	صفحے میں گھومنے کے لیے کھینچیں
+@id	ui.insert_table_2	جدول شامل کریں…
+@id	ui.number_of_columns	کالموں کی تعداد
+@id	ui.number_of_rows	قطاروں کی تعداد
+@id	ui.table_size_limits	کالم 1 سے {columns} تک۔ قطاریں 1 سے {rows} تک۔
+@id	ui.delete_table_2	جدول\nحذف کریں
+@id	ui.take_the_whole_table_out	پورا جدول حذف کریں
+@id	ui.put_the_caret_in_a_table_first	پہلے کرسر جدول میں رکھیں
+@id	ui.deleted_the_table	جدول حذف ہو گیا
+@id	ui.point_at_the_page_without_drawing_on_it	صفحے پر لکیر کھینچے بغیر اشارہ کریں
+@id	ui.laser_pointer_put_down	لیزر پوائنٹر بند ہے
+@id	ui.rule_line_colour	سطور کا رنگ
+@id	ui.automatic_rule_lines	خودکار سطور
+@id	ui.the_lines_are_colour	صفحے کی سطور کا رنگ {colour} ہے
+@id	ui.the_lines_are_the_theme_s_own_colour	صفحے کی سطور کا رنگ تھیم سے لیا گیا ہے
+@id	ui.colour_lines	{colour} رنگ کی سطور
+@id	ui.this_picture_cannot_be_turned_here	یہ تصویر گھمائی یا پلٹی نہیں جا سکتی
+@id	ui.rotated_the_picture	تصویر گھما دی گئی
+@id	ui.flipped_the_picture	تصویر پلٹ دی گئی
+@id	ui.rotated_the_picture_ink_on_the_page_stays_where_it_is	تصویر گھما دی گئی۔ صفحے کی سیاہی اپنی جگہ ہے
+@id	ui.flipped_the_picture_ink_on_the_page_stays_where_it_is	تصویر پلٹ دی گئی۔ صفحے کی سیاہی اپنی جگہ ہے
+@id	ui.ios_no_file_picker	iPadOS یہاں ڈیسک ٹاپ کا فولڈر انتخاب نہیں کھول سکتا۔ فولڈر فائلز > میرے iPad پر > Nocturne میں رکھیں یا ہم آہنگ کریں۔ فائلیں درآمد کرنے کے لیے شیئر > Nocturne چنیں۔
+@id	ui.finger_drawing	انگلی سے\nبنائیں
+@id	ui.finger_drawing_tip	اسکرول کے بجائے ایک انگلی سے بنائیں
+@id	ui.toggle_eraser	ربڑ\nبدلیں
+@id	ui.toggle_eraser_tip	ربڑ اور تحریر کے موجودہ ٹول کے درمیان بدلیں (Alt+E)
+@id	ui.pressure_curve	دباؤ کا منحنی خط
+@id	ui.pressure_curve_tip	قلم کے دباؤ سے اسٹروک کی موٹائی بدلنے کا طریقہ طے کریں
+@id	ui.curve_linear	خطی
+@id	ui.curve_soft	ہلکا
+@id	ui.curve_firm	سخت
+@id	ui.curve_scurve	S نما
+@id	ui.curve_custom	حسب ضرورت
+@id	ui.collapse_minimap	کینوس کا چھوٹا نقشہ سمیٹیں
+@id	ui.eraser_auto_return	خود قلم پر واپس آئیں
+@id	ui.eraser_auto_return_tip	سیاہی مٹا کر ربڑ اٹھاتے ہی پچھلے قلم پر واپس آئیں
+@id	ui.eraser_auto_short	خودکار
+@id	ui.expand_minimap	کینوس کا چھوٹا نقشہ پھیلائیں
+@id	ui.fit_all	سب دکھائیں
+@id	ui.fit_all_content_tip	زوم اور جگہ بدل کر صفحے کے تمام باکس اور اسٹروک دکھائیں
+@id	ui.fit_all_short	پورا دکھائیں
+@id	ui.drive_checking	ہم آہنگی کی فائل کی جانچ جاری ہے…
+@id	ui.drive_create	ہم آہنگی کی فائل بنائیں
+@id	ui.drive_disconnect	Drive کا رابطہ ختم کریں
+@id	ui.drive_disconnected	Drive کا رابطہ ختم ہو گیا۔ نوٹ بکس اور ہم آہنگی کی فائل میں تبدیلی نہیں ہوئی۔
+@id	ui.drive_exported	فائلز میں محفوظ ہو گیا۔ ربط مکمل کرنے کے لیے ”ہم آہنگی کی فائل کھولیں“ چنیں اور Drive میں نئی دستاویز منتخب کریں۔
+@id	ui.drive_import	PDF یا تصویر کے لیے نوٹ بک کے ٹولز کھولیں اور Drive میں فائل چنیں۔
+@id	ui.drive_in_files	فائلز میں ہم آہنگی کی دستاویز
+@id	ui.drive_intro_desktop	کمپیوٹر پر Google Drive سے ہم آہنگ فولڈر چنیں۔ ہم آہنگی کی ایک فائل بنائیں اور وہی دوسرے آلات پر کھولیں۔
+@id	ui.drive_intro_ios	فائلز میں Drive چنیں۔ نئے نام کی فائل بنائیں۔ موجودہ فائل بدلنے سے وہ مٹ جائے گی۔ ہر آلے پر ہم آہنگی کی وہی فائل کھولیں۔
+@id	ui.drive_kdrive	kDrive
+@id	ui.drive_name	Google Drive
+@id	ui.drive_open	ہم آہنگی کی فائل کھولیں
+@id	ui.drive_path_invalid	ایسی فائل چنیں جس کا نام Nocturne پڑھ سکے۔
+@id	ui.drive_pending	فائل جوڑنے کے لیے ”محفوظ کریں“ یا شروع کرنے کے لیے ”ابھی ہم آہنگ کریں“ چنیں۔
+@id	ui.drive_picker_busy	فائلز میں پچھلی فائل کا انتخاب مکمل کریں۔
+@id	ui.drive_saved	Google Drive کی ہم آہنگی کی ترتیبات محفوظ ہو گئیں۔
+@id	ui.drive_scope	لائبریری کی تمام نوٹ بکس ہم آہنگ ہوتی ہیں۔ ZIP خفیہ نہیں ہے۔ گم شدہ فائلیں بحال ہوتی ہیں اور متضاد تبدیلیوں کی نقول محفوظ رہتی ہیں۔
+@id	ui.drive_summary	Google Drive کی فائل جانچ لی۔ بھیجی گئیں {up}، موصول {down}، متضاد نقول {conflicts}۔ آلہ بدلنے سے پہلے اپ لوڈ مکمل ہونے دیں۔
+@id	ui.drive_unavailable	Drive سے ہم آہنگی کے لیے iPad پر فائلز ایپ یا کمپیوٹر کا ہم آہنگ فولڈر چاہیے۔
+@id	ui.kdrive_advanced_section	ہم آہنگی کے مزید اختیارات
+@id	ui.kdrive_auto_sync_label	شروع ہونے، واپسی اور تبدیلی کے بعد خود ہم آہنگ کریں
+@id	ui.kdrive_clear_token	ٹوکن ہٹائیں
+@id	ui.kdrive_convert_notebooks_md_btn	موجودہ نوٹ بکس کے نئے صفحات Markdown (cmgfm) میں بنائیں
+@id	ui.kdrive_converted_notebooks_md	اب آپ کی نوٹ بکس کے نئے صفحات Markdown (cmgfm) میں بنیں گے۔
+@id	ui.kdrive_drive_id_auto_hint	خود پتہ لگائیں
+@id	ui.kdrive_drive_id_label	Drive ID (اختیاری)
+@id	ui.kdrive_endpoint_label	kDrive API کا پتہ
+@id	ui.kdrive_markdown_default_label	Kandinsky کے لیے نئی نوٹ بکس اور صفحات عموماً Markdown (cmgfm) میں بنائیں
+@id	ui.kdrive_propagate_deletes_label	حذف کو ہم آہنگ کریں (فائلیں کوڑے دان میں جائیں گی)
+@id	ui.kdrive_remote_folder_label	kDrive فولڈر کا راستہ
+@id	ui.kdrive_settings_saved	kDrive کی ہم آہنگی کی ترتیبات محفوظ ہو گئیں۔
+@id	ui.kdrive_sync_cancelled	ہم آہنگی منسوخ ہو گئی۔
+@id	ui.kdrive_sync_finished_summary	kDrive ہم آہنگی مکمل۔ اپ لوڈ {up}، ڈاؤن لوڈ {down}، تضادات {conflicts}
+@id	ui.kdrive_sync_in_progress	نوٹ بکس کی ہم آہنگی جاری ہے…
+@id	ui.kdrive_sync_intro	’drive‘ اجازت والے ذاتی API ٹوکن سے نوٹ بک کے عام فولڈر Infomaniak kDrive سے ہم آہنگ کریں۔ مفت منصوبے بھی شامل ہیں۔
+@id	ui.kdrive_sync_now_btn	ابھی ہم آہنگ کریں
+@id	ui.kdrive_sync_tip	Google Drive یا kDrive سے نوٹ بکس کی ہم آہنگی ترتیب دیں یا شروع کریں
+@id	ui.kdrive_sync_title	کلاؤڈ ہم آہنگی
+@id	ui.kdrive_sync_unsupported_build	اس براؤزر یا بلڈ میں kDrive کی نیٹ ورک ہم آہنگی دستیاب نہیں۔
+@id	ui.kdrive_token_cleared	محفوظ ذاتی kDrive API ٹوکن ہٹا دیا گیا۔
+@id	ui.kdrive_token_label	ذاتی API ٹوکن (’drive‘ اجازت)
+@id	ui.kdrive_token_paste_hint	اپنا Infomaniak ذاتی API ٹوکن چسپاں کریں
+@id	ui.kdrive_token_saved_hint	ٹوکن محفوظ ہے۔ بدلنے کے لیے نیا لکھیں
+@id	ui.minimap_canvas_tip	کینوس کا چھوٹا نقشہ۔ صفحے پر جانے کے لیے تھپتھپائیں یا کھینچیں
+@id	ui.notebooks	نوٹ بکس
+@id	ui.open_file_and_options	فائل، نوٹ بکس اور اختیارات کھولیں
+@id	ui.pen_colour	قلم کا رنگ
+@id	ui.pen_thickness	قلم کی موٹائی
+@id	ui.studio_cycle_paper_lines	کاغذ کی لکیریں بدلیں (سادہ / سطور / گرڈ)
+@id	ui.studio_toggle_drawer	نوٹ بکس کا پینل دکھائیں یا چھپائیں
+@id	ui.sync_setup_short	ہم آہنگ کریں…
+@id	ui.syncing_short	ہم آہنگی جاری
+@id	ui.toggle_minimap_tip	لامحدود کینوس کا سمٹنے والا چھوٹا نقشہ دکھائیں یا چھپائیں
+@id	ui.object_eraser	شے مٹانے کا ربڑ
+@id	ui.pixel_eraser	پکسل ربڑ
+@id	ui.eraser_size_named	ربڑ کا سائز {size}
+@id	ui.tool_settings_eraser	رِمر
+@id	ui.tool_bar_position	ٹول بار کی جگہ
+@id	ui.dock_tool_write	متن
+@id	ui.dock_tool_pens	قلم
+@id	ui.dock_tool_eraser	رِمر
+@id	ui.dock_tool_lasso	لاسو
+@id	ui.dock_tool_select	منتخب کریں
+@id	ui.dock_tool_shapes	شکل
+@id	ui.dock_tool_history	منسوخ اور دوبارہ کریں
+@id	ui.move_earlier_named	{tool} کو پہلے لائیں
+@id	ui.move_later_named	{tool} کو بعد میں رکھیں
+@id	ui.add_colour_named	{tool} میں رنگ شامل کریں
+@id	ui.remove_colour_named	{tool} سے رنگ ہٹائیں
+@id	ui.colour_slot_named	{tool} کا رنگ {n}
+@id	ui.convert_to_latex	LaTeX میں بدلیں
+@id	ui.reading_the_handwriting	لکھائی پڑھی جا رہی ہے…
+@id	ui.latex_source	LaTeX
+@id	ui.insert_equation	مساوات شامل کریں
+@id	ui.latex_not_typeset	یہ LaTeX ابھی دکھایا نہیں جا سکتا۔ جیسا لکھا ہے ویسا ہی محفوظ رہے گا۔
+@id	ui.ink_changed_not_converted	پڑھتے وقت سیاہی بدل گئی۔ کچھ تبدیل نہیں کیا گیا۔
+@id	ui.equation_inserted	لکھائی کو مساوات سے بدل دیا۔ منسوخ کرنے سے سیاہی واپس آ جائے گی۔
+@id	ui.recognise_handwritten_equations	ہاتھ سے لکھی مساوات پہچانیں
+@id	ui.recognition_service	شناخت کی خدمت
+@id	ui.recognition_service_open	شناخت کی خدمت…
+@id	ui.recognition_sends_picture	تبدیلی کے لیے منتخب خدمت کو صرف منتخب سیاہی کی تصویر بھیجی جاتی ہے۔ شناخت بند ہو تو کچھ نہیں بھیجا جاتا۔
+@id	ui.service_address	پتہ
+@id	ui.model_name	ماڈل
+@id	ui.service_key	کلید
+@id	ui.app_id	ایپ آئی ڈی
+@id	ui.key_is_kept	اس خدمت کی کلید محفوظ ہے۔
+@id	ui.no_key_kept	اس خدمت کی کوئی کلید محفوظ نہیں۔
+@id	ui.forget_key	کلید ہٹائیں
+@id	ui.save_service	محفوظ کریں
+@id	ui.recognition_service_saved	شناخت کی خدمت محفوظ ہو گئی۔
+@id	ui.ocr_provider_anthropic	Anthropic
+@id	ui.ocr_provider_gemini	Gemini
+@id	ui.ocr_provider_openai	OpenAI
+@id	ui.ocr_provider_mathpix	Mathpix
+@id	ui.ocr_provider_custom	حسب ضرورت
+@id	ui.ocr_error_disabled	مساوات کی شناخت بند ہے۔
+@id	ui.ocr_error_not_configured	مساوات کی شناخت کے لیے پہلے آلات کی ترتیبات میں خدمت اور کلید منتخب کریں۔
+@id	ui.ocr_error_unsupported	اس بلڈ میں مساوات کی شناخت دستیاب نہیں۔
+@id	ui.ocr_error_no_ink	پڑھنے کے لیے سیاہی نہیں۔
+@id	ui.ocr_error_auth	شناخت کی خدمت نے کلید قبول نہیں کی۔
+@id	ui.ocr_error_busy	شناخت کی خدمت مصروف ہے۔ کچھ دیر بعد دوبارہ کوشش کریں۔
+@id	ui.ocr_error_refused	خدمت نے اسے پڑھنے سے انکار کیا۔
+@id	ui.ocr_error_cut_off	شناخت کی خدمت کا جواب ادھورا ملا۔
+@id	ui.ocr_error_status	شناخت کی خدمت سے کوڈ {code} ملا۔
+@id	ui.ocr_error_transport	شناخت کی خدمت سے رابطہ نہیں ہو سکا۔
+@id	ui.ocr_error_bad_reply	شناخت کی خدمت نے LaTeX نہیں بھیجا۔
+@id	ui.library_recents	حالیہ
+@id	ui.library_handwrite	ہاتھ سے لکھیں
+@id	ui.library_type	ٹائپ کریں
+@id	ui.library_import	درآمد
+@id	ui.library_import_document	دستاویز درآمد کریں
+@id	ui.library_import_picture	تصویر درآمد کریں
+@id	ui.library_no_recent_pages	ابھی کوئی حالیہ صفحہ نہیں۔
+@id	ui.back_to_library	لائبریری میں واپس جائیں
+@id	ui.library_view_heading	لائبریری کا منظر
+@id	ui.library_view_grid	لائبریری کی گرڈ
+@id	ui.library_view_tree	نوٹ بکس کا درخت
+@id	ui.use_classic_tree	نوٹ بکس کا درخت دکھائیں
+@id	ui.use_library_grid	لائبریری کی گرڈ دکھائیں
+@id	ui.dock_tool_picture	تصویر
+@id	ui.dock_tool_math_ocr	ریاضی OCR
+@id	ui.dock_insert_picture	تصویر شامل کریں
+@id	ui.dock_math_ocr	مساوات پہچانیں
+@id	ui.ocr_provider_apple_vision	Apple Vision
+@id	ui.ocr_provider_local_model	مقامی ماڈل
+@id	ui.ocr_apple_vision_desc	iPad، iPhone اور Mac پر Apple Vision مفت اور آف لائن چلتا ہے۔ ڈیٹا اسی آلے پر رہتا ہے۔
+@id	ui.ocr_apple_vision_ready	اس آلے پر دستیاب ہے۔ API کلید درکار نہیں۔
+@id	ui.ocr_apple_vision_unavailable	Apple Vision صرف iPad، iPhone اور Mac پر دستیاب ہے۔ مفت مقامی ماڈل یا کلاؤڈ خدمت چنیں۔
+@id	ui.ocr_local_model_desc	Pix2Text MFR 1.5 (MIT لائسنس، تقریباً 114 MiB) ڈاؤن لوڈ کے بعد اس آلے پر مفت اور آف لائن چلتا ہے۔
+@id	ui.ocr_local_model_unsupported	اس بلڈ میں مقامی ماڈل ڈاؤن لوڈ نہیں کیا جا سکتا۔
+@id	ui.ocr_model_installed	نصب ہے (تقریباً 114 MiB)۔ آف لائن شناخت تیار ہے۔
+@id	ui.ocr_model_not_installed	ڈاؤن لوڈ نہیں ہوا (تقریباً 114 MiB)۔
+@id	ui.ocr_model_downloading	ماڈل ڈاؤن لوڈ… {done} / {total} MiB ({percent}%)
+@id	ui.ocr_model_download	مفت ماڈل ڈاؤن لوڈ کریں
+@id	ui.ocr_model_remove	ماڈل ہٹائیں
+@id	ui.ocr_mathpix_incomplete	Mathpix کو ایپ آئی ڈی اور کلید دونوں درکار ہیں۔
+@id	ui.ocr_error_model_not_installed	پہلے آلات کی ترتیبات ← شناخت کی خدمت میں ریاضی کا مقامی ماڈل ڈاؤن لوڈ کریں۔
+@id	ui.handwriting_ocr_enable	لکھائی پہچانیں (متن)
+@id	ui.handwriting_ocr_enable_tip	لاسو سے منتخب اسٹروک کو متن میں بدلنا فعال کریں۔
+@id	ui.ocr_convert_to_text	متن میں بدلیں
+@id	ui.ocr_convert_to_text_tip	منتخب ہاتھ سے لکھے نوٹس کو قابل تدوین متن میں بدلیں۔
+@id	ui.ocr_text_window_title	لکھائی پہچانیں
+@id	ui.ocr_text_edit_label	شناخت شدہ متن
+@id	ui.ocr_insert_text	متن شامل کریں
+@id	ui.canvas_layout	کینوس کی ترتیب
+@id	ui.canvas_infinite	لامحدود کینوس
+@id	ui.canvas_portrait	عمودی صفحات
+@id	ui.canvas_landscape	افقی صفحات
+@id	ui.paste_ink	سیاہی چسپاں کریں
+@id	ui.no_ink_on_clipboard	کلپ بورڈ پر سیاہی نہیں
+@id	ui.cannot_paste_ink	نقل شدہ سیاہی چسپاں نہیں ہوئی
+@id	ui.dock_pen_slot	{tool} {slot}، {colour}
+@id	ui.quick_access_separate	الگ سطر میں دکھائیں
+@id	ui.quick_access_inline	اسی سطر میں دکھائیں
+@id	ui.scratchpad_discard	رف پیڈ رد کریں
+@id	ui.scratchpad_save	بطور نیا صفحہ محفوظ کریں
+@id	ui.scratchpad_saved	رف پیڈ محفوظ ہو گیا
+@id	ui.scratchpad_close_confirm	غیر محفوظ رف پیڈ رد کریں؟
+@id	ui.scratchpad_save_failed	رف پیڈ محفوظ نہیں ہوا۔ {error}
+@id	ui.pen_pressure_sensitivity	دباؤ کی حساسیت
+@id	ui.ios_import_from_files	فائلیں
+@id	ui.ios_import_from_photos	تصاویر
+@id	ui.ios_file_picker_failed	انتخاب کی کھڑکی نہیں کھلی یا منتخب فائل درآمد نہیں ہوئی۔
+@id	ui.ios_shared_file_failed	مشترکہ دستاویز نہیں کھل سکی۔
+@id	ui.ios_finish_scratchpad_to_open_item	موصولہ مواد کھولنے کے لیے رف پیڈ محفوظ کریں یا رد کریں۔
+@id	ui.library_search_results	تلاش کے نتائج
+@id	ui.no_backlinks	کسی صفحے سے اس صفحے کا لنک نہیں ہے۔
+@id	ui.no_equations_in_open_notebooks	کھلی نوٹ بکس میں کوئی مساوات نہیں۔
+@id	ui.equation_reference_missing	لنک والی مساوات نہیں ملی۔
+@id	ui.equation_reference_number	مساوات {number}
+@id	ui.equation_reference_select_text	مساوات کا حوالہ جہاں ڈالنا ہو، وہاں کلک کریں یا تھپتھپائیں۔
+@id	ui.bookmark_name	اس منظر کو نام دیں
+@id	ui.bookmark_save	منظر محفوظ کریں
+@id	ui.last_stroke	آخری اسٹروک
+@id	ui.recent_tabs	حالیہ صفحات کے ٹیب
+@id	ui.stop_writing_focus	پوری اسکرین پر لکھنے سے نکلیں
+@id	ui.reference_source	ماخذ پر جائیں
+@id	ui.reference_swap	صفحات کی جگہ بدلیں
+@id	ui.split_choose	دوسرا صفحہ منتخب کریں
+@id	ui.pin_close	حوالہ بند کریں
+@id	ui.pdf_margin	دونوں طرف اضافی حاشیہ
+@id	ui.pdf_saved	حاشیوں والا PDF یہاں محفوظ ہوا — {path}
+@id	ui.pdf_not_ready	برآمد سے پہلے پرنٹ کے تمام صفحات لوڈ ہونے دیں۔
+@id	ui.reference_fit	پورا دکھائیں
+@id	ui.reference_zoom_out	−
+@id	ui.reference_zoom_in	+
+@id	ui.split_empty	تقسیم شدہ منظر کے لیے ایک اور صفحہ بنائیں۔
+@id	ui.pdf_continue	حاشیوں کے اندر لکھیں
+@id	ui.canvas_bookmarks_short	بک مارکس
+@id	ui.cloud_sync_heading	کلاؤڈ ہم آہنگی
+@id	ui.left_handed	بائیں ہاتھ کی ترتیب
+@id	ui.auto_hide	لکھتے وقت ٹولز چھپائیں
+@id	ui.tap_gestures	دو انگلیوں سے منسوخ، تین سے دوبارہ
+@id	ui.swipe_recents	حالیہ صفحات کے لیے کنارے سے سوائپ کریں
+@id	ui.ivory	ہاتھی دانت
+@id	ui.glacier	گلیشیئر
+@id	ui.midnight	نصف شب
+@id	ui.graphite	گریفائٹ
+@id	ui.page_order	صفحات کی ترتیب
+@id	ui.reopen_page	بند صفحہ دوبارہ کھولیں
+@id	ui.library.select_pages	صفحات منتخب کریں
+@id	ui.library.cancel_selection	انتخاب منسوخ کریں
+@id	ui.library.delete_selected	منتخب حذف کریں
+@id	ui.library.duplicate_selected	منتخب صفحات کی نقل بنائیں
+@id	ui.library.select_page	صفحہ منتخب کریں
+@id	ui.library.move_to_section	سیکشن میں منتقل کریں
+@id	ui.library.move_here	یہاں منتقل کریں
+@id	ui.library.bin_confirmation	یہ صفحات اور ان کے ذیلی صفحات ”حذف شدہ صفحات“ میں منتقل کریں؟
+@id	ui.library.selection_changed	انتخاب بدل گیا۔ صفحات دوبارہ منتخب کریں۔
+@id	ui.library.batch_result	منتخب {total} صفحات میں سے {done} مکمل
+@id	ui.library.duplicates	تیار نقول · {count}
+@id	ui.ink_search	تلاش میں شامل کریں اور سیاہی رکھیں
+@id	ui.ink_indexed	اب اس آلے پر سیاہی تلاش کر سکتے ہیں
+@id	ui.pdf_outline	مندرجات
+@id	ui.pdf_sheets	صفحات
+@id	ui.pdf_marks	حواشی
+@id	ui.pdf_ink_count	سیاہی کے {count} اسٹروک
+@id	ui.pdf_text_read	متن پڑھیں
+@id	ui.pdf_write_after	اس کے بعد لکھنے کا ورق شامل کریں
+@id	ui.pdf_leaf	لکھنے کا ورق
+@id	ui.pdf_leaf_error	لکھنے کا ورق نہیں بن سکا۔ {error}
+@id	ui.pdf_unmark	اس ورق کی ہائی لائٹس ہٹائیں
+@id	ui.pdf_blank_result	ملتا ہوا صفحہ نہیں ملا
+@id	ui.pdf_copied	PDF کا متن نقل ہو گیا
+@id	ui.pdf_text_error	ٹائپ کیا ہوا نوٹ نہیں دکھایا جا سکا۔ برآمد کے لیے چھوٹا کریں یا حصوں میں بانٹیں۔
+@id	ui.pdf_ink_forget	سیاہی سے اخذ کردہ متن ہٹائیں
+@id	ui.pdf_ink_forgotten	اس صفحے پر تلاش کے لیے اخذ کردہ متن ہٹا دیا گیا
+@id	ui.pdf_no_outline	دستاویز میں سرخیاں شامل نہیں۔ دیکھنے کے لیے ”صفحات“ کھولیں۔
+@id	ui.pdf_no_marks	یہاں دیکھنے کے لیے ورق پر لکھیں یا کوئی اقتباس نمایاں کریں۔
+@id	ui.library.selected_count	منتخب صفحات · {count}
+@id	ui.pdf_select_all	تمام متن منتخب کریں
+@id	ui.pdf_one_stroke	سیاہی کا 1 اسٹروک
+@id	ui.research.equation	مساوات
+@id	ui.research.heading	سرخی
+@id	ui.research.definition	تعریف
+@id	ui.research.theorem	کلیہ
+@id	ui.research.lemma	معاون کلیہ
+@id	ui.research.proof	ثبوت
+@id	ui.research.example	مثال
+@id	ui.research.result	نتیجہ
+@id	ui.research.title	تحقیق
+@id	ui.research.search	صفحے کے عنوان، بیانات، مساوات یا لنکس تلاش کریں
+@id	ui.research.current_page	یہ صفحہ
+@id	ui.research.current_notebook	یہ نوٹ بک
+@id	ui.research.all_notebooks	تمام کھلی نوٹ بکس
+@id	ui.research.all	سب
+@id	ui.research.equations	مساوات
+@id	ui.research.statements	بیانات
+@id	ui.research.outline	خاکہ
+@id	ui.research.related	متعلقہ صفحات
+@id	ui.research.refresh	تازہ کریں
+@id	ui.research.unreadable	کچھ صفحات نہیں پڑھے جا سکے۔ دوبارہ کوشش کے لیے تازہ کریں۔
+@id	ui.research.insert	تحقیقی بلاک شامل کریں
+@id	ui.research.insert_hint	موجودہ سطر کے بعد سرخی اور پیراگراف شامل کریں۔ دونوں صفحہ فارمیٹس میں یہ ساخت برقرار رہے گی۔
+@id	ui.research.writable_required	مواد شامل کرنے کے لیے قابل تدوین صفحہ کھولیں۔
+@id	ui.research.statement_hint	بیان کا آغاز سرخی یا جلی حروف کے لیبل، مثلاً کلیہ، تعریف یا ثبوت، سے ہوتا ہے۔
+@id	ui.research.link_source	ماخذ پر جائیں
+@id	ui.research.open_related	لنک والا صفحہ کھولیں
+@id	ui.research.copy_link	لنک نقل کریں
+@id	ui.research.jump	اس بلاک پر جائیں
+@id	ui.research.reference	حوالہ شامل کریں
+@id	ui.research.copy_latex	LaTeX نقل کریں
+@id	ui.research.backlinks	اس صفحے کے لنکس
+@id	ui.research.empty	تحقیقی مواد نہیں ملا۔ تلاش کا دائرہ یا الفاظ بدلیں۔
+@id	ui.research.copied	کاپی ہو گیا
+@id	ui.research.statement_placeholder	یہاں لکھیں۔
+@id	ui.research.heading_level	سرخی {level}
+@id	ui.citation.bibliography_title	حوالہ جات
+@id	ui.citation.saved	حوالہ جات کی لائبریری محفوظ ہو گئی
+@id	ui.citation.imported	BibTeX درآمد ہوا۔ مماثل کلیدیں تازہ ہو گئیں
+@id	ui.citation.copied	BibTeX نقل ہو گیا
+@id	ui.citation.syntax_error	حرف {position} کے قریب BibTeX نہیں پڑھ سکے۔ قوسین، واوین اور وقفے جانچیں۔
+@id	ui.citation.limit_error	لائبریری میں 1,000 حوالے اور 2 MB تک ڈیٹا رکھ سکتے ہیں۔
+@id	ui.citation.invalid_error	منفرد حوالہ کلید اور عنوان دیں۔ نامکمل قوسین یا آخر میں بیک سلیش دیکھیں۔
+@id	ui.citation.storage_error	مقامی حوالہ لائبریری پڑھی یا محفوظ نہیں کی جا سکی۔
+@id	ui.citation.title	حوالہ جات اور اقتباسات
+@id	ui.citation.local_hint	حوالہ لائبریری اسی آلے پر رہتی ہے۔ نوٹس میں حوالے سادہ [key] لنکس ہیں۔
+@id	ui.citation.search	عنوان، مصنف، سال، DOI، URL یا حوالہ کلید تلاش کریں
+@id	ui.citation.export	لائبریری بطور BibTeX نقل کریں
+@id	ui.citation.insert_bibliography	مذکورہ مآخذ کی فہرست شامل کریں
+@id	ui.citation.bibliography_hint	پہلے قابل تدوین صفحے پر [key] حوالے شامل کریں۔ صرف مماثل حوالے شامل ہوں گے۔
+@id	ui.citation.import_title	BibTeX چسپاں کریں
+@id	ui.citation.import_hint	BibTeX اندراجات چسپاں کریں۔ درآمد میں نئی کلیدیں شامل اور مماثل تازہ ہوں گی۔ گروپ اور اضافی خانے برقرار رہیں گے۔
+@id	ui.citation.import	BibTeX درآمد کریں
+@id	ui.citation.edit_title	حوالہ شامل کریں یا بدلیں
+@id	ui.citation.key	حوالہ کلید
+@id	ui.citation.field_title	عنوان
+@id	ui.citation.author	مصنف
+@id	ui.citation.year	سال
+@id	ui.citation.doi	DOI
+@id	ui.citation.url	URL
+@id	ui.citation.save	حوالہ محفوظ کریں
+@id	ui.citation.cited	اس صفحے پر مذکور
+@id	ui.citation.cite	صفحے پر حوالہ دیں
+@id	ui.citation.writable_required	حوالہ دینے کے لیے قابل تدوین صفحہ کھولیں۔
+@id	ui.citation.copy_entry	BibTeX نقل کریں
+@id	ui.citation.edit	ترمیم کریں
+@id	ui.citation.remove	لائبریری سے ہٹائیں
+@id	ui.citation.empty	مماثل حوالے نہیں ملے۔ حوالہ شامل کریں یا BibTeX چسپاں کریں۔
+@id	ui.citation.entry_type	BibTeX اندراج کی قسم
+@id	ui.citation.key_hint	حوالہ کلیدیں برقرار رہتی ہیں تاکہ موجودہ [key] حوالے درست رہیں۔
+@id	ui.citation.new	نیا حوالہ
+@id	ui.recovery.title	بیک اپ اور بحالی
+@id	ui.recovery.review	ہم آہنگی کے تضادات دیکھیں
+@id	ui.recovery.preview	پیش منظر
+@id	ui.recovery.includes_ink	متن اور سیاہی ساتھ بحال کریں۔ پہلے موجودہ ورژن محفوظ ہو گا۔ منسلکات برقرار رہیں گے۔
+@id	ui.recovery.legacy	یہ پرانا ورژن صرف متن بحال کرتا ہے۔ موجودہ لکھائی اور منسلکات برقرار رہیں گے۔
+@id	ui.recovery.no_preview	پیش منظر دستیاب نہیں
+@id	ui.recovery.no_ink	اس ورژن میں لکھائی نہیں۔
+@id	ui.recovery.bad_book	جاری رکھنے کے لیے نوٹ بک منتخب کریں۔
+@id	ui.recovery.working	اس نوٹ بک پر کام جاری ہے…
+@id	ui.recovery.pending	پچھلی ہم آہنگی کے بعد مقامی تبدیلیاں
+@id	ui.recovery.backups	بیک اپ
+@id	ui.recovery.conflicts	تضادات
+@id	ui.recovery.check	نوٹ بک کی جانچ
+@id	ui.recovery.pref_error	یہ ترتیب محفوظ نہیں ہوئی۔
+@id	ui.recovery.interrupted	عمل رک گیا۔ دوبارہ کوشش کریں۔
+@id	ui.recovery.created	بیک اپ محفوظ ہو گیا اور اس کی تصدیق ہو گئی۔
+@id	ui.recovery.deleted	بیک اپ حذف ہو گیا۔
+@id	ui.recovery.exported	{file} میں برآمد ہو گیا
+@id	ui.recovery.kept	{name} میں الگ نقل بنائی گئی
+@id	ui.recovery.create	ابھی بیک اپ لیں
+@id	ui.recovery.daily	ایپ کھلی ہو تو روز بیک اپ لیں۔ آخری سات رکھیں۔
+@id	ui.recovery.manual	دستی
+@id	ui.recovery.automatic	خودکار
+@id	ui.recovery.confirm_delete	یہ بیک اپ ہمیشہ کے لیے حذف کریں؟
+@id	ui.recovery.restore_copy	بطور نقل بحال کریں
+@id	ui.recovery.export	ZIP برآمد کریں
+@id	ui.recovery.conflict_hint	دونوں فائلوں کا موازنہ کریں۔ تضاد کا جائزہ مکمل کرنے پر دونوں فائلیں ڈسک پر رہیں گی۔
+@id	ui.recovery.show_reviewed	جائزہ شدہ دکھائیں
+@id	ui.recovery.current	موجودہ فائل
+@id	ui.recovery.incoming	متضاد نقل
+@id	ui.recovery.keep	نقل بطور نیا صفحہ محفوظ کریں
+@id	ui.recovery.recovered_name	{name} (بحال شدہ)
+@id	ui.recovery.compare	موازنہ کریں
+@id	ui.recovery.unmark	جائزہ نامکمل قرار دیں
+@id	ui.recovery.mark	جائزہ مکمل کریں
+@id	ui.recovery.clear	جائزے کے لیے کوئی تضاد نہیں۔
+@id	ui.recovery.check_hint	گم شدہ یا دہرائی گئی آئی ڈیز، مبہم صفحہ فائلیں اور ناموں کی غلطیاں تلاش کریں۔ جانچ سے فائلیں نہیں بدلیں گی۔
+@id	ui.recovery.run_check	نوٹ بک جانچیں
+@id	ui.recovery.report	جانچے گئے · {count}    مسائل · {issues}
+@id	ui.citation.remove_confirm	اس آلے کی حوالہ لائبریری سے [{key}] ہٹائیں؟ موجودہ نوٹس اور لنکس برقرار رہیں گے۔
+@id	ui.citation.remove_cancel	حوالہ رکھیں
+@id	ui.citation.remove_confirm_action	حوالہ ہٹائیں
+@id	ui.research.indexing	صفحات پڑھے جا رہے ہیں…
+@id	ui.folio.preview	لنک کا پیش منظر
+@id	ui.folio.missing	ماخذ بدل گیا یا دستیاب نہیں۔
+@id	ui.folio.open	ماخذ کھولیں
+@id	ui.folio.status	محفوظ کرنے اور ہم آہنگی کی حالت
+@id	ui.folio.local	اس آلے پر
+@id	ui.folio.none	ابھی کوئی تصدیق شدہ بیک اپ نہیں
+@id	ui.folio.nosync	ابھی کوئی ہم آہنگی درج نہیں
+@id	ui.folio.select	پہلے نوٹ بک منتخب کریں۔
+@id	ui.folio.pending	مقامی طور پر محفوظ ہے۔ ہم آہنگی باقی ہے۔
+@id	ui.folio.saving	غیر محفوظ تبدیلیاں
+@id	ui.folio.check	محفوظ کرنے یا ہم آہنگی کی حالت دیکھیں
+@id	ui.folio.applied	ترتیب بحال ہو گئی
+@id	ui.undo_page.renamed	نیا نام {title}
+@id	ui.undo_page.empty	منسوخ کرنے کے لیے صفحے کا کوئی عمل نہیں۔
+@id	ui.undo_page.busy	ہم آہنگی یا بحالی مکمل ہونے دیں، پھر دوبارہ منسوخ کریں۔
+@id	ui.undo_page.changed	عمل کے بعد صفحہ بدل گیا۔ تازہ کر کے اس کی جگہ یا عنوان دیکھیں۔
+@id	ui.undo_page.original_changed	صفحے کی اصل جگہ بدل گئی۔ دوبارہ کوشش سے پہلے نوٹ بک اور سیکشن جانچیں۔
+@id	ui.undo_page.done	صفحے کا عمل منسوخ ہو گیا۔
+@id	ui.undo_page.original_occupied	اصل جگہ خالی نہیں
+@id	ui.undo_page.safe_destination	{place} میں {folder} فولڈر استعمال کر کے بحال کریں؟
+@id	ui.undo_page.restore_beside	موجودہ صفحے کے ساتھ بحال کریں
+@id	ui.undo_page.undo	صفحے کا عمل منسوخ کریں
+@id	ui.cover.edit	سرورق بدلیں
+@id	ui.cover.title	سرورق کا عنوان
+@id	ui.cover.plain	سادہ سرورق
+@id	ui.cover.symbol	موضوع کی علامت
+@id	ui.cover.none	کوئی نہیں
+@id	ui.pencil_wheel.title	Pencil کے شارٹ کٹس
+@id	ui.pencil_wheel.pen	فعال قلم استعمال کریں
+@id	ui.smart_zoom.action	اسمارٹ زوم
+@id	ui.smart_zoom.hint	صفحہ بڑا کریں یا پچھلے منظر پر واپس آئیں
+@id	ui.paper.pdf_import	PDF درآمد
+@id	ui.paper.pdf_import_preparing	پہلا ورق تیار ہو رہا ہے…
+@id	ui.paper.pdf_import_progress	{total} میں سے {completed} ورق تیار
+@id	ui.paper.pdf_import_cancelled	PDF کی درآمد منسوخ ہو گئی
+@id	ui.paper.pdf_import_failed	PDF کی درآمد اچانک رک گئی
+@id	ui.paper.pdf_import_error	PDF درآمد نہیں ہوا۔ {error}
+@id	ui.paper.pdf_import_destination	مطلوبہ صفحہ دستیاب نہیں
+@id	ui.paper.pdf_figure	تصویر کا حصہ لیں
+@id	ui.paper.pdf_figure_help	تصویر پر کھینچ کر مطلوبہ حصہ منتخب کریں۔
+@id	ui.paper.pdf_figure_clip	منتخب حصہ استعمال کریں
+@id	ui.paper.pdf_quote_clip	منتخب متن کا اقتباس لیں
+@id	ui.paper.pdf_excerpt_destination	اقتباس کہاں رکھیں؟
+@id	ui.paper.pdf_excerpt_here	اسی صفحے پر شامل کریں
+@id	ui.paper.pdf_excerpt_new_note	نئے نوٹ میں شامل کریں
+@id	ui.paper.pdf_excerpt_source	اصل PDF
+@id	ui.paper.pdf_excerpt_saved	PDF کا اقتباس محفوظ ہو گیا
+@id	ui.paper.pdf_excerpt_unavailable	اصل PDF کا منتخب حصہ دستیاب نہیں
+@id	ui.folio.sync_error	ہم آہنگی پر توجہ دیں
+@id	ui.folio.sync_retry	دوبارہ ہم آہنگ کریں
+@id	ui.folio.sync_hint	نوٹ بکس کی خدمت جوڑنے کے لیے کلاؤڈ ہم آہنگی استعمال کریں۔
+@id	ui.paper.study_cover	ایک مرحلہ چھپائیں
+@id	ui.paper.study_reveal	اگلا دکھائیں
+@id	ui.paper.study_reset	سب چھپائیں
+@id	ui.paper.study_remove	آخری پردہ ہٹائیں
+@id	ui.paper.study_done	مکمل
+@id	ui.paper.study_drag	جس مرحلے کو چھپانا ہے اس پر مستطیل کھینچیں۔
+@id	ui.paper.study_progress	{total} میں سے {revealed} مرحلے ظاہر
+@id	ui.paper.study_limit	اس صفحے پر مطالعے کے پردوں کی حد پوری ہو گئی
+@id	ui.undo_page.already_active	یہ صفحہ لائبریری میں پہلے ہی ہے۔ منسوخ کرنے سے ایک اور نقل بنے گی۔
+@id	ui.folio.replaced	محفوظ کرنا رک گیا۔ اصل صفحہ منتقل یا تبدیل ہوا ہے۔ کھڑکی کھلی رکھیں اور دوبارہ کوشش سے پہلے اصل فولڈر بحال کریں۔
+@id	ui.paper.pdf_import_cancelling	پچھلی PDF درآمد ابھی رک رہی ہے۔ کچھ دیر بعد دوبارہ کوشش کریں۔
+@id	ui.beta.write	لکھیں
+@id	ui.beta.navigate	رہنمائی
+@id	ui.beta.organize	منظم کریں
+@id	ui.beta.navigation	صفحے پر دو انگلیوں سے کھینچ کر گھومیں۔ زوم کے لیے انگلیاں قریب یا دور کریں۔ آخری اسٹروک پر واپس آنے کے لیے چھوٹے نقشے کو دو بار تھپتھپائیں۔ حالیہ صفحات کینوس کے مینو میں دیکھیں۔
+@id	ui.beta.organization	لائبریری میں صفحے کا مینو کھول کر ”منتقل کریں“ چنیں۔ نوٹ بک اور سیکشن منتخب کریں۔ بحالی کے لیے لائبریری کے مینو میں ”حذف شدہ صفحات“ کھولیں۔
+@id	ui.beta.practice	یہاں بنائیں یا نمونہ اسٹروک آزمائیں، پھر منسوخ کریں۔ مشق کبھی محفوظ نہیں ہوتی۔
+@id	ui.beta.try	اسٹروک آزمائیں
+@id	ui.beta.undo	اسٹروک منسوخ کریں
+@id	ui.beta.panic	آخری غیر متوقع خرابی کا ورژن
+@id	ui.beta.privacy	کھڑکی بند کرنے تک مسودہ یہیں رہے گا۔ عوامی رپورٹ میں چسپاں کرنے سے پہلے اسے دیکھیں۔ لاگ اور نوٹ بکس شامل نہیں ہیں۔
+@id	ui.beta.consent	غیر متوقع خرابی پر ایپ کا ورژن یاد رکھیں
+@id	ui.beta.describe	کیا ہوا؟ ذاتی تفصیلات شامل نہ کریں۔
+@id	ui.beta.preview	رپورٹ کا پیش منظر
+@id	ui.beta.copy	رپورٹ نقل کریں
+@id	ui.beta.github	GitHub پر عوامی مسئلہ درج کریں
+@id	ui.beta.paste	رپورٹ شیئر کرنا چاہیں تو GitHub پر چسپاں کریں۔
+@id	ui.beta.forget	خرابی کا ریکارڈ مٹائیں
+@id	ui.beta.notify	روز ایک بار اپ ڈیٹس کی اطلاع دیں
+@id	ui.beta.available	Nocturne {version} دستیاب ہے
+@id	ui.beta.current	تازہ ترین · آخری ریلیز {version}
+@id	ui.beta.offline	GitHub سے رابطہ نہیں ہو سکا۔ آن لائن ہونے پر دوبارہ کوشش کریں۔
+@id	ui.beta.manual	یہاں خودکار جانچ دستیاب نہیں۔ تازہ ترین ریلیز GitHub پر دیکھیں۔
+@id	ui.beta.compatibility	اپ ڈیٹ سے پہلے
+@id	ui.beta.review	اس آلے کی تمام کھلی نوٹ بکس کے فارمیٹس جانچیں۔ فائلیں بغیر تبدیلی کے پڑھی جاتی ہیں۔ اپ ڈیٹ سے پہلے بیک اپ رکھیں۔
+@id	ui.beta.native	جانچ کے لیے نصب ایپ میں نوٹ بکس کھولیں۔
+@id	ui.beta.scan	نوٹ بکس جانچیں
+@id	ui.beta.scan_failed	جانچ رک گئی۔ دوبارہ کوشش کریں۔
+@id	ui.beta.incompatible	اپ ڈیٹ سے پہلے جانچیں · {count}
+@id	ui.beta.ready	فارمیٹ میں تضاد نہیں · جانچے گئے فولڈر {count}
+@id	ui.beta.install	ڈاؤن لوڈ اور نصب کریں
+@id	ui.beta.guide	رہنما
+@id	ui.beta.feedback	رائے
+@id	ui.beta.warning	تبدیلیاں محفوظ نہیں ہوئیں۔ ذخیرہ جانچ کر دوبارہ کوشش کریں۔
+@id	ui.check_for_updates_hint	ڈاؤن لوڈ سے پہلے GitHub پر تازہ ترین ریلیز دیکھیں اور نوٹ بکس جانچیں۔ خودکار اطلاعات ابتدائی طور پر بند ہیں۔
+@id	ui.pen_stabilization	اسٹروک کا استحکام
+@id	ui.pen_opacity	کثافت
+@id	ui.pen_beautify	لکھائی ہموار کریں
+@id	ui.beta.github_info	GitHub پر دستاویزات دیکھیں، مسائل بتائیں اور ترقی کی خبر رکھیں۔
+@id	ui.beta.copy_manual	کلپ بورڈ دستیاب نہیں۔ پیش منظر منتخب کر کے خود نقل کریں۔
+@id	ui.beta.changed	دوسری ریلیز دستیاب ہے۔ نصب کرنے سے پہلے اسے دیکھیں۔
+@id	ui.research.symbol_favourites	پسندیدہ
+@id	ui.research.symbol_recent	حال ہی میں استعمال شدہ
+@id	ui.research.symbol_available	شامل علامتیں
+@id	ui.research.symbol_custom	اپنی LaTeX علامت یا عبارت
+@id	ui.research.symbol_use_custom	اپنی علامت کا پیش منظر
+@id	ui.research.symbol_unfavourite	پسندیدہ سے ہٹائیں
+@id	ui.research.symbol_favourite	پسندیدہ میں شامل کریں
+@id	ui.research.symbol_insert	علامت درج کریں
+@id	ui.research.symbol_storage_error	علامتوں کا پیلیٹ محفوظ نہیں ہوا۔
+@id	ui.research.align_equation	برابری کی علامتوں پر سیدھ کریں
+@id	ui.research.align_hint	کرسر ایسی الگ مساوات میں رکھیں جس کی کم از کم دو سطروں میں برابری کی علامت ہو۔
+@id	ui.research.fold_proof	ثبوت سمیٹیں
+@id	ui.research.expand_proof	ثبوت پھیلائیں
+@id	ui.research.proof_hint	ثبوت کی سرخی منتخب کریں۔
+@id	ui.research.concepts	تصورات
+@id	ui.research.dependencies	مساوات کا انحصار
+@id	ui.research.graph	تحقیقی گراف
+@id	ui.research.graph_contains	شامل ہیں
+@id	ui.research.graph_links	لنک ہے
+@id	ui.research.graph_cites	حوالہ دیتا ہے
+@id	ui.research.graph_depends	منحصر ہے
+@id	ui.research.dependencies_hint	الگ مساوات کے عین اوپر والے بلاک میں LaTeX کے حوالے یا مساوات کے لنک سے انحصار بنتا ہے۔
+@id	ui.research.graph_incoming	آنے والے روابط
+@id	ui.research.graph_outgoing	جانے والے روابط
+@id	ui.research.graph_open_node	منتخب شے کھولیں
+@id	ui.research.graph_no_edges	منتخب دائرے میں اس شے کا کوئی رابطہ نہیں۔
+@id	ui.research.concepts_hint	متعلقہ نوٹس اور مقالے ڈھونڈنے کے لیے ریاضی یا طبیعیات کا تصور تلاش کریں۔
+@id	ui.research.concept_match	متعلقہ تصور
+@id	ui.research.concept_limit	پہلے 100 نتائج دکھائے گئے ہیں۔ فہرست مختصر کرنے کے لیے زیادہ مخصوص تلاش کریں۔
+@id	ui.research.annotation_note	نوٹ کھولیں
+@id	ui.research.annotation_pdf	اصل PDF پر جائیں
+@id	ui.research.annotation_missing	لنک والا PDF اقتباس بدل گیا یا دستیاب نہیں۔
+@id	ui.citation.import_zotero_title	Zotero، CSL JSON یا BibTeX درآمد کریں
+@id	ui.citation.import_zotero_hint	Zotero سے CSL JSON یا BibTeX میں برآمد کریں۔ درآمد میں یکساں کلید والے ریکارڈ بدل جاتے ہیں۔
+@id	ui.citation.import_paste	چسپاں کیے ہوئے حوالے درآمد کریں
+@id	ui.citation.import_file	حوالوں کی فائل درآمد کریں
+@id	ui.folio.edge_top	اوپر
+@id	ui.folio.edge_bottom	نیچے
+@id	ui.folio.edge_left	بائیں
+@id	ui.folio.edge_right	دائیں
+@id	ui.canvas_letter_portrait	US Letter عمودی
+@id	ui.canvas_letter_landscape	US Letter افقی
+@id	ui.canvas_a3_portrait	A3 عمودی
+@id	ui.canvas_a3_landscape	A3 افقی
+@id	ui.canvas_square	چوکور
+@id	ui.canvas_widescreen	چوڑی اسکرین (16∶9)
+@id	ui.notion	Notion
+@id	ui.obsidian	Obsidian
+@id	ui.paper_white	سفید
+@id	ui.paper_black	سیاہ

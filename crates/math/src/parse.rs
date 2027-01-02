@@ -67,7 +67,7 @@ struct Parser {
     depth: usize,
 }
 
-fn greek(name: &str) -> Option<&'static str> {
+pub(super) fn greek(name: &str) -> Option<&'static str> {
     Some(match name {
         "alpha" => "\u{3b1}",
         "beta" => "\u{3b2}",
@@ -107,7 +107,7 @@ fn greek(name: &str) -> Option<&'static str> {
 }
 
 /// Symbols that are operators or relations: (text, binary).
-fn symbol(name: &str) -> Option<(&'static str, bool)> {
+pub(super) fn symbol(name: &str) -> Option<(&'static str, bool)> {
     Some(match name {
         "pm" => ("\u{b1}", true),
         "mp" => ("\u{2213}", true),

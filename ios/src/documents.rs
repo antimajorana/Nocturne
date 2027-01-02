@@ -8,7 +8,10 @@ use std::path::PathBuf;
 use objc2::MainThreadMarker;
 use objc2_ui_kit::UIView;
 
-use nocturne_ui_egui::filepicker::{self, Selection};
+use nocturne_ui_egui::{
+    filepicker::{self, Selection},
+    update::ios as updates,
+};
 
 pub(crate) const DELEGATE: &str = "NocturneAppDelegate";
 
@@ -87,19 +90,32 @@ extern "C" fn on_selection(path: *const c_char, failed: bool) {
     repaint();
 }
 
+extern "C" fn on_update_link(_path: *const c_char, failed: bool) {
+    updates::complete(failed);
+    repaint();
+}
+
 pub(crate) fn present_request(view: Option<&UIView>) {
     if crate::drive::present_request(view) {
         return;
     }
-    let Some(request) = filepicker::take_request() else { return };
+    let callback: extern "C" fn(*const c_char, bool);
+    let kind = if let Some(dest) = updates::take_request() {
+        callback = on_update_link;
+        dest as c_int
+    } else if let Some(request) = filepicker::take_request() {
+        callback = on_selection;
+        request as c_int
+    } else {
+        return;
+    };
     let Some(view) = view else {
-        filepicker::complete(Selection::Failed);
-        repaint();
+        callback(std::ptr::null(), true);
         return;
     };
     // SAFETY: the UIView is live and main-thread bound. UIKit retains it for its presentation.
     #[allow(unsafe_code)]
     unsafe {
-        nocturne_ios_pick_document(std::ptr::from_ref(view).cast(), request as c_int, on_selection);
+        nocturne_ios_pick_document(std::ptr::from_ref(view).cast(), kind, callback);
     }
 }

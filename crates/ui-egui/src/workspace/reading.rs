@@ -27,6 +27,9 @@ pub(super) struct Reader {
     clip: Option<Clip>,
     prefer_figure: bool,
     reveal_range: Option<[usize; 2]>,
+    hits: Vec<[usize; 2]>,
+    hit_index: usize,
+    confirm_clear: bool,
 }
 
 const BATCH: usize = 16;
@@ -76,11 +79,19 @@ fn sheet_number(query: &str) -> Option<usize> {
 // TextEdit and stored highlights use character offsets. Byte positions in
 // lowercased text cannot be used directly, e.g. after İ or an accented letter.
 fn first_match(text: &str, needle: &str) -> Option<[usize; 2]> {
+    match_ranges(text, needle, 1).first().copied()
+}
+
+// Convert all hits on the open sheet in one pass. The overview only asks
+// for the first hit on each sheet and never builds a document-wide hit list.
+fn match_ranges(text: &str, needle: &str, limit: usize) -> Vec<[usize; 2]> {
+    let mut ranges = Vec::new();
     if needle.is_empty() {
-        return None;
+        return ranges;
     }
-    let start = text.to_lowercase().find(needle)?;
-    let end = start + needle.len();
+    let lower = text.to_lowercase();
+    let mut hits = lower.match_indices(needle).take(limit);
+    let Some((mut start, _)) = hits.next() else { return ranges };
     let mut offset = 0;
     let mut first = None;
     for (i, c) in text.chars().enumerate() {
@@ -88,11 +99,19 @@ fn first_match(text: &str, needle: &str) -> Option<[usize; 2]> {
         if offset > start {
             first.get_or_insert(i);
         }
-        if offset >= end {
-            return Some([first?, i + 1]);
+        if offset >= start + needle.len() {
+            if let Some(begin) = first.take() {
+                ranges.push([begin, i + 1]);
+            }
+            let Some((next, _)) = hits.next() else { break };
+            start = next;
         }
     }
-    None
+    ranges
+}
+
+fn contains_mark(highlights: &[[usize; 2]], [start, end]: [usize; 2]) -> bool {
+    highlights.iter().any(|&[a, b]| a < end && b > start)
 }
 
 fn result_controls(ui: &mut Ui, offset: &mut usize, count: usize, t: &crate::theme::Tokens) -> bool {
@@ -119,11 +138,16 @@ struct Row {
     notes: Vec<String>,
 }
 
+enum MarkEdit {
+    Range { selection: [usize; 2], remove: bool },
+    ClearSheet,
+}
+
 enum Action {
     Open(usize),
     Insert(usize),
     Copy(String),
-    Mark(Option<[usize; 2]>),
+    Mark(MarkEdit),
     StartFigure(usize),
     SelectQuote(usize, [usize; 2]),
     SelectFigure,
@@ -353,17 +377,50 @@ impl NocturneApp {
                 if let Some(index) = reader.current
                     && let Some(page) = reader.rows.get(index).and_then(|r| r.page.as_ref())
                 {
+                    if reader.confirm_clear {
+                        ui.label(tl_id!("ui.research.clear_marks"));
+                        ui.horizontal_wrapped(|ui| {
+                            if touch_button(ui, tl_id!("ui.cancel"), ButtonKind::Secondary, true, &t).clicked() {
+                                reader.confirm_clear = false;
+                            }
+                            if touch_button(ui, tl_id!("ui.pdf_unmark"), ButtonKind::Danger, true, &t).clicked() {
+                                reader.confirm_clear = false;
+                                action = Some(Action::Mark(MarkEdit::ClearSheet));
+                            }
+                        });
+                        return;
+                    }
                     ui.horizontal_wrapped(|ui| {
                         if touch_button(ui, tl_id!("ui.back"), ButtonKind::Secondary, true, &t).clicked() {
                             reader.current = None;
+                            reader.hits = Vec::new();
                         }
                         if touch_button(ui, &format!("{} {}", tl_id!("ui.page"), index + 1), ButtonKind::Secondary, true, &t).clicked() {
                             action = Some(Action::Open(index));
                         }
                         if !page.highlights.is_empty() && touch_button(ui, tl_id!("ui.pdf_unmark"), ButtonKind::Secondary, true, &t).clicked() {
-                            action = Some(Action::Mark(None));
+                            reader.confirm_clear = true;
                         }
                     });
+                    if reader.hits.len() > 1 {
+                        let before = reader.hit_index;
+                        ui.horizontal_wrapped(|ui| {
+                            if touch_button(ui, tl_id!("ui.previous"), ButtonKind::Secondary, before > 0, &t).clicked() {
+                                reader.hit_index = before.saturating_sub(1);
+                            }
+                            ui.label(crate::i18n::format_message_id(
+                                "ui.research.match_position",
+                                &[("index", &(before + 1).to_string()), ("total", &reader.hits.len().to_string())],
+                            ));
+                            if touch_button(ui, tl_id!("ui.next"), ButtonKind::Secondary, before + 1 < reader.hits.len(), &t).clicked() {
+                                reader.hit_index = before + 1;
+                            }
+                        });
+                        if reader.hit_index != before {
+                            reader.reveal_range = reader.hits.get(reader.hit_index).copied();
+                            reader.copied = false;
+                        }
+                    }
                     ui.label(egui::RichText::new(tl_id!("ui.pdf_highlight_help")).color(t.muted));
                     let text_id = Id::new(("pdf-text", &page.key));
                     ui.horizontal_wrapped(|ui| {
@@ -383,8 +440,15 @@ impl NocturneApp {
                         {
                             action = Some(Action::Copy(passage(&page.text, range)));
                         }
-                        if touch_button(ui, tl_id!("ui.highlight"), ButtonKind::Secondary, reader.selection.is_some(), &t).clicked() {
-                            action = Some(Action::Mark(reader.selection));
+                        if touch_button(ui, tl_id!("ui.highlight"), ButtonKind::Secondary, reader.selection.is_some(), &t).clicked()
+                            && let Some(selection) = reader.selection
+                        {
+                            action = Some(Action::Mark(MarkEdit::Range { selection, remove: false }));
+                        }
+                        if let Some(range) = reader.selection.filter(|range| contains_mark(&page.highlights, *range))
+                            && touch_button(ui, tl_id!("ui.research.unhighlight"), ButtonKind::Secondary, true, &t).clicked()
+                        {
+                            action = Some(Action::Mark(MarkEdit::Range { selection: range, remove: true }));
                         }
                         if touch_button(ui, tl_id!("ui.paper.pdf_quote_clip"), ButtonKind::Secondary, reader.selection.is_some(), &t).clicked()
                             && let Some(range) = reader.selection
@@ -410,19 +474,25 @@ impl NocturneApp {
                         let job = highlighted_text(buf.as_str(), &page.highlights, t.text, width);
                         ui.fonts_mut(|fonts| fonts.layout_job(job))
                     };
-                    let out = egui::TextEdit::multiline(&mut text).id(text_id).desired_width(ui.available_width()).layouter(&mut layout).show(ui);
-                    if let Some([start, _]) = requested {
-                        let rect = out.galley.pos_from_cursor(egui::text::CCursor::new(start)).translate(out.galley_pos.to_vec2());
-                        ui.scroll_to_rect(rect, Some(egui::Align::Center));
-                    }
-                    if let Some(cursor) = out.cursor_range.filter(|_| out.response.has_focus() || out.response.dragged()) {
-                        let range = cursor.as_sorted_char_range();
-                        let selection = (!range.is_empty()).then_some([range.start.0, range.end.0]);
-                        if selection != reader.selection {
-                            reader.selection = selection;
-                            reader.copied = false;
+                    // Keep the search and selection controls in reach while
+                    // jumping to a passage near the bottom of a long sheet.
+                    let max_height =
+                        (crate::modal::responsive_body_max_height(ctx.content_rect().height(), 0.94, false) - ui.min_rect().height()).max(120.);
+                    egui::ScrollArea::vertical().id_salt(text_id.with("viewport")).max_height(max_height).show(ui, |ui| {
+                        let out = egui::TextEdit::multiline(&mut text).id(text_id).desired_width(ui.available_width()).layouter(&mut layout).show(ui);
+                        if let Some([start, _]) = requested {
+                            let rect = out.galley.pos_from_cursor(egui::text::CCursor::new(start)).translate(out.galley_pos.to_vec2());
+                            ui.scroll_to_rect(rect, Some(egui::Align::Center));
                         }
-                    }
+                        if let Some(cursor) = out.cursor_range.filter(|_| out.response.has_focus() || out.response.dragged()) {
+                            let range = cursor.as_sorted_char_range();
+                            let selection = (!range.is_empty()).then_some([range.start.0, range.end.0]);
+                            if selection != reader.selection {
+                                reader.selection = selection;
+                                reader.copied = false;
+                            }
+                        }
+                    });
                     return;
                 }
                 ui.horizontal_wrapped(|ui| {
@@ -473,11 +543,13 @@ impl NocturneApp {
                                     && touch_button(ui, tl_id!("ui.pdf_text_read"), ButtonKind::Secondary, true, &t).clicked()
                                 {
                                     reader.current = Some(index);
-                                    reader.reveal_range = if results.tab == Tab::Pages && sheet_number(&results.needle).is_none() {
-                                        row.page.as_ref().and_then(|p| first_match(&p.text, &results.needle))
+                                    reader.hits = if results.tab == Tab::Pages && sheet_number(&results.needle).is_none() {
+                                        row.page.as_ref().map(|p| match_ranges(&p.text, &results.needle, usize::MAX)).unwrap_or_default()
                                     } else {
-                                        None
+                                        Vec::new()
                                     };
+                                    reader.hit_index = 0;
+                                    reader.reveal_range = reader.hits.first().copied();
                                     reader.selection = None;
                                     reader.copied = false;
                                 }
@@ -538,15 +610,18 @@ impl NocturneApp {
                     reader.copied = true;
                 }
             }
-            Some(Action::Mark(selection)) => {
+            Some(Action::Mark(edit)) => {
                 if let Some(index) = reader.current
                     && let Some(page) = &reader.rows[index].page
                     && let Some(ed) = &self.editor
                 {
                     let mut p = params(&[("path", &path_str(&ed.dir)), ("key", &page.key)]);
-                    if let Some([a, b]) = selection {
+                    if let MarkEdit::Range { selection: [a, b], remove } = edit {
                         p.insert("start".into(), a.to_string());
                         p.insert("end".into(), b.to_string());
+                        if remove {
+                            p.insert("remove".into(), "true".into());
+                        }
                     } else {
                         p.insert("clear".into(), "true".into());
                     }
@@ -700,6 +775,18 @@ mod tests {
         reader.query = "week 619".into();
         reader.refresh_results();
         assert_eq!(reader.results.as_ref().expect("note").matches, vec![(618, "Week 619".to_owned())]);
+    }
+
+    #[test]
+    fn reader_search_handles_repeated_matches_and_partial_highlight_removal() {
+        let text = "İ λλ λ İλ";
+        assert_eq!(match_ranges(text, "λ", usize::MAX), vec![[2, 3], [3, 4], [5, 6], [8, 9]]);
+        assert_eq!(match_ranges(text, "i", 2), vec![[0, 1], [7, 8]]);
+        assert_eq!(match_ranges(text, "λ", 1), vec![[2, 3]]);
+        assert!(match_ranges(text, "", 10).is_empty());
+        assert!(match_ranges(text, "λ", 0).is_empty());
+        assert!(!contains_mark(&[[0, 1], [4, 6]], [1, 4]));
+        assert!(contains_mark(&[[0, 1], [4, 6]], [1, 5]));
     }
 
     #[test]

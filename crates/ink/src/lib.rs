@@ -26,6 +26,7 @@
 
 #![doc(test(attr(deny(warnings))))]
 
+pub mod arrange;
 pub mod curve;
 pub mod erase;
 pub mod pick;
@@ -226,12 +227,26 @@ pub struct Stroke {
     pub curve: PressureCurve,
     /// Multiplier applied to the tool's normal opacity.
     pub opacity: f32,
+    /// Page-local group identifier. Zero means independent ink.
+    pub group: u32,
+    /// Protect this stroke from edits and both erasers until unlocked.
+    pub locked: bool,
     pub dabs: Dabs,
 }
 
 impl Default for Stroke {
     fn default() -> Self {
-        Self { tool: Tool::Pen, colour: Rgb::BLACK, width: 3.0, gain: 1.0, curve: PressureCurve::Linear, opacity: 1.0, dabs: Dabs::default() }
+        Self {
+            tool: Tool::Pen,
+            colour: Rgb::BLACK,
+            width: 3.0,
+            gain: 1.0,
+            curve: PressureCurve::Linear,
+            opacity: 1.0,
+            group: 0,
+            locked: false,
+            dabs: Dabs::default(),
+        }
     }
 }
 
@@ -253,7 +268,17 @@ pub const MAX_STROKES: usize = 20_000;
 
 impl Stroke {
     pub fn new(tool: Tool, colour: Rgb, width: f32) -> Self {
-        Self { tool, colour, width: Self::sane_width(width), gain: 1.0, curve: PressureCurve::Linear, opacity: 1.0, dabs: Dabs::default() }
+        Self {
+            tool,
+            colour,
+            width: Self::sane_width(width),
+            gain: 1.0,
+            curve: PressureCurve::Linear,
+            opacity: 1.0,
+            group: 0,
+            locked: false,
+            dabs: Dabs::default(),
+        }
     }
 
     /// The same, drawn with a pen set to answer pressure more or less readily.
@@ -407,7 +432,7 @@ impl Drawing {
     /// how wide the eraser is.
     pub fn erase_at(&mut self, x: f32, y: f32, radius: f32) -> usize {
         let before = self.strokes.len();
-        self.strokes.retain(|s| !shape::touches(s, x, y, radius));
+        self.strokes.retain(|s| s.locked || !shape::touches(s, x, y, radius));
         before - self.strokes.len()
     }
 

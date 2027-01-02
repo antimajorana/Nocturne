@@ -120,6 +120,18 @@ impl Drop for SyncStage {
 }
 
 impl StagedSync {
+    /// Newly installed markers are no longer vacant. Later attachments must
+    /// land under this verified page, even if a writer swaps the directory.
+    fn installed(&mut self, download: &StagedDownload, changed: &mut impl FnMut(LocalChange<'_>)) {
+        if let Some(guard) = self.page_guards.get_mut(&download.rel_path) {
+            *guard = match self.manifest_page_ids.get(&download.rel_path) {
+                Some(id) => drive::PageGuard::Existing(id.clone()),
+                None => drive::PageGuard::Marker(Some(download.downloaded_sha256.clone())),
+            };
+        }
+        download.notify_installed(changed);
+    }
+
     /// Relative paths of local files that were written or will be written/trashed by this sync pass.
     pub fn touched_local_paths(&self) -> Vec<&str> {
         self.downloads
@@ -178,7 +190,7 @@ pub fn stage_sync(
 
     let manifest_path = manifest_path_for(settings);
     let target_key = make_target_key(local_root, &config.endpoint, drive_id, &normalized_remote);
-    let baseline = load_manifest(&manifest_path, &target_key).entries;
+    let baseline = load_manifest(&manifest_path, &target_key)?.unwrap_or_default().entries;
     guard_pending_restores(local_root, cancel)?;
 
     stage_sync_into_dir(
@@ -405,8 +417,7 @@ fn stage_sync_into_dir(
                             );
                             report.uploaded.push(rel);
                         } else {
-                            let (conflict_rel, conflict_dest) = unique_conflict_dest(local_root, &rel, now)?;
-                            write_staged_to_dest(&staged.staged_file, &conflict_dest)?;
+                            let conflict_rel = keep_conflict(local_root, &staged, now, &|| Ok(()))?;
                             report.conflicts.push(conflict_rel);
                             let (uploaded, sent_sha, sent_size) =
                                 upload_local_rel(client, drive_id, sync_root_id, local_root, &rel, l, &mut remote_dirs)?;
@@ -442,8 +453,7 @@ fn stage_sync_into_dir(
                     );
                     report.unchanged += 1;
                 } else {
-                    let (conflict_rel, conflict_dest) = unique_conflict_dest(local_root, &rel, now)?;
-                    write_staged_to_dest(&staged.staged_file, &conflict_dest)?;
+                    let conflict_rel = keep_conflict(local_root, &staged, now, &|| Ok(()))?;
                     report.conflicts.push(conflict_rel);
                     let (uploaded, sent_sha, sent_size) = upload_local_rel(client, drive_id, sync_root_id, local_root, &rel, l, &mut remote_dirs)?;
                     next_manifest.insert(
@@ -603,10 +613,36 @@ pub fn apply_staged_sync(staged: StagedSync, settings: &Settings) -> Result<Sync
 /// Reports each completed directory rename even if a later download or checkpoint
 /// fails. Callers with an open editor can follow the page at its new location.
 pub fn apply_staged_sync_observing_moves(
-    mut staged: StagedSync,
+    staged: StagedSync,
     settings: &Settings,
     mut moved: impl FnMut(&str, &str),
 ) -> Result<SyncReport, SyncError> {
+    apply_staged_sync_observing(staged, settings, |change| {
+        if let LocalChange::Moved(from, to) = change {
+            moved(from, to);
+        }
+    })
+}
+
+/// A completed local change, even if a later download or checkpoint fails.
+/// Paths are relative to the library. Existing conflict copies reused on retry
+/// are also reported, so the review reminder can recover from an interruption.
+#[derive(Debug)]
+pub enum LocalChange<'a> {
+    Moved(&'a str, &'a str),
+    Installed(&'a str),
+    Conflict(&'a str),
+    Trashed(&'a str),
+}
+
+pub fn apply_staged_sync_observing(
+    mut staged: StagedSync,
+    settings: &Settings,
+    mut changed: impl FnMut(LocalChange<'_>),
+) -> Result<SyncReport, SyncError> {
+    for conflict in &staged.report.conflicts {
+        changed(LocalChange::Conflict(conflict));
+    }
     guard_pending_restores(&staged.local_root, None)?;
     let trash = trashed_notebooks(&staged.local_root)?;
     for rel in staged.downloads.iter().map(|d| d.rel_path.as_str()).chain(staged.local_moves.iter().map(|(_, to)| to.as_str())) {
@@ -618,11 +654,17 @@ pub fn apply_staged_sync_observing_moves(
     for (rel, guard) in &staged.page_guards {
         guard.check(&local_path_for(&staged.local_root, rel)?, rel)?;
     }
+    // A truncated or missing staged file must stop the batch before
+    // publishing a move. Check the actual bytes again during each install.
+    for download in &staged.downloads {
+        download.check_staged()?;
+    }
     // A receiving device moves the whole directory, including local-only files.
     // Preflight every move before touching the first one. Downloads are then
     // checked against the original local hashes, now at the new location.
     let mut renames = Vec::new();
-    for (from, to) in &staged.local_moves {
+    let local_moves = std::mem::take(&mut staged.local_moves);
+    for (from, to) in &local_moves {
         let source = local_path_for(&staged.local_root, from)?;
         let dest = local_path_for(&staged.local_root, to)?;
         if !source.is_dir() || dest.try_exists().map_err(|e| SyncError::Io(e.to_string()))? {
@@ -630,15 +672,76 @@ pub fn apply_staged_sync_observing_moves(
         }
         renames.push((from.as_str(), to.as_str(), source, dest));
     }
+    // If the destination notebook, section or parent page is new, make
+    // it visible before moving any pages into it. Otherwise a failed batch
+    // can strand a page under an unmarked folder and lose its merge history.
+    if !local_moves.is_empty() {
+        let parents = drive::destination_markers(&local_moves);
+        let mut markers: Vec<_> = staged
+            .downloads
+            .extract_if(.., |dl| dl.expected_local_sha256.is_none() && !dl.force_conflict_copy && parents.contains(&dl.rel_path))
+            .collect();
+        markers.sort_by_key(|dl| dl.rel_path.matches('/').count());
+        apply_downloads(&mut staged, markers, now, &mut changed)?;
+    }
     for (from, to, source, dest) in renames {
+        drive::check_ancestors(&staged.local_root, &staged.page_guards, &format!("{from}/_node.toml"))?;
+        drive::check_ancestors(&staged.local_root, &staged.page_guards, to)?;
+        if dest.try_exists().map_err(|e| SyncError::Io(e.to_string()))? {
+            return Err(SyncError::SafetyRefused("A moved page's destination is occupied. Check the notebooks and sync again.".into()));
+        }
         if let Some(parent) = dest.parent() {
             std::fs::create_dir_all(parent).map_err(|e| SyncError::Io(format!("create destination for moved page: {e}")))?;
         }
         std::fs::rename(&source, &dest).map_err(|e| SyncError::Io(format!("move synced page: {e}")))?;
-        moved(from, to);
+        drive::moved_guards(&mut staged.page_guards, from, to);
+        changed(LocalChange::Moved(from, to));
     }
     let downloads = std::mem::take(&mut staged.downloads);
+    apply_downloads(&mut staged, downloads, now, &mut changed)?;
+
+    let local_trashes = std::mem::take(&mut staged.local_trashes);
+    let mut trash_batch: Option<PathBuf> = None;
+    for tr in local_trashes {
+        let dest = local_path_for(&staged.local_root, &tr.rel_path)?;
+        if dest.is_file()
+            && let Ok((cur_sha, _)) = sha256_file(&dest)
+            && cur_sha == tr.expected_local_sha256
+        {
+            let batch = match &trash_batch {
+                Some(batch) => batch,
+                None => trash_batch.insert(create_trash_batch(&staged.local_root, now)?),
+            };
+            let trash_dest = batch.join(&tr.rel_path);
+            if let Some(parent) = trash_dest.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| SyncError::Io(format!("create sync-trash dir {}: {e}", parent.display())))?;
+            }
+            if std::fs::rename(&dest, &trash_dest).is_err() {
+                std::fs::copy(&dest, &trash_dest).map_err(|e| SyncError::Io(format!("backup {} to sync-trash: {e}", dest.display())))?;
+                std::fs::remove_file(&dest).map_err(|e| SyncError::Io(format!("remove {} after sync-trash backup: {e}", dest.display())))?;
+            }
+            staged.manifest_entries.remove(&tr.rel_path);
+            changed(LocalChange::Trashed(&tr.rel_path));
+            staged.report.trashed_local.push(tr.rel_path);
+        }
+    }
+
+    staged.report.moved_local = local_moves;
+    staged.report.finished_unix_secs = unix_now_secs();
+    save_manifest(&staged.manifest_path, &staged.target_key, &staged.manifest_entries, &staged.manifest_page_ids, &staged.omitted_folders)?;
+    SyncConfig::record_last_sync(settings, &staged.report);
+    Ok(std::mem::take(&mut staged.report))
+}
+
+fn apply_downloads(
+    staged: &mut StagedSync,
+    downloads: Vec<StagedDownload>,
+    now: u64,
+    changed: &mut impl FnMut(LocalChange<'_>),
+) -> Result<(), SyncError> {
     for dl in downloads {
+        let check_location = || drive::check_ancestors(&staged.local_root, &staged.page_guards, &dl.rel_path);
+        check_location()?;
         let dest = local_path_for(&staged.local_root, &dl.rel_path)?;
         let current_sha = match std::fs::symlink_metadata(&dest) {
             Ok(meta) if meta.is_file() => Some(sha256_file(&dest)?.0),
@@ -657,7 +760,8 @@ pub fn apply_staged_sync_observing_moves(
             // If the file was deleted locally mid-sync while remote modified it, modify beats delete:
             // write the remote revision directly to `dest` instead of stranding a `.conflict-*` orphan.
             if current_sha.is_none() && !dl.force_conflict_copy {
-                write_staged_to_dest(&dl.staged_file, &dest)?;
+                write_staged_to_dest(&dl, &dest, current_sha.as_deref(), &check_location)?;
+                staged.installed(&dl, changed);
                 staged.manifest_entries.insert(
                     dl.rel_path.clone(),
                     ManifestEntry {
@@ -685,14 +789,8 @@ pub fn apply_staged_sync_observing_moves(
                 );
                 continue;
             }
-            let conflict_rel = match existing_conflict_copy(&dest, &dl) {
-                Some(rel) => rel,
-                None => {
-                    let (rel, conflict_dest) = unique_conflict_dest(&staged.local_root, &dl.rel_path, now)?;
-                    write_staged_to_dest(&dl.staged_file, &conflict_dest)?;
-                    rel
-                }
-            };
+            let conflict_rel = keep_conflict(&staged.local_root, &dl, now, &check_location)?;
+            changed(LocalChange::Conflict(&conflict_rel));
             staged.report.conflicts.push(conflict_rel);
             // Record the remote fingerprint we just materialized into `.conflict-<ts>` while keeping
             // `local_sha256` at `expected_local_sha256`, so the next sync pass uploads the new local
@@ -716,7 +814,8 @@ pub fn apply_staged_sync_observing_moves(
             continue;
         }
 
-        write_staged_to_dest(&dl.staged_file, &dest)?;
+        write_staged_to_dest(&dl, &dest, current_sha.as_deref(), &check_location)?;
+        staged.installed(&dl, changed);
         staged.manifest_entries.insert(
             dl.rel_path.clone(),
             ManifestEntry {
@@ -729,37 +828,7 @@ pub fn apply_staged_sync_observing_moves(
         );
         staged.report.downloaded.push(dl.rel_path);
     }
-
-    let local_trashes = std::mem::take(&mut staged.local_trashes);
-    let mut trash_batch: Option<PathBuf> = None;
-    for tr in local_trashes {
-        let dest = local_path_for(&staged.local_root, &tr.rel_path)?;
-        if dest.is_file()
-            && let Ok((cur_sha, _)) = sha256_file(&dest)
-            && cur_sha == tr.expected_local_sha256
-        {
-            let batch = match &trash_batch {
-                Some(batch) => batch,
-                None => trash_batch.insert(create_trash_batch(&staged.local_root, now)?),
-            };
-            let trash_dest = batch.join(&tr.rel_path);
-            if let Some(parent) = trash_dest.parent() {
-                std::fs::create_dir_all(parent).map_err(|e| SyncError::Io(format!("create sync-trash dir {}: {e}", parent.display())))?;
-            }
-            if std::fs::rename(&dest, &trash_dest).is_err() {
-                std::fs::copy(&dest, &trash_dest).map_err(|e| SyncError::Io(format!("backup {} to sync-trash: {e}", dest.display())))?;
-                std::fs::remove_file(&dest).map_err(|e| SyncError::Io(format!("remove {} after sync-trash backup: {e}", dest.display())))?;
-            }
-            staged.manifest_entries.remove(&tr.rel_path);
-            staged.report.trashed_local.push(tr.rel_path);
-        }
-    }
-
-    staged.report.moved_local = staged.local_moves;
-    staged.report.finished_unix_secs = unix_now_secs();
-    save_manifest(&staged.manifest_path, &staged.target_key, &staged.manifest_entries, &staged.manifest_page_ids, &staged.omitted_folders)?;
-    SyncConfig::record_last_sync(settings, &staged.report);
-    Ok(std::mem::take(&mut staged.report))
+    Ok(())
 }
 
 fn create_trash_batch(local_root: &Path, now: u64) -> Result<PathBuf, SyncError> {
@@ -871,6 +940,16 @@ fn existing_conflict_copy(dest: &Path, download: &StagedDownload) -> Option<Stri
     })
 }
 
+fn keep_conflict(root: &Path, download: &StagedDownload, now: u64, check_location: &dyn Fn() -> Result<(), SyncError>) -> Result<String, SyncError> {
+    let dest = local_path_for(root, &download.rel_path)?;
+    if let Some(rel) = existing_conflict_copy(&dest, download) {
+        return Ok(rel);
+    }
+    let (rel, copy) = unique_conflict_dest(root, &download.rel_path, now)?;
+    write_staged_to_dest(download, &copy, None, check_location)?;
+    Ok(rel)
+}
+
 /// Allocates a conflict copy path under `local_root` that does not collide with any existing file,
 /// guaranteeing an earlier conflict copy is never overwritten within the same timestamp second.
 fn unique_conflict_dest(local_root: &Path, rel_path: &str, ts: u64) -> Result<(String, PathBuf), SyncError> {
@@ -885,37 +964,115 @@ fn unique_conflict_dest(local_root: &Path, rel_path: &str, ts: u64) -> Result<(S
     Err(SyncError::Io(format!("could not allocate unique conflict filename for {rel_path}")))
 }
 
-fn write_staged_to_dest(staged_file: &Path, dest: &Path) -> Result<(), SyncError> {
+impl StagedDownload {
+    fn notify_installed(&self, changed: &mut impl FnMut(LocalChange<'_>)) {
+        changed(LocalChange::Installed(&self.rel_path));
+        // A conflict first created on another device arrives as an ordinary
+        // download. Surface it for review without counting a new conflict.
+        if self.rel_path.rsplit('/').next().and_then(crate::conflicts::original_name).is_some() {
+            changed(LocalChange::Conflict(&self.rel_path));
+        }
+    }
+
+    fn damaged(&self) -> SyncError {
+        SyncError::SafetyRefused(format!("The download of {} changed or was interrupted. Sync again to download a fresh copy.", self.rel_path))
+    }
+
+    fn check_staged(&self) -> Result<(), SyncError> {
+        if !std::fs::symlink_metadata(&self.staged_file).is_ok_and(|m| m.is_file() && m.len() == self.downloaded_size) {
+            return Err(self.damaged());
+        }
+        Ok(())
+    }
+
+    /// Check the exact bytes that are about to be published, without a
+    /// second read of large attachments or trusting the name of a part file.
+    fn copy_verified(&self, out: &mut impl io::Write) -> Result<(), SyncError> {
+        self.check_staged()?;
+        let mut file = File::open(&self.staged_file).map_err(|_| self.damaged())?;
+        crate::recovery::copy_checked(&mut file, out, self.downloaded_size, &self.downloaded_sha256, "Download checksum mismatch").map_err(|error| {
+            if error.kind() == io::ErrorKind::InvalidData { self.damaged() } else { SyncError::Io(format!("write {}: {error}", self.rel_path)) }
+        })
+    }
+}
+
+fn check_install_target(dest: &Path, expected: Option<&str>) -> Result<(), SyncError> {
+    // Recheck after streaming a large payload. An edit arriving during that
+    // copy is still a local edit, not permission to overwrite the new bytes.
+    let same = match std::fs::symlink_metadata(dest) {
+        Ok(meta) if meta.is_file() && expected.is_some() => Some(sha256_file(dest)?.0.as_str()) == expected,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => expected.is_none(),
+        _ => false,
+    };
+    if same {
+        Ok(())
+    } else {
+        Err(SyncError::SafetyRefused(format!("The file at {} changed during the download. Sync again to keep both versions.", dest.display())))
+    }
+}
+
+fn write_staged_to_dest(
+    download: &StagedDownload,
+    dest: &Path,
+    expected: Option<&str>,
+    check_location: &dyn Fn() -> Result<(), SyncError>,
+) -> Result<(), SyncError> {
     if let Some(parent) = dest.parent() {
         std::fs::create_dir_all(parent).map_err(|e| SyncError::Io(format!("create {}: {e}", parent.display())))?;
     }
-    // Use store's write_atomic when replacing a page's main index.html / index.md so .nocturne/versions snapshots it!
-    if dest.is_file()
-        && let Some(file_name) = dest.file_name().and_then(|n| n.to_str())
-        && (file_name == "index.md" || file_name == "index.html")
-        && let Ok(text) = std::fs::read_to_string(staged_file)
-    {
-        nocturne_store::page::write_atomic(dest, &text).map_err(|e| SyncError::Io(e.to_string()))?;
-        let _ = std::fs::remove_file(staged_file);
-        return Ok(());
+    let name = dest.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+    let in_assets = download.rel_path.split('/').any(|p| p.eq_ignore_ascii_case("assets"));
+    let index = matches!(name, "index.md" | "index.html");
+    let drawing = name.ends_with(".svg")
+        && crate::conflicts::original_name(name).is_none()
+        && dest.parent().and_then(nocturne_store::tree::page_file).is_some();
+    if !in_assets && (index || drawing) {
+        // Store checkpoints cover editable ink too. A damaged page must
+        // never fall through to a raw binary replacement.
+        if download.downloaded_size > nocturne_store::page::MAX_PAGE_BYTES as u64 {
+            return Err(SyncError::SafetyRefused(format!("{} exceeds the page size limit.", download.rel_path)));
+        }
+        let mut data = Vec::new();
+        download.copy_verified(&mut data)?;
+        let text = std::str::from_utf8(&data).map_err(|_| download.damaged())?;
+        if text.contains('\0') {
+            return Err(download.damaged());
+        }
+        nocturne_store::page::write_synced_text(dest, text, || {
+            check_install_target(dest, expected)
+                .and_then(|()| check_location())
+                .map_err(|error| nocturne_store::StoreError::invalid(error.to_string()))
+        })
+        .map_err(|error| match error {
+            nocturne_store::StoreError::Invalid(reason) => SyncError::SafetyRefused(reason),
+            other => SyncError::Io(other.to_string()),
+        })?;
+    } else {
+        let tmp = dest.with_file_name(format!(".nocturne-{}.tmp-write", new_id()));
+        let mut out =
+            OpenOptions::new().write(true).create_new(true).open(&tmp).map_err(|e| SyncError::Io(format!("create {}: {e}", tmp.display())))?;
+        let result = (|| -> Result<(), SyncError> {
+            download.copy_verified(&mut out)?;
+            if expected.is_some() {
+                let permissions = std::fs::symlink_metadata(dest).map_err(|e| SyncError::Io(e.to_string()))?.permissions();
+                out.set_permissions(permissions).map_err(|e| SyncError::Io(format!("preserve permissions on {}: {e}", dest.display())))?;
+            }
+            out.sync_all().map_err(|e| SyncError::Io(format!("flush {}: {e}", tmp.display())))?;
+            drop(out);
+            check_install_target(dest, expected)?;
+            check_location()?;
+            std::fs::rename(&tmp, dest).map_err(|e| SyncError::Io(format!("replace {}: {e}", dest.display())))?;
+            if let Some(parent) = dest.parent() {
+                nocturne_store::page::sync_directory(parent).map_err(|e| SyncError::Io(e.to_string()))?;
+            }
+            Ok(())
+        })();
+        if result.is_err() {
+            let _ = std::fs::remove_file(&tmp);
+            return result;
+        }
     }
-    let tmp = dest.with_file_name(format!(".nocturne-{}.tmp-write", new_id()));
-    let out = OpenOptions::new().write(true).create_new(true).open(&tmp).map_err(|e| SyncError::Io(format!("create {}: {e}", tmp.display())))?;
-    let result = (|| -> Result<(), SyncError> {
-        let mut out = out;
-        let mut input = File::open(staged_file).map_err(|e| SyncError::Io(format!("open {}: {e}", staged_file.display())))?;
-        io::copy(&mut input, &mut out).map_err(|e| SyncError::Io(format!("copy to {}: {e}", tmp.display())))?;
-        out.set_permissions(input.metadata().map_err(|e| SyncError::Io(format!("inspect {}: {e}", staged_file.display())))?.permissions())
-            .map_err(|e| SyncError::Io(format!("set permissions on {}: {e}", tmp.display())))?;
-        out.sync_all().map_err(|e| SyncError::Io(format!("flush {}: {e}", tmp.display())))?;
-        drop(out);
-        std::fs::rename(&tmp, dest).map_err(|e| SyncError::Io(format!("replace {}: {e}", dest.display())))
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(&tmp);
-        return result;
-    }
-    let _ = std::fs::remove_file(staged_file);
+    let _ = std::fs::remove_file(&download.staged_file);
     Ok(())
 }
 
@@ -930,13 +1087,23 @@ mod tests {
         let dest = temp.path().join("photo.jpg");
         std::fs::write(&staged, [1, 2, 255]).expect("downloaded file");
         std::fs::create_dir(&dest).expect("a directory occupies the destination");
-        assert!(write_staged_to_dest(&staged, &dest).is_err());
+        let download = StagedDownload {
+            rel_path: "photo.jpg".into(),
+            staged_file: staged.clone(),
+            expected_local_sha256: None,
+            downloaded_sha256: sha256_bytes(&[1, 2, 255]),
+            downloaded_size: 3,
+            remote_id: 0,
+            remote_fingerprint: String::new(),
+            force_conflict_copy: false,
+        };
+        assert!(write_staged_to_dest(&download, &dest, None, &|| Ok(())).is_err());
         assert!(dest.is_dir());
         assert_eq!(std::fs::read(&staged).expect("preserved staged download"), [1, 2, 255]);
         assert_eq!(std::fs::read_dir(temp.path()).expect("no temporary duplicate").count(), 2);
 
         std::fs::remove_dir(&dest).expect("free destination");
-        write_staged_to_dest(&staged, &dest).expect("retry install");
+        write_staged_to_dest(&download, &dest, None, &|| Ok(())).expect("retry install");
         assert_eq!(std::fs::read(&dest).expect("installed download"), [1, 2, 255]);
         assert!(!staged.exists());
     }

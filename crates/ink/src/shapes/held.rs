@@ -26,7 +26,8 @@ pub fn recognize_held(drawn: &[Dab], zoom: f32, pressure: f32) -> Option<(Shape,
             // Start the closed polygon search on an extreme of the outline so the pen's
             // start and end along a side are treated as part of that side.
             let outline: Vec<_> = drawn[anchor..].iter().chain(&drawn[..=anchor]).copied().collect();
-            return polygon(&outline, size, pressure)
+            return rounded_box(&outline, pressure)
+                .or_else(|| polygon(&outline, size, pressure))
                 .or_else(|| regular_outline(&outline, size, pressure))
                 .or_else(|| oval(&outline, zoom, pressure));
         }
@@ -185,6 +186,74 @@ fn regular_outline(outline: &[Dab], size: f32, pressure: f32) -> Option<(Shape, 
     None
 }
 
+/// Use the four parallel/perpendicular sides to infer rotation. Multiplying
+/// tangent angles by four makes all four directions vote for the same axis,
+/// even on a square where a principal-axis estimate would be ambiguous.
+fn rounded_box(outline: &[Dab], pressure: f32) -> Option<(Shape, Vec<Dab>)> {
+    if outline.len() < 16 {
+        return None;
+    }
+    const N: usize = 96;
+    let samples = evenly_spaced(outline, N);
+    if samples.len() != N {
+        return None;
+    }
+    let mut vote = (0., 0.);
+    for i in 0..N {
+        let ((ax, ay), (bx, by)) = (samples[i], samples[(i + 2) % N]);
+        let angle = (by - ay).atan2(bx - ax) * 4.;
+        vote.0 += angle.cos();
+        vote.1 += angle.sin();
+    }
+    if vote.0.hypot(vote.1) < N as f32 * 0.45 {
+        return None;
+    }
+    let (sin, cos) = (vote.1.atan2(vote.0) * 0.25).sin_cos();
+    let project = |d: &Dab| {
+        let (x, y) = (d.x - outline[0].x, d.y - outline[0].y);
+        (x * cos + y * sin, y * cos - x * sin)
+    };
+    let (mut l, mut r, mut t, mut b) = (0.0_f32, 0.0_f32, 0.0_f32, 0.0_f32);
+    for (x, y) in outline.iter().map(project) {
+        l = l.min(x);
+        r = r.max(x);
+        t = t.min(y);
+        b = b.max(y);
+    }
+    let (w, h) = (r - l, b - t);
+    let short = w.min(h);
+    if short < w.max(h) * 0.22 {
+        return None;
+    }
+    // A circular corner comes closest to the bounding box corner at 45°.
+    // Require comparable radii at all four corners and one circuit only.
+    let mut radii = [0.; 4];
+    for (i, (cx, cy)) in [(l, t), (l, b), (r, t), (r, b)].into_iter().enumerate() {
+        let gap = outline.iter().map(project).map(|(x, y)| (x - cx).hypot(y - cy)).fold(f32::INFINITY, f32::min);
+        radii[i] = gap / (std::f32::consts::SQRT_2 - 1.);
+    }
+    let radius = radii.iter().sum::<f32>() * 0.25;
+    if !(0.09 * short..=0.36 * short).contains(&radius) || radii.iter().any(|r| (r - radius).abs() > radius * 0.52) {
+        return None;
+    }
+    let perimeter = 2. * (w + h) - (8. - TAU) * radius;
+    if (path_length(outline) - perimeter).abs() > perimeter * 0.13 {
+        return None;
+    }
+    for (x, y) in outline.iter().map(project) {
+        let dx = x - x.clamp(l + radius, r - radius);
+        let dy = y - y.clamp(t + radius, b - radius);
+        if (dx.hypot(dy) - radius).abs() > short * 0.045 {
+            return None;
+        }
+    }
+    let points = super::rounded_with_radius(l, t, r, b, radius)
+        .into_iter()
+        .map(|(x, y)| (outline[0].x + x * cos - y * sin, outline[0].y + x * sin + y * cos))
+        .collect::<Vec<_>>();
+    Some((Shape::RoundedRectangle, along(&points, pressure)))
+}
+
 fn oval(outline: &[Dab], zoom: f32, pressure: f32) -> Option<(Shape, Vec<Dab>)> {
     const SAMPLE_COUNT: usize = 64;
     let samples = evenly_spaced(outline, SAMPLE_COUNT);
@@ -306,7 +375,7 @@ fn arrow(drawn: &[Dab], size: f32, zoom: f32, pressure: f32) -> Option<Vec<Dab>>
 }
 
 /// Retains the furthest bend from each chord until the path has the required straight edges.
-fn bends(points: &[Dab], tolerance: f32, max_edges: usize) -> Option<Vec<usize>> {
+pub(super) fn bends(points: &[Dab], tolerance: f32, max_edges: usize) -> Option<Vec<usize>> {
     let mut corners = vec![0, points.len().checked_sub(1)?];
     let mut edge = 0;
     while edge + 1 < corners.len() {
@@ -419,6 +488,32 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn rounded_rectangles_keep_rotation_and_distinguish_corners_from_ovals() {
+        for width in [72., 145.] {
+            let mut corners = super::super::rounded(0., 0., width, 72.);
+            for (i, (x, y)) in corners.iter_mut().enumerate() {
+                *x += 0.5 * (i as f32 * 2.).sin();
+                *y += 0.35 * (i as f32 * 4.).cos();
+            }
+            for angle in [0., 0.33, -0.85] {
+                let mut drawn = tilted(&corners, angle);
+                for _ in 0..2 {
+                    let result = fitted(&drawn, Shape::RoundedRectangle);
+                    let slope = (result[8].y - result[0].y).atan2(result[8].x - result[0].x);
+                    assert!(((slope - angle) * 2.).sin().abs() < 0.1);
+                    assert_eq!(result.first(), result.last());
+                    drawn.reverse();
+                }
+            }
+        }
+        let sharp = super::super::trace(Shape::Rectangle, (0., 0.), (130., 60.), 0.7);
+        fitted(&sharp, Shape::Rectangle);
+        let mut repeated = super::super::trace(Shape::RoundedRectangle, (0., 0.), (130., 60.), 0.7);
+        repeated.extend_from_within(..);
+        assert!(recognize_held(&repeated, 1., 0.6).is_none());
     }
 
     #[test]

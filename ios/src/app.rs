@@ -11,7 +11,7 @@ use objc2::rc::Retained;
 use objc2_foundation::{NSBundle, NSHomeDirectory};
 use objc2_ui_kit::UIView;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::VecDeque;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -309,7 +309,7 @@ pub(crate) fn run() -> Result<(), String> {
                 egui_ime_preedit: false,
                 pending_text_commands: VecDeque::new(),
                 move_cursor_focus_wait: 0,
-                active_stylus_touches: BTreeSet::new(),
+                contacts: gestures::Contacts::default(),
                 resummon_tracker: text_input::KeyboardResummonTapTracker::new(),
                 soft_keyboard_visible: false,
                 last_geometry: None,
@@ -346,29 +346,10 @@ struct Shell {
     egui_ime_preedit: bool,
     pending_text_commands: VecDeque<text_input::TextEditCommand>,
     move_cursor_focus_wait: u8,
-    active_stylus_touches: BTreeSet<egui::TouchId>,
+    contacts: gestures::Contacts,
     resummon_tracker: text_input::KeyboardResummonTapTracker,
     soft_keyboard_visible: bool,
     last_geometry: Option<GeometrySnapshot>,
-}
-
-impl Shell {
-    fn prepare_stylus_ids_for_frame(&mut self, events: &[egui::Event]) -> BTreeSet<egui::TouchId> {
-        for ev in events {
-            if let egui::Event::Touch { id, phase: egui::TouchPhase::Start | egui::TouchPhase::Move, force, .. } = ev
-                && force.is_some_and(f32::is_finite)
-            {
-                self.active_stylus_touches.insert(*id);
-            }
-        }
-        let frame_stylus_ids = self.active_stylus_touches.clone();
-        for ev in events {
-            if let egui::Event::Touch { id, phase: egui::TouchPhase::End | egui::TouchPhase::Cancel, .. } = ev {
-                self.active_stylus_touches.remove(id);
-            }
-        }
-        frame_stylus_ids
-    }
 }
 
 impl eframe::App for Shell {
@@ -387,8 +368,15 @@ impl eframe::App for Shell {
         // as a force that is not a number. It is still a pen, so it gets a middle pressure
         // before anything asks whether this contact is a pen or a finger.
         normalize_pencil_force(&mut raw_input.events);
-        let frame_stylus_ids = self.prepare_stylus_ids_for_frame(&raw_input.events);
         let pointer_was_down = ctx.input(|i| i.pointer.primary_down());
+        let interrupted = !raw_input.focused || raw_input.events.iter().any(|e| matches!(e, egui::Event::WindowFocused(false)));
+        let frame_stylus_ids = self.contacts.prepare(&mut raw_input.events, interrupted, pointer_was_down);
+        if interrupted {
+            self.long_press = TouchLongPress::default();
+            if let Some(bridge) = &self.bridge {
+                bridge.gestures.interrupt();
+            }
+        }
 
         if self.app.keyboard_caret_rect().is_some() || self.egui_wants_ime {
             let _ = text_input::lock_arrow_focus_if_ready(ctx);

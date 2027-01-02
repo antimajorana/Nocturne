@@ -77,13 +77,20 @@ fn version_and_updates(ui: &mut Ui, update: &crate::update::Status, t: &Tokens, 
     ui.label(egui::RichText::new(running).size(12.0).color(t.text));
     ui.add_space(4.0);
     ui.horizontal_wrapped(|ui| {
-        if modal::secondary_button_enabled(ui, crate::tl_id!("ui.check_for_updates"), !update.busy(), t).clicked() {
+        if modal::secondary_button_enabled(ui, crate::tl_id!("ui.check_for_updates"), !update.busy() || matches!(update, Status::Deferred { .. }), t)
+            .clicked()
+        {
             acts.push(Act::CheckForUpdates);
         }
         if matches!(update, Status::Manual { .. } | Status::Failed(_)) && ui.link(crate::tl_id!("ui.open_the_releases_page")).clicked() {
             acts.push(Act::OpenReleases);
         }
     });
+    update_status(ui, update, t);
+}
+
+pub(crate) fn update_status(ui: &mut Ui, update: &crate::update::Status, t: &Tokens) {
+    use crate::update::Status;
     let mib = |bytes: u64| format!("{:.1}", bytes as f64 / (1024.0 * 1024.0));
     let (line, error) = match update {
         Status::Idle => (crate::tl_id!("ui.check_for_updates_hint").to_string(), false),
@@ -97,6 +104,8 @@ fn version_and_updates(ui: &mut Ui, update: &crate::update::Status, t: &Tokens, 
             (crate::i18n::format_message_id("ui.update_downloading", &[("version", version), ("done", &mib(*done))]), false)
         }
         Status::Verifying { version } => (crate::i18n::format_message_id("ui.update_verifying", &[("version", version)]), false),
+        Status::Ready { version } => (crate::i18n::format_message_id("ui.update.ready", &[("version", version)]), false),
+        Status::Deferred { .. } => (crate::tl_id!("ui.update.deferred").to_string(), true),
         Status::Restart { version } => (crate::i18n::format_message_id("ui.update_restarting", &[("version", version)]), false),
         Status::Handed { version, .. } => (crate::i18n::format_message_id("ui.update_handed", &[("version", version)]), false),
         Status::Manual { version } if version.is_empty() => (crate::tl_id!("ui.update_manual_this_build").to_string(), false),

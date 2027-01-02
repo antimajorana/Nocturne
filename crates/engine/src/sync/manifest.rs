@@ -17,12 +17,13 @@ pub(crate) struct LocalEntry {
     pub mtime_secs: u64,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
 pub(crate) struct ManifestEntry {
     pub local_sha256: String,
     pub local_size: u64,
     pub remote_id: u64,
     pub remote_fingerprint: String,
+    #[serde(default)]
     pub synced_unix_secs: u64,
 }
 
@@ -212,48 +213,43 @@ pub(crate) fn make_target_key(local_root: &Path, endpoint: &str, drive_id: u64, 
     format!("{}|{}|{}|{}", root_str, endpoint.trim().trim_end_matches('/'), drive_id, remote_path)
 }
 
-pub(crate) fn load_manifest(path: &Path, expected_key: &str) -> SyncManifest {
-    let Ok(bytes) = std::fs::read(path) else { return SyncManifest::default() };
-    let Ok(json) = serde_json::from_slice::<serde_json::Value>(&bytes) else { return SyncManifest::default() };
-    if json.get("target_key").and_then(|v| v.as_str()) != Some(expected_key) {
-        return SyncManifest::default();
+#[derive(serde::Deserialize)]
+struct StoredManifest {
+    version: u32,
+    target_key: String,
+    files: BTreeMap<String, ManifestEntry>,
+    #[serde(default)]
+    page_ids: BTreeMap<String, String>,
+    #[serde(default)]
+    omitted_folders: BTreeSet<String>,
+}
+
+/// No checkpoint, or a switch to another target, permits a first sync.
+/// A damaged checkpoint must never silently become a new first sync. That
+/// could revive purged notes, lose move history or bypass revision checks.
+pub(crate) fn load_manifest(path: &Path, expected_key: &str) -> Result<Option<SyncManifest>, SyncError> {
+    let invalid = || {
+        SyncError::SafetyRefused(
+            "The local sync history is damaged or unreadable. Keep both copies, restore the sync history or connect a new sync document.".into(),
+        )
+    };
+    match std::fs::symlink_metadata(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Ok(m) if m.is_file() => {}
+        _ => return Err(invalid()),
     }
-    let Some(files) = json.get("files").and_then(|v| v.as_object()) else { return SyncManifest::default() };
-    let mut out = BTreeMap::new();
-    for (rel, val) in files {
-        let Some(local_sha256) = val.get("local_sha256").and_then(|v| v.as_str()) else { continue };
-        let Some(local_size) = val.get("local_size").and_then(|v| v.as_u64()) else { continue };
-        let Some(remote_id) = val.get("remote_id").and_then(|v| v.as_u64()) else { continue };
-        let Some(remote_fingerprint) = val.get("remote_fingerprint").and_then(|v| v.as_str()) else { continue };
-        let synced_unix_secs = val.get("synced_unix_secs").and_then(|v| v.as_u64()).unwrap_or(0);
-        out.insert(
-            rel.clone(),
-            ManifestEntry {
-                local_sha256: local_sha256.to_string(),
-                local_size,
-                remote_id,
-                remote_fingerprint: remote_fingerprint.to_string(),
-                synced_unix_secs,
-            },
-        );
+    let bytes = std::fs::read(path).map_err(|_| invalid())?;
+    let doc: StoredManifest = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
+    if doc.version != 1 || doc.target_key.is_empty() {
+        return Err(invalid());
     }
-    let page_ids = json
-        .get("page_ids")
-        .and_then(|v| v.as_object())
-        .into_iter()
-        .flatten()
-        .filter_map(|(path, value)| value.as_str().filter(|_| out.contains_key(path)).map(|id| (path.clone(), id.to_owned())))
-        .collect();
-    let omitted_folders = json
-        .get("omitted_folders")
-        .and_then(|v| v.as_array())
-        .into_iter()
-        .flatten()
-        .filter_map(|v| v.as_str())
-        .filter(|dir| !is_excluded_rel_path(dir))
-        .map(str::to_owned)
-        .collect();
-    SyncManifest { entries: out, page_ids, omitted_folders }
+    if doc.target_key != expected_key {
+        return Ok(None);
+    }
+    if doc.page_ids.keys().any(|key| !doc.files.contains_key(key)) || doc.omitted_folders.iter().any(|dir| is_excluded_rel_path(dir)) {
+        return Err(invalid());
+    }
+    Ok(Some(SyncManifest { entries: doc.files, page_ids: doc.page_ids, omitted_folders: doc.omitted_folders }))
 }
 
 pub(crate) fn save_manifest(
@@ -317,7 +313,7 @@ mod tests {
 
         save_manifest(&path, "target", &entries, &BTreeMap::new(), &BTreeSet::new()).expect("save manifest");
 
-        assert_eq!(load_manifest(&path, "target").entries, entries);
+        assert_eq!(load_manifest(&path, "target").expect("read").expect("checkpoint").entries, entries);
         assert_eq!(std::fs::read_to_string(sibling).expect("sibling file retained"), "sibling file");
     }
 }

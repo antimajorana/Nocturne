@@ -26,7 +26,9 @@ pub(super) fn page_path(rel: &str) -> Option<&str> {
     if !matches!(name, "index.html" | "index.md") || parent.split('/').any(|p| p.eq_ignore_ascii_case("assets")) {
         return None;
     }
-    (parent.split('/').count() >= 3).then_some(parent)
+    // A notebook can contain pages directly, including recovered pages.
+    // The notebook folder itself is never eligible for a page move.
+    parent.contains('/').then_some(parent)
 }
 
 // Read only the metadata prefix, including for large imported pages. IDs are never used as paths.
@@ -53,7 +55,7 @@ fn record_id(ids: &mut BTreeMap<String, Option<String>>, id: Option<String>, rel
     }
 }
 
-// A page can live in a section or under a parent page. A loose document
+// A page can live in a notebook, a section or a parent page. A loose document
 // somewhere else in the archive must never redirect a notebook folder.
 fn in_notebook<T>(files: &BTreeMap<String, T>, dir: &str) -> bool {
     dir.match_indices('/').all(|(end, _)| {
@@ -67,7 +69,7 @@ fn has_files<T>(map: &BTreeMap<String, T>, dir: &str) -> bool {
     map.range(prefix.clone()..).next().is_some_and(|(key, _)| key.starts_with(&prefix))
 }
 
-fn rekey<T>(files: &mut BTreeMap<String, T>, old: &str, new: &str, mut record: impl FnMut(&str, &str)) {
+pub(super) fn rekey<T>(files: &mut BTreeMap<String, T>, old: &str, new: &str, mut record: impl FnMut(&str, &str)) {
     let prefix = format!("{old}/");
     let keys: Vec<_> = files.range(prefix.clone()..).map(|(k, _)| k).take_while(|k| k.starts_with(&prefix)).cloned().collect();
     for key in keys {
@@ -133,7 +135,14 @@ pub(super) fn recover_completed(
                 _ => continue,
             },
         };
-        if has_files(baseline, dir) || !in_notebook(local, dir) || !in_notebook(remote, dir) {
+        if has_files(baseline, dir) || !in_notebook(remote, dir) {
+            continue;
+        }
+        // Older versions renamed pages before installing newly created
+        // parents. An interruption can leave those markers absent locally.
+        // Require an explicit, unique checkpoint ID under a known notebook
+        // in that case, never the legacy hash-only fallback.
+        if !(in_notebook(local, dir) || prior_ids.contains_key(remote_id) && in_notebook(baseline, previous_dir)) {
             continue;
         }
         if read_note_id(&local_path_for(root, rel)?, rel)?.as_deref() == Some(remote_id) {
@@ -251,32 +260,98 @@ pub(super) fn align(
     Ok(moves)
 }
 
-/// Check the identity of every page that will receive a download, including
-/// the parent of an incoming subpage. A completely new page needs a free
-/// destination even if its attachments sort before the index file.
+pub(super) const MARKERS: [&str; 3] = ["index.html", "index.md", "_node.toml"];
+
+/// A local section cannot absorb a remote page or vice versa, even when
+/// there is no shared filename. A legacy page can also have _node.toml,
+/// but only with the same page ID and kind as the content file.
+pub(super) fn guard_node_kinds(
+    root: &Path,
+    all: &BTreeSet<String>,
+    local: &BTreeMap<String, LocalEntry>,
+    remote: &BTreeMap<String, Entry>,
+    moves: &Alignment,
+    cancel: Option<&AtomicBool>,
+) -> Result<(), SyncError> {
+    for index in all {
+        let Some((dir, "index.md" | "index.html")) = index.rsplit_once('/') else { continue };
+        if dir.split('/').any(|p| p.eq_ignore_ascii_case("assets")) {
+            continue;
+        }
+        check_cancel(cancel)?;
+        let metadata = format!("{dir}/_node.toml");
+        if (!local.contains_key(&metadata) && !remote.contains_key(&metadata)) || (!local.contains_key(index) && !remote.contains_key(index)) {
+            continue;
+        }
+        let collision = || refused(&format!("A page and a different folder use {dir}. Move one to a different location before syncing again."));
+        let id = if let Some(entry) = remote.get(index) {
+            entry.note_id.clone()
+        } else {
+            let source = moves.sources.get(index).unwrap_or(index);
+            read_note_id(&local_path_for(root, source)?, source)?
+        };
+        let expected = Some((nocturne_model::NodeKind::Page, id.ok_or_else(collision)?));
+        if local.contains_key(&metadata) {
+            let source = moves.sources.get(&metadata).unwrap_or(&metadata);
+            if super::purge::folder_identity(&local_path_for(root, source)?)? != expected {
+                return Err(collision());
+            }
+        }
+        if let Some(shared) = remote.get(&metadata)
+            && super::purge::folder_identity(&shared.path)? != expected
+        {
+            return Err(collision());
+        }
+    }
+    Ok(())
+}
+
+/// Track all three markers of each affected node. A page or section created
+/// after staging can occupy the path even when every incoming name is free.
 pub(super) fn guard_pages(
     root: &Path,
     local: &BTreeMap<String, LocalEntry>,
+    remote: &BTreeMap<String, Entry>,
     moves: &Alignment,
     downloads: &[super::StagedDownload],
 ) -> Result<BTreeMap<String, PageGuard>, SyncError> {
-    let mut guards: BTreeMap<_, _> = moves.incoming_guards.iter().map(|(key, id)| (key.clone(), PageGuard::Existing(Some(id.clone())))).collect();
-    for dl in downloads {
-        if page_path(&dl.rel_path).is_some() && !local.contains_key(&dl.rel_path) {
-            guards.insert(dl.rel_path.clone(), PageGuard::Vacant);
-        }
-        for (i, _) in dl.rel_path.match_indices('/') {
-            let dir = &dl.rel_path[..i];
-            for index in ["index.html", "index.md"] {
-                let key = format!("{dir}/{index}");
-                if local.contains_key(&key) && page_path(&key).is_some() {
-                    let source = moves.sources.get(&key).unwrap_or(&key);
-                    if !guards.contains_key(source) {
-                        let id = read_note_id(&local_path_for(root, source)?, source)?;
-                        guards.insert(source.clone(), PageGuard::Existing(id));
-                    }
-                }
+    let mut guards: BTreeMap<_, _> = moves.incoming_guards.iter().map(|(key, id)| (key.clone(), PageGuard::Existing(id.clone()))).collect();
+    let mut dirs = BTreeSet::new();
+    let downloads = downloads.iter().map(|dl| &dl.rel_path);
+    for rel in downloads.chain(moves.incoming.iter().flat_map(|(from, to)| [from, to])) {
+        for (i, _) in rel.match_indices('/') {
+            let dir = &rel[..i];
+            if dir.rsplit('/').next().is_some_and(|part| part.eq_ignore_ascii_case("assets")) {
+                break;
             }
+            dirs.insert(dir);
+        }
+    }
+    // A rename can move a whole subtree without downloading any files.
+    dirs.extend(moves.incoming.iter().map(|(_, to)| to.as_str()));
+    for dir in dirs {
+        let keys = MARKERS.map(|marker| format!("{dir}/{marker}"));
+        if !keys.iter().any(|key| local.contains_key(key) || remote.contains_key(key)) {
+            continue;
+        }
+        // A loose index at the library's top level is an ordinary file.
+        // Preserve the usual concurrent-edit conflict rules for loose files.
+        let metadata = format!("{dir}/_node.toml");
+        let loose = !dir.contains('/') && !local.contains_key(&metadata) && !remote.contains_key(&metadata);
+        let original = keys.iter().find_map(|key| moves.sources.get(key)?.rsplit_once('/').map(|(before, _)| before)).unwrap_or(dir);
+        for (marker, key) in MARKERS.into_iter().zip(keys) {
+            let source = format!("{original}/{marker}");
+            if (loose && marker != "_node.toml") || guards.contains_key(&source) {
+                continue;
+            }
+            let mut guard = PageGuard::Marker(local.get(&key).map(|file| file.sha256.clone()));
+            if local.contains_key(&key)
+                && page_path(&key).is_some()
+                && let Some(id) = read_note_id(&local_path_for(root, &source)?, &source)?
+            {
+                guard = PageGuard::Existing(id);
+            }
+            guards.insert(source, guard);
         }
     }
     Ok(guards)

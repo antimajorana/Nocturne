@@ -3,8 +3,8 @@
 use egui::{Context, Pos2, RawInput, Rect, vec2};
 use nocturne_engine::Session;
 use nocturne_ink::{Dab, Drawing, Rgb, Stroke, Tool, svg};
-use nocturne_store::{NodeKind, PageFormat, Settings, ops, page, testing::TempDir};
-use nocturne_ui_egui::{inkpad::Pad, library_grid::LibraryGrid, minimap, theme::Theme};
+use nocturne_store::{NodeKind, PageFormat, Settings, ops, page, testing::TempDir, tree};
+use nocturne_ui_egui::{NocturneApp, inkpad::Pad, library_grid::LibraryGrid, minimap, theme::Theme};
 use std::time::Instant;
 
 const WARMUP: usize = 10;
@@ -103,6 +103,48 @@ fn large_notebook_and_dense_ink() {
         assert!(!output.shapes.is_empty());
     });
     peak_memory();
+}
+
+#[test]
+fn repeated_page_switches_keep_edits_and_identity() {
+    let temp = TempDir::new("perf-switch");
+    let root = temp.path().join("notebooks");
+    let settings = Settings::at(temp.path().join("settings.toml"));
+    let book = ops::create_notebook(&root, "Physics", Some(PageFormat::Html), &settings).expect("notebook");
+    // Same title, different sections and formats. A cache keyed by title would mix their edits.
+    let mut pages = [("Optics", PageFormat::Html), ("Mechanics", PageFormat::Cmgfm)].map(|(name, format)| {
+        let section = ops::create_node(&book, name, NodeKind::Section, None, &settings).expect("section");
+        let dir = ops::create_node(&section, "Notes", NodeKind::Page, Some(format), &settings).expect("page");
+        let id = tree::read_node(&dir).expect("page identity").id;
+        let body = page::load_page(&dir).expect("initial page").body;
+        (dir, id, format, body)
+    });
+    assert_ne!(pages[0].1, pages[1].1);
+    let mut app = NocturneApp::new(Session::new(&root, settings).expect("scan"));
+    let cycles = if stress() { 128 } else { 8 };
+    let start = Instant::now();
+    for cycle in 0..cycles {
+        for (dir, _, format, expected) in &mut pages {
+            // Deliberately leave every edit dirty. Navigation must flush it before loading the next page.
+            app.open_path(&dir.to_string_lossy());
+            assert_eq!(app.body().expect("open editor").trim(), expected.trim(), "cycle {cycle}, {dir:?}");
+            *expected = match format {
+                PageFormat::Html => format!("<p>Optics revision {cycle}</p>"),
+                PageFormat::Cmgfm => format!("Mechanics revision {cycle}"),
+            };
+            app.set_body(expected);
+            assert!(app.is_dirty());
+        }
+    }
+    app.close_to_library();
+    assert!(app.body().is_none());
+    println!("{cycles} page round trips with edits in {:?}", start.elapsed());
+    for (dir, id, format, expected) in pages {
+        let saved = page::load_page(&dir).expect("persisted page");
+        assert_eq!(tree::read_node(&dir).expect("saved identity").id, id);
+        assert_eq!(saved.format, format);
+        assert_eq!(saved.body.trim(), expected);
+    }
 }
 
 #[test]

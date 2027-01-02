@@ -168,15 +168,22 @@ Developer ID signing and notarization before public macOS distribution.
 
 ## In-app updates
 
-File > About and File > Options have **Check for updates** (`crates/ui-egui/src/update.rs`,
-issue #253). The same review is in **Help & feedback > Updates**. On desktop and iOS, a
-manual check or an optional daily check reads GitHub's public `releases/latest`. Automatic
-checks are off by default. A notice never initiates a download. The user can scan all open
-notebooks for format conflicts. This preflight reads the folders without performing a restore,
-writing any page or converting formats. External installation remains under the user's control.
-After a clean scan the desktop installer requires explicit approval. It rechecks the approved
-version, downloads the file for this computer, verifies it against the SHA-256 GitHub supplies
-with the file (or the release's `SHA256SUMS.txt`) and puts it in place.
+**Settings > Updates**, **Help & feedback > Updates**, File > About and File > Options
+share one review panel. On desktop and iOS, a manual or daily check reads GitHub's
+public `releases/latest`. Daily checks and automatic downloads are separate opt-ins.
+An offline check retries after an hour. No notebook data is transmitted.
+
+Supported desktop installs can stage one verified package in the user cache.
+A background download cannot run the installer. Both install buttons require
+approval, save the open page and run the read-only compatibility scan of open
+notebooks. A failed scan or pending save blocks installation. The worker rechecks
+the approved stable tag, exact platform filename and release URL, then checks
+SHA-256 against GitHub's digest or the release's `SHA256SUMS.txt`. Cached bytes
+are copied into an isolated folder and hashed there before use. These checks
+detect corruption and mismatched releases. They cannot replace publisher signing.
+
+iOS offers the same release notices and a handoff to the SideStore or AltStore
+source. iPadOS delegates installation to that app.
 
 | Install | File it downloads | What happens |
 |---|---|---|

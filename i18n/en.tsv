@@ -1527,7 +1527,12 @@
 @id	ui.beta.github	Open a public issue on GitHub
 @id	ui.beta.paste	Paste the report into GitHub if you want to share it.
 @id	ui.beta.forget	Clear crash record
-@id	ui.beta.notice	Checks the public release on GitHub. No notebook data is sent. Downloads require your approval.
+@id	ui.beta.notice	Check GitHub without sending notebook data. You choose when to install.
+@id	ui.update.auto	Download updates automatically
+@id	ui.update.ready	Nocturne {version} is ready to install
+@id	ui.update.install	Install update
+@id	ui.update.deferred	Finish saving before you close Nocturne to update.
+@id	ui.update.source	Add the update source in your installer. If it does not open, copy the link into Sources.
 @id	ui.beta.notify	Notify me of updates once a day
 @id	ui.beta.available	Nocturne {version} is available
 @id	ui.beta.current	Up to date · Latest release {version}
@@ -1638,7 +1643,48 @@
 @id	ui.reference_refresh_page	Refresh full page
 @id	ui.layout_hint	Tap a control in the preview to move it.
 @id	ui.ink_fit	Snap to shape
-@id	ui.ink_fit_help	Select one stroke or 3–6 touching sides drawn with the same pen.
+@id	ui.ink_fit_help	Select one shape or arrow drawn with the same pen in up to six strokes.
 @id	ui.pentagon	Pentagon
 @id	ui.hexagon	Hexagon
 @id	ui.high_contrast	High contrast
+@id	ui.ink_arrange	Arrange ink
+@id	ui.ink_front	Bring to front
+@id	ui.ink_back	Send to back
+@id	ui.ink_left	Align left
+@id	ui.ink_center	Align horizontal centers
+@id	ui.ink_right	Align right
+@id	ui.ink_top	Align top
+@id	ui.ink_middle	Align vertical centers
+@id	ui.ink_bottom	Align bottom
+@id	ui.ink_across	Distribute horizontally
+@id	ui.ink_down	Distribute vertically
+@id	ui.ink_nudge	Move by 1 point
+@id	ui.research.matrix	Matrix
+@id	ui.research.matrix_hint	Enter LaTeX in each cell. Empty cells become zero.
+@id	ui.research.matrix_cell	Row {row}, column {column}
+@id	ui.research.copy_page_latex	Copy page as LaTeX
+@id	ui.research.inline_math	Inline math
+@id	ui.research.math_hint	Search by symbol, LaTeX or label
+@id	ui.research.unhighlight	Remove highlight
+@id	ui.research.clear_marks	Clear every highlight on this sheet?
+@id	ui.research.match_position	Match {index} of {total}
+@id	ui.recovery.inspect	Inspect backup
+@id	ui.recovery.verified	Verified files · {count} · {size}
+@id	ui.recovery.item_hint	Recover a page with its ink and attachments, or a single file as an attachment. Each recovery creates a new page in this notebook.
+@id	ui.recovery.assets_only	Attachments only
+@id	ui.recovery.recover_page	Recover page
+@id	ui.recovery.recover_file	Recover file
+@id	ui.library.saved_searches	Saved searches
+@id	ui.library.save_search	Save search
+@id	ui.library.remove_search	Remove saved search
+@id	ui.library.search_limit	Save up to 16 searches of 160 characters each.
+@id	ui.library.select_shown	Select all shown
+@id	ui.library.deselect_shown	Deselect shown
+@id	ui.ink_group	Group ink
+@id	ui.ink_ungroup	Ungroup ink
+@id	ui.ink_lock	Lock ink
+@id	ui.ink_unlock	Unlock ink
+@id	ui.android.inbox_hint	Copy files to this folder over USB, then tap Refresh. Choose a file to import a copy.
+@id	ui.android.inbox_empty	No matching files in Inbox.
+@id	ui.android.inbox_error	Inbox is unavailable. Reconnect storage and try again.
+@id	ui.android.inbox_changed	The file or destination changed. Open Inbox again.

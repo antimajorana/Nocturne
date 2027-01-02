@@ -220,12 +220,13 @@ Parameters:
 
 ## `page.favourite`
 
-Add or remove a page from the local favourites list.
+Add or remove pages from the local favourites list.
 
 Parameters:
 
-- path (required): the page
-- enabled (optional): true, false, or toggle (default)
+- path (optional): the page, required unless paths is supplied
+- paths (optional): JSON array of page paths instead of path
+- enabled (optional): true or false for multiple pages, also toggle (default) for one page
 
 ## `page.save`
 
@@ -368,6 +369,7 @@ Parameters:
 - key (required): text revision from page.pdf_text
 - start (optional): first character
 - end (optional): exclusive last character
+- remove (optional): true to erase only the specified range
 - clear (optional): true to forget all marks on this sheet
 
 ## `page.index_ink`
@@ -380,6 +382,15 @@ Parameters:
 - strokes (optional): JSON array of stroke indices
 - text (optional): confirmed transcription
 - clear (optional): true to forget all of this page's transcriptions
+
+## `search.saved`
+
+List, save or remove local library searches.
+
+Parameters:
+
+- q (optional): phrase of 1 to 160 characters, omit all parameters to list saved searches
+- enabled (optional): required with q, true to save or false to remove
 
 ## `search.query`
 
@@ -473,6 +484,27 @@ List verified local snapshots and report damaged archives.
 Parameters:
 
 - path (required): the root folder of an open notebook
+
+## `backup.inspect`
+
+Verify a snapshot and list its pages, attachments and other files.
+
+Parameters:
+
+- path (required): the root folder of an open notebook
+- id (required): a snapshot id from backup.list
+
+## `backup.restore_item`
+
+Recover one page or file as a new page in the notebook (changes the tree).
+
+Parameters:
+
+- path (required): the root folder of an open notebook
+- id (required): a snapshot id from backup.list
+- digest (required): the snapshot digest from backup.inspect
+- entry (required): a file path from backup.inspect. Pages include ink and assets. Other files become attachments
+- title (required): a title for the new page, up to 200 characters
 
 ## `backup.restore`
 
@@ -624,6 +656,14 @@ Parameters:
 
 - tools (optional): the tools in order, comma separated, a minus before one to hide it (write, pens, eraser, lasso, select, shapes, picture, math_ocr, history); without it, reports the list
 
+## `ui.rotate_picture`
+
+Rotate one local picture on the active page and preserve the original file.
+
+Parameters:
+
+- block (required): zero-based picture block index; degrees (required): whole degrees clockwise from -180 to 180, excluding zero
+
 ## `ui.rotate_ink`
 
 Rotate the current ink selection in the active window.
@@ -631,6 +671,14 @@ Rotate the current ink selection in the active window.
 Parameters:
 
 - degrees (required): whole degrees clockwise from -180 to 180, excluding zero
+
+## `ui.arrange_ink`
+
+Group, lock, layer, align, distribute or nudge selected ink in the active window.
+
+Parameters:
+
+- operation (required): group, ungroup, lock, unlock, front, back, left, center, right, top, middle, bottom, distribute_x, distribute_y, nudge_left, nudge_right, nudge_up or nudge_down
 
 ## `ui.flip_ink`
 
@@ -642,7 +690,7 @@ Parameters:
 
 ## `ui.fit_ink`
 
-Snap a selected stroke or separately drawn polygon sides to one editable shape.
+Snap selected ink to one editable shape, including multi-stroke arrows and polygons.
 
 No parameters.
 
@@ -728,9 +776,11 @@ No parameters.
 
 ## `ui.beta_updates`
 
-Review update notices and notebook compatibility.
+Review updates and notebook compatibility or set the daily update preference.
 
-No parameters.
+Parameters:
+
+- mode? (off|notify|download)
 
 ## `ui.recovery`
 
@@ -749,6 +799,18 @@ Parameters:
 ## `ui.math_symbols`
 
 Open the math symbol palette.
+
+No parameters.
+
+## `ui.matrix`
+
+Create or edit a matrix in the equation palette.
+
+No parameters.
+
+## `ui.copy_page_latex`
+
+Copy the current page as LaTeX source.
 
 No parameters.
 

@@ -787,15 +787,15 @@
 @id	ui.welcome_wizard_finish	완료
 @id	ui.welcome_wizard_done_title	감사합니다
 @id	ui.welcome_wizard_done_body	Nocturne를 사용할 준비가 되었습니다. 선택한 내용은 저장되었습니다. 이 설정은 환경설정을 초기화한 뒤에만 다시 나타납니다.
-@id	ui.duplicate	Duplicate
-@id	ui.ink_paste_page_full	This page already has {have} strokes; pages hold at most {max}.
-@id	ui.ink_paste_partial	Pasted {pasted} of {total} strokes; pages hold at most {max}.
-@id	ui.ink_paste_non_editable	Could not paste the copied ink because the clipboard SVG is not editable Nocturne ink.
-@id	ui.ink_paste_empty	There are no ink strokes to paste.
-@id	ui.notes_as_plain_folders_pick_a_page_to_start	Notes as plain folders. Pick a page in the sidebar to open it.
-@id	ui.more_commands_to_the_left	More commands to the left
-@id	ui.more_commands_to_the_right	More commands to the right
-@id	ui.notebook_tools	전자 필기장 도구
+@id	ui.duplicate	복제
+@id	ui.ink_paste_page_full	이 페이지에는 이미 {have}획이 있습니다. 페이지당 최대 {max}획까지 가능합니다.
+@id	ui.ink_paste_partial	전체 {total}획 중 {pasted}획을 붙여넣었습니다. 페이지당 최대 {max}획까지 가능합니다.
+@id	ui.ink_paste_non_editable	클립보드의 SVG가 편집 가능한 Nocturne 잉크가 아니므로 붙여넣을 수 없습니다.
+@id	ui.ink_paste_empty	붙여넣을 잉크 획이 없습니다.
+@id	ui.notes_as_plain_folders_pick_a_page_to_start	메모는 일반 폴더에 저장됩니다. 사이드바에서 열 페이지를 선택하세요.
+@id	ui.more_commands_to_the_left	왼쪽 명령 더 보기
+@id	ui.more_commands_to_the_right	오른쪽 명령 더 보기
+@id	ui.notebook_tools	노트북 도구
 @id	ui.all_commands	모든 명령
 @id	ui.command_groups	명령 그룹
 @id	ui.close_commands	명령 닫기
@@ -920,7 +920,7 @@
 @id	ui.pdf_highlight_help	텍스트를 선택하여 복사하거나 강조 표시하세요. 강조 표시는 이 기기에 저장되며 주석이 달린 PDF를 내보낼 때 포함됩니다.
 @id	ui.recovery.backup_hint	백업에는 페이지, 필기, 첨부 파일이 포함됩니다. 휴지통으로 이동해도 노트북 안에 보관됩니다. 복원하면 별도의 사본이 만들어집니다.
 @id	ui.ink_fit	도형으로 정리
-@id	ui.ink_fit_help	한 획 또는 같은 펜으로 그린 서로 맞닿은 변 3~6개를 선택하세요.
+@id	ui.ink_fit_help	같은 펜으로 여섯 획 이내로 그린 도형이나 화살표를 선택하세요.
 @id	ui.pentagon	오각형
 @id	ui.hexagon	육각형
 @id	ui.high_contrast	고대비
@@ -964,3 +964,727 @@
 @id	ui.underline	밑줄
 @id	ui.workspace_view	쓰기 및 탐색
 @id	ui.writing_focus	전체 화면으로 쓰기
+@id	ui.ink_arrange	필기 정렬
+@id	ui.ink_front	맨 앞으로 가져오기
+@id	ui.ink_back	맨 뒤로 보내기
+@id	ui.ink_left	왼쪽 맞춤
+@id	ui.ink_center	가로 가운데 맞춤
+@id	ui.ink_right	오른쪽 맞춤
+@id	ui.ink_top	위쪽 맞춤
+@id	ui.ink_middle	세로 가운데 맞춤
+@id	ui.ink_bottom	아래쪽 맞춤
+@id	ui.ink_across	가로로 균등 배치
+@id	ui.ink_down	세로로 균등 배치
+@id	ui.ink_nudge	1포인트 이동
+@id	ui.research.matrix	행렬
+@id	ui.research.matrix_hint	각 셀에 LaTeX를 입력하세요. 빈 셀은 0으로 채워집니다.
+@id	ui.research.matrix_cell	{row}행 {column}열
+@id	ui.research.copy_page_latex	페이지를 LaTeX로 복사
+@id	ui.research.inline_math	인라인 수식
+@id	ui.research.math_hint	기호, LaTeX 또는 레이블로 검색
+@id	ui.research.unhighlight	강조 표시 제거
+@id	ui.research.clear_marks	이 시트의 모든 강조 표시를 지울까요?
+@id	ui.research.match_position	검색 결과 {index} / {total}
+@id	ui.recovery.inspect	백업 검사
+@id	ui.recovery.verified	확인된 파일 · {count} · {size}
+@id	ui.recovery.item_hint	필기와 첨부 파일을 포함한 페이지를 복구하거나 파일 하나를 첨부 파일로 복구합니다. 복구할 때마다 이 전자 필기장에 새 페이지가 생성됩니다.
+@id	ui.recovery.assets_only	첨부 파일만
+@id	ui.recovery.recover_page	페이지 복구
+@id	ui.recovery.recover_file	파일 복구
+@id	ui.beta.notice	노트북 데이터를 보내지 않고 GitHub에서 확인합니다. 설치 시점은 직접 정합니다.
+@id	ui.update.auto	업데이트 자동 다운로드
+@id	ui.update.ready	Nocturne {version} 설치 준비 완료
+@id	ui.update.install	업데이트 설치
+@id	ui.update.deferred	저장을 마친 후 Nocturne을 닫아 업데이트하세요.
+@id	ui.update.source	설치 앱에서 업데이트 소스를 추가하세요. 앱이 열리지 않으면 소스에 링크를 복사하세요.
+@id	ui.library.saved_searches	저장된 검색
+@id	ui.library.save_search	검색 저장
+@id	ui.library.remove_search	저장된 검색 삭제
+@id	ui.library.search_limit	각각 160자 이내로 검색을 최대 16개까지 저장할 수 있습니다.
+@id	ui.library.select_shown	표시된 항목 모두 선택
+@id	ui.library.deselect_shown	표시된 항목 선택 해제
+@id	ui.ink_group	필기 그룹화
+@id	ui.ink_ungroup	그룹 해제
+@id	ui.ink_lock	필기 잠금
+@id	ui.ink_unlock	잠금 해제
+@id	ui.android.inbox_hint	USB로 이 폴더에 파일을 복사한 다음 새로 고침을 탭하세요. 파일을 선택하면 사본을 가져옵니다.
+@id	ui.android.inbox_empty	Inbox에 일치하는 파일이 없습니다.
+@id	ui.android.inbox_error	Inbox를 사용할 수 없습니다. 저장 장치를 다시 연결하고 시도하세요.
+@id	ui.android.inbox_changed	파일 또는 대상이 변경되었습니다. Inbox를 다시 여세요.
+@id	ui.a_new_section_in_the_chosen_notebook	선택한 노트북에 새 섹션 만들기
+@id	ui.android_no_file_picker	Android에서는 아직 이 파일 대화 상자를 표시할 수 없습니다. 노트북은 Android/data/io.github.antimajorana.nocturne/files/Nocturne에 있습니다.
+@id	ui.the_line_changed_put_the_link_in_again	줄이 변경되었습니다. 링크를 다시 삽입하세요
+@id	ui.select_words_in_one_line_for_a_link	같은 줄에서 링크를 걸 텍스트를 선택하세요
+@id	ui.that_address_cannot_be_used_for_a_link	이 주소에는 링크를 걸 수 없습니다
+@id	ui.remove_link	링크 제거
+@id	ui.text_to_display	표시할 텍스트
+@id	ui.font_size_box	글꼴 크기
+@id	ui.font_family	글꼴 모음
+@id	ui.font_family_box	글꼴 이름
+@id	ui.pick_date	날짜 선택
+@id	ui.pick_time	시간 선택
+@id	ui.am	오전
+@id	ui.pm	오후
+@id	ui.pick_date_and_time	날짜 및 시간 선택
+@id	ui.today	오늘
+@id	ui.month_1	1월
+@id	ui.month_2	2월
+@id	ui.month_3	3월
+@id	ui.month_4	4월
+@id	ui.month_5	5월
+@id	ui.month_6	6월
+@id	ui.month_7	7월
+@id	ui.month_8	8월
+@id	ui.month_9	9월
+@id	ui.month_10	10월
+@id	ui.month_11	11월
+@id	ui.month_12	12월
+@id	ui.weekday_short_0	일
+@id	ui.weekday_short_1	월
+@id	ui.weekday_short_2	화
+@id	ui.weekday_short_3	수
+@id	ui.weekday_short_4	목
+@id	ui.weekday_short_5	금
+@id	ui.weekday_short_6	토
+@id	ui.loading_fonts	글꼴 불러오는 중…
+@id	ui.mixed	혼합
+@id	ui.font_catalog_unavailable	이 기기에 설치된 글꼴 목록을 가져올 수 없습니다.
+@id	ui.subscript	아래 첨자
+@id	ui.superscript	위 첨자
+@id	ui.inline_mark_whole_line	현재 선택 영역이나 커서 위치에는 아직 이 서식을 적용할 수 없습니다. 줄 전체를 선택하세요.
+@id	ui.fonts_unavailable	다음 글꼴을 불러올 수 없어 대체 글꼴로 표시합니다. {fonts}
+@id	ui.cannot_read_the_picture_error	그림을 읽을 수 없습니다. {error}
+@id	ui.click_in_the_words_whose_formatting_to_copy	서식을 복사할 텍스트를 클릭하세요
+@id	ui.pick_the_words_to_give_that_formatting	서식을 적용할 텍스트를 선택하세요
+@id	ui.format_painter_keeps_painting_until_escape	Esc 키를 누를 때까지 서식 복사를 반복할 수 있습니다
+@id	ui.format_painter_put_down	서식 복사를 종료했습니다
+@id	ui.format_painter_tip	커서 위치의 서식을 다음에 선택하는 텍스트에 복사합니다. 두 번 클릭하면 Esc 키를 누를 때까지 반복 적용할 수 있습니다.
+@id	ui.snap_boxes_to_the_page_s_grid_hold_alt_to_place_one_freely	상자를 이동하거나 크기를 조절할 때 페이지 눈금에 맞춥니다. Alt 키를 누르면 자유롭게 배치할 수 있습니다.
+@id	ui.snap_to_grid	눈금에 맞추기
+@id	ui.sort_ascending_2	오름차순\n정렬
+@id	ui.sort_descending_2	내림차순\n정렬
+@id	ui.sort_the_rows_by_the_caret_s_column_a_to_z	커서가 있는 열을 기준으로 행을 오름차순(A→Z, 1→9)으로 정렬합니다. 머리글은 맨 위에 유지됩니다.
+@id	ui.sort_the_rows_by_the_caret_s_column_z_to_a	커서가 있는 열을 기준으로 행을 내림차순(Z→A, 9→1)으로 정렬합니다. 머리글은 맨 위에 유지됩니다.
+@id	ui.the_rows_are_already_in_that_order	이미 이 순서로 정렬되어 있습니다
+@id	ui.new_section_button	+ 새 섹션
+@id	ui.it_is_in_place_now	현재 위치는 {place}입니다
+@id	ui.move_or_copy_title_to	‘{title}’ 이동 또는 복사 위치
+@id	ui.moved	이동됨
+@id	ui.move	이동
+@id	ui.move_or_copy	이동 또는 복사
+@id	ui.move_or_copy_ellipsis	이동 또는 복사…
+@id	ui.save_picture_as	다른 이름으로 그림 저장…
+@id	ui.saved_picture_as_path	그림 저장 위치: {path}
+@id	ui.this_is_the_first_page	첫 페이지입니다
+@id	ui.this_is_the_last_page	마지막 페이지입니다
+@id	ui.kept_in_this_tab	이 탭에만 보관
+@id	ui.session_only_storage_notice	메모는 이번 세션에만 유지됩니다. 이 탭을 새로고침하거나 닫으면 변경 사항이 사라집니다.
+@id	ui.session_storage_guard_failed	탭 닫기 경고를 켤 수 없습니다. 이 탭을 새로고침하거나 닫기 전에 메모를 복사하세요.
+@id	ui.table_align_left	왼쪽\n맞춤
+@id	ui.table_align_left_tip	셀 안의 텍스트를 왼쪽에 맞춥니다
+@id	ui.table_align_center	가운데 맞춤
+@id	ui.table_align_center_tip	셀 안의 텍스트를 가운데에 맞춥니다
+@id	ui.table_align_right	오른쪽\n맞춤
+@id	ui.table_align_right_tip	셀 안의 텍스트를 오른쪽에 맞춥니다
+@id	ui.table_shading	음영
+@id	ui.table_shading_tip	선택한 셀의 배경색
+@id	ui.list_the_tagged_notes_and_go_to_them	태그가 있는 메모를 나열하고 해당 위치로 이동합니다
+@id	ui.tags_summary	태그 요약
+@id	ui.close_the_tags_summary	태그 요약 닫기
+@id	ui.tags_look_in	검색 범위
+@id	ui.tags_scope_this_page	이 페이지
+@id	ui.tags_scope_this_section	이 섹션
+@id	ui.tags_scope_this_notebook	이 노트북
+@id	ui.tags_scope_all_notebooks	모든 노트북
+@id	ui.tags_only_unchecked_to_do_items	미완료 할 일만 표시
+@id	ui.refresh	새로고침
+@id	ui.look_again_for_tagged_notes	태그가 있는 메모 다시 찾기
+@id	ui.no_tagged_notes_here	이곳에 태그가 있는 메모가 없습니다.
+@id	ui.tags_empty_line	(빈 줄)
+@id	ui.scroll_the_page_sideways	페이지 가로 스크롤
+@id	ui.collect_all	모두\n모으기
+@id	ui.collect_all_tip	페이지에 흩어진 상자와 잉크를 한곳에 모읍니다
+@id	ui.page_templates	페이지\n서식 파일
+@id	ui.page_templates_tip	서식 파일에서 새 페이지를 만들거나 이 페이지를 서식 파일로 저장합니다
+@id	ui.close_the_page_templates	페이지 서식 파일 닫기
+@id	ui.page_templates_hint	서식 파일을 클릭하면 이 섹션에 페이지가 추가됩니다.
+@id	ui.add_a_page_from_this_template	이 서식 파일로 현재 섹션에 페이지 추가
+@id	ui.no_saved_templates	저장된 서식 파일이 아직 없습니다.
+@id	ui.save_current_page_as_a_template	현재 페이지를 서식 파일로 저장
+@id	ui.template_name	서식 파일 이름
+@id	ui.save_as_template	서식 파일로 저장
+@id	ui.page_from_template	‘{name}’ 서식 파일로 새 페이지 만들기
+@id	ui.saved_as_template	이 페이지를 ‘{name}’ 서식 파일로 저장했습니다
+@id	ui.open_a_section_first_for_a_template	새 페이지를 추가할 섹션을 먼저 여세요
+@id	ui.template_category_academic	학습
+@id	ui.template_category_blank	빈 페이지
+@id	ui.template_category_business	업무
+@id	ui.template_category_planners	일정표
+@id	ui.template_category_mine	내 서식 파일
+@id	ui.template_lecture_notes	강의 노트
+@id	ui.template_study_guide	학습 가이드
+@id	ui.template_college_ruled	좁은 줄 노트
+@id	ui.template_grid	모눈
+@id	ui.template_meeting_notes	회의록
+@id	ui.template_project_overview	프로젝트 개요
+@id	ui.template_to_do_list	할 일 목록
+@id	ui.template_weekly_planner	주간 일정표
+@id	ui.insert_space_tip	페이지에서 아래로 끌면 여백이 늘고 위로 끌면 줄어듭니다
+@id	ui.insert_space_how	원하는 위치에서 아래로 끌면 여백이 늘고 위로 끌면 줄어듭니다. Esc 키로 도구 사용을 마칩니다.
+@id	ui.pen_keys_typing	텍스트 입력 (Alt+0)
+@id	ui.pen_keys_picked	펜 {number} (Alt+{number})
+@id	ui.spreadsheet_gridcraft_is_not_installed	스프레드시트에 필요한 GridCraft가 설치되어 있지 않습니다
+@id	ui.redo_stroke	획 다시\n실행
+@id	ui.put_back_the_stroke_undo_stroke_took_back	실행 취소한 획을 복원합니다
+@id	ui.version_and_updates	버전 및 업데이트
+@id	ui.you_are_running_version	Nocturne {version} 사용 중입니다.
+@id	ui.check_for_updates	업데이트 확인
+@id	ui.open_the_releases_page	릴리스 페이지 열기
+@id	ui.update_checking	새 버전 확인 중…
+@id	ui.update_up_to_date	Nocturne이 최신 상태입니다. 최신 버전은 {version}입니다.
+@id	ui.update_downloading_of	Nocturne {version} 다운로드 중({done}/{total} MB)…
+@id	ui.update_downloading	Nocturne {version} 다운로드 중({done} MB)…
+@id	ui.update_verifying	공개된 체크섬으로 다운로드한 Nocturne {version} 검증 중…
+@id	ui.update_restarting	Nocturne {version} 설치 준비가 끝났습니다. 앱을 닫고 업데이트를 설치한 뒤 다시 시작합니다.
+@id	ui.update_handed	Nocturne {version} 다운로드가 끝나 시스템 설치 프로그램에서 열었습니다.
+@id	ui.update_manual	Nocturne {version} 버전이 출시되었습니다. 이 컴퓨터에서는 앱 내 설치가 지원되지 않습니다. 릴리스 페이지에서 다운로드하세요.
+@id	ui.update_manual_this_build	이 빌드는 자체 업데이트를 지원하지 않습니다. 릴리스 페이지에서 최신 버전을 받으세요.
+@id	ui.update_failed	업데이트 실패: {reason}
+@id	ui.drag_to_move_around_the_page	끌어서 페이지 둘러보기
+@id	ui.insert_table_2	표 삽입…
+@id	ui.number_of_columns	열 수
+@id	ui.number_of_rows	행 수
+@id	ui.table_size_limits	열은 1~{columns}개, 행은 1~{rows}개입니다.
+@id	ui.delete_table_2	표\n삭제
+@id	ui.take_the_whole_table_out	표 전체 삭제
+@id	ui.put_the_caret_in_a_table_first	먼저 표 안에 커서를 놓으세요
+@id	ui.deleted_the_table	표를 삭제했습니다
+@id	ui.point_at_the_page_without_drawing_on_it	페이지에 그리지 않고 위치 가리키기
+@id	ui.laser_pointer_put_down	레이저 포인터를 껐습니다
+@id	ui.rule_line_colour	괘선 색
+@id	ui.automatic_rule_lines	자동 괘선 색
+@id	ui.the_lines_are_colour	페이지 괘선 색은 {colour}입니다
+@id	ui.the_lines_are_the_theme_s_own_colour	페이지 괘선에 테마 색을 사용합니다
+@id	ui.colour_lines	{colour} 괘선
+@id	ui.this_picture_cannot_be_turned_here	이 그림은 회전하거나 뒤집을 수 없습니다
+@id	ui.rotated_the_picture	그림을 회전했습니다
+@id	ui.flipped_the_picture	그림을 뒤집었습니다
+@id	ui.rotated_the_picture_ink_on_the_page_stays_where_it_is	그림을 회전했습니다. 페이지의 잉크는 원래 위치에 유지됩니다
+@id	ui.flipped_the_picture_ink_on_the_page_stays_where_it_is	그림을 뒤집었습니다. 페이지의 잉크는 원래 위치에 유지됩니다
+@id	ui.ios_no_file_picker	iPadOS에서는 데스크톱 폴더 선택 창을 열 수 없습니다. 파일 > 나의 iPad > Nocturne에 폴더를 넣거나 동기화하세요. 공유 > Nocturne으로 파일을 가져올 수도 있습니다.
+@id	ui.finger_drawing	손가락\n그리기
+@id	ui.finger_drawing_tip	손가락 하나로 스크롤 대신 그리기
+@id	ui.toggle_eraser	지우개\n전환
+@id	ui.toggle_eraser_tip	지우개와 현재 필기 도구 간 전환 (Alt+E)
+@id	ui.pressure_curve	필압 곡선
+@id	ui.pressure_curve_tip	필압에 따라 획 굵기가 변하는 정도를 조절합니다
+@id	ui.curve_linear	선형
+@id	ui.curve_soft	부드럽게
+@id	ui.curve_firm	단단하게
+@id	ui.curve_scurve	S자 곡선
+@id	ui.curve_custom	사용자 지정
+@id	ui.collapse_minimap	캔버스 미니맵 접기
+@id	ui.eraser_auto_return	자동으로 펜으로 복귀
+@id	ui.eraser_auto_return_tip	잉크를 지우고 지우개를 떼면 이전에 쓰던 펜으로 자동 전환합니다
+@id	ui.eraser_auto_short	자동
+@id	ui.expand_minimap	캔버스 미니맵 펼치기
+@id	ui.fit_all	전체 맞춤
+@id	ui.fit_all_content_tip	페이지의 모든 컨테이너와 잉크 획이 보이도록 배율과 위치를 조정합니다
+@id	ui.fit_all_short	화면 맞춤
+@id	ui.drive_checking	동기화 파일 확인 중…
+@id	ui.drive_create	동기화 파일 만들기
+@id	ui.drive_disconnect	드라이브 연결 해제
+@id	ui.drive_disconnected	드라이브 연결을 해제했습니다. 노트북과 동기화 파일은 그대로 유지됩니다.
+@id	ui.drive_exported	파일 앱에 저장했습니다. ‘동기화 파일 열기’를 선택한 다음 드라이브에서 새 문서를 선택해 연결을 완료하세요.
+@id	ui.drive_import	PDF나 그림은 노트북 도구에서 드라이브의 파일을 선택하세요.
+@id	ui.drive_in_files	파일 앱의 동기화 문서
+@id	ui.drive_intro_desktop	데스크톱용 Google 드라이브로 동기화되는 폴더를 선택하세요. 동기화 파일 하나를 만들고 다른 기기에서도 같은 파일을 여세요.
+@id	ui.drive_intro_ios	파일 앱에서 드라이브를 선택하고 새 이름으로 파일을 만드세요. 기존 파일을 대체하면 원래 내용이 지워집니다. 그런 다음 각 기기에서 같은 동기화 파일을 여세요.
+@id	ui.drive_kdrive	kDrive
+@id	ui.drive_name	Google Drive
+@id	ui.drive_open	동기화 파일 열기
+@id	ui.drive_path_invalid	Nocturne에서 읽을 수 있는 이름의 파일을 선택하세요.
+@id	ui.drive_pending	‘저장’을 선택해 이 파일을 연결하거나 ‘지금 동기화’를 눌러 시작하세요.
+@id	ui.drive_picker_busy	파일 앱에서 이전 파일 선택을 먼저 마치세요.
+@id	ui.drive_saved	Google 드라이브 동기화 설정을 저장했습니다.
+@id	ui.drive_scope	이 라이브러리의 모든 노트북을 동기화합니다. ZIP 파일은 암호화되지 않습니다. 누락된 파일은 복원하고 충돌한 변경 사항은 복사본으로 보관합니다.
+@id	ui.drive_summary	Google 드라이브 파일을 확인했습니다. 전송 {up}개, 수신 {down}개, 충돌 복사본 {conflicts}개. 드라이브 업로드가 완료된 후 기기를 전환하세요.
+@id	ui.drive_unavailable	드라이브 파일을 동기화하려면 iPad의 파일 앱이나 컴퓨터의 동기화 폴더가 필요합니다.
+@id	ui.kdrive_advanced_section	고급 동기화 옵션
+@id	ui.kdrive_auto_sync_label	자동 동기화(시작 시, 다시 열 때 및 편집 후)
+@id	ui.kdrive_clear_token	토큰 지우기
+@id	ui.kdrive_convert_notebooks_md_btn	기존 노트북의 새 페이지 형식을 Markdown(cmgfm)으로 설정
+@id	ui.kdrive_converted_notebooks_md	사용자 노트북의 새 페이지 형식을 Markdown(cmgfm)으로 변경했습니다.
+@id	ui.kdrive_drive_id_auto_hint	자동 감지
+@id	ui.kdrive_drive_id_label	드라이브 ID(선택 사항)
+@id	ui.kdrive_endpoint_label	kDrive API 엔드포인트
+@id	ui.kdrive_markdown_default_label	Kandinsky용 새 노트북과 페이지의 기본 형식을 Markdown(cmgfm)으로 설정
+@id	ui.kdrive_propagate_deletes_label	파일 삭제 동기화(삭제한 파일을 휴지통으로 이동)
+@id	ui.kdrive_remote_folder_label	kDrive 폴더 경로
+@id	ui.kdrive_settings_saved	kDrive 동기화 설정을 저장했습니다.
+@id	ui.kdrive_sync_cancelled	동기화를 취소했습니다.
+@id	ui.kdrive_sync_finished_summary	kDrive 동기화 완료: 업로드 {up}개, 다운로드 {down}개, 충돌 {conflicts}개
+@id	ui.kdrive_sync_in_progress	노트북 동기화 중…
+@id	ui.kdrive_sync_intro	‘drive’ 권한이 있는 개인 API 토큰으로 일반 노트북 폴더를 Infomaniak kDrive(무료 요금제 포함)와 동기화합니다.
+@id	ui.kdrive_sync_now_btn	지금 동기화
+@id	ui.kdrive_sync_tip	Google 드라이브 또는 kDrive로 노트북 동기화 설정 및 실행
+@id	ui.kdrive_sync_title	클라우드 동기화
+@id	ui.kdrive_sync_unsupported_build	이 브라우저나 런타임 빌드에서는 kDrive 네트워크 동기화를 사용할 수 없습니다.
+@id	ui.kdrive_token_cleared	저장된 kDrive 개인 API 토큰을 삭제했습니다.
+@id	ui.kdrive_token_label	개인 API 토큰(‘drive’ 권한)
+@id	ui.kdrive_token_paste_hint	Infomaniak 개인 API 토큰 붙여넣기
+@id	ui.kdrive_token_saved_hint	토큰이 안전하게 저장되었습니다(입력하여 교체)
+@id	ui.minimap_canvas_tip	캔버스 미니맵. 탭하거나 끌어서 페이지 보기 이동
+@id	ui.notebooks	노트북
+@id	ui.open_file_and_options	파일, 노트북 및 옵션 열기
+@id	ui.pen_colour	펜 색
+@id	ui.pen_thickness	펜 굵기
+@id	ui.studio_cycle_paper_lines	용지 괘선 전환(없음 / 가로줄 / 모눈)
+@id	ui.studio_toggle_drawer	노트북 서랍 표시 또는 숨기기
+@id	ui.sync_setup_short	동기화…
+@id	ui.syncing_short	동기화 중
+@id	ui.toggle_minimap_tip	접을 수 있는 무한 캔버스 미니맵 표시 또는 숨기기
+@id	ui.object_eraser	개체 지우개
+@id	ui.pixel_eraser	픽셀 지우개
+@id	ui.eraser_size_named	지우개 크기 {size}
+@id	ui.tool_settings_eraser	지우개
+@id	ui.tool_bar_position	도구 모음 위치
+@id	ui.dock_tool_write	텍스트
+@id	ui.dock_tool_pens	펜
+@id	ui.dock_tool_eraser	지우개
+@id	ui.dock_tool_lasso	올가미
+@id	ui.dock_tool_select	선택
+@id	ui.dock_tool_shapes	도형
+@id	ui.dock_tool_history	실행 취소 및 다시 실행
+@id	ui.move_earlier_named	{tool} 앞으로 이동
+@id	ui.move_later_named	{tool} 뒤로 이동
+@id	ui.add_colour_named	{tool}에 색 추가
+@id	ui.remove_colour_named	{tool}에서 색 제거
+@id	ui.colour_slot_named	{tool} 색 {n}
+@id	ui.convert_to_latex	LaTeX로 변환
+@id	ui.reading_the_handwriting	손글씨 인식 중…
+@id	ui.latex_source	LaTeX
+@id	ui.insert_equation	수식 삽입
+@id	ui.latex_not_typeset	현재 LaTeX는 조판할 수 없어 입력한 그대로 유지합니다.
+@id	ui.ink_changed_not_converted	인식 중에 잉크가 변경되어 아무것도 바꾸지 않았습니다.
+@id	ui.equation_inserted	손글씨를 수식으로 바꿨습니다. 실행 취소로 잉크를 복원할 수 있습니다.
+@id	ui.recognise_handwritten_equations	손글씨 수식 인식
+@id	ui.recognition_service	인식 서비스
+@id	ui.recognition_service_open	인식 서비스…
+@id	ui.recognition_sends_picture	변환할 때 선택한 잉크 이미지만 여기에 지정한 서비스로 전송됩니다. 인식이 꺼져 있으면 아무것도 전송되지 않습니다.
+@id	ui.service_address	주소
+@id	ui.model_name	모델
+@id	ui.service_key	키
+@id	ui.app_id	앱 ID
+@id	ui.key_is_kept	이 서비스의 키가 저장되어 있습니다.
+@id	ui.no_key_kept	이 서비스의 키가 저장되어 있지 않습니다.
+@id	ui.forget_key	저장된 키 삭제
+@id	ui.save_service	저장
+@id	ui.recognition_service_saved	인식 서비스를 저장했습니다.
+@id	ui.ocr_provider_anthropic	Anthropic
+@id	ui.ocr_provider_gemini	Gemini
+@id	ui.ocr_provider_openai	OpenAI
+@id	ui.ocr_provider_mathpix	Mathpix
+@id	ui.ocr_provider_custom	사용자 지정
+@id	ui.ocr_error_disabled	수식 인식이 꺼져 있습니다.
+@id	ui.ocr_error_not_configured	수식을 인식하려면 서비스와 키를 먼저 설정해야 합니다. 도구 설정을 여세요.
+@id	ui.ocr_error_unsupported	이 빌드에서는 수식 인식을 사용할 수 없습니다.
+@id	ui.ocr_error_no_ink	인식할 잉크가 없습니다.
+@id	ui.ocr_error_auth	인식 서비스에서 키를 거부했습니다.
+@id	ui.ocr_error_busy	인식 서비스가 사용 중입니다. 잠시 후 다시 시도하세요.
+@id	ui.ocr_error_refused	인식 서비스에서 이 내용의 인식을 거부했습니다.
+@id	ui.ocr_error_cut_off	인식 서비스 응답이 중간에 끊겼습니다.
+@id	ui.ocr_error_status	인식 서비스에서 상태 코드 {code}을(를) 반환했습니다.
+@id	ui.ocr_error_transport	인식 서비스에 연결할 수 없습니다.
+@id	ui.ocr_error_bad_reply	인식 서비스에서 LaTeX를 반환하지 않았습니다.
+@id	ui.library_recents	최근 항목
+@id	ui.library_handwrite	손글씨
+@id	ui.library_type	텍스트 입력
+@id	ui.library_import	가져오기
+@id	ui.library_import_document	문서 가져오기
+@id	ui.library_import_picture	그림 가져오기
+@id	ui.library_no_recent_pages	최근 페이지가 아직 없습니다.
+@id	ui.back_to_library	라이브러리로 돌아가기
+@id	ui.library_view_heading	라이브러리 보기
+@id	ui.library_view_grid	라이브러리 격자
+@id	ui.library_view_tree	노트북 트리
+@id	ui.use_classic_tree	노트북 트리 사용
+@id	ui.use_library_grid	라이브러리 격자 사용
+@id	ui.dock_tool_picture	그림
+@id	ui.dock_tool_math_ocr	수식 OCR
+@id	ui.dock_insert_picture	그림 삽입
+@id	ui.dock_math_ocr	수식 인식
+@id	ui.ocr_provider_apple_vision	Apple Vision
+@id	ui.ocr_provider_local_model	로컬 모델
+@id	ui.ocr_apple_vision_desc	iPad, iPhone, Mac에 내장된 Apple Vision은 오프라인에서 무료로 인식합니다. 데이터는 이 기기 밖으로 전송되지 않습니다.
+@id	ui.ocr_apple_vision_ready	이 기기에서 사용할 수 있습니다. API 키가 필요하지 않습니다.
+@id	ui.ocr_apple_vision_unavailable	Apple Vision은 Apple 기기(iPad, iPhone, Mac)에서만 사용할 수 있습니다. 무료 로컬 모델이나 클라우드 서비스를 선택하세요.
+@id	ui.ocr_local_model_desc	Pix2Text MFR 1.5(MIT 라이선스, 약 114 MiB)를 다운로드하면 이 기기에서 오프라인으로 무료 이용할 수 있습니다.
+@id	ui.ocr_local_model_unsupported	이 빌드에서는 다운로드형 로컬 모델을 사용할 수 없습니다.
+@id	ui.ocr_model_installed	설치됨(약 114 MiB). 오프라인 인식이 가능합니다.
+@id	ui.ocr_model_not_installed	다운로드 안 됨(약 114 MiB).
+@id	ui.ocr_model_downloading	모델 다운로드 중… {done} / {total} MiB ({percent}%)
+@id	ui.ocr_model_download	무료 모델 다운로드
+@id	ui.ocr_model_remove	모델 제거
+@id	ui.ocr_mathpix_incomplete	Mathpix에는 앱 ID와 키가 모두 필요합니다.
+@id	ui.ocr_error_model_not_installed	먼저 도구 설정 → 인식 서비스에서 로컬 수학 모델을 다운로드하세요.
+@id	ui.handwriting_ocr_enable	손글씨 인식(텍스트)
+@id	ui.handwriting_ocr_enable_tip	올가미로 선택한 손글씨를 텍스트로 변환하는 기능을 켭니다.
+@id	ui.ocr_convert_to_text	텍스트로 변환
+@id	ui.ocr_convert_to_text_tip	선택한 손글씨 메모를 편집 가능한 텍스트로 변환합니다.
+@id	ui.ocr_text_window_title	손글씨 인식
+@id	ui.ocr_text_edit_label	인식된 텍스트
+@id	ui.ocr_insert_text	텍스트 삽입
+@id	ui.canvas_layout	캔버스 레이아웃
+@id	ui.canvas_infinite	무한 캔버스
+@id	ui.canvas_portrait	세로 페이지
+@id	ui.canvas_landscape	가로 페이지
+@id	ui.paste_ink	잉크 붙여넣기
+@id	ui.no_ink_on_clipboard	클립보드에 잉크가 없습니다
+@id	ui.cannot_paste_ink	복사한 잉크를 붙여넣을 수 없습니다
+@id	ui.dock_pen_slot	{tool} {slot}, {colour}
+@id	ui.quick_access_separate	별도 줄에 표시
+@id	ui.quick_access_inline	줄 안에 표시
+@id	ui.scratchpad_discard	연습장 버리기
+@id	ui.scratchpad_save	새 페이지로 저장
+@id	ui.scratchpad_saved	연습장을 저장했습니다
+@id	ui.scratchpad_close_confirm	저장하지 않은 연습장을 버릴까요?
+@id	ui.scratchpad_save_failed	연습장을 저장할 수 없습니다. {error}
+@id	ui.pen_pressure_sensitivity	필압 감도
+@id	ui.ios_import_from_files	파일
+@id	ui.ios_import_from_photos	사진
+@id	ui.ios_file_picker_failed	선택 창을 열거나 선택한 파일을 가져올 수 없습니다.
+@id	ui.ios_shared_file_failed	공유 문서를 열 수 없습니다.
+@id	ui.ios_finish_scratchpad_to_open_item	받은 항목을 열려면 연습장을 저장하거나 버리세요.
+@id	ui.library_search_results	검색 결과
+@id	ui.no_backlinks	이 페이지로 연결되는 페이지가 없습니다.
+@id	ui.no_equations_in_open_notebooks	열린 노트북에 수식이 없습니다.
+@id	ui.equation_reference_missing	연결된 수식을 찾을 수 없습니다.
+@id	ui.equation_reference_number	수식 {number}
+@id	ui.equation_reference_select_text	수식 참조를 삽입할 위치를 클릭하거나 탭하세요.
+@id	ui.bookmark_name	이 보기 이름 지정
+@id	ui.bookmark_save	보기 저장
+@id	ui.last_stroke	마지막 획
+@id	ui.recent_tabs	최근 페이지 탭
+@id	ui.stop_writing_focus	전체 화면 필기 종료
+@id	ui.reference_source	원본으로 이동
+@id	ui.reference_swap	페이지 맞바꾸기
+@id	ui.split_choose	두 번째 페이지 선택
+@id	ui.pin_close	참고 자료 닫기
+@id	ui.pdf_margin	양쪽에 추가할 여백
+@id	ui.pdf_saved	주석이 달린 PDF를 {path}에 저장했습니다
+@id	ui.pdf_not_ready	인쇄물의 모든 페이지가 로드된 후 내보내세요.
+@id	ui.reference_fit	화면 맞춤
+@id	ui.reference_zoom_out	−
+@id	ui.reference_zoom_in	+
+@id	ui.split_empty	분할 보기를 사용하려면 페이지를 하나 더 만드세요.
+@id	ui.pdf_continue	여백에 필기
+@id	ui.canvas_bookmarks_short	책갈피
+@id	ui.cloud_sync_heading	클라우드 동기화
+@id	ui.left_handed	왼손잡이용 레이아웃
+@id	ui.auto_hide	필기 중 도구 숨기기
+@id	ui.tap_gestures	두 손가락으로 실행 취소, 세 손가락으로 다시 실행
+@id	ui.swipe_recents	가장자리에서 쓸어 최근 페이지 보기
+@id	ui.ivory	아이보리
+@id	ui.glacier	빙하
+@id	ui.midnight	미드나이트
+@id	ui.graphite	흑연
+@id	ui.page_order	페이지 순서
+@id	ui.reopen_page	닫은 페이지 다시 열기
+@id	ui.library.select_pages	여러 페이지 선택
+@id	ui.library.cancel_selection	선택 취소
+@id	ui.library.delete_selected	선택 항목 삭제
+@id	ui.library.duplicate_selected	선택 항목 복제
+@id	ui.library.select_page	페이지 선택
+@id	ui.library.move_to_section	섹션으로 이동
+@id	ui.library.move_here	여기로 이동
+@id	ui.library.bin_confirmation	이 페이지와 하위 페이지를 삭제된 페이지로 이동할까요?
+@id	ui.library.selection_changed	선택 항목이 변경되었습니다. 페이지를 다시 선택하세요.
+@id	ui.library.batch_result	선택한 페이지 처리 현황: {done}/{total}
+@id	ui.library.duplicates	생성한 복사본 · {count}개
+@id	ui.ink_search	잉크 보존 및 검색 색인 생성
+@id	ui.ink_indexed	이제 이 기기에서 잉크를 검색할 수 있습니다
+@id	ui.pdf_outline	목차
+@id	ui.pdf_sheets	페이지
+@id	ui.pdf_marks	주석
+@id	ui.pdf_ink_count	잉크 {count}획
+@id	ui.pdf_text_read	텍스트 읽기
+@id	ui.pdf_write_after	뒤에 필기 용지 삽입
+@id	ui.pdf_leaf	필기 용지
+@id	ui.pdf_leaf_error	필기 용지를 만들 수 없습니다. {error}
+@id	ui.pdf_unmark	이 용지의 강조 표시 지우기
+@id	ui.pdf_blank_result	일치하는 페이지가 없습니다
+@id	ui.pdf_copied	PDF 텍스트를 복사했습니다
+@id	ui.pdf_text_error	입력한 메모를 표시할 수 없습니다. 내보내려면 내용을 줄이거나 작은 블록으로 나누세요.
+@id	ui.pdf_ink_forget	잉크 변환 텍스트 삭제
+@id	ui.pdf_ink_forgotten	이 페이지의 검색용 변환 텍스트를 삭제했습니다
+@id	ui.pdf_no_outline	이 문서에는 포함된 제목이 없습니다. 페이지에서 둘러보세요.
+@id	ui.pdf_no_marks	용지에 필기하거나 문장을 강조하면 여기에 표시됩니다.
+@id	ui.library.selected_count	선택한 페이지 · {count}개
+@id	ui.pdf_select_all	모든 텍스트 선택
+@id	ui.pdf_one_stroke	잉크 1획
+@id	ui.research.equation	수식
+@id	ui.research.heading	제목
+@id	ui.research.definition	정의
+@id	ui.research.theorem	정리
+@id	ui.research.lemma	보조정리
+@id	ui.research.proof	증명
+@id	ui.research.example	예시
+@id	ui.research.result	결과
+@id	ui.research.title	연구
+@id	ui.research.search	페이지 제목, 명제, 수식 또는 링크 검색
+@id	ui.research.current_page	이 페이지
+@id	ui.research.current_notebook	이 노트북
+@id	ui.research.all_notebooks	열린 모든 노트북
+@id	ui.research.all	모두
+@id	ui.research.equations	수식
+@id	ui.research.statements	명제
+@id	ui.research.outline	개요
+@id	ui.research.related	관련 페이지
+@id	ui.research.refresh	새로고침
+@id	ui.research.unreadable	일부 페이지를 읽을 수 없습니다. 새로고침하여 다시 시도하세요.
+@id	ui.research.insert	연구 블록 삽입
+@id	ui.research.insert_hint	현재 줄 뒤에 제목과 단락을 추가합니다. 두 페이지 형식 모두 이 구조를 유지합니다.
+@id	ui.research.writable_required	내용을 삽입하려면 편집 가능한 페이지를 여세요.
+@id	ui.research.statement_hint	명제는 정리, 정의, 증명 등을 제목이나 첫머리의 굵은 레이블로 표시합니다.
+@id	ui.research.link_source	원본으로 이동
+@id	ui.research.open_related	연결된 페이지 열기
+@id	ui.research.copy_link	링크 복사
+@id	ui.research.jump	이 블록으로 이동
+@id	ui.research.reference	참조 삽입
+@id	ui.research.copy_latex	LaTeX 복사
+@id	ui.research.backlinks	이 페이지로 연결되는 링크
+@id	ui.research.empty	일치하는 연구 항목이 없습니다. 검색 범위나 검색어를 바꾸세요.
+@id	ui.research.copied	복사됨
+@id	ui.research.statement_placeholder	여기에 입력하세요.
+@id	ui.research.heading_level	제목 {level}
+@id	ui.citation.bibliography_title	참고 문헌
+@id	ui.citation.saved	참고 문헌 라이브러리를 저장했습니다
+@id	ui.citation.imported	BibTeX를 가져와 키가 일치하는 항목을 업데이트했습니다
+@id	ui.citation.copied	BibTeX를 복사했습니다
+@id	ui.citation.syntax_error	{position}번째 문자 부근의 BibTeX를 읽을 수 없습니다. 중괄호, 따옴표, 쉼표를 확인하세요.
+@id	ui.citation.limit_error	라이브러리에는 참고 문헌을 최대 1,000건, 데이터는 최대 2MB까지 저장할 수 있습니다.
+@id	ui.citation.invalid_error	고유한 인용 키와 제목을 입력하세요. 짝이 맞지 않는 중괄호나 끝에 붙은 역슬래시가 있는지 확인하세요.
+@id	ui.citation.storage_error	로컬 참고 문헌 라이브러리를 읽거나 저장할 수 없습니다.
+@id	ui.citation.title	참고 문헌 및 인용
+@id	ui.citation.local_hint	참고 문헌 라이브러리는 이 기기에 보관됩니다. 인용은 메모에 일반 [key] 링크로 표시됩니다.
+@id	ui.citation.search	제목, 저자, 연도, DOI, URL 또는 인용 키 검색
+@id	ui.citation.export	라이브러리를 BibTeX로 복사
+@id	ui.citation.insert_bibliography	인용 문헌 목록 삽입
+@id	ui.citation.bibliography_hint	먼저 편집 가능한 페이지에 [key] 형식의 인용을 추가하세요. 일치하는 참고 문헌만 포함됩니다.
+@id	ui.citation.import_title	BibTeX 붙여넣기
+@id	ui.citation.import_hint	BibTeX 항목을 붙여넣으세요. 가져올 때 새 키를 추가하고 키가 일치하는 항목을 업데이트합니다. 그룹과 추가 필드는 유지됩니다.
+@id	ui.citation.import	BibTeX 가져오기
+@id	ui.citation.edit_title	참고 문헌 추가 또는 편집
+@id	ui.citation.key	인용 키
+@id	ui.citation.field_title	제목
+@id	ui.citation.author	저자
+@id	ui.citation.year	연도
+@id	ui.citation.doi	DOI
+@id	ui.citation.url	URL
+@id	ui.citation.save	참고 문헌 저장
+@id	ui.citation.cited	이 페이지에서 인용됨
+@id	ui.citation.cite	페이지에 인용
+@id	ui.citation.writable_required	인용을 삽입하려면 편집 가능한 페이지를 여세요.
+@id	ui.citation.copy_entry	BibTeX 복사
+@id	ui.citation.edit	편집
+@id	ui.citation.remove	라이브러리에서 제거
+@id	ui.citation.empty	일치하는 참고 문헌이 없습니다. 참고 문헌을 추가하거나 BibTeX를 붙여넣으세요.
+@id	ui.citation.entry_type	BibTeX 항목 유형
+@id	ui.citation.key_hint	기존 [key] 인용과 계속 일치하도록 인용 키는 고정됩니다.
+@id	ui.citation.new	새 참고 문헌
+@id	ui.recovery.title	백업 및 복구
+@id	ui.recovery.review	동기화 충돌 검토
+@id	ui.recovery.preview	미리 보기
+@id	ui.recovery.includes_ink	현재 버전을 먼저 저장한 후 텍스트와 잉크를 함께 복원합니다. 첨부 파일은 그대로 유지됩니다.
+@id	ui.recovery.legacy	이 이전 버전에서는 텍스트만 복원됩니다. 현재 손글씨와 첨부 파일은 그대로 유지됩니다.
+@id	ui.recovery.no_preview	미리 볼 수 없음
+@id	ui.recovery.no_ink	이 버전에는 손글씨가 없습니다.
+@id	ui.recovery.bad_book	계속하려면 노트북을 선택하세요.
+@id	ui.recovery.working	이 노트북 처리 중…
+@id	ui.recovery.pending	마지막 동기화 이후 로컬 변경 사항
+@id	ui.recovery.backups	백업
+@id	ui.recovery.conflicts	충돌
+@id	ui.recovery.check	노트북 검사
+@id	ui.recovery.pref_error	이 설정을 저장할 수 없습니다.
+@id	ui.recovery.interrupted	작업이 중단되었습니다. 다시 시도하세요.
+@id	ui.recovery.created	백업을 저장하고 검증했습니다.
+@id	ui.recovery.deleted	백업을 삭제했습니다.
+@id	ui.recovery.exported	{file}에 내보냈습니다
+@id	ui.recovery.kept	{name}에 별도 복사본을 만들었습니다
+@id	ui.recovery.create	지금 백업
+@id	ui.recovery.daily	열려 있는 동안 매일 백업하고 최근 7개를 보관합니다.
+@id	ui.recovery.manual	수동
+@id	ui.recovery.automatic	자동
+@id	ui.recovery.confirm_delete	이 백업을 영구 삭제할까요?
+@id	ui.recovery.restore_copy	복사본으로 복원
+@id	ui.recovery.export	ZIP 내보내기
+@id	ui.recovery.conflict_hint	두 파일을 비교하세요. 충돌을 검토 완료로 표시해도 두 파일 모두 디스크에 남습니다.
+@id	ui.recovery.show_reviewed	검토한 항목 표시
+@id	ui.recovery.current	현재 파일
+@id	ui.recovery.incoming	충돌 복사본
+@id	ui.recovery.keep	복사본을 새 페이지로 저장
+@id	ui.recovery.recovered_name	{name}(복구됨)
+@id	ui.recovery.compare	비교
+@id	ui.recovery.unmark	미검토로 표시
+@id	ui.recovery.mark	검토 완료로 표시
+@id	ui.recovery.clear	검토할 충돌이 없습니다.
+@id	ui.recovery.check_hint	누락되거나 중복된 ID, 연결이 불분명한 페이지 파일과 이름 문제를 찾습니다. 검사 중 파일은 변경되지 않습니다.
+@id	ui.recovery.run_check	노트북 검사하기
+@id	ui.recovery.report	검사한 항목 · {count}개    문제 · {issues}개
+@id	ui.citation.remove_confirm	이 기기의 참고 문헌 라이브러리에서 [{key}] 항목을 제거할까요? 기존 메모와 링크는 그대로 유지됩니다.
+@id	ui.citation.remove_cancel	참고 문헌 유지
+@id	ui.citation.remove_confirm_action	참고 자료 제거
+@id	ui.research.indexing	페이지 읽는 중…
+@id	ui.folio.preview	링크 미리 보기
+@id	ui.folio.missing	원본이 변경되었거나 사용할 수 없습니다.
+@id	ui.folio.open	원본 열기
+@id	ui.folio.status	저장 및 동기화 상태
+@id	ui.folio.local	이 기기에서
+@id	ui.folio.none	검증된 백업이 아직 없습니다
+@id	ui.folio.nosync	동기화 기록이 아직 없습니다
+@id	ui.folio.select	먼저 노트북을 선택하세요.
+@id	ui.folio.pending	로컬 저장 완료. 동기화 대기 중입니다.
+@id	ui.folio.saving	저장하지 않은 변경 사항
+@id	ui.folio.check	저장 또는 동기화 상태 확인
+@id	ui.folio.applied	레이아웃을 복원했습니다
+@id	ui.undo_page.renamed	이름을 ‘{title}’로 변경했습니다
+@id	ui.undo_page.empty	실행 취소할 페이지 작업이 없습니다.
+@id	ui.undo_page.busy	동기화 또는 복구가 끝난 후 실행 취소를 다시 시도하세요.
+@id	ui.undo_page.changed	작업 후 이 페이지가 변경되었습니다. 새로고침한 뒤 현재 위치나 제목을 확인하세요.
+@id	ui.undo_page.original_changed	페이지의 원래 위치가 변경되었습니다. 노트북과 섹션을 확인한 후 다시 시도하세요.
+@id	ui.undo_page.done	페이지 작업을 실행 취소했습니다.
+@id	ui.undo_page.original_occupied	원래 위치가 사용 중입니다
+@id	ui.undo_page.safe_destination	{place}에 ‘{folder}’ 폴더를 사용하여 복원할까요?
+@id	ui.undo_page.restore_beside	기존 페이지 옆에 복원
+@id	ui.undo_page.undo	페이지 작업 실행 취소
+@id	ui.cover.edit	표지 편집
+@id	ui.cover.title	표지 제목
+@id	ui.cover.plain	단색 표지
+@id	ui.cover.symbol	과목 기호
+@id	ui.cover.none	없음
+@id	ui.pencil_wheel.title	Pencil 단축 동작
+@id	ui.pencil_wheel.pen	현재 펜 사용
+@id	ui.smart_zoom.action	스마트 확대/축소
+@id	ui.smart_zoom.hint	페이지를 확대하거나 이전 보기로 돌아갑니다
+@id	ui.paper.pdf_import	PDF 가져오는 중
+@id	ui.paper.pdf_import_preparing	첫 용지 준비 중…
+@id	ui.paper.pdf_import_progress	총 {total}장 중 {completed}장 준비 완료
+@id	ui.paper.pdf_import_cancelled	PDF 가져오기를 취소했습니다
+@id	ui.paper.pdf_import_failed	PDF 가져오기가 예기치 않게 중단되었습니다
+@id	ui.paper.pdf_import_error	PDF 가져오기 실패. {error}
+@id	ui.paper.pdf_import_destination	대상 페이지를 사용할 수 없습니다
+@id	ui.paper.pdf_figure	그림 잘라내기
+@id	ui.paper.pdf_figure_help	그림 위를 끌어서 유지할 영역을 선택하세요.
+@id	ui.paper.pdf_figure_clip	선택 영역 사용
+@id	ui.paper.pdf_quote_clip	선택 영역 인용
+@id	ui.paper.pdf_excerpt_destination	발췌문을 어디에 넣을까요?
+@id	ui.paper.pdf_excerpt_here	이 페이지에 삽입
+@id	ui.paper.pdf_excerpt_new_note	새 메모에 삽입
+@id	ui.paper.pdf_excerpt_source	원본 PDF
+@id	ui.paper.pdf_excerpt_saved	PDF 발췌문을 저장했습니다
+@id	ui.paper.pdf_excerpt_unavailable	원본 PDF의 이 선택 영역은 사용할 수 없습니다
+@id	ui.folio.sync_error	동기화 확인 필요
+@id	ui.folio.sync_retry	동기화 다시 시도
+@id	ui.folio.sync_hint	클라우드 동기화에서 노트북 서비스에 연결하세요.
+@id	ui.paper.study_cover	단계 가리기
+@id	ui.paper.study_reveal	다음 단계 표시
+@id	ui.paper.study_reset	모두 가리기
+@id	ui.paper.study_remove	마지막 가림막 제거
+@id	ui.paper.study_done	완료
+@id	ui.paper.study_drag	가릴 단계를 덮도록 사각형을 드래그하세요.
+@id	ui.paper.study_progress	전체 {total}단계 중 {revealed}단계 표시
+@id	ui.paper.study_limit	이 페이지의 학습용 가림막 수가 한도에 도달했습니다
+@id	ui.undo_page.already_active	이 페이지는 이미 라이브러리에 있습니다. 실행 취소하면 복사본이 하나 더 생깁니다.
+@id	ui.folio.replaced	저장을 일시 중지했습니다. 원래 페이지가 이동되었거나 대체되었습니다. 이 창을 열어 둔 채 원래 폴더를 복원한 후 다시 시도하세요.
+@id	ui.paper.pdf_import_cancelling	이전 PDF 가져오기를 중지하고 있습니다. 잠시 후 다시 시도하세요.
+@id	ui.beta.write	필기
+@id	ui.beta.navigate	탐색
+@id	ui.beta.organize	정리
+@id	ui.beta.navigation	두 손가락으로 끌어 페이지를 이동하고 오므리거나 벌려 확대·축소하세요. 미니맵을 두 번 탭하면 마지막 획으로 돌아갑니다. 최근 페이지는 캔버스 메뉴에서 확인하세요.
+@id	ui.beta.organization	라이브러리에서 페이지 메뉴를 열어 ‘이동’을 선택한 후 노트북과 섹션을 고르세요. 복원하려면 라이브러리 메뉴에서 ‘삭제된 페이지’를 여세요.
+@id	ui.beta.practice	여기에 직접 그리거나 예시 획을 써 보고 실행 취소해 보세요. 연습 영역은 저장되지 않습니다.
+@id	ui.beta.try	획 그려 보기
+@id	ui.beta.undo	획 실행 취소
+@id	ui.beta.panic	최근 예기치 않은 오류가 발생한 버전
+@id	ui.beta.privacy	초안은 이 창을 닫을 때까지 여기에 남습니다. 공개 이슈에 붙여넣기 전에 내용을 확인하세요. 로그와 노트북은 포함되지 않습니다.
+@id	ui.beta.consent	예기치 않은 오류가 발생하면 앱 버전 기록
+@id	ui.beta.describe	어떤 일이 있었나요? 개인 정보는 제외해 주세요.
+@id	ui.beta.preview	보고서 미리 보기
+@id	ui.beta.copy	보고서 복사
+@id	ui.beta.github	GitHub에 공개 이슈 만들기
+@id	ui.beta.paste	공유하려면 보고서를 GitHub에 붙여넣으세요.
+@id	ui.beta.forget	비정상 종료 기록 지우기
+@id	ui.beta.notify	하루에 한 번 업데이트 알림 받기
+@id	ui.beta.available	Nocturne {version} 사용 가능
+@id	ui.beta.current	최신 상태 · 최신 버전 {version}
+@id	ui.beta.offline	GitHub에 연결할 수 없습니다. 온라인 상태에서 다시 시도하세요.
+@id	ui.beta.manual	여기서는 자동 확인을 사용할 수 없습니다. GitHub에서 최신 버전을 확인하세요.
+@id	ui.beta.compatibility	업데이트 전 확인
+@id	ui.beta.review	이 기기에 열려 있는 모든 노트북의 형식을 확인합니다. 파일은 읽기만 하며 변경하지 않습니다. 업데이트 전에 백업하세요.
+@id	ui.beta.native	검사하려면 설치된 앱에서 노트북을 여세요.
+@id	ui.beta.scan	노트북 확인
+@id	ui.beta.scan_failed	확인이 중단되었습니다. 다시 시도하세요.
+@id	ui.beta.incompatible	업데이트 전 검토할 항목 · {count}개
+@id	ui.beta.ready	형식 충돌 없음 · 폴더 {count}개 확인
+@id	ui.beta.install	다운로드 및 설치
+@id	ui.beta.guide	안내
+@id	ui.beta.feedback	의견 보내기
+@id	ui.beta.warning	변경 사항을 저장할 수 없습니다. 저장 공간을 확인한 후 다시 시도하세요.
+@id	ui.check_for_updates_hint	다운로드 전에 GitHub의 최신 릴리스와 노트북을 확인하세요. 자동 알림은 기본적으로 꺼져 있습니다.
+@id	ui.pen_stabilization	획 보정
+@id	ui.pen_opacity	불투명도
+@id	ui.pen_beautify	손글씨 매끄럽게
+@id	ui.beta.github_info	GitHub에서 문서를 찾고 문제를 신고하며 개발 현황을 확인하세요.
+@id	ui.beta.copy_manual	클립보드를 사용할 수 없습니다. 미리 보기 내용을 선택해 직접 복사하세요.
+@id	ui.beta.changed	다른 버전이 출시되었습니다. 설치 전에 확인하세요.
+@id	ui.research.symbol_favourites	즐겨찾기
+@id	ui.research.symbol_recent	최근 사용
+@id	ui.research.symbol_available	기본 제공 기호
+@id	ui.research.symbol_custom	사용자 지정 LaTeX 기호 또는 표현식
+@id	ui.research.symbol_use_custom	사용자 지정 기호 미리 보기
+@id	ui.research.symbol_unfavourite	즐겨찾기에서 제거
+@id	ui.research.symbol_favourite	즐겨찾기에 추가
+@id	ui.research.symbol_insert	기호 삽입
+@id	ui.research.symbol_storage_error	기호 팔레트를 저장할 수 없습니다.
+@id	ui.research.align_equation	등호 기준 정렬
+@id	ui.research.align_hint	등호가 있는 줄이 두 개 이상인 별도 줄 수식에 커서를 놓으세요.
+@id	ui.research.fold_proof	증명 접기
+@id	ui.research.expand_proof	증명 펼치기
+@id	ui.research.proof_hint	증명 제목을 선택하세요.
+@id	ui.research.concepts	개념
+@id	ui.research.dependencies	수식 의존 관계
+@id	ui.research.graph	연구 그래프
+@id	ui.research.graph_contains	포함
+@id	ui.research.graph_links	연결 대상
+@id	ui.research.graph_cites	인용
+@id	ui.research.graph_depends	의존 대상
+@id	ui.research.dependencies_hint	LaTeX 참조나 별도 줄 수식 바로 위 블록의 수식 링크에서 의존 관계를 찾습니다.
+@id	ui.research.graph_incoming	들어오는 연결
+@id	ui.research.graph_outgoing	나가는 연결
+@id	ui.research.graph_open_node	선택 항목 열기
+@id	ui.research.graph_no_edges	선택한 범위에는 이 항목과의 연결이 없습니다.
+@id	ui.research.concepts_hint	수학 또는 물리학 개념을 검색해 관련 메모와 논문을 찾으세요.
+@id	ui.research.concept_match	관련 개념
+@id	ui.research.concept_limit	처음 100개 결과를 표시합니다. 검색어를 구체화해 결과를 좁히세요.
+@id	ui.research.annotation_note	메모 열기
+@id	ui.research.annotation_pdf	원본 PDF로 이동
+@id	ui.research.annotation_missing	연결된 PDF 발췌문이 변경되었거나 사용할 수 없습니다.
+@id	ui.citation.import_zotero_title	Zotero, CSL JSON 또는 BibTeX 가져오기
+@id	ui.citation.import_zotero_hint	Zotero에서 CSL JSON 또는 BibTeX로 내보내세요. 가져올 때 키가 같은 기록은 대체됩니다.
+@id	ui.citation.import_paste	붙여넣은 참고 문헌 가져오기
+@id	ui.citation.import_file	참고 문헌 파일 가져오기
+@id	ui.folio.edge_top	위쪽
+@id	ui.folio.edge_bottom	아래
+@id	ui.folio.edge_left	왼쪽
+@id	ui.folio.edge_right	오른쪽
+@id	ui.canvas_letter_portrait	미국 레터 세로
+@id	ui.canvas_letter_landscape	미국 레터 가로
+@id	ui.canvas_a3_portrait	A3 세로
+@id	ui.canvas_a3_landscape	A3 가로
+@id	ui.canvas_square	사각형
+@id	ui.canvas_widescreen	와이드 화면(16∶9)
+@id	ui.notion	Notion
+@id	ui.obsidian	Obsidian
+@id	ui.paper_white	흰색
+@id	ui.paper_black	검은색

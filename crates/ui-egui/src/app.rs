@@ -12,6 +12,10 @@ mod canvas_gestures;
 #[path = "page_links.rs"]
 mod page_links;
 
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "android_files.rs"]
+mod android_files;
+
 #[path = "pdf_import.rs"]
 mod pdf_import;
 pub use pdf_import::SharedCompletion;
@@ -947,6 +951,8 @@ enum Dialog {
     },
     #[cfg(target_os = "ios")]
     PictureSource(Option<crate::filepicker::Destination>),
+    #[cfg(not(target_arch = "wasm32"))]
+    AndroidInbox(android_files::Inbox),
     NewNotebook {
         name: String,
         format: Option<PageFormat>,
@@ -1149,6 +1155,7 @@ const SOFT_KEYBOARD_MIN_INSET_PTS: f32 = 80.0;
 enum FingerPanState {
     #[default]
     Idle,
+    TwoFingers([(egui::TouchId, egui::Pos2); 2]),
     Pending {
         id: egui::TouchId,
         start_pos: egui::Pos2,
@@ -1422,6 +1429,8 @@ pub struct NocturneApp {
     /// The clipboard the app reads and writes. The system's, unless the app was built with another.
     clipboard: Box<dyn crate::clipboard::Board>,
     open_attachment_warning_suppressed: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    android_files: Option<PathBuf>,
     welcome_notebook_setup: Option<Box<dyn FnMut(&Path, &str) -> Result<PathBuf, String>>>,
 }
 
@@ -1663,6 +1672,8 @@ impl NocturneApp {
             queued_alerts: VecDeque::new(),
             clipboard: Box::new(crate::clipboard::System),
             open_attachment_warning_suppressed: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            android_files: None,
             welcome_notebook_setup: None,
         };
         app.recovery.resume_sync(&app.session);
@@ -2851,17 +2862,20 @@ impl NocturneApp {
         }
     }
 
-    fn flush_pending_copy(&mut self, _ctx: Option<&Context>) {
-        if let Some(text) = self.pending_copy.take() {
-            let html = self.pending_copy_html.take();
-            let result = match html.as_deref() {
-                Some(html) => self.clipboard.set_html(html, &text).or_else(|_| self.clipboard.set_text(&text)),
-                None => self.clipboard.set_text(&text),
-            };
-            if let Err(error) = result {
-                self.complain(&error);
-            }
+    /// Cut must have a successful write before it removes any selected content.
+    fn flush_pending_copy(&mut self, _ctx: Option<&Context>) -> bool {
+        let Some(text) = self.pending_copy.take() else { return false };
+        let html = self.pending_copy_html.take();
+        let result = match html.as_deref() {
+            Some(html) if text.is_empty() => self.clipboard.set_html(html, &text),
+            Some(html) => self.clipboard.set_html(html, &text).or_else(|_| self.clipboard.set_text(&text)),
+            None => self.clipboard.set_text(&text),
+        };
+        if let Err(error) = result {
+            self.complain(&error);
+            return false;
         }
+        true
     }
 
     /// Executes a platform text-edit menu action (`Cut`, `Copy`, `Paste`, `SelectAll`, `Delete`).
@@ -2879,9 +2893,9 @@ impl NocturneApp {
                     }
                     self.pending_copy = Some(selected);
                     self.pending_copy_html = None;
-                    self.flush_pending_copy(None);
-                    if action == PlatformEditAction::Cut
-                        && let Some(ed) = self.editor.as_mut()
+                    if self.flush_pending_copy(None)
+                        && action == PlatformEditAction::Cut
+                        && let Some(ed) = self.editor.as_mut().filter(|ed| ed.writable)
                         && let Some((a, b)) = ed.title_selection
                     {
                         let (lo, hi) = (a.min(b), a.max(b));
@@ -3848,57 +3862,41 @@ impl NocturneApp {
     /// out of the words; the old file is left in the folder untouched.
     fn absorb_old_sheets(&mut self, dir: &Path) {
         use nocturne_formats::markdown::Block;
-        let olds: Vec<String> = self
-            .editor
-            .as_ref()
-            .map(|e| {
-                e.blocks
-                    .iter()
-                    .filter_map(|b| match b {
-                        Block::Image { src, .. } if crate::inkpad::is_old_sheet(src) => Some(src.clone()),
-                        _ => None,
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        if olds.is_empty() {
+        let Some(ed) = self.editor.as_ref().filter(|ed| ed.writable) else { return };
+        let Some(pad) = self.pad.as_mut() else { return };
+        let mut imported = std::collections::BTreeSet::new();
+        let mut moved = 0;
+        for block in &ed.blocks {
+            if let Block::Image { src, .. } = block
+                && crate::inkpad::is_old_sheet(src)
+                && !imported.contains(src)
+            {
+                let added = pad.absorb(dir, src);
+                if added > 0 {
+                    moved += added;
+                    imported.insert(src.clone());
+                }
+            }
+        }
+        if moved == 0 {
             return;
         }
-        let mut moved = 0;
-        if let Some(pad) = self.pad.as_mut() {
-            for src in &olds {
-                moved += pad.absorb(dir, src);
-            }
-            if pad.dirty && pad.save().is_err() {
-                self.complain(crate::tl_id!("ui.cannot_write_this_page_s_ink"));
-                return;
-            }
+        if pad.save().is_err() {
+            // Loading has not started an editing session yet. Keep the
+            // original references and discard any uncommitted conversion.
+            *pad = crate::inkpad::Pad::of_page(dir);
+            self.complain(crate::tl_id!("ui.cannot_write_this_page_s_ink"));
+            return;
         }
         self.tell_kept_ink();
         if let Some(ed) = self.editor.as_mut() {
-            ed.blocks.retain(|b| !matches!(b, Block::Image { src, .. } if crate::inkpad::is_old_sheet(src)));
+            ed.blocks.retain(|b| !matches!(b, Block::Image { src, .. } if imported.contains(src)));
             ed.rebuild_body();
             Self::mark_dirty_from_blocks(ed);
         }
         self.sync_ink_reference();
-        // The old file has been read and its strokes are in `ink.svg`, so leaving it
-        // behind only puts a dead 200 KB picture in the page's folder for the owner to
-        // wonder about. It goes, now that what was in it is kept somewhere better.
-        let mut left = 0;
-        for src in &olds {
-            let file = dir.join(src.trim().replace('/', std::path::MAIN_SEPARATOR_STR));
-            if std::fs::remove_file(&file).is_err() {
-                left += 1;
-            }
-        }
-        let message = if left > 0 {
-            crate::i18n::format_message_id(
-                "ui.moved_moved_strokes_onto_the_page_left_old_drawing_f_89f765dcef",
-                &[("moved", &moved.to_string()), ("left", &left.to_string())],
-            )
-        } else {
-            crate::i18n::format_message_id("ui.moved_moved_strokes_from_this_page_s_old_drawing_ont_11ecd930d5", &[("moved", &moved.to_string())])
-        };
+        let message =
+            crate::i18n::format_message_id("ui.moved_moved_strokes_from_this_page_s_old_drawing_ont_11ecd930d5", &[("moved", &moved.to_string())]);
         self.say(&message);
     }
 
@@ -4231,10 +4229,7 @@ impl NocturneApp {
     fn import_file_to_section(&mut self, section: &Path, file: &Path, how: FileChoice) {
         #[cfg(not(target_arch = "wasm32"))]
         if matches!(how, FileChoice::Printout) && printout::is_pdf(file) {
-            self.start_pdf_import(
-                pdf_import::Destination::New { section: section.to_path_buf(), title: None, shared: false },
-                pdf_import::Source { path: file.to_path_buf(), picked: false },
-            );
+            self.start_new_pdf(section, pdf_import::Source { path: file.to_path_buf(), picked: false });
             return;
         }
         if let Some(dir) = self.create_page_in(section) {
@@ -4274,7 +4269,7 @@ impl NocturneApp {
                 }
             }
             Destination::NewPrintout(section) => {
-                self.start_pdf_import(pdf_import::Destination::New { section, title: None, shared: false }, source);
+                self.start_new_pdf(&section, source);
             }
             Destination::NewPicture(section) => {
                 if let Some(dir) = self.create_page_in(&section)
@@ -5006,7 +5001,7 @@ impl NocturneApp {
             Ok(job) => {
                 self.folio.sync_failure = None;
                 self.sync_job = Some(job);
-                self.folio.pending_before_sync = std::mem::take(&mut self.recovery.sync_pending);
+                self.folio.pending_before_sync = self.recovery.begin_sync(&self.session.settings);
                 self.auto_sync.started();
                 self.say(crate::tl_id!("ui.kdrive_sync_in_progress"));
             }
@@ -5084,30 +5079,39 @@ impl NocturneApp {
                     staged.touched_local_paths().iter().any(|rel| *rel == prefix || rel.starts_with(&prefix_slash))
                 });
                 let mut completed_moves = Vec::new();
-                let applied = nocturne_engine::sync::apply_staged_sync_observing_moves(staged, &self.session.settings, |from, to| {
-                    completed_moves.push((from.to_owned(), to.to_owned()));
+                let mut completed_conflicts = Vec::new();
+                let mut installed = false;
+                let applied = nocturne_engine::sync::apply_staged_sync_observing(staged, &self.session.settings, |change| {
+                    use nocturne_engine::sync::LocalChange;
+                    match change {
+                        LocalChange::Moved(from, to) => completed_moves.push((from.to_owned(), to.to_owned())),
+                        LocalChange::Conflict(path) => completed_conflicts.push(path.to_owned()),
+                        LocalChange::Installed(_) | LocalChange::Trashed(_) => installed = true,
+                    }
                 });
-                if applied.is_ok() || !completed_moves.is_empty() {
+                // A failed checkpoint cannot undo individual files installed
+                // earlier in the batch. Keep the editor and review alerts current.
+                if applied.is_ok() || installed || !completed_moves.is_empty() || !completed_conflicts.is_empty() {
                     self.session.refresh();
                     self.library_grid.invalidate_all();
                     for (source, dest) in completed_moves {
                         let root = self.session.root();
                         self.follow_page_move(&root.join(source), &root.join(dest));
                     }
+                    self.note_sync_conflicts(&completed_conflicts);
+                    if let Some(dir) = self.editor.as_ref().map(|e| e.dir.clone()) {
+                        if !dir.is_dir() {
+                            self.editor = None;
+                            self.pad = None;
+                            self.selected = None;
+                        } else if reload_open && open_rel.as_ref().is_some_and(|old| self.session.root().join(old) == dir) {
+                            self.open_page(&dir);
+                        }
+                    }
                 }
                 match applied {
                     Ok(report) => {
-                        self.note_sync_conflicts(&report.conflicts);
                         self.refresh_recovery_sync();
-                        if let Some(dir) = self.editor.as_ref().map(|e| e.dir.clone()) {
-                            if !dir.is_dir() {
-                                self.editor = None;
-                                self.pad = None;
-                                self.selected = None;
-                            } else if reload_open && open_rel.as_ref().is_some_and(|old| self.session.root().join(old) == dir) {
-                                self.open_page(&dir);
-                            }
-                        }
                         let msg = crate::sync_ui::format_sync_report_summary(&report);
                         if let Some(Dialog::CloudSync(ref mut form)) = self.dialog {
                             if form.drive_id_input.trim().is_empty() && report.drive_id > 0 {
@@ -6162,6 +6166,7 @@ impl NocturneApp {
             ribbon::Act::Symbols => self.dialog = Some(Dialog::Symbols),
             ribbon::Act::Equation(tex) => self.insert_in_page(&format!("${tex}$")),
             ribbon::Act::MathSymbols => self.open_math_symbols(),
+            ribbon::Act::Matrix => self.open_matrix(),
             ribbon::Act::SearchCommands => self.open_command_search(false),
             ribbon::Act::Tab(name) => {
                 self.ribbon_tab = name;
@@ -6212,6 +6217,10 @@ impl NocturneApp {
                     self.say(crate::tl_id!("ui.open_a_page_first"));
                     return;
                 };
+                #[cfg(not(target_arch = "wasm32"))]
+                if self.open_android_inbox(&dir, false, android_files::Kind::Pdf) {
+                    return;
+                }
                 #[cfg(target_os = "ios")]
                 {
                     use crate::filepicker::{Destination, PickerKind, request};
@@ -6234,6 +6243,10 @@ impl NocturneApp {
                     return;
                 };
                 let picture = matches!(act, ribbon::Act::AddPicture);
+                #[cfg(not(target_arch = "wasm32"))]
+                if self.open_android_inbox(&dir, false, if picture { android_files::Kind::Picture } else { android_files::Kind::File }) {
+                    return;
+                }
                 #[cfg(target_os = "ios")]
                 {
                     use crate::filepicker::{Destination, PickerKind, request};
@@ -6459,6 +6472,7 @@ impl NocturneApp {
             }
             ribbon::Act::InkCutSelection => {
                 if self.editor.as_ref().is_some_and(|ed| ed.writable)
+                    && self.pad.as_ref().is_some_and(|p| !p.locked())
                     && self.copy_held_ink()
                     && self.pad.as_mut().is_some_and(crate::inkpad::Pad::delete_held)
                 {
@@ -6489,6 +6503,9 @@ impl NocturneApp {
                 if !self.transform_ink_selection(crate::inkpad::Pad::fit_held) {
                     self.say(crate::tl_id!("ui.ink_fit_help"));
                 }
+            }
+            ribbon::Act::InkArrangeSelection(operation) => {
+                self.transform_ink_selection(|pad| pad.arrange_held(operation));
             }
             ribbon::Act::InkFlipSelection(horizontal) => {
                 self.transform_ink_selection(|pad| pad.flip_held(horizontal));
@@ -6600,7 +6617,12 @@ impl NocturneApp {
             ribbon::Act::InkInsert => self.ink_insert(),
             ribbon::Act::InkExportPlain => self.ink_export_plain(),
             ribbon::Act::SavePictureAs(src) => self.save_picture_as(&src),
-            ribbon::Act::TurnPicture(src, how) => self.turn_picture(&src, how),
+            ribbon::Act::TurnPicture(src, how) => {
+                self.turn_picture(None, &src, how);
+            }
+            ribbon::Act::TurnPictureAt(block, src, how) => {
+                self.turn_picture(Some(block), &src, how);
+            }
         }
     }
 
@@ -8041,55 +8063,58 @@ impl NocturneApp {
         }
     }
 
-    /// Exports the original image file at `src` via the native save file dialog (or browser download).
-    /// Rotates or flips a picture on the page (issue #273). The turned picture is written as a
-    /// new file beside the page and every place the page shows the old one points at it; the
-    /// original file stays, so Undo puts the page back on it. A picture given a size of its own
-    /// keeps it, with width and height swapped by a quarter turn.
-    fn turn_picture(&mut self, src: &str, how: crate::turn::Turn) {
+    /// Write a turned copy and retarget only the chosen block. The original
+    /// stays beside it for undo and any other references on the page.
+    fn turn_picture(&mut self, target: Option<usize>, src: &str, how: crate::turn::Turn) -> bool {
         use nocturne_formats::markdown::Block;
         let Some(ed) = self.editor.as_ref() else {
             self.say(crate::tl_id!("ui.open_a_page_first"));
-            return;
+            return false;
         };
-        if !ed.writable {
+        let refers = |block: &Block| match block {
+            Block::Image { src: s, .. } => s == src,
+            Block::Heading { spans, .. } | Block::Paragraph(spans) | Block::Quote(spans) | Block::Item { spans, .. } => {
+                spans.iter().filter(|s| s.image.as_deref() == Some(src)).count() == 1
+            }
+            _ => false,
+        };
+        let index = target.or_else(|| ed.blocks.iter().position(refers));
+        if !ed.writable || self.show_source || self.scratchpad.is_some() || !index.and_then(|i| ed.blocks.get(i)).is_some_and(refers) {
             self.complain(crate::tl_id!("ui.this_picture_cannot_be_turned_here"));
-            return;
+            return false;
         }
         let dir = ed.dir.clone();
         let (_, _, bytes) = match crate::imagemenu::validate_and_read_image(&dir, src) {
             Ok(read) => read,
             Err(e) => {
                 self.complain(&crate::i18n::format_message_id("ui.cannot_read_the_picture_error", &[("error", &e.to_string())]));
-                return;
+                return false;
             }
         };
-        let (turned, ext) = match crate::turn::turn(&bytes, how) {
+        let (turned, ext, size) = match crate::turn::turn_with_size(&bytes, how) {
             Ok(turned) => turned,
             Err(e) => {
                 log::debug!("picture turn failed for {src:?}: {e}");
                 self.complain(crate::tl_id!("ui.this_picture_cannot_be_turned_here"));
-                return;
+                return false;
             }
         };
         let link = match nocturne_store::assets::attach_bytes(&dir, &crate::turn::turned_name(src, how, ext), &turned) {
             Ok(link) => link,
             Err(e) => {
                 self.complain(&crate::i18n::format_message_id("ui.cannot_save_the_pasted_picture_error", &[("error", &e.to_string())]));
-                return;
+                return false;
             }
         };
-        let Some(ed) = self.editor.as_mut() else { return };
+        let Some(ed) = self.editor.as_mut() else { return false };
         // The page as it stood is kept, so Undo takes back only the turn.
         Self::remember_step(ed);
         let mut found = false;
-        for block in &mut ed.blocks {
+        if let Some(block) = index.and_then(|i| ed.blocks.get_mut(i)) {
             match block {
                 Block::Image { src: s, width, height, .. } if s == src => {
                     s.clone_from(&link);
-                    if how.swaps_sides() {
-                        std::mem::swap(width, height);
-                    }
+                    crate::turn::fit_box(how, width, height, size);
                     found = true;
                 }
                 Block::Heading { spans, .. } | Block::Paragraph(spans) | Block::Quote(spans) | Block::Item { spans, .. } => {
@@ -8104,7 +8129,7 @@ impl NocturneApp {
         if !found {
             // Nothing pointed at it after all: the copy is not left lying in the folder.
             let _ = nocturne_store::assets::remove(&dir, link.trim_start_matches("assets/"));
-            return;
+            return false;
         }
         if let Some(caret) = ed.caret.as_mut()
             && let Some(block) = ed.blocks.get(caret.block)
@@ -8117,13 +8142,14 @@ impl NocturneApp {
         Self::remember_edit(ed);
         ed.attachments = nocturne_store::assets::list(&dir);
         let inked = self.pad.as_ref().is_some_and(|p| !p.is_empty());
-        self.say(match (how.swaps_sides(), inked) {
+        self.say(match (!matches!(how, crate::turn::Turn::FlipHorizontal | crate::turn::Turn::FlipVertical), inked) {
             (true, false) => crate::tl_id!("ui.rotated_the_picture"),
             (false, false) => crate::tl_id!("ui.flipped_the_picture"),
             // Ink is its own layer over the whole page: it is not turned with the picture.
             (true, true) => crate::tl_id!("ui.rotated_the_picture_ink_on_the_page_stays_where_it_is"),
             (false, true) => crate::tl_id!("ui.flipped_the_picture_ink_on_the_page_stays_where_it_is"),
         });
+        true
     }
 
     fn save_picture_as(&mut self, src: &str) {
@@ -8156,6 +8182,9 @@ impl NocturneApp {
 
         #[cfg(not(target_arch = "wasm32"))]
         {
+            if self.export_android_picture(&default_name, &bytes) {
+                return;
+            }
             let ext = std::path::Path::new(&default_name).extension().and_then(|e| e.to_str()).unwrap_or("");
             let mut picker = rfd::FileDialog::new().set_title(crate::tl_id!("ui.save_picture_as")).set_file_name(&default_name);
             if !ext.is_empty() && !["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "jxl"].contains(&ext) {
@@ -9079,7 +9108,7 @@ impl NocturneApp {
     }
 
     fn clipboard(&mut self, which: &str) {
-        let Some(ed) = self.editor.as_mut() else { return };
+        let Some(ed) = self.editor.as_ref().filter(|ed| which != "cut" || ed.writable) else { return };
         // A selection that runs across blocks is not any one block's, so it is taken from
         // the blocks themselves. Cut takes the words out and joins what is left.
         if let Some(open) = ed.across.filter(|a| !a.inside_one_block()) {
@@ -9092,6 +9121,10 @@ impl NocturneApp {
             self.pending_copy = Some(nocturne_formats::render::blocks_to_text(&copied));
             self.pending_copy_html = Some(nocturne_formats::render::blocks_to_html(&copied));
             if which == "cut" {
+                if !self.flush_pending_copy(None) {
+                    return;
+                }
+                let Some(ed) = self.editor.as_mut() else { return };
                 // The same delete the Delete key and typed text use, so boxes, table widths
                 // and justified marks after the cut move up with their blocks.
                 Self::remember_step(ed);
@@ -9125,6 +9158,10 @@ impl NocturneApp {
         self.pending_copy = Some(nocturne_formats::render::blocks_to_text(&copied));
         self.pending_copy_html = Some(nocturne_formats::render::blocks_to_html(&copied));
         if which == "cut" {
+            if !self.flush_pending_copy(None) {
+                return;
+            }
+            let Some(ed) = self.editor.as_mut() else { return };
             Self::remember_step(ed);
             if let Some(caret) = ed.caret.as_mut() {
                 if let Some(block) = ed.blocks.get(block_idx) {
@@ -10190,7 +10227,17 @@ impl NocturneApp {
                         ImportKind::Picture => self.dialog = Some(Dialog::PictureSource(Some(Destination::NewPicture(section)))),
                     }
                 }
-                #[cfg(not(target_os = "ios"))]
+                #[cfg(target_os = "android")]
+                {
+                    let kind = match kind {
+                        crate::library_grid::ImportKind::Document => android_files::Kind::Pdf,
+                        crate::library_grid::ImportKind::Picture => android_files::Kind::Picture,
+                    };
+                    if !self.open_android_inbox(&section, true, kind) {
+                        self.complain(crate::tl_id!("ui.android_no_file_picker"));
+                    }
+                }
+                #[cfg(not(any(target_os = "ios", target_os = "android")))]
                 if let Some(file) = crate::library_grid::pick_import_file(kind) {
                     let choice = match kind {
                         crate::library_grid::ImportKind::Document => FileChoice::Printout,
@@ -10346,9 +10393,7 @@ impl NocturneApp {
 
         let math_preview_open = matches!(self.math_ocr.as_ref().map(|c| &c.stage), Some(crate::math_ocr::Stage::Preview { .. }));
         if self.study.marking()
-            || history_swipe
             || stylus_active
-            || multi_touch_active
             || finger_drawing
             || self.show_source
             || self.dialog.is_some()
@@ -10359,7 +10404,28 @@ impl NocturneApp {
             self.finger_pan = FingerPanState::Idle;
             self.finger_handle_drag = None;
             self.reset_smart_zoom_tap();
+        } else if multi_touch_active || history_swipe {
+            // Reserve the current positions, not the midpoint. The finger
+            // that stays down after a pinch will not get a second Start.
+            self.finger_pan = if multi_touch_active {
+                self.stylus
+                    .finger_pair()
+                    .filter(|pair| pair.iter().all(|(_, p)| self.canvas_pointer_unoccluded(ui.ctx(), *p)))
+                    .map_or(FingerPanState::Idle, FingerPanState::TwoFingers)
+            } else {
+                // A horizontal edge swipe can still turn into a vertical pan.
+                self.stylus.primary_finger_touch().map_or(FingerPanState::Idle, |(id, last_pos)| FingerPanState::Scrolling { id, last_pos })
+            };
+            self.finger_handle_drag = None;
+            self.reset_smart_zoom_tap();
         } else if pointer_origin == crate::stylus::PointerOrigin::Finger {
+            if let FingerPanState::TwoFingers(previous) = self.finger_pan {
+                self.finger_pan = self
+                    .stylus
+                    .primary_finger_touch()
+                    .and_then(|(id, _)| previous.into_iter().find(|(old, _)| *old == id))
+                    .map_or(FingerPanState::Idle, |(id, last_pos)| FingerPanState::Scrolling { id, last_pos });
+            }
             let write_handles_active = self.pointer == ribbon::Pointer::Write && !self.show_source && !self.space_tool;
             let ink_grab_active = matches!(self.pointer, ribbon::Pointer::Lasso | ribbon::Pointer::Pick) && !self.show_source && !self.space_tool;
             let events = ui.input(|i| i.events.clone());
@@ -10459,11 +10525,11 @@ impl NocturneApp {
             self.space_tool = false;
             self.sync_tool_state_to_session();
         }
-        if in_scratchpad {
+        // A two-finger or UIKit pan can leave the paper shifted while
+        // ScrollArea is at zero. Reverse that shift with the same path or
+        // the first single-finger drag back toward the top goes nowhere.
+        if finger_pan_delta != egui::Vec2::ZERO {
             self.apply_external_pan(finger_pan_delta);
-            finger_pan_delta = egui::Vec2::ZERO;
-        } else if finger_pan_delta.x != 0.0 && finger_pan_delta.x.is_finite() {
-            self.pan_canvas_x_with_margin(finger_pan_delta.x);
         }
         let held_ink_touch_drag = matches!(self.pointer, ribbon::Pointer::Write | ribbon::Pointer::Lasso | ribbon::Pointer::Pick)
             && (self.finger_handle_drag.is_some() || finger_handle_ended);
@@ -11158,7 +11224,7 @@ impl NocturneApp {
                 preview::begin_note_layout(ui, !in_scratchpad && ed.blocks.iter().any(workspace::is_printout));
                 let page_outer = ui.available_rect_before_wrap();
                 let ext_scroll_y = std::mem::take(&mut self.pending_external_scroll_y);
-                let total_scroll_y = ext_scroll_y + finger_pan_delta.y + wheel_scroll_y;
+                let total_scroll_y = ext_scroll_y + wheel_scroll_y;
                 let prev_scroll_y = self.page_scroll_y;
                 let mut scroll_area = egui::ScrollArea::vertical().id_salt("page-main").auto_shrink([false, false]).scroll_source(scroll);
                 if let Some(target_y) = self.pending_scroll_offset_y.take() {
@@ -11427,7 +11493,7 @@ impl NocturneApp {
                         && self.math_ocr.is_none()
                         && self.dialog.is_none()
                         && !self.tool_settings_open
-                        && pad.as_ref().is_some_and(|p| p.holding() > 0)
+                        && pad.as_ref().is_some_and(|p| p.holding() > 0 && !p.locked())
                         && let Some(held_rect) = crate::inkpad::held_area(ui.ctx()).filter(|r| r.width() > 0.0 && r.height() > 0.0)
                     {
                         start_ocr = crate::math_ocr::convert_buttons_avoiding(
@@ -11441,16 +11507,23 @@ impl NocturneApp {
                         );
                     }
                     if let Some(map_view) = map_view {
-                        let stroke_bounds = if map_folded { None } else { pad.as_ref().map(crate::inkpad::Pad::map_bounds) };
+                        let (stroke_bounds, overview) = if let Some(pad) = pad.as_mut().filter(|_| !map_folded) {
+                            let (bounds, map) = pad.map_data();
+                            (bounds, Some(map))
+                        } else {
+                            (&[][..], None)
+                        };
                         minimap_out = crate::minimap::show_in(
                             ui.ctx(),
+                            egui::Id::new((&ed.dir, in_scratchpad)),
                             view,
                             map_view,
                             ed.origin,
                             current_zoom_pct,
                             map_folded,
                             if ed.blocks.is_empty() { &[] } else { &ed.last_frames },
-                            stroke_bounds.as_deref().unwrap_or_default(),
+                            stroke_bounds,
+                            overview,
                             &tokens,
                         );
                         if let Some(target_center) = minimap_out.pan_to_page_center {
@@ -11559,7 +11632,11 @@ impl NocturneApp {
                     if let Some(dir) = self.editor.as_ref().map(|ed| ed.dir.clone()) {
                         #[cfg(target_os = "ios")]
                         crate::filepicker::request(crate::filepicker::PickerKind::File, crate::filepicker::Destination::Attach(dir));
-                        #[cfg(not(target_os = "ios"))]
+                        #[cfg(target_os = "android")]
+                        if !self.open_android_inbox(&dir, false, android_files::Kind::File) {
+                            self.complain(crate::tl_id!("ui.android_no_file_picker"));
+                        }
+                        #[cfg(not(any(target_os = "ios", target_os = "android")))]
                         if let Some(file) = rfd::FileDialog::new().set_title(crate::tl_id!("ui.add_file_to_this_page")).pick_file() {
                             self.dialog = Some(Dialog::FileOptions { dir, files: vec![file] });
                         }
@@ -11799,6 +11876,8 @@ impl NocturneApp {
         match &mut next {
             Dialog::Beta(panel) => keep = self.beta_dialog(ctx, panel),
             Dialog::PageLinks(picker) => keep = self.show_page_links(ctx, picker),
+            #[cfg(not(target_arch = "wasm32"))]
+            Dialog::AndroidInbox(inbox) => keep = self.android_inbox_dialog(ctx, inbox),
             Dialog::NotebookTools(panel) => keep = self.notebook_tools(ctx, *panel),
             Dialog::ClearTelemetry { path } => {
                 let mut clear = false;
@@ -13500,9 +13579,24 @@ impl NocturneApp {
             "engine.execute" => {
                 let id = text("command").ok_or("missing command")?;
                 let params = nocturne_engine::params_from_json(p.get("params"));
+                if id == "ui.rotate_picture" {
+                    let out = self.session.run(id, &params).map_err(|e| e.to_string())?;
+                    let Output::Json(instruction) = out else { return Err("Missing picture instruction".into()) };
+                    let degrees = instruction["degrees"].as_i64().and_then(|d| i16::try_from(d).ok()).ok_or("Invalid rotation")?;
+                    let index = instruction["block"].as_u64().and_then(|n| usize::try_from(n).ok()).ok_or("Invalid block")?;
+                    let Some(nocturne_formats::Block::Image { src, .. }) = self.editor.as_ref().and_then(|ed| ed.blocks.get(index)) else {
+                        return Err("Choose a picture block on an editable page".into());
+                    };
+                    let src = src.clone();
+                    if !self.turn_picture(Some(index), &src, crate::turn::Turn::Angle(degrees)) {
+                        return Err(crate::tl_id!("ui.this_picture_cannot_be_turned_here").into());
+                    }
+                    ctx.request_repaint();
+                    return Ok(instruction);
+                }
                 // This targets the live selection. Reloading the SVG as an external
                 // edit would drop both the selection and its new undo record.
-                if matches!(id, "ui.rotate_ink" | "ui.flip_ink" | "ui.fit_ink") {
+                if matches!(id, "ui.rotate_ink" | "ui.flip_ink" | "ui.fit_ink" | "ui.arrange_ink") {
                     let out = self.session.run(id, &params).map_err(|e| e.to_string())?;
                     let Output::Json(instruction) = out else { return Err("Missing ink instruction".into()) };
                     let changed = if id == "ui.fit_ink" {
@@ -13510,6 +13604,10 @@ impl NocturneApp {
                             return Err(crate::tl_id!("ui.ink_fit_help").into());
                         }
                         true
+                    } else if id == "ui.arrange_ink" {
+                        let operation =
+                            instruction["operation"].as_str().and_then(nocturne_ink::arrange::Arrange::parse).ok_or("Invalid operation")?;
+                        self.transform_ink_selection(|pad| pad.arrange_held(operation))
                     } else if id == "ui.flip_ink" {
                         self.transform_ink_selection(|pad| pad.flip_held(instruction["axis"] == "horizontal"))
                     } else {
@@ -13532,7 +13630,9 @@ impl NocturneApp {
                 if (self.recovery.publishing() || self.sync_job.is_some())
                     && matches!(
                         id,
-                        "backup.restore"
+                        "backup.create"
+                            | "backup.restore"
+                            | "backup.restore_item"
                             | "sync.conflict.recover"
                             | "page.version.restore"
                             | "sync.now"
@@ -13595,11 +13695,18 @@ impl NocturneApp {
                 } else if id == "ui.beta_help" {
                     self.ribbon_act(ribbon::Act::BetaHelp);
                 } else if id == "ui.beta_updates" {
+                    self.beta.reload_preference(&self.session.settings);
                     self.ribbon_act(ribbon::Act::BetaUpdates);
                 } else if id == "ui.recovery" {
                     self.open_recovery(false);
                 } else if id == "ui.math_symbols" {
                     self.open_math_symbols();
+                } else if id == "ui.matrix" {
+                    self.open_matrix();
+                } else if id == "ui.copy_page_latex" {
+                    if !self.copy_page_latex(ctx) {
+                        return Err(crate::tl_id!("ui.open_a_page_first").into());
+                    }
                 } else if id == "ui.align_equation" {
                     if !self.align_current_equation() {
                         return Err(crate::tl_id!("ui.research.align_hint").into());
@@ -13614,7 +13721,10 @@ impl NocturneApp {
                     } else {
                         self.open_research_tools(id == "ui.citations");
                     }
-                } else if matches!(id, "backup.restore" | "sync.conflict.recover" | "notebook.trash" | "notebook.restore" | "notebook.purge") {
+                } else if matches!(
+                    id,
+                    "backup.restore" | "backup.restore_item" | "sync.conflict.recover" | "notebook.trash" | "notebook.restore" | "notebook.purge"
+                ) {
                     if id == "notebook.trash" && self.editor.as_ref().is_some_and(|ed| !ed.dir.exists()) {
                         self.editor = None;
                         self.pad = None;
@@ -14080,6 +14190,20 @@ impl NocturneApp {
         strips.into_iter().filter(|r| r.is_positive()).map(|r| (r, colour)).collect()
     }
 
+    fn unsaved_writes(&self) -> bool {
+        self.is_dirty()
+            || self.saver.busy()
+            || self.scratchpad.as_ref().is_some_and(|draft| !draft.pad.file.as_os_str().is_empty() && draft.pad.has_unsaved_changes())
+    }
+
+    fn update_blocked(&self) -> bool {
+        self.unsaved_writes() || self.transfer_active()
+    }
+
+    fn transfer_active(&self) -> bool {
+        self.recovery.working() || self.sync_job.is_some() || self.import_job.is_some() || self.pdf_imports.busy()
+    }
+
     /// Closing from any screen must wait for pending writes. If a write
     /// failed, keep the editor alive for a retry.
     fn save_for_close(&mut self, ctx: &Context) -> bool {
@@ -14087,7 +14211,7 @@ impl NocturneApp {
             return false;
         }
         self.save_now();
-        if self.is_dirty() {
+        if self.unsaved_writes() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             return false;
         }
@@ -14155,10 +14279,22 @@ impl NocturneApp {
         // An update is ready to be put in place: save the page and close, so the script that
         // waits for this window can replace the program and start the new one.
         if !self.update_closing && self.update.lock().is_ok_and(|s| matches!(*s, crate::update::Status::Restart { .. })) {
-            self.update_closing = true;
+            // The download can take minutes. Save again to include anything
+            // written after approval, and leave the window open on failure.
             self.save();
-            log::info!("update: closing so the new version can be put in place");
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            if self.update_blocked() {
+                if let Ok(mut status) = self.update.lock()
+                    && let crate::update::Status::Restart { version } = &*status
+                {
+                    *status = crate::update::Status::Deferred { version: version.clone() };
+                }
+                self.complain(crate::tl_id!("ui.update.deferred"));
+            } else {
+                self.update_closing = true;
+                log::info!("update: closing so the new version can be put in place");
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                return;
+            }
         }
         self.apply_theme(ctx);
         // Only when the size was chosen or read at start: egui's own Ctrl+Plus and Ctrl+Minus
@@ -14381,6 +14517,9 @@ impl NocturneApp {
             } else if self.dialog.is_none() {
                 if crate::tablet_chrome::show_error_banner(ctx, ctx.content_rect(), &message, false, &self.tokens) {
                     self.studio_notice = None;
+                    if self.beta.update_notice.take() == Some(since) {
+                        self.ribbon_act(ribbon::Act::BetaUpdates);
+                    }
                 }
                 ctx.request_repaint_after(left);
             }
@@ -15583,7 +15722,7 @@ mod literal_formatting_tests {
         };
         let body = nocturne_formats::boxes::write(format, blocks, None);
         session.run("page.save", &params(&[("path", &path.to_string_lossy()), ("body", &body)])).expect("save");
-        let mut app = NocturneApp::new(session);
+        let mut app = NocturneApp::new(session).with_clipboard(Box::new(crate::clipboard::AppClipboard::default()));
         app.open_page(&path);
         (temp, app, path)
     }
@@ -15634,9 +15773,35 @@ mod literal_formatting_tests {
             );
             assert_eq!(app.editor.as_ref().expect("editor").blocks, original);
             app.clipboard("cut");
-            assert_eq!(app.pending_copy.as_deref(), Some(text));
+            assert_eq!(app.clipboard.text().as_deref(), Some(text));
+            assert!(app.pending_copy.is_none());
             assert_eq!(pageedit::block_text(&app.editor.as_ref().expect("editor").blocks[0]), "");
         }
+    }
+
+    #[test]
+    fn unavailable_clipboard_never_deletes_the_title_or_selected_words() {
+        let blocks = ["alpha", "beta"].map(|text| Block::Paragraph(vec![Span { text: text.into(), ..Default::default() }]));
+        let (_temp, app, _path) = opened_literal_page(&blocks, nocturne_model::PageFormat::Html);
+        let mut app = app.with_clipboard(Box::new(crate::clipboard::Unavailable));
+        let ed = app.editor.as_mut().expect("editor");
+        ed.title_focused = true;
+        ed.title_buf = "Keep title".into();
+        ed.title_selection = Some((0, 4));
+        app.apply_platform_edit_action(PlatformEditAction::Cut);
+        let ed = app.editor.as_mut().expect("editor");
+        assert_eq!(ed.title_buf, "Keep title");
+        ed.title_focused = false;
+        ed.caret = Some(pageedit::Caret { selection: (0, 4), text: "alpha".into(), ..Default::default() });
+        app.clipboard("cut");
+        let ed = app.editor.as_mut().expect("editor");
+        assert_eq!(ed.blocks, blocks);
+        ed.across = Some(pageedit::Across { from: (0, 2), to: (1, 2) });
+        app.apply_platform_edit_action(PlatformEditAction::Cut);
+        let ed = app.editor.as_ref().expect("editor");
+        assert_eq!(ed.blocks, blocks);
+        assert!(ed.across.is_some());
+        assert!(app.status_is_error);
     }
 
     #[test]
@@ -16183,6 +16348,67 @@ mod picture_turn_tests {
     }
 
     #[test]
+    fn precise_picture_rotation_only_changes_one_occurrence_in_both_page_formats() {
+        for html in [false, true] {
+            let (_temp, mut app, sample) = super::m2_regression_tests::setup_app("angle-picture", "Alpha");
+            if !html {
+                app.open_path(&sample.html_page.to_string_lossy());
+            }
+            let page = if html { sample.html_page } else { sample.md_page };
+            let mut png = std::io::Cursor::new(Vec::new());
+            image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(30, 20, image::Rgba([255, 0, 0, 255])))
+                .write_to(&mut png, image::ImageFormat::Png)
+                .expect("picture");
+            let src = nocturne_store::assets::attach_bytes(&page, "shared.png", &png.into_inner()).expect("attach");
+            let body = if html {
+                format!(r#"<p>Alpha</p><p><img src="{src}" alt="A"></p><p><img src="{src}" alt="B"></p>"#)
+            } else {
+                format!("Alpha\n\n![A]({src})\n\n![B]({src})\n")
+            };
+            nocturne_store::page::save_body(&page, &body).expect("fixture");
+            app.open_path(&page.to_string_lossy());
+            let mut h: H = egui_kittest::Harness::builder()
+                .with_size(vec2(1024., 768.))
+                .with_accessibility_check(false)
+                .build_ui_state(|ui, app: &mut NocturneApp| app.show(ui), app);
+            settle(&mut h);
+            let image_refs = |h: &H| {
+                h.state()
+                    .editor
+                    .as_ref()
+                    .expect("page")
+                    .blocks
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, b)| match b {
+                        nocturne_formats::Block::Image { src, .. } => Some((i, src.clone())),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let before = image_refs(&h);
+            assert_eq!(before.len(), 2);
+            let ctx = h.ctx.clone();
+            let command = serde_json::json!({"command":"ui.rotate_picture","params":{"block":before[1].0.to_string(),"degrees":"37"}});
+            h.state_mut().control_method(&ctx, "engine.execute", &command).expect("turn");
+            settle(&mut h);
+            let after = image_refs(&h);
+            assert_eq!(after[0], before[0]);
+            assert_ne!(after[1], before[1]);
+            assert_eq!(size_of(&page, &src), (30, 20));
+            assert_eq!(size_of(&page, &after[1].1), (36, 35));
+            h.state_mut().save_page_now();
+            let saved = nocturne_store::page::load_page(&page).expect("save").body;
+            assert!(saved.contains(&src) && saved.contains(&after[1].1));
+            h.state_mut().undo();
+            settle(&mut h);
+            assert_eq!(image_refs(&h), before);
+            h.state_mut().editor.as_mut().expect("page").writable = false;
+            assert!(h.state_mut().control_method(&ctx, "engine.execute", &command).is_err());
+        }
+    }
+
+    #[test]
     fn session_sync_preserves_shape_payload_and_clamps_rack_index() {
         let t = nocturne_store::testing::TempDir::new("m2-sync-shape-clamp");
         let settings = nocturne_store::Settings::at(t.path().join("settings.toml"));
@@ -16328,7 +16554,7 @@ mod m2_regression_tests {
         }
     }
 
-    fn setup_app(name: &str, body: &str) -> (nocturne_store::testing::TempDir, NocturneApp, nocturne_engine::sample::Sample) {
+    pub(super) fn setup_app(name: &str, body: &str) -> (nocturne_store::testing::TempDir, NocturneApp, nocturne_engine::sample::Sample) {
         let t = nocturne_store::testing::TempDir::new(name);
         let settings = nocturne_store::Settings::at(t.path().join("settings.toml"));
         settings.set("privacy_welcome_seen", "true").expect("settings");
@@ -16768,6 +16994,43 @@ mod m2_regression_tests {
     }
 
     #[test]
+    fn interrupted_pan_reverses_immediately_with_either_surviving_finger() {
+        use egui::TouchPhase::{Cancel, End, Move, Start};
+        let (_t, mut app, _s) = setup_app("m2-pan-interrupted", "Scroll\n");
+        app.hide_title = true;
+        app.set_finger_drawing(false);
+        app.ribbon_act(ribbon::Act::InkPointer(ribbon::Pointer::Draw));
+        let mut h: H = egui_kittest::Harness::builder()
+            .with_size(vec2(1180.0, 820.0))
+            .with_accessibility_check(false)
+            .build_ui_state(|ui, app| app.show(ui), app);
+        settle(&mut h);
+        let center = h.state().page_view_rect.expect("view").center();
+        let touch = |id, phase, pos| egui::Event::Touch { device_id: egui::TouchDeviceId(1), id: egui::TouchId(id), phase, pos, force: None };
+        for (keep, end) in [(1, End), (2, End), (1, Cancel), (2, Cancel)] {
+            let at = |id| if id == 1 { center - vec2(45., 0.) } else { center + vec2(45., 0.) };
+            // A UIKit pan has already carried the paper above the view.
+            h.state_mut().apply_external_pan(vec2(0., -40.));
+            h.input_mut().events.extend([egui::Event::PointerMoved(at(1)), touch(1, Start, at(1)), touch(2, Start, at(2))]);
+            h.step();
+            let before = h.state().canvas_pan.y;
+            let other = 3 - keep;
+            h.input_mut().events.extend([touch(other, end, at(other)), touch(keep, Move, at(keep) + vec2(0., 14.))]);
+            h.step();
+            assert!((h.state().canvas_pan.y - before - 14.).abs() < 0.1, "first delta after {end:?}");
+            for dy in [-4., 7., -3., 40.] {
+                h.input_mut().events.push(touch(keep, Move, at(keep) + vec2(0., dy)));
+                h.step();
+                assert!((h.state().canvas_pan.y - before - dy).abs() < 0.1, "reverse by finger {keep}");
+            }
+            h.input_mut().events.push(touch(keep, End, at(keep) + vec2(0., 40.)));
+            h.step();
+            assert_eq!(h.state().pointer, ribbon::Pointer::Draw);
+            assert!(h.state().pad.as_ref().expect("pad").is_empty());
+        }
+    }
+
+    #[test]
     fn simultaneous_touch_pan_and_pinch_keeps_the_point_between_the_fingers() {
         let (_t, mut app, _s) = setup_app("m2-reg-pinch-and-pan", "Zoom\n");
         app.hide_title = true;
@@ -17031,6 +17294,32 @@ mod m2_regression_tests {
     }
 
     #[test]
+    fn update_restart_waits_for_edits_made_after_approval_and_allows_retry() {
+        use crate::update::Status;
+        let (_temp, mut app, sample) = setup_app("update-retry", "Original\n");
+        let ctx = egui::Context::default();
+        let versions = sample.md_page.join(".nocturne/versions");
+        let hold = versions.with_file_name("hold");
+        std::fs::rename(&versions, &hold).expect("hold previous versions");
+        std::fs::write(&versions, "blocked").expect("unavailable history");
+        app.set_body("Written during the download\n");
+        let restart = |app: &mut NocturneApp| {
+            *app.update.lock().expect("status") = Status::Restart { version: "1.4.0".to_owned() };
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| app.show(ui));
+            output.textures_delta.clear();
+            output.viewport_output[&egui::ViewportId::ROOT].commands.iter().any(|cmd| matches!(cmd, egui::ViewportCommand::Close))
+        };
+        assert!(!restart(&mut app));
+        assert!(app.is_dirty() && !app.update_closing);
+        assert!(matches!(*app.update.lock().expect("status"), Status::Deferred { .. }));
+        std::fs::remove_file(&versions).expect("unblock history");
+        std::fs::rename(&hold, &versions).expect("restore history");
+        assert!(restart(&mut app));
+        assert!(!app.is_dirty() && app.update_closing);
+        assert_eq!(nocturne_store::page::load_page(&sample.md_page).expect("reopen").body, "Written during the download\n");
+    }
+
+    #[test]
     fn failed_save_keeps_edits_open_until_retry_succeeds() {
         let (t, mut app, sample) = setup_app("failed-navigation", "Original\n");
         let versions = sample.md_page.join(".nocturne/versions");
@@ -17153,6 +17442,9 @@ mod m2_regression_tests {
         h.state_mut().editor.as_mut().expect("editor").writable = false;
         settle(&mut h);
         assert!(h.query_by_label("Rotate selection").is_none());
+        assert!(h.query_by_label("Arrange ink").is_none());
+        let arrange = serde_json::json!({"command":"ui.arrange_ink","params":{"operation":"front"}});
+        assert!(h.state_mut().control_method(&ctx, "engine.execute", &arrange).is_err());
         assert!(h.state_mut().control_method(&ctx, "engine.execute", &flip).is_err());
         assert!(h.state_mut().control_method(&ctx, "engine.execute", &params).is_err());
         assert_eq!(h.state().pad.as_ref().expect("pad").drawing.strokes, custom);

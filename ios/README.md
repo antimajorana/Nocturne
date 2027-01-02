@@ -379,7 +379,8 @@ protocol documented in [`docs/control-protocol.md`](../docs/control-protocol.md)
    connects on `127.0.0.1`, inspects state (`ui.inspect`), opens the imported smoke note
    (`ui.open`), focuses the body block caret (`ui.caret`) and types `" Simulator E2E OK."`
    (`ui.text`), saves and verifies the updated `index.md` on disk, toggles `"dark-default"` and
-   `"light-default"` via `ui.theme`, captures `<dist_dir>/ipad-control-render.png` via
+   `"light-default"` via `ui.theme`, opens and dismisses Matrix, Backups and recovery, and
+   Updates without changing the saved note, captures `<dist_dir>/ipad-control-render.png` via
    `ui.screenshot` (checking PNG signature and size > 1000 bytes), and verifies
    `<data_dir>/Documents/Nocturne/nocturne-diagnostics.log` exists and is non-empty.
 3. The smoke script checks the embedded widget bundle and uses `simctl openurl` to open the

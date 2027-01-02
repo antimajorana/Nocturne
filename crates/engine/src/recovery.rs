@@ -17,6 +17,9 @@ const MAX_ENTRIES: usize = 100_000;
 const MAX_MANIFEST: u64 = 32 * 1024 * 1024;
 const INDEX: &str = ".nocturne-backup.json";
 
+mod items;
+pub use items::{BackupContents, BackupItem, inspect_backup, restore_item};
+
 #[derive(Clone, Debug)]
 pub struct Backup {
     pub id: String,
@@ -89,7 +92,11 @@ fn safe_rel(rel: &str) -> bool {
         && !rel.chars().any(char::is_control)
         && rel.split('/').count() <= 128
         && rel.split('/').all(|s| {
-            !s.is_empty() && s != "." && s != ".." && !excluded(s) && !s.ends_with([' ', '.']) && !s.contains(['<', '>', '"', '|', '?', '*'])
+            !s.is_empty()
+                && !nocturne_model::names::is_reserved_name(s.split('.').next().unwrap_or("").trim_end())
+                && !excluded(s)
+                && !s.ends_with([' ', '.'])
+                && !s.contains(['<', '>', '"', '|', '?', '*'])
         })
 }
 fn file_hash(path: &Path) -> io::Result<Record> {
@@ -177,6 +184,46 @@ fn archive_path(dir: &Path, id: &str) -> io::Result<PathBuf> {
     }
     Ok(dir.join(format!("{id}.zip")))
 }
+// Limit the actual decompressed bytes, even if a damaged ZIP header lies about
+// the size. Scheduling reads the same bounded manifest as full verification.
+fn read_index(zip: &mut ZipArchive<File>) -> io::Result<Index> {
+    let file = zip.by_name(INDEX).map_err(zip_err)?;
+    let size = file.size();
+    if size > MAX_MANIFEST {
+        return Err(bad("Backup index too large"));
+    }
+    let mut bytes = Vec::new();
+    file.take(size + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 != size {
+        return Err(bad("Backup index has the wrong size"));
+    }
+    serde_json::from_slice(&bytes).map_err(zip_err)
+}
+
+// Use the same bounded streaming check for inspection, backup creation and
+// extraction, including sync downloads. Never write more than the verified manifest allows.
+pub(crate) fn copy_checked(input: &mut impl Read, output: &mut impl Write, bytes: u64, sha256: &str, message: &str) -> io::Result<()> {
+    let mut hash = Sha256::new();
+    let mut size = 0u64;
+    let mut buf = [0; 65536];
+    loop {
+        let n = input.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        size += n as u64;
+        if size > bytes {
+            return Err(bad(message));
+        }
+        hash.update(&buf[..n]);
+        output.write_all(&buf[..n])?;
+    }
+    if size != bytes || format!("{:x}", hash.finalize()) != sha256 {
+        return Err(bad(message));
+    }
+    Ok(())
+}
+
 fn read_verified(path: &Path, expected: &str) -> io::Result<(Index, ZipArchive<File>)> {
     if !fs::symlink_metadata(path)?.file_type().is_file() {
         return Err(bad("Backup is not a regular file"));
@@ -185,19 +232,18 @@ fn read_verified(path: &Path, expected: &str) -> io::Result<(Index, ZipArchive<F
     if zip.len() > MAX_ENTRIES + 1 {
         return Err(bad("Too many backup files"));
     }
-    let index: Index = {
-        let file = zip.by_name(INDEX).map_err(zip_err)?;
-        if file.size() > MAX_MANIFEST {
-            return Err(bad("Backup index too large"));
-        }
-        serde_json::from_reader(file).map_err(zip_err)?
-    };
-    if index.version != 1 || index.id != expected || !valid_id(&index.id) || index.created.len() != 20 || index.files.len() + 1 != zip.len() {
+    let index = read_index(&mut zip)?;
+    if index.version != 1
+        || index.id != expected
+        || !valid_id(&index.id)
+        || index.created.len() != 20
+        || nocturne_model::time::long_from_iso_at(&index.created, 0).is_none()
+        || index.files.len() + 1 != zip.len()
+    {
         return Err(bad("Invalid backup index"));
     }
     let mut names = BTreeSet::new();
     let mut total = 0u64;
-    let mut buf = [0; 65536];
     for i in 0..zip.len() {
         let mut item = zip.by_index(i).map_err(zip_err)?;
         let name = item.name().to_owned();
@@ -215,22 +261,7 @@ fn read_verified(path: &Path, expected: &str) -> io::Result<(Index, ZipArchive<F
         if total > MAX_BYTES || item.size() != record.size {
             return Err(bad("Backup exceeds limits or has wrong size"));
         }
-        let mut hash = Sha256::new();
-        let mut size = 0u64;
-        loop {
-            let n = item.read(&mut buf)?;
-            if n == 0 {
-                break;
-            }
-            size += n as u64;
-            if size > record.size {
-                return Err(bad("Backup file too large"));
-            }
-            hash.update(&buf[..n]);
-        }
-        if size != record.size || format!("{:x}", hash.finalize()) != record.sha256 {
-            return Err(bad("Backup checksum does not match"));
-        }
+        copy_checked(&mut item, &mut io::sink(), record.size, &record.sha256, "Backup checksum does not match")?;
     }
     if !index.files.contains_key("_node.toml") {
         return Err(bad("Backup lacks notebook metadata"));
@@ -285,11 +316,7 @@ pub fn daily_due(root: &Path) -> io::Result<bool> {
             marker.split_once('|').is_some_and(|(date, automatic)| date.get(..10) == Some(today) && automatic == "true")
         } else {
             // Archives without a scheduling marker are checked using their bounded index only.
-            zip.by_name(INDEX)
-                .ok()
-                .filter(|file| file.size() <= MAX_MANIFEST)
-                .and_then(|file| serde_json::from_reader::<_, Index>(file).ok())
-                .is_some_and(|index| index.automatic && index.created.get(..10) == Some(today))
+            read_index(&mut zip).is_ok_and(|index| index.automatic && index.created.get(..10) == Some(today))
         };
         if candidate && read_verified(&item.path(), id).is_ok_and(|(index, _)| index.automatic && index.created.get(..10) == Some(today)) {
             return Ok(false);
@@ -306,11 +333,10 @@ pub fn create_backup(root: &Path, automatic: bool) -> io::Result<Backup> {
     let created = iso_now();
     let tmp = dir.join(format!(".{id}.tmp"));
     let final_path = archive_path(&dir, &id)?;
+    let out = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
     let result = (|| {
-        let out = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
         let mut zip = ZipWriter::new(out);
         zip.set_comment(format!("nocturne-backup-v1:{created}|{automatic}"));
-        let mut buf = [0; 65536];
         for (rel, record) in &files {
             zip.start_file(rel, SimpleFileOptions::default()).map_err(zip_err)?;
             let path = root.join(rel);
@@ -318,23 +344,7 @@ pub fn create_backup(root: &Path, automatic: bool) -> io::Result<Backup> {
                 return Err(bad("Notebook changed during backup"));
             }
             let mut input = File::open(path)?;
-            let mut hash = Sha256::new();
-            let mut size = 0u64;
-            loop {
-                let n = input.read(&mut buf)?;
-                if n == 0 {
-                    break;
-                }
-                size += n as u64;
-                if size > record.size {
-                    return Err(bad("Notebook changed during backup"));
-                }
-                hash.update(&buf[..n]);
-                zip.write_all(&buf[..n])?;
-            }
-            if size != record.size || format!("{:x}", hash.finalize()) != record.sha256 {
-                return Err(bad("Notebook changed during backup"));
-            }
+            copy_checked(&mut input, &mut zip, record.size, &record.sha256, "Notebook changed during backup")?;
         }
         let index = Index { version: 1, id: id.clone(), created: created.clone(), automatic, files: files.clone() };
         let data = serde_json::to_vec(&index).map_err(zip_err)?;
@@ -352,10 +362,14 @@ pub fn create_backup(root: &Path, automatic: bool) -> io::Result<Backup> {
         publish_file(&tmp, &final_path)?;
         read_verified(&final_path, &id)?;
         fs::remove_file(&tmp)?;
+        // Persist the replacement before pruning even one earlier snapshot.
+        nocturne_store::page::sync_directory(&dir).map_err(io::Error::other)?;
         let backup = Backup { id: id.clone(), bytes: fs::metadata(&final_path)?.len(), automatic, created: created.clone(), problem: None };
         if automatic {
             let all = backups(root)?;
-            for old in all.into_iter().filter(|b| b.automatic && b.problem.is_none()).skip(7) {
+            // Archive timestamps have one-second resolution and IDs are random.
+            // Retain the snapshot just returned even on a tie or after clock rollback.
+            for old in all.into_iter().filter(|b| b.automatic && b.problem.is_none() && b.id != id).skip(6) {
                 delete_backup(root, &old.id)?;
             }
         }
@@ -373,7 +387,8 @@ pub fn delete_backup(root: &Path, id: &str) -> io::Result<()> {
     if !fs::symlink_metadata(&path)?.file_type().is_file() {
         return Err(bad("Backup is not a regular file"));
     }
-    fs::remove_file(path)
+    fs::remove_file(path)?;
+    nocturne_store::page::sync_directory(&dir).map_err(io::Error::other)
 }
 /// Export an intact verified archive without overwriting an existing file.
 pub fn export_backup(root: &Path, id: &str, destination: &Path) -> io::Result<()> {
@@ -530,6 +545,12 @@ fn remap_links(text: &str, ids: &BTreeMap<String, String>) -> String {
     out.push_str(remaining);
     out
 }
+fn write_synced(path: &Path, text: &str) -> io::Result<()> {
+    let mut file = File::create(path)?;
+    file.write_all(text.as_bytes())?;
+    file.sync_all()
+}
+
 fn rewrite_nodes(node: &tree::Node, ids: &BTreeMap<String, String>, root: bool) -> io::Result<()> {
     let id = ids.get(&node.info.id).ok_or_else(|| bad("Missing node ID"))?;
     if node.info.kind == NodeKind::Page {
@@ -545,7 +566,7 @@ fn rewrite_nodes(node: &tree::Node, ids: &BTreeMap<String, String>, root: bool) 
                 format!("{}{body}", frontmatter::set_value(&front, "id", &kv::quote(id)))
             }
         };
-        fs::write(path, updated)?;
+        write_synced(&path, &updated)?;
     } else {
         let path = node.path.join("_node.toml");
         if fs::metadata(&path)?.len() > 1024 * 1024 {
@@ -579,35 +600,53 @@ fn rewrite_nodes(node: &tree::Node, ids: &BTreeMap<String, String>, root: bool) 
         if root && !found_title {
             return Err(bad("Missing notebook title field"));
         }
-        fs::write(path, updated)?;
+        write_synced(&path, &updated)?;
     }
     for child in &node.children {
         rewrite_nodes(child, ids, false)?;
     }
     Ok(())
 }
-fn publish_dir(source: &Path, dest: &Path, root: bool) -> io::Result<()> {
+// Publish the root marker last so readers cannot open a partial page or notebook.
+fn publish_dir(source: &Path, dest: &Path, marker: Option<&str>) -> io::Result<()> {
     for item in fs::read_dir(source)? {
         let item = item?;
-        if root && item.file_name() == "_node.toml" {
+        if marker.is_some_and(|name| item.file_name() == name) {
             continue;
         }
         let ty = item.file_type()?;
         let target = dest.join(item.file_name());
         if ty.is_dir() {
             fs::create_dir(&target)?;
-            publish_dir(&item.path(), &target, false)?;
+            publish_dir(&item.path(), &target, None)?;
         } else if ty.is_file() {
             publish_file(&item.path(), &target)?;
         } else {
             return Err(bad("Unexpected restored item"));
         }
     }
-    if root {
-        publish_file(&source.join("_node.toml"), &dest.join("_node.toml"))?;
+    nocturne_store::page::sync_directory(dest).map_err(io::Error::other)?;
+    if let Some(name) = marker {
+        publish_file(&source.join(name), &dest.join(name))?;
+        nocturne_store::page::sync_directory(dest).map_err(io::Error::other)?;
+        if let Some(parent) = dest.parent() {
+            nocturne_store::page::sync_directory(parent).map_err(io::Error::other)?;
+        }
     }
     Ok(())
 }
+// Recheck the selected bytes at the actual write boundary. A change to the
+// source after verification cannot sneak into a recovered copy.
+fn extract_verified(zip: &mut ZipArchive<File>, rel: &str, record: &Record, dest: &Path) -> io::Result<()> {
+    if let Some(parent) = dest.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let mut item = zip.by_name(rel).map_err(zip_err)?;
+    let mut out = OpenOptions::new().write(true).create_new(true).open(dest)?;
+    copy_checked(&mut item, &mut out, record.size, &record.sha256, "Backup changed during restore")?;
+    out.sync_all()
+}
+
 /// Restore a verified snapshot to a new sibling notebook; existing notebooks are never replaced.
 pub fn restore_backup(root: &Path, id: &str) -> io::Result<PathBuf> {
     let source = archive_path(&backup_dir(root, false)?, id)?;
@@ -617,30 +656,7 @@ pub fn restore_backup(root: &Path, id: &str) -> io::Result<PathBuf> {
     fs::create_dir(&stage)?;
     let result = (|| {
         for (rel, record) in &index.files {
-            let dest = stage.join(rel);
-            if let Some(parent) = dest.parent() {
-                fs::create_dir_all(parent)?;
-            }
-            let mut item = zip.by_name(rel).map_err(zip_err)?;
-            let mut out = OpenOptions::new().write(true).create_new(true).open(dest)?;
-            let mut hash = Sha256::new();
-            let mut total = 0u64;
-            let mut buf = [0; 65536];
-            loop {
-                let n = item.read(&mut buf)?;
-                if n == 0 {
-                    break;
-                }
-                total += n as u64;
-                if total > record.size {
-                    return Err(bad("Backup changed during restore"));
-                }
-                hash.update(&buf[..n]);
-                out.write_all(&buf[..n])?;
-            }
-            if total != record.size || format!("{:x}", hash.finalize()) != record.sha256 {
-                return Err(bad("Backup changed during restore"));
-            }
+            extract_verified(&mut zip, rel, record, &stage.join(rel))?;
         }
         let node = validate_backup_tree(&stage)?;
         let base = root.file_name().and_then(|s| s.to_str()).ok_or_else(|| bad("Invalid notebook name"))?;
@@ -656,7 +672,10 @@ pub fn restore_backup(root: &Path, id: &str) -> io::Result<PathBuf> {
             }
             match fs::create_dir(&dest) {
                 Ok(()) => {
-                    publish_dir(&stage, &dest, true)?;
+                    if let Err(error) = publish_dir(&stage, &dest, Some("_node.toml")) {
+                        let _ = fs::remove_dir_all(&dest);
+                        return Err(error);
+                    }
                     return Ok(dest);
                 }
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
@@ -816,7 +835,9 @@ mod tests {
         let manual = create_backup(&book, false).expect("manual");
         assert!(daily_due(&book).expect("manual does not satisfy daily backup"));
         for _ in 0..8 {
-            create_backup(&book, true).expect("automatic");
+            let recent = create_backup(&book, true).expect("automatic");
+            let path = archive_path(&backup_dir(&book, false).expect("folder"), &recent.id).expect("path");
+            assert!(path.exists(), "retention must not remove the just-created snapshot on a timestamp tie");
         }
         assert!(!daily_due(&book).expect("automatic backup today"));
         let list = backups(&book).expect("list");

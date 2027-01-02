@@ -28,14 +28,33 @@ Open the library menu and choose **Help & feedback**, or press **F1** on the can
 You can try a stroke and undo it in the guide without writing to a page. The same practice
 area is available at the end of first-time setup.
 
-In **Updates**, choose **Check notebooks** before installing a newer build. The scan covers
-open notebooks, including those outside the default folder. It flags missing or ambiguous
-page files, unsupported metadata and unreadable text. It never rewrites your notes. A clean
-scan cannot guarantee compatibility with future file formats, so keep a separate backup.
+Open **Settings > Updates** or **Help & feedback > Updates**. On desktop and iPad,
+**Notify me of updates once a day** checks GitHub while the app runs. Tap a notice
+to review the release. You can also use **Check for updates** at any time. The
+request sends no notebook data.
 
-On desktop and iPad you can opt in to a daily check for new GitHub releases while the app
-is running. The check sends no notebook data. Review the highlights and decide when to
-install. On iPad continue to use the same installation channel as your current build.
+- **Installed desktop apps** can also **Download updates automatically**. This turns
+  on daily checks. Turning notifications off disables future downloads too. Tap
+  **Install update** when you are ready to close Nocturne. Without automatic
+  downloads, choose **Download and install**. Either action saves your work,
+  checks open notebooks and verifies the release again. Linux DEB and RPM packages
+  open in your system installer. If the download stops, choose **Check for updates**
+  again. Nocturne discards interrupted transfers on retry and verifies any cached
+  package before using it. A damaged cache requires a fresh download. If Nocturne
+  does not reopen after installation, launch it manually and check the version.
+  If necessary, reinstall from the release page after backing up your notebooks.
+- **iPad and iPhone** can open the Nocturne update source in **SideStore** or
+  **AltStore**. Choose the installer you already use. If it does not open, tap
+  **Copy link** and add it under **Sources** in your installer. Finish the update
+  there using the same account and app identity to keep your local data. App
+  updates and refreshing a personal signature are separate operations.
+- **Other builds** use the current release on GitHub. Back up your notebooks
+  outside the app before replacing it or changing installers.
+
+**Check notebooks** runs a read-only scan of open notebooks, including those outside
+the default folder. It flags missing or ambiguous page files, unsupported metadata
+and unreadable text. A clean scan cannot guarantee compatibility with future file
+formats, so keep a separate backup.
 
 ## Limits and feedback
 

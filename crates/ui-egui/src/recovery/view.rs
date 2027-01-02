@@ -22,123 +22,118 @@ enum Action {
 
 impl NocturneApp {
     pub(in super::super) fn recovery_panel(&mut self, ctx: &Context, p: &mut Panel) -> bool {
+        if p.inspection.is_some() {
+            return self.inspection_panel(ctx, p);
+        }
         let t = self.tokens;
         let mut action = None;
         let busy = self.recovery.job.is_some();
         let tree = self.session.tree();
         let mut book = p.root.clone();
         let selected = tree.iter().find(|node| node.path == book);
-        let mut close = false;
-        let response = Modal::new("notebook-recovery", tl_id!("ui.recovery.title")).width(562.0).max_height_fraction(0.94).show_with_footer(
-            ctx,
-            &t,
-            |ui| {
-                ui.spacing_mut().interact_size.y = 44.0;
-                ui.spacing_mut().item_spacing = egui::vec2(8.0, 6.0);
-                if let Some(ed) = self.editor.as_ref() {
-                    ui.strong(&ed.title);
-                    ui.weak(tl_id!("ui.folio.local"));
-                    ui.label(self.page_save_state(ed));
-                    if self.status_is_error && self.is_dirty() {
-                        ui.colored_label(t.warn, &self.status);
-                    }
+        let response = Modal::new("notebook-recovery", tl_id!("ui.recovery.title")).width(562.0).max_height_fraction(0.94).show(ctx, &t, |ui| {
+            ui.spacing_mut().interact_size.y = 44.0;
+            ui.spacing_mut().item_spacing = egui::vec2(8.0, 6.0);
+            if let Some(ed) = self.editor.as_ref() {
+                ui.strong(&ed.title);
+                ui.weak(tl_id!("ui.folio.local"));
+                ui.label(self.page_save_state(ed));
+                if self.status_is_error && self.is_dirty() {
+                    ui.colored_label(t.warn, &self.status);
                 }
-                ui.horizontal_wrapped(|ui| {
-                    if self.is_dirty() && touch_button(ui, tl_id!("ui.save"), Primary, true, &t).clicked() {
-                        action = Some(Action::Save);
-                    }
-                    if self.editor.is_some() && button(ui, tl_id!("ui.page_versions_2"), true, &t) {
-                        action = Some(Action::History);
-                    }
-                    if button(ui, tl_id!("ui.deleted_pages"), true, &t) {
-                        action = Some(Action::Deleted);
-                    }
-                    if button(ui, tl_id!("ui.kdrive_sync_title"), !self.recovery.publishing(), &t) {
-                        action = Some(Action::Sync);
-                    }
-                });
-                ui.strong(tl_id!("ui.kdrive_sync_title"));
-                if self.sync_job.is_some() {
-                    ui.label(tl_id!("ui.kdrive_sync_in_progress"));
-                } else if let Some(summary) = p.last_sync.as_ref() {
-                    ui.weak(summary);
-                    if self.recovery.sync_pending {
-                        ui.weak(tl_id!("ui.recovery.pending"));
-                    }
-                } else if self.recovery.sync_pending && self.sync_has_token == Some(true) {
-                    ui.weak(tl_id!("ui.folio.pending"));
-                } else {
-                    ui.weak(tl_id!("ui.folio.nosync"));
+            }
+            ui.horizontal_wrapped(|ui| {
+                if self.is_dirty() && touch_button(ui, tl_id!("ui.save"), Primary, true, &t).clicked() {
+                    action = Some(Action::Save);
                 }
-                if let Some(message) = self.folio.sync_failure.as_ref() {
-                    ui.colored_label(t.warn, tl_id!("ui.folio.sync_error"));
-                    ui.label(message);
-                    if button(ui, tl_id!("ui.folio.sync_retry"), !self.recovery.publishing() && self.sync_job.is_none(), &t) {
-                        action = Some(Action::RetrySync);
-                    }
+                if self.editor.is_some() && button(ui, tl_id!("ui.page_versions_2"), true, &t) {
+                    action = Some(Action::History);
                 }
-                ui.separator();
-                if tree.is_empty() {
-                    ui.label(tl_id!("ui.recovery.bad_book"));
-                    return;
+                if button(ui, tl_id!("ui.deleted_pages"), true, &t) {
+                    action = Some(Action::Deleted);
                 }
-                ui.add_enabled_ui(!busy, |ui| {
-                    egui::ComboBox::from_id_salt("recovery-notebook")
-                        .width(ui.available_width())
-                        .selected_text(selected.map(|node| node.info.title.as_str()).unwrap_or_else(|| tl_id!("ui.notebook")))
-                        .show_ui(ui, |ui| {
-                            for node in tree {
-                                ui.selectable_value(&mut book, node.path.clone(), &node.info.title);
-                            }
-                        });
-                    ui.horizontal_wrapped(|ui| {
-                        for (tab, label) in [
-                            (Tab::Backups, tl_id!("ui.recovery.backups")),
-                            (Tab::Conflicts, tl_id!("ui.recovery.conflicts")),
-                            (Tab::Check, tl_id!("ui.recovery.check")),
-                        ] {
-                            if ui.selectable_value(&mut p.tab, tab, label).changed() {
-                                p.confirm_delete = None;
-                                p.refresh = true;
-                            }
+                if button(ui, tl_id!("ui.kdrive_sync_title"), !self.recovery.publishing(), &t) {
+                    action = Some(Action::Sync);
+                }
+            });
+            if self.sync_job.is_some() {
+                ui.label(tl_id!("ui.kdrive_sync_in_progress"));
+            } else if let Some(summary) = p.last_sync.as_ref() {
+                ui.weak(summary);
+                if self.recovery.sync_pending {
+                    ui.weak(tl_id!("ui.recovery.pending"));
+                }
+            } else if self.recovery.sync_pending && self.sync_has_token == Some(true) {
+                ui.weak(tl_id!("ui.folio.pending"));
+            } else {
+                ui.weak(tl_id!("ui.folio.nosync"));
+            }
+            if let Some(message) = self.folio.sync_failure.as_ref() {
+                ui.colored_label(t.warn, tl_id!("ui.folio.sync_error"));
+                ui.label(message);
+                if button(ui, tl_id!("ui.folio.sync_retry"), !self.recovery.publishing() && self.sync_job.is_none(), &t) {
+                    action = Some(Action::RetrySync);
+                }
+            }
+            ui.separator();
+            if tree.is_empty() {
+                ui.label(tl_id!("ui.recovery.bad_book"));
+                return;
+            }
+            ui.add_enabled_ui(!busy, |ui| {
+                egui::ComboBox::from_id_salt("recovery-notebook")
+                    .width(ui.available_width())
+                    .selected_text(selected.map(|node| node.info.title.as_str()).unwrap_or_else(|| tl_id!("ui.notebook")))
+                    .show_ui(ui, |ui| {
+                        for node in tree {
+                            ui.selectable_value(&mut book, node.path.clone(), &node.info.title);
                         }
                     });
-                });
-                if busy {
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.label(tl_id!("ui.recovery.working"));
-                    });
-                } else if let Some((text, error)) = self.recovery.message.as_ref() {
-                    ui.colored_label(if *error { t.warn } else { t.accent_text }, text);
-                }
-                if selected.is_none() || book != p.root {
-                    return;
-                }
-                if p.refresh && !busy {
-                    p.refresh = false;
-                    action = Some(Action::Start(match p.tab {
-                        Tab::Backups => Task::List,
-                        Tab::Conflicts => Task::Scan,
-                        Tab::Check => Task::Check,
-                    }));
-                }
-                ui.add_enabled_ui(!busy, |ui| {
-                    let sub = match p.tab {
-                        Tab::Backups => self.backup_rows(ui, p),
-                        Tab::Conflicts => self.conflict_rows(ui, p),
-                        Tab::Check => self.check_rows(ui, p),
-                    };
-                    if sub.is_some() {
-                        action = sub;
+                ui.horizontal_wrapped(|ui| {
+                    for (tab, label) in [
+                        (Tab::Backups, tl_id!("ui.recovery.backups")),
+                        (Tab::Conflicts, tl_id!("ui.recovery.conflicts")),
+                        (Tab::Check, tl_id!("ui.recovery.check")),
+                    ] {
+                        if crate::tool_settings::choice(ui, label, p.tab == tab, &t) && p.tab != tab {
+                            p.tab = tab;
+                            p.confirm_delete = None;
+                            p.refresh = true;
+                        }
                     }
                 });
-            },
-            |ui| {
-                close = button(ui, tl_id!("ui.close"), true, &t);
-            },
-        );
-        if close || response.closed {
+            });
+            if busy {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(tl_id!("ui.recovery.working"));
+                });
+            } else if let Some((text, error)) = self.recovery.message.as_ref() {
+                ui.colored_label(if *error { t.warn } else { t.accent_text }, text);
+            }
+            if selected.is_none() || book != p.root {
+                return;
+            }
+            if p.refresh && !busy {
+                p.refresh = false;
+                action = Some(Action::Start(match p.tab {
+                    Tab::Backups => Task::List,
+                    Tab::Conflicts => Task::Scan,
+                    Tab::Check => Task::Check,
+                }));
+            }
+            ui.add_enabled_ui(!busy, |ui| {
+                let sub = match p.tab {
+                    Tab::Backups => self.backup_rows(ui, p),
+                    Tab::Conflicts => self.conflict_rows(ui, p),
+                    Tab::Check => self.check_rows(ui, p),
+                };
+                if sub.is_some() {
+                    action = sub;
+                }
+            });
+        });
+        if response.closed {
             return false;
         }
         if book != p.root {
@@ -173,6 +168,7 @@ impl NocturneApp {
                     p.auto = !p.auto;
                     self.recovery_error(tl_id!("ui.recovery.pref_error"));
                 } else if p.auto {
+                    self.recovery.checked_today.remove(&p.root);
                     self.recovery.next_auto = None;
                 }
             }
@@ -206,7 +202,8 @@ impl NocturneApp {
                 action = Some(Action::Start(Task::List));
             }
         });
-        if ui.checkbox(&mut p.auto, tl_id!("ui.recovery.daily")).changed() {
+        if crate::tool_settings::switch(ui, tl_id!("ui.recovery.daily"), p.auto, t).clicked() {
+            p.auto = !p.auto;
             action = Some(Action::SetDaily);
         }
         for b in &self.recovery.results.archives {
@@ -237,6 +234,9 @@ impl NocturneApp {
                 } else {
                     ui.horizontal_wrapped(|ui| {
                         if b.problem.is_none() {
+                            if button(ui, tl_id!("ui.recovery.inspect"), true, t) {
+                                action = Some(Action::Start(Task::Inspect(b.id.clone())));
+                            }
                             if button(ui, tl_id!("ui.recovery.restore_copy"), self.sync_job.is_none(), t) {
                                 action = Some(Action::Start(Task::Restore(b.id.clone())));
                             }

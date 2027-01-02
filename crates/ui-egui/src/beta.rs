@@ -91,7 +91,7 @@ struct News {
 
 fn news_from_body(bytes: &[u8]) -> Option<News> {
     let value: serde_json::Value = serde_json::from_slice(bytes).ok()?;
-    let version = update::parse_version(value.get("tag_name")?.as_str()?)?;
+    let version = update::stable_version(&value)?;
     let body = value.get("body").and_then(|b| b.as_str()).unwrap_or_default();
     let summary = body
         .lines()
@@ -141,6 +141,13 @@ pub(super) struct State {
     copy_failed: bool,
     warning: bool,
     notify: bool,
+    download: bool,
+    approved: Option<semver::Version>,
+    ready_notice: Option<String>,
+    pub(super) update_notice: Option<Instant>,
+    install: Option<update::Install>,
+    #[cfg(target_os = "ios")]
+    source_copied: bool,
     next_check: u64,
     news: Option<News>,
     checking: Option<Receiver<Option<News>>>,
@@ -153,14 +160,21 @@ pub(super) struct State {
 impl State {
     pub(super) fn load(s: &Settings) -> Self {
         let last = s.get(LAST_CHECK).and_then(|n| n.parse().ok()).unwrap_or(0);
-        Self {
+        let mut state = Self {
             consent: s.get(feedback::CONSENT).as_deref() == Some("true"),
             crash: feedback::last_panic(s),
-            notify: s.get(NOTIFY).as_deref() == Some("true"),
             next_check: if due(last, now()) { 0 } else { last.saturating_add(DAY) },
             ..Self::default()
-        }
+        };
+        state.reload_preference(s);
+        state
     }
+
+    pub(super) fn reload_preference(&mut self, s: &Settings) {
+        self.notify = s.get(NOTIFY).as_deref() == Some("true");
+        self.download = self.notify && s.get("download_new_releases").as_deref() == Some("true");
+    }
+
     fn report_text(&self) -> String {
         let mut text = format!("Nocturne {} · {} / {}", backstage::VERSION, std::env::consts::OS, std::env::consts::ARCH);
         if let Some(version) = &self.crash {
@@ -225,19 +239,26 @@ impl State {
 }
 
 impl NocturneApp {
+    fn announce_update(&mut self, message: String) {
+        if matches!(self.dialog, Some(super::Dialog::Beta(Panel::Updates))) {
+            return;
+        }
+        let since = Instant::now();
+        self.beta.update_notice = Some(since);
+        self.studio_notice = Some((format!("{}  ›  {message}", tl_id!("ui.beta.updates")), since));
+        self.say(message);
+    }
+
     pub(super) fn check_release(&mut self, ctx: &Context, manual: bool) {
         let client = self.session.sync_http();
-        if self.beta.checking.is_some() || !client.is_supported() {
+        if self.beta.checking.is_some() || !client.is_supported() || self.update.lock().is_ok_and(|status| status.busy()) {
             return;
         }
         let (tx, rx) = mpsc::channel();
         let wake = ctx.clone();
         let time = now();
         self.beta.next_check = time.saturating_add(DAY);
-        if self.beta.notify {
-            self.beta.warning = self.session.settings.set(LAST_CHECK, &time.to_string()).is_err();
-            ctx.request_repaint_after(std::time::Duration::from_secs(DAY));
-        }
+
         if manual {
             self.beta.news = None;
         }
@@ -268,17 +289,42 @@ impl NocturneApp {
                 result => {
                     self.beta.checking = None;
                     self.beta.news = result.ok().flatten();
+                    if let Ok(mut status) = self.update.lock()
+                        && !status.busy()
+                        && !matches!(&*status, update::Status::Ready { version } if self.beta.news.as_ref().is_some_and(|news| &news.version.to_string() == version))
+                    {
+                        *status = update::Status::Idle;
+                    }
                     self.beta.check_failed = self.beta.news.is_none();
+                    if self.beta.notify {
+                        let time = now();
+                        // Offline at launch? Retry in an hour instead of skipping a full day.
+                        let interval = if self.beta.check_failed { 3600 } else { DAY };
+                        self.beta.next_check = time.saturating_add(interval);
+                        self.beta.warning = self.session.settings.set(LAST_CHECK, &self.beta.next_check.saturating_sub(DAY).to_string()).is_err();
+                        ctx.request_repaint_after(std::time::Duration::from_secs(interval));
+                    }
                     if self.beta.notify
                         && let Some(news) = &self.beta.news
                         && update::is_newer(&news.version, backstage::VERSION)
                     {
+                        if self.beta.download && update::Install::detect().supports_download() {
+                            update::start(ctx.clone(), self.update.clone(), news.version.clone(), update::Action::Download);
+                        }
                         let msg = crate::i18n::format_message_id("ui.beta.available", &[("version", &news.version.to_string())]);
-                        self.studio_notice = Some((msg.clone(), Instant::now()));
-                        self.say(msg);
+                        self.announce_update(msg);
                     }
                 }
             }
+        }
+        let ready = self.update.lock().ok().and_then(|status| match &*status {
+            update::Status::Ready { version } if self.beta.ready_notice.as_ref() != Some(version) => Some(version.clone()),
+            _ => None,
+        });
+        if let Some(version) = ready {
+            let msg = crate::i18n::format_message_id("ui.update.ready", &[("version", &version)]);
+            self.beta.ready_notice = Some(version);
+            self.announce_update(msg);
         }
         if let Some(rx) = &self.beta.scanning {
             match rx.try_recv() {
@@ -287,6 +333,17 @@ impl NocturneApp {
                     self.beta.scanning = None;
                     self.beta.report = result.ok();
                     self.beta.scan_failed = self.beta.report.is_none();
+                    if let Some(approved) = self.beta.approved.take()
+                        && self.beta.report.as_ref().is_some_and(|report| report.problems.is_empty())
+                        && self.beta.news.as_ref().is_some_and(|news| news.version == approved)
+                        && matches!(self.dialog, Some(super::Dialog::Beta(Panel::Updates)))
+                    {
+                        self.save_now();
+                        self.beta.warning = self.unsaved_writes();
+                        if !self.update_blocked() {
+                            update::start(ctx.clone(), self.update.clone(), approved, update::Action::Install);
+                        }
+                    }
                 }
             }
         }
@@ -305,20 +362,41 @@ impl NocturneApp {
         });
     }
 
+    fn set_update_preference(&mut self, ctx: &Context, mode: &str) {
+        self.beta.warning = self.session.run("ui.beta_updates", &super::params(&[("mode", mode)])).is_err();
+        self.beta.reload_preference(&self.session.settings);
+        if !self.beta.warning && self.beta.notify {
+            self.check_release(ctx, true);
+        }
+    }
+
     fn beta_updates(&mut self, ui: &mut Ui, t: &Tokens) -> bool {
         let supported = self.session.sync_http().is_supported();
         ui.strong(crate::i18n::format_message_id("ui.you_are_running_version", &[("version", backstage::VERSION)]));
         if supported {
-            ui.label(tl_id!("ui.beta.notice"));
-            if ui.checkbox(&mut self.beta.notify, tl_id!("ui.beta.notify")).changed() {
-                self.beta.warning = self.session.settings.set(NOTIFY, if self.beta.notify { "true" } else { "false" }).is_err();
-                if self.beta.warning {
-                    self.beta.notify = !self.beta.notify;
-                } else if self.beta.notify {
-                    self.check_release(ui.ctx(), true);
-                }
+            ui.weak(tl_id!("ui.beta.notice"));
+            if crate::tool_settings::switch(ui, tl_id!("ui.beta.notify"), self.beta.notify, t).clicked() {
+                self.set_update_preference(ui.ctx(), if self.beta.notify { "off" } else { "notify" });
             }
-            if touch_button(ui, tl_id!("ui.check_for_updates"), Secondary, self.beta.checking.is_none(), t).clicked() {
+            let install = *self.beta.install.get_or_insert_with(update::Install::detect);
+            if install.supports_download() && crate::tool_settings::switch(ui, tl_id!("ui.update.auto"), self.beta.download, t).clicked() {
+                self.set_update_preference(ui.ctx(), if self.beta.download { "notify" } else { "download" });
+            }
+            let status = self.update.lock().map(|s| s.clone()).unwrap_or_default();
+            if let update::Status::Deferred { version } = &status {
+                backstage::update_status(ui, &status, t);
+                if touch_button(ui, tl_id!("ui.update.install"), Primary, !self.transfer_active(), t).clicked()
+                    && let Ok(mut current) = self.update.lock()
+                {
+                    *current = update::Status::Restart { version: version.clone() };
+                    ui.ctx().request_repaint();
+                }
+                return true;
+            }
+            let idle = self.beta.checking.is_none() && self.beta.scanning.is_none() && !status.busy();
+            let available = self.beta.news.as_ref().is_some_and(|news| update::is_newer(&news.version, backstage::VERSION));
+            let check_style = if available && install.supports_download() { Secondary } else { Primary };
+            if touch_button(ui, tl_id!("ui.check_for_updates"), check_style, idle, t).clicked() {
                 self.check_release(ui.ctx(), true);
             }
             if self.beta.checking.is_some() {
@@ -326,15 +404,83 @@ impl NocturneApp {
             } else if self.beta.check_failed {
                 ui.colored_label(t.warn, tl_id!("ui.beta.offline"));
             }
+            if self.transfer_active() {
+                ui.weak(tl_id!("ui.recovery.working"));
+            }
             if let Some(news) = &self.beta.news {
-                let key = if update::is_newer(&news.version, backstage::VERSION) { "ui.beta.available" } else { "ui.beta.current" };
-                ui.strong(crate::i18n::format_message_id(key, &[("version", &news.version.to_string())]));
+                let version = news.version.clone();
+                let newer = update::is_newer(&version, backstage::VERSION);
+                let cached = matches!(&status, update::Status::Ready { version: v } if v == &version.to_string());
+                if !cached && !status.busy() && !matches!(status, update::Status::Handed { .. }) {
+                    let key = if newer { "ui.beta.available" } else { "ui.beta.current" };
+                    ui.strong(crate::i18n::format_message_id(key, &[("version", &version.to_string())]));
+                }
+                if newer
+                    && install.supports_download()
+                    && touch_button(
+                        ui,
+                        if cached { tl_id!("ui.update.install") } else { tl_id!("ui.beta.install") },
+                        Primary,
+                        idle && !self.transfer_active(),
+                        t,
+                    )
+                    .clicked()
+                {
+                    self.save_now();
+                    self.beta.warning = self.unsaved_writes();
+                    if !self.beta.warning {
+                        self.beta.approved = Some(version);
+                        self.scan_books(ui.ctx());
+                    }
+                }
+            }
+            if let update::Status::Downloading { done, total: Some(total), .. } = &status
+                && *total > 0
+            {
+                ui.add(egui::ProgressBar::new(*done as f32 / *total as f32).show_percentage());
+            }
+            if !matches!(status, update::Status::Idle | update::Status::UpToDate { .. }) {
+                backstage::update_status(ui, &status, t);
+            }
+            if let Some(news) = &self.beta.news
+                && !news.summary.is_empty()
+            {
                 ui.label(&news.summary);
             }
         } else {
             ui.label(tl_id!("ui.beta.manual"));
         }
+        #[cfg(not(target_os = "ios"))]
         ui.hyperlink_to(tl_id!("ui.open_the_releases_page"), backstage::LATEST_RELEASE);
+        #[cfg(target_os = "ios")]
+        {
+            use update::ios::{self, Destination};
+            if ios::failed() {
+                ui.colored_label(t.warn, tl_id!("ui.update.source"));
+                ui.add(egui::Label::new(ios::SOURCE).selectable(true).wrap());
+            } else {
+                ui.label(tl_id!("ui.update.source"));
+            }
+            ui.horizontal_wrapped(|ui| {
+                for (title, dest) in [("SideStore", Destination::SideStore), ("AltStore", Destination::AltStore)] {
+                    if touch_button(ui, title, Secondary, !self.transfer_active(), t).clicked() {
+                        self.save_now();
+                        self.beta.warning = self.unsaved_writes();
+                        if !self.beta.warning {
+                            ios::request(dest);
+                        }
+                    }
+                }
+                let copy = if self.beta.source_copied { tl_id!("ui.copied") } else { tl_id!("ui.research.copy_link") };
+                if touch_button(ui, copy, Secondary, true, t).clicked() {
+                    self.beta.source_copied = self.clipboard.set_text(ios::SOURCE).is_ok();
+                    ios::complete(!self.beta.source_copied);
+                }
+            });
+            if ui.link(tl_id!("ui.open_the_releases_page")).clicked() {
+                ios::request(Destination::Releases);
+            }
+        }
         ui.separator();
         ui.strong(tl_id!("ui.beta.compatibility"));
         ui.label(tl_id!("ui.beta.review"));
@@ -363,20 +509,6 @@ impl NocturneApp {
                 }
             } else {
                 ui.label(crate::i18n::format_message_id("ui.beta.ready", &[("count", &report.nodes.to_string())]));
-                if let Some(news) = self.beta.news.as_ref().filter(|n| update::is_newer(&n.version, backstage::VERSION))
-                    && cfg!(any(target_os = "windows", target_os = "macos", target_os = "linux"))
-                    && touch_button(ui, tl_id!("ui.beta.install"), Primary, !self.update.lock().is_ok_and(|s| s.busy()), t).clicked()
-                {
-                    let approved = news.version.clone();
-                    self.save_now();
-                    if self.is_dirty() || self.saver.busy() {
-                        self.beta.warning = true;
-                    } else {
-                        self.backstage = Some("About");
-                        update::start(ui.ctx().clone(), self.update.clone(), approved);
-                        return false;
-                    }
-                }
             }
         }
         true
@@ -394,7 +526,9 @@ impl NocturneApp {
                     (Panel::Feedback, tl_id!("ui.beta.feedback")),
                     (Panel::Updates, tl_id!("ui.beta.updates")),
                 ] {
-                    ui.selectable_value(panel, id, label);
+                    if crate::tool_settings::choice(ui, label, *panel == id, &t) {
+                        *panel = id;
+                    }
                 }
             });
             ui.separator();
@@ -410,9 +544,15 @@ impl NocturneApp {
         if response.closed || !keep {
             self.beta.report = None;
             self.beta.scanning = None;
+            self.beta.approved = None;
             self.beta.warning = false;
             self.beta.draft.clear();
             ctx.data_mut(|d| d.remove::<egui::text_edit::TextEditState>(egui::Id::unique("beta-feedback")));
+            #[cfg(target_os = "ios")]
+            {
+                self.beta.source_copied = false;
+                update::ios::complete(false);
+            }
             self.beta.copy_failed = false;
             self.beta.copied = false;
             self.beta.guide = Guide::default();
@@ -425,7 +565,10 @@ impl NocturneApp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use egui_kittest::{Harness, kittest::Queryable as _};
+    use egui_kittest::{
+        Harness,
+        kittest::{NodeT as _, Queryable as _},
+    };
     use nocturne_store::testing::TempDir;
 
     #[test]
@@ -437,12 +580,41 @@ mod tests {
         s.set_many(&[(NOTIFY, "true"), (LAST_CHECK, &now().to_string())]).expect("opt in");
         let state = State::load(&s);
         assert!(state.notify && state.next_check > now());
+        assert!(!state.download, "existing notice consent cannot start downloads");
+        s.set("download_new_releases", "true").expect("opt in to downloads");
+        assert!(State::load(&s).download);
+        s.set(NOTIFY, "false").expect("turn off checks");
+        assert!(!State::load(&s).download);
+        assert!(news_from_body(br#"{"tag_name":"v3.0.0","prerelease":true}"#).is_none());
         assert!(!due(100, DAY + 99));
         assert!(due(100, DAY + 100));
         assert!(due(DAY, 100));
         let release = news_from_body(include_bytes!("../tests/fixtures/release-latest.json")).expect("published release");
         assert_eq!(release.version, semver::Version::new(0, 0, 8));
         assert!(news_from_body(b"invalid response").is_none());
+    }
+
+    #[test]
+    fn tapping_an_update_notice_reviews_the_release_without_installing() {
+        let t = TempDir::new("tap-release-notice");
+        let settings = Settings::at(t.path().join("settings.toml"));
+        settings.set("privacy_welcome_seen", "true").expect("privacy");
+        let session = nocturne_engine::Session::new(&t.path().join("notes"), settings).expect("session");
+        let mut app = NocturneApp::new(session);
+        app.beta.news = news_from_body(include_bytes!("../tests/fixtures/release-latest.json"));
+        app.announce_update("Release".to_owned());
+        let mut h = Harness::builder()
+            .with_size(vec2(375., 760.))
+            .with_accessibility_check(false)
+            .build_ui_state(|ui, app: &mut NocturneApp| app.show(ui), app);
+        h.run_steps(4);
+        let hit = h.query_all_by_label("Updates  ›  Release").find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button).expect("notice");
+        assert!(hit.rect().height() >= 44.);
+        hit.click();
+        h.run_steps(4);
+        assert!(matches!(h.state().dialog, Some(super::super::Dialog::Beta(Panel::Updates))));
+        assert!(h.state().beta.approved.is_none());
+        assert_eq!(*h.state().update.lock().expect("state"), update::Status::Idle);
     }
 
     #[test]

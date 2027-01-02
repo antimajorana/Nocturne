@@ -80,6 +80,7 @@ pub enum Act {
     /// Put this TeX in the page as an equation: the one picked from the Equation gallery.
     Equation(&'static str),
     MathSymbols,
+    Matrix,
     /// Add a file to the page (opens the same question a dropped file asks).
     AddFile,
     /// Pick a document and insert it as a printout.
@@ -90,6 +91,8 @@ pub enum Act {
     SavePictureAs(String),
     /// Rotate or flip the picture with this source (issue #273).
     TurnPicture(String, crate::turn::Turn),
+    /// Update one selected occurrence, even if another block shares its source.
+    TurnPictureAt(usize, String, crate::turn::Turn),
     ToggleSource,
     ToggleFullPage,
     OpenThemes,
@@ -240,6 +243,8 @@ pub enum Act {
     InkRotateSelection(i16),
     /// Reflect a group around its centre, horizontally when true.
     InkFlipSelection(bool),
+    /// Change stacking, spacing or position of the strokes in the active selection.
+    InkArrangeSelection(nocturne_ink::arrange::Arrange),
     InkFitSelection,
     InkPaste,
     /// Put a drawing on the page at the caret.
@@ -1531,7 +1536,7 @@ fn equation_gallery(ui: &mut Ui, t: &Tokens, acts: &mut Vec<Act>) {
                         let (enabled, label) = (ui.is_enabled(), label);
                         row.widget_info(move || egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, &label));
                         if row.clicked() {
-                            acts.push(Act::Equation(tex));
+                            acts.push(if *name == "Matrix" { Act::Matrix } else { Act::Equation(tex) });
                             picked = true;
                         }
                     }

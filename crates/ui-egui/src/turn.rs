@@ -8,9 +8,11 @@
 
 use std::io::Cursor;
 
-/// One of the four turns the picture menu offers, as OneNote and Word have them.
+/// A gesture or explicit rotation from the picture menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Turn {
+    /// Whole clockwise degrees, from -180 through 180.
+    Angle(i16),
     /// A quarter turn clockwise.
     Right,
     /// A quarter turn anticlockwise.
@@ -24,40 +26,133 @@ pub enum Turn {
 impl Turn {
     /// True for a quarter turn, which swaps the picture's width and height.
     pub fn swaps_sides(self) -> bool {
-        matches!(self, Turn::Right | Turn::Left)
+        matches!(self, Turn::Right | Turn::Left | Turn::Angle(-90 | 90))
     }
 
     /// What the turned copy's name says it is.
     fn tag(self) -> &'static str {
         match self {
-            Turn::Right | Turn::Left => "rotated",
+            Turn::Right | Turn::Left | Turn::Angle(_) => "rotated",
             Turn::FlipHorizontal | Turn::FlipVertical => "flipped",
         }
     }
 }
 
-/// Turns the picture in `bytes`. Returns the turned picture's bytes and the extension it is
-/// written with: a JPEG stays a JPEG (a photo would grow several times over as a PNG), and
-/// everything else becomes a PNG, which loses nothing. A picture that cannot be read (an SVG,
-/// a JPEG XL, a damaged file) is an error, and the page is left as it was.
+/// Keep the same display scale when the rotated bitmap gains transparent
+/// corners. Missing dimensions continue to follow the picture's aspect ratio.
+pub fn fit_box(how: Turn, width: &mut Option<f32>, height: &mut Option<f32>, source: (u32, u32)) {
+    if how.swaps_sides() {
+        std::mem::swap(width, height);
+    } else if let Turn::Angle(degrees) = how
+        && degrees % 90 != 0
+    {
+        let (w, h) = (f64::from(source.0), f64::from(source.1));
+        if w == 0. || h == 0. {
+            return;
+        }
+        let (s, c) = f64::from(degrees).to_radians().sin_cos();
+        // Width or height can be absent, or be any finite f32 imported from
+        // markup. Do not write an infinity or discard one side on overflow.
+        let a = width.map(f64::from).unwrap_or_else(|| height.map(f64::from).unwrap_or(h) * w / h);
+        let b = height.map(f64::from).unwrap_or(a * h / w);
+        let new_width = (a * c.abs() + b * s.abs()) as f32;
+        let new_height = (a * s.abs() + b * c.abs()) as f32;
+        if new_width.is_finite() && new_height.is_finite() && new_width > 0. && new_height > 0. {
+            *width = width.map(|_| new_width);
+            *height = height.map(|_| new_height);
+        }
+    }
+}
+
+fn fits(w: u32, h: u32) -> bool {
+    w > 0 && h > 0 && u64::from(w) * u64::from(h) <= 32_000_000
+}
+
+fn rotated_size(w: u32, h: u32, angle: i16) -> Option<(u32, u32)> {
+    // At shallow angles f32 can round an extent down to an integer before
+    // ceil(), losing the final column and shifting the centre by half a pixel.
+    let (width, height) = (f64::from(w), f64::from(h));
+    let (s, c) = f64::from(angle).to_radians().sin_cos();
+    let cols = (width * c.abs() + height * s.abs()).ceil() as u32;
+    let rows = (width * s.abs() + height * c.abs()).ceil() as u32;
+    fits(cols, rows).then_some((cols, rows))
+}
+
+/// Inverse mapping through pixel centres. Premultiply during interpolation
+/// to avoid dark or coloured fringes where transparent pixels meet ink.
+fn rotate_bitmap(input: image::DynamicImage, angle: i16, (cols, rows): (u32, u32)) -> image::DynamicImage {
+    let source = input.into_rgba8();
+    let (width, height) = (source.width() as f32, source.height() as f32);
+    let (s, c) = f32::from(angle).to_radians().sin_cos();
+    let rotated = image::RgbaImage::from_fn(cols, rows, |x, y| {
+        let x = x as f32 + 0.5 - cols as f32 * 0.5;
+        let y = y as f32 + 0.5 - rows as f32 * 0.5;
+        let u = c * x + s * y + (width - 1.) * 0.5;
+        let v = -s * x + c * y + (height - 1.) * 0.5;
+        let (du, dv) = (u - u.floor(), v - v.floor());
+        let mut sum = [0.0_f32; 4];
+        for (dy, wy) in [(0, 1. - dv), (1, dv)] {
+            for (dx, wx) in [(0, 1. - du), (1, du)] {
+                let (i, j) = (u.floor() as i32 + dx, v.floor() as i32 + dy);
+                let Some(pixel) = source.get_pixel_checked(i as u32, j as u32) else { continue };
+                let weight = f32::from(pixel[3]) * wx * wy;
+                for k in 0..3 {
+                    sum[k] += f32::from(pixel[k]) * weight;
+                }
+                sum[3] += weight;
+            }
+        }
+        let alpha = sum[3];
+        if alpha < 0.5 {
+            return image::Rgba([0; 4]);
+        }
+        let channel = |k: usize| (sum[k] / alpha).round() as u8;
+        image::Rgba([channel(0), channel(1), channel(2), alpha.round() as u8])
+    });
+    image::DynamicImage::ImageRgba8(rotated)
+}
+
+/// Arbitrary angles use transparent PNG corners. Exact quarter turns and
+/// flips retain the original JPEG encoding for photographs.
 pub fn turn(bytes: &[u8], how: Turn) -> Result<(Vec<u8>, &'static str), String> {
+    turn_with_size(bytes, how).map(|(bytes, ext, _)| (bytes, ext))
+}
+
+pub fn turn_with_size(bytes: &[u8], how: Turn) -> Result<(Vec<u8>, &'static str, (u32, u32)), String> {
     let format = image::guess_format(bytes).map_err(|e| e.to_string())?;
+    if let Turn::Angle(n) = how
+        && (n == 0 || !(-180..=180).contains(&n))
+    {
+        return Err("Invalid picture angle".into());
+    }
+    let (w, h) = image::ImageReader::with_format(Cursor::new(bytes), format).into_dimensions().map_err(|e| e.to_string())?;
+    if !fits(w, h) {
+        return Err("The picture is too large".into());
+    }
+    // Reject oversized destinations before allocating even the source.
+    let output_size = match how {
+        Turn::Angle(n) if n % 90 != 0 => rotated_size(w, h, n).ok_or("The rotated picture is too large")?,
+        _ => (w, h),
+    };
     let picture = image::load_from_memory_with_format(bytes, format).map_err(|e| e.to_string())?;
+    let size = (picture.width(), picture.height());
     let turned = match how {
-        Turn::Right => picture.rotate90(),
-        Turn::Left => picture.rotate270(),
+        Turn::Right | Turn::Angle(90) => picture.rotate90(),
+        Turn::Left | Turn::Angle(-90) => picture.rotate270(),
+        Turn::Angle(-180 | 180) => picture.rotate180(),
+        Turn::Angle(n) => rotate_bitmap(picture, n, output_size),
         Turn::FlipHorizontal => picture.fliph(),
         Turn::FlipVertical => picture.flipv(),
     };
     let mut out = Cursor::new(Vec::new());
-    if format == image::ImageFormat::Jpeg {
+    if format == image::ImageFormat::Jpeg && !matches!(how, Turn::Angle(n) if n % 90 != 0) {
         let rgb = turned.to_rgb8();
         let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 92);
         encoder.encode_image(&rgb).map_err(|e| e.to_string())?;
-        return Ok((out.into_inner(), "jpg"));
+        return Ok((out.into_inner(), "jpg", size));
     }
     turned.write_to(&mut out, image::ImageFormat::Png).map_err(|e| e.to_string())?;
-    Ok((out.into_inner(), "png"))
+    Ok((out.into_inner(), "png", size))
 }
 
 /// The name the turned copy is offered under: `photo.png` becomes `photo-rotated.png`. A
@@ -119,6 +214,43 @@ mod tests {
             bytes = turn(&bytes, Turn::Right).expect("turned").0;
         }
         assert_eq!(read(&bytes), read(&src));
+    }
+
+    #[test]
+    fn precise_angle_rotates_about_the_center_with_transparent_padding() {
+        let src = picture();
+        let (bytes, ext) = turn(&src, Turn::Angle(45)).expect("diagonal");
+        assert_eq!(ext, "png");
+        let bitmap = read(&bytes);
+        assert_eq!(bitmap.dimensions(), (4, 4));
+        assert_eq!(bitmap.get_pixel(3, 0)[3], 0);
+        assert!(bitmap.pixels().any(|p| p[3] > 0 && p[3] < 255));
+        assert_eq!(read(&turn(&src, Turn::Angle(90)).expect("90").0), read(&turn(&src, Turn::Right).expect("right").0));
+        for n in [0, 181, -181] {
+            assert!(turn(&src, Turn::Angle(n)).is_err());
+        }
+        let (mut width, mut height) = (Some(30.), Some(20.));
+        fit_box(Turn::Angle(45), &mut width, &mut height, (3, 2));
+        assert_eq!(width, height);
+        assert!((width.expect("width") - 35.355).abs() < 0.01);
+    }
+
+    #[test]
+    fn diagonal_bounds_keep_the_last_column_and_reject_extreme_allocations() {
+        assert_eq!(rotated_size(1948, 17, 1), Some((1949, 51)));
+        assert_eq!(rotated_size(1948, 17, -1), Some((1949, 51)));
+        assert!(fits(8_000, 4_000));
+        assert!(!fits(0, 100));
+        assert!(!fits(u32::MAX, u32::MAX));
+        assert_eq!(rotated_size(8_000, 4_000, 45), None);
+        let (mut width, mut height) = (Some(f32::MAX), Some(f32::MAX));
+        fit_box(Turn::Angle(45), &mut width, &mut height, (3, 2));
+        assert_eq!((width, height), (Some(f32::MAX), Some(f32::MAX)));
+        width = None;
+        height = Some(20.);
+        fit_box(Turn::Angle(-45), &mut width, &mut height, (3, 2));
+        assert!(width.is_none());
+        assert!((height.expect("height") - 35.355).abs() < 0.01);
     }
 
     #[test]

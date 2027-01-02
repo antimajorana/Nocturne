@@ -15,6 +15,7 @@ pub mod csv;
 pub mod equations;
 pub mod frontmatter;
 pub mod html;
+pub mod latex;
 pub mod markdown;
 pub mod render;
 pub mod templates;

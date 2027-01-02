@@ -820,6 +820,22 @@ fn a_new_destination_created_after_staging_prevents_the_rename() {
 }
 
 #[test]
+fn replacing_a_move_destination_section_after_staging_keeps_the_source_page_in_place() {
+    let test = TempDir::new("drive-move-section-replaced");
+    let (mut sender, receiver, doc) = prepare_devices(&test, PageFormat::Html);
+    transfer(&mut sender, "node.move");
+    sync(&sender, &doc);
+    let incoming = stage(&receiver, &doc);
+    fs::rename(receiver.root().join(DESTINATION_SECTION), test.path().join("old-section")).expect("move aside the destination");
+    let section = ops::create_node(&receiver.root().join("destination"), "Notes", NodeKind::Section, None, &receiver.settings).expect("replacement");
+    assert_eq!(section, receiver.root().join(DESTINATION_SECTION));
+    let before = file_hashes(&receiver);
+    assert!(matches!(apply_staged_sync(incoming, &receiver.settings), Err(crate::sync::SyncError::SafetyRefused(_))));
+    assert_eq!(file_hashes(&receiver), before);
+    assert!(!receiver.root().join(DESTINATION_PAGE).exists());
+}
+
+#[test]
 fn a_replacement_page_at_the_source_after_staging_cannot_be_moved() {
     for format in PageFormat::ALL {
         let test = TempDir::new("drive-move-source-replaced");
@@ -1090,11 +1106,304 @@ fn reusing_a_purged_notebook_name_never_combines_unrelated_notebooks() {
     sync_now(&mut receiver);
     assert!(!receiver.root().join("source").exists());
 
-    // A genuinely new shared notebook with the old name is imported.
+    // Replacing a local notebook cannot overwrite the shared identity or
+    // cause the new notebook to inherit the existing shared attachments.
     let old = sender.root().join("source");
     fs::rename(&old, temp.path().join("previous")).expect("set aside previous notebook");
     let incoming = ops::create_notebook(sender.root(), "Source", Some(PageFormat::Html), &sender.settings).expect("new notebook");
-    sync(&sender, &doc);
+    let error = stage_drive_sync(sender.root(), &sender.settings, &doc, None, None).expect_err("sender also protected");
+    assert!(error.to_string().contains("different folder"));
+    assert_no_source(&sender);
+
+    // If a remote writer replaces the whole shared subtree, rather than
+    // just the metadata, the old local omission must not hide a new book.
+    let (zip, id, mut history) = super::archive_header(&archive).expect("shared document");
+    history.insert(0, super::sha256_file(&archive).expect("revision").0);
+    let mut entries = super::read_archive(zip, temp.path(), None).expect("shared files");
+    entries.retain(|rel, _| !rel.starts_with("source/"));
+    let path = incoming.join("_node.toml");
+    let (hash, size) = super::sha256_file(&path).expect("new metadata");
+    entries.insert("source/_node.toml".into(), super::Entry { path, hash, size, note_id: None });
+    let updated = temp.path().join("updated.zip");
+    super::write_archive(&updated, &id, &history, &mut entries, None).expect("new remote revision");
+    fs::copy(updated, &archive).expect("publish updated test document");
     sync_now(&mut receiver);
     assert_eq!(node_id(&receiver.root().join("source")), node_id(&incoming));
+    assert_no_source(&receiver);
+}
+
+#[test]
+fn moving_pages_at_notebook_root_preserves_identity_ink_and_attachments_both_ways() {
+    for format in PageFormat::ALL {
+        let test = TempDir::new("drive-top-level");
+        let (sender, receiver, doc) = prepare_devices(&test, format);
+        let id = node_id(&sender.root().join(SOURCE_PAGE));
+        let moved = ops::move_node(&sender.root().join(SOURCE_PAGE), &sender.root().join("destination")).expect("move to notebook");
+        assert_eq!(moved, sender.root().join("destination/plan"));
+        assert_eq!(sync(&sender, &doc).moved_remote.len(), 1);
+        assert_eq!(sync(&receiver, &doc).moved_local.len(), 1);
+        let copy = receiver.root().join("destination/plan");
+        assert_no_source(&receiver);
+        assert_eq!(node_id(&copy), id);
+        assert_eq!(fs::read_to_string(copy.join("ink.svg")).expect("ink"), ink(300.0));
+        assert_eq!(fs::read(copy.join(ATTACHMENT)).expect("asset"), b"background information");
+        ops::move_node(&copy, &receiver.root().join(SOURCE_SECTION)).expect("move back");
+        sync(&receiver, &doc);
+        sync(&sender, &doc);
+        for device in [&sender, &receiver] {
+            assert_eq!(page_locations(device).get(&id).map(PathBuf::as_path), Some(Path::new(SOURCE_PAGE)));
+            assert!(!device.root().join("destination/plan").exists());
+        }
+    }
+}
+
+#[test]
+fn interrupted_and_modified_staging_files_never_replace_live_payloads() {
+    let test = TempDir::new("drive-staging-integrity");
+    let (mut sender, receiver, doc) = prepare_devices(&test, PageFormat::Cmgfm);
+    let moved = transfer(&mut sender, "node.move");
+    fs::write(moved.join(ATTACHMENT), b"saved on sender").expect("sender attachment");
+    sync(&sender, &doc);
+    let incoming = stage(&receiver, &doc);
+    let staged_file = &incoming.downloads.iter().find(|dl| dl.rel_path.ends_with(ATTACHMENT)).expect("transfer").staged_file;
+    fs::write(staged_file, b"").expect("truncate transfer");
+    let before = file_hashes(&receiver);
+    assert!(matches!(apply_staged_sync(incoming, &receiver.settings), Err(crate::sync::SyncError::SafetyRefused(_))));
+    assert_eq!(file_hashes(&receiver), before, "truncation must stop the batch before moving pages");
+    sync(&receiver, &doc);
+    for rel in [ATTACHMENT, "index.md", "ink.svg"] {
+        if rel == "index.md" {
+            save_edit(&moved, PageFormat::Cmgfm, "Updated page");
+        } else if rel == "ink.svg" {
+            fs::write(moved.join(rel), ink(470.)).expect("edit ink");
+        } else {
+            fs::write(moved.join(rel), b"Updated asset").expect("edit file");
+        }
+        sync(&sender, &doc);
+        let incoming = stage(&receiver, &doc);
+        let download = incoming.downloads.iter().find(|dl| dl.rel_path == format!("{DESTINATION_PAGE}/{rel}")).expect("download");
+        let mut bytes = fs::read(&download.staged_file).expect("stage");
+        bytes[0] ^= 1;
+        fs::write(&download.staged_file, bytes).expect("same size, different content");
+        let before = file_hashes(&receiver);
+        assert!(matches!(apply_staged_sync(incoming, &receiver.settings), Err(crate::sync::SyncError::SafetyRefused(_))));
+        assert_eq!(file_hashes(&receiver), before);
+        sync(&receiver, &doc);
+        assert_eq!(file_hashes(&receiver), file_hashes(&sender));
+    }
+}
+
+#[test]
+fn a_remote_ink_change_keeps_the_previous_editable_drawing_even_between_rapid_syncs() {
+    let test = TempDir::new("drive-ink-history");
+    let (sender, receiver, doc) = prepare_devices(&test, PageFormat::Html);
+    let page = receiver.root().join(SOURCE_PAGE);
+    for x in [325., 480.] {
+        fs::write(sender.root().join(SOURCE_PAGE).join("ink.svg"), ink(x)).expect("edit ink");
+        sync(&sender, &doc);
+        sync(&receiver, &doc);
+    }
+    assert_eq!(fs::read_to_string(page.join("ink.svg")).expect("current ink"), ink(480.));
+    let versions = page::versions(&page).expect("history");
+    let previous = page::version_preview(&page, &versions[0].id).expect("last checkpoint");
+    assert_eq!(previous.ink, vec![("ink.svg".to_owned(), ink(325.))]);
+}
+
+#[test]
+fn a_damaged_local_checkpoint_cannot_restart_a_first_sync_or_merge_an_old_drive_copy() {
+    let test = TempDir::new("drive-invalid-manifest");
+    let (sender, receiver, doc) = prepare_devices(&test, PageFormat::Cmgfm);
+    let path = stage(&receiver, &doc).manifest_path.clone();
+    let original = fs::read(&path).expect("checkpoint");
+    let mut missing_revision: serde_json::Value = serde_json::from_slice(&original).expect("checkpoint json");
+    missing_revision["files"].as_object_mut().expect("entries").remove(super::CHECKPOINT);
+    let archive_path = test.path().join("Nocturne.zip");
+    let shared = fs::read(&archive_path).expect("shared copy");
+    save_edit(&receiver.root().join(SOURCE_PAGE), PageFormat::Cmgfm, "Unsent");
+    let local = file_hashes(&receiver);
+    for broken in [b"{\"target_key\":".to_vec(), serde_json::to_vec(&missing_revision).expect("incomplete checkpoint")] {
+        fs::write(&path, &broken).expect("damaged history");
+        let staged = stage_drive_sync(receiver.root(), &receiver.settings, &doc, None, None);
+        assert!(matches!(staged, Err(crate::sync::SyncError::SafetyRefused(_))));
+        assert_eq!(fs::read(&path).expect("unmodified checkpoint"), broken);
+        assert_eq!(fs::read(&archive_path).expect("unchanged archive"), shared);
+        assert_eq!(file_hashes(&receiver), local);
+    }
+    fs::write(path, original).expect("restore old checkpoint");
+    sync(&receiver, &doc);
+    sync(&sender, &doc);
+    assert!(page::load_page(&sender.root().join(SOURCE_PAGE)).expect("merged").body.contains("Unsent"));
+}
+
+#[test]
+fn an_existing_conflict_delivered_from_another_device_is_announced_only_on_install() {
+    use crate::sync::{LocalChange, apply_staged_sync_observing};
+    let test = TempDir::new("drive-incoming-conflict");
+    let (sender, receiver, doc) = prepare_devices(&test, PageFormat::Cmgfm);
+    let rel = format!("{SOURCE_PAGE}/index.conflict-123.md");
+    fs::copy(sender.root().join(SOURCE_PAGE).join("index.md"), sender.root().join(&rel)).expect("conflict on sender");
+    sync(&sender, &doc);
+    for expected in [vec![rel], Vec::new()] {
+        let mut alerts = Vec::new();
+        let result = apply_staged_sync_observing(stage(&receiver, &doc), &receiver.settings, |change| {
+            if let LocalChange::Conflict(path) = change {
+                alerts.push(path.to_owned());
+            }
+        })
+        .expect("apply sync");
+        assert!(result.conflicts.is_empty(), "the receiver did not generate another conflict");
+        assert_eq!(alerts, expected);
+    }
+}
+
+#[test]
+fn same_named_notebooks_cannot_exchange_private_files_on_first_sync_or_during_apply() {
+    let test = TempDir::new("drive-same-book-name");
+    let (sender, _, doc) = prepare_devices(&test, PageFormat::Html);
+    let receiver = open_device(&test, "unrelated");
+    let book = ops::create_notebook(receiver.root(), "Source", Some(PageFormat::Html), &receiver.settings).expect("same folder, different notebook");
+    fs::write(book.join("local.bin"), [7]).expect("unrelated file");
+    let before = file_hashes(&receiver);
+    let archive = test.path().join("Nocturne.zip");
+    let shared = fs::read(&archive).expect("drive document");
+    let result = stage_drive_sync(receiver.root(), &receiver.settings, &doc, None, None);
+    assert!(matches!(result, Err(crate::sync::SyncError::SafetyRefused(message)) if message.contains("different folder")));
+    assert_eq!(fs::read(&archive).expect("drive after refusal"), shared);
+    assert_eq!(file_hashes(&receiver), before);
+    let late = open_device(&test, "late");
+    let staged = stage(&late, &doc);
+    let local = ops::create_notebook(late.root(), "Source", Some(PageFormat::Cmgfm), &late.settings).expect("created after staging");
+    let local_id = node_id(&local);
+    assert!(matches!(apply_staged_sync(staged, &late.settings), Err(crate::sync::SyncError::SafetyRefused(_))));
+    assert_eq!(node_id(&local), local_id);
+    assert!(!late.root().join(SOURCE_PAGE).exists());
+    assert!(!sender.root().join("source/local.bin").exists());
+}
+
+#[test]
+fn an_index_that_lost_its_identity_does_not_replace_a_previously_synced_page() {
+    let test = TempDir::new("drive-lost-id");
+    let (sender, receiver, doc) = prepare_devices(&test, PageFormat::Cmgfm);
+    let archive = test.path().join("Nocturne.zip");
+    let before = fs::read(&archive).expect("drive document");
+    fs::write(sender.root().join(SOURCE_PAGE).join("index.md"), b"truncated page").expect("damage metadata");
+    let result = stage_drive_sync(sender.root(), &sender.settings, &doc, None, None);
+    assert!(matches!(result, Err(crate::sync::SyncError::SafetyRefused(message)) if message.contains("Different pages")));
+    assert_eq!(fs::read(&archive).expect("drive unchanged"), before);
+    assert!(!node_id(&receiver.root().join(SOURCE_PAGE)).is_empty());
+}
+
+#[test]
+fn pages_and_sections_at_one_location_never_merge_during_staging_or_apply() {
+    for format in PageFormat::ALL {
+        for (incoming, existing) in [(NodeKind::Page, NodeKind::Section), (NodeKind::Section, NodeKind::Page)] {
+            let test = TempDir::new("drive-kind-collision");
+            let (sender, receiver, doc) = prepare_devices(&test, format);
+            let create = |device: &Session, kind| {
+                let node = ops::create_node(&device.root().join("source"), "Collision", kind, None, &device.settings).expect("node");
+                if kind == NodeKind::Page {
+                    fs::write(node.join(ATTACHMENT), b"only for the page").expect("attachment");
+                } else {
+                    ops::create_node(&node, "Private", NodeKind::Page, None, &device.settings).expect("private page");
+                }
+            };
+            create(&sender, incoming);
+            sync(&sender, &doc);
+            let staged = stage(&receiver, &doc);
+            create(&receiver, existing);
+            let local = file_hashes(&receiver);
+            let shared = fs::read(&doc.path).expect("shared revision");
+            assert!(matches!(apply_staged_sync(staged, &receiver.settings), Err(crate::sync::SyncError::SafetyRefused(_))));
+            assert_eq!(file_hashes(&receiver), local);
+            let result = stage_drive_sync(receiver.root(), &receiver.settings, &doc, None, None);
+            assert!(matches!(result, Err(crate::sync::SyncError::SafetyRefused(reason)) if reason.contains("source/collision")));
+            assert_eq!(file_hashes(&receiver), local);
+            assert_eq!(fs::read(&doc.path).expect("unchanged revision"), shared);
+        }
+    }
+}
+
+#[test]
+fn a_replacement_between_installs_cannot_receive_another_pages_attachment_even_after_a_move() {
+    use crate::sync::{LocalChange, apply_staged_sync_observing};
+    for moved in [false, true] {
+        let test = TempDir::new("drive-recheck-ancestors");
+        let (mut sender, receiver, doc) = prepare_devices(&test, PageFormat::Html);
+        let remote = if moved { transfer(&mut sender, "node.move") } else { sender.root().join(SOURCE_PAGE) };
+        let page = if moved { DESTINATION_PAGE } else { SOURCE_PAGE };
+        fs::write(remote.join("assets/aaa.bin"), b"first").expect("first download");
+        fs::write(remote.join("assets/zzz.bin"), b"last").expect("second download");
+        sync(&sender, &doc);
+        let incoming = stage(&receiver, &doc);
+        let local = receiver.root().join(page);
+        let previous = test.path().join("previous");
+        let result = apply_staged_sync_observing(incoming, &receiver.settings, |change| {
+            if let LocalChange::Installed(path) = change
+                && path.ends_with("/assets/aaa.bin")
+            {
+                fs::rename(&local, &previous).expect("set aside previous page");
+                let replacement =
+                    ops::create_node(local.parent().expect("section"), "Plan", NodeKind::Page, None, &receiver.settings).expect("replacement");
+                assert_eq!(replacement, local);
+            }
+        });
+        assert!(matches!(result, Err(crate::sync::SyncError::SafetyRefused(_))));
+        assert_eq!(fs::read(previous.join("assets/aaa.bin")).expect("installed first"), b"first");
+        assert_ne!(node_id(&local), node_id(&previous));
+        assert!(!local.join("assets/zzz.bin").exists());
+    }
+}
+
+#[test]
+fn a_newly_installed_page_is_protected_before_its_later_files() {
+    use crate::sync::{LocalChange, apply_staged_sync_observing};
+    let test = TempDir::new("drive-new-page-guard");
+    let (sender, receiver, doc) = prepare_devices(&test, PageFormat::Cmgfm);
+    let remote = ops::create_node(&sender.root().join(SOURCE_SECTION), "New", NodeKind::Page, None, &sender.settings).expect("new page");
+    fs::write(remote.join("z-later.bin"), b"private").expect("file after index");
+    sync(&sender, &doc);
+    let incoming = stage(&receiver, &doc);
+    let section = receiver.root().join(SOURCE_SECTION);
+    let local = section.join("new");
+    let previous = test.path().join("previous");
+    let result = apply_staged_sync_observing(incoming, &receiver.settings, |change| {
+        if let LocalChange::Installed(path) = change
+            && path.ends_with("/new/index.md")
+        {
+            fs::rename(&local, &previous).expect("set aside just-installed page");
+            let replacement = ops::create_node(&section, "New", NodeKind::Page, None, &receiver.settings).expect("replacement");
+            assert_eq!(replacement, local);
+        }
+    });
+    assert!(matches!(result, Err(crate::sync::SyncError::SafetyRefused(_))));
+    assert_eq!(node_id(&previous), node_id(&remote));
+    assert_ne!(node_id(&local), node_id(&previous));
+    assert!(!local.join("z-later.bin").exists());
+}
+
+#[test]
+fn an_interrupted_legacy_rename_into_an_unmarked_parent_keeps_the_last_shared_revision() {
+    for format in PageFormat::ALL {
+        let test = TempDir::new("drive-retry-unmarked-parent");
+        let (sender, receiver, doc) = prepare_devices(&test, format);
+        let book = ops::create_notebook(sender.root(), "Archive", Some(format), &sender.settings).expect("archive");
+        let section = ops::create_node(&book, "Filed", NodeKind::Section, None, &sender.settings).expect("section");
+        let moved = ops::move_node(&sender.root().join(SOURCE_PAGE), &section).expect("move page");
+        save_edit(&moved, format, "Update after moving");
+        sync(&sender, &doc);
+
+        // Previous releases renamed first and installed the parent metadata
+        // afterwards. Reopen that on-disk state with the old checkpoint.
+        let destination = receiver.root().join("archive/filed/plan");
+        fs::create_dir_all(receiver.root().join("archive/filed")).expect("create the parent directories");
+        fs::rename(receiver.root().join(SOURCE_PAGE), &destination).expect("interrupted rename");
+        drop(receiver);
+        let receiver = open_device(&test, "receiver");
+        let report = sync(&receiver, &doc);
+        assert!(report.conflicts.is_empty(), "{report:?}");
+        assert!(page::load_page(&destination).expect("merged page").body.contains("Update after moving"));
+        assert_eq!(page_locations(&receiver), page_locations(&sender));
+        assert_eq!(file_hashes(&receiver), file_hashes(&sender));
+        assert_no_source(&receiver);
+    }
 }

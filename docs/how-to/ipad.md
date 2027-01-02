@@ -6,6 +6,7 @@ Folio is the shared layout on iPad, Android and PC. It opens automatically, even
 
 - Choose a notebook or section in the library. On a wide screen, tap the three lines beside the title to hide or show the notebook list. On a small screen, tap **Notebooks**. Tap **Handwrite** for a blank canvas, **Type** for a text note or **Import** to bring in a file.
 - To change a notebook cover, open the notebook and tap **Edit cover** beside its title. Tap a page card or its title once to open it. Touch and hold the card to preview the page. Use its **…** menu to **Rename** a page or **Add to favourites**. Favourites stay on this device.
+- In the library, type a phrase and tap **Save search**. Open it again from **Saved searches** in the sidebar. Use **Select pages > Select all shown** to add the results to favourites together. See [Save a search](start-a-notebook.md#save-a-search).
 - In the floating page controls, the back arrow returns to the library. The stacked pages open **Notebook tools**, the page with a plus sign adds a page and the magnifying glass opens search. You can also search with **Ctrl+F** or **Cmd+F**.
 - Tap **… > Recent pages** to switch notes without leaving the canvas. The current page is highlighted. Look under the title for its notebook and section. Turn on **Recent page tabs** here to keep your recent pages across the top of the canvas.
 - In **Recent pages**, the left pair of arrows takes you back and forward through your history. The right pair opens the previous or next page in order. Close a recent tab with its close button. Choose **Reopen closed page** in Recent pages or the library to return to the last closed page. **Ctrl+Shift+T** or **Cmd+Shift+T** also reopens it.
@@ -14,8 +15,18 @@ Folio is the shared layout on iPad, Android and PC. It opens automatically, even
 - Tap **… > All commands**. Browse the list or tap **Search commands** and type a few words, such as **draw triangle**. Tap a result to run it. You can browse without opening the on-screen keyboard.
 - On a keyboard, **Cmd+Shift+P** on iPad and Mac or **Ctrl+Shift+P** on Windows and Linux opens command search. Use **↑** and **↓** to highlight a result, **Enter** to run it or **Escape** to close the panel.
 - Tap **Command groups** beside the search field for **Home**, **Insert**, **Draw** and **View**. Scroll sideways to see more controls. **Ctrl+F1** or **Cmd+F1** toggles the grouped panel. Tap **Close commands** to return to the full canvas.
-- Change the language and interface size in **… > Settings > General settings**. Choose **File options** there for recognition, updates and diagnostics. Use **Tab** and **Shift+Tab** to move between controls, **Enter** to activate a focused button and **Escape** to dismiss a popup. See [Make it yours](make-it-yours.md) for themes and layout choices.
+- Change the language and interface size in **… > Settings > General settings**. Choose **File options** there for recognition and diagnostics. Use **Tab** and **Shift+Tab** to move between controls, **Enter** to activate a focused button and **Escape** to dismiss a popup. See [Make it yours](make-it-yours.md) for themes and layout choices.
 
+
+### Updates on iPad
+
+Tap **… > Settings > Updates**. Choose **Check for updates** or turn on daily
+notifications while Nocturne is open. Tap **SideStore** or **AltStore** to add
+the [Nocturne source](https://github.com/antimajorana/Nocturne/releases/latest/download/altstore-source.json).
+If the installer does not open, use **Copy link** and add it under **Sources**.
+Use the same installer and Apple account that signed your existing copy.
+Keep a backup in Files outside the app. iPadOS requires your installer to sign
+and complete the update.
 
 ### Drawing shapes and turning ink
 
@@ -96,7 +107,7 @@ A preview of the first sheet appears while the remaining sheets load. Cancel bef
 
 1. Choose **Insert PDF printout** and pick a PDF in Files. To start on a new page, share the PDF from Files to Nocturne.
 2. Select a pen or highlighter and write on the printout. Open **Export annotated PDF** to adjust the extra width on each side and choose **Write inside margins**. The outline shows what fits. You can also place basic typed notes within the outline.
-3. Open **Notebook tools > Study printout** to browse **Pages**, embedded **Contents** and **Annotations**. Choose a sheet to jump to it. In **Pages**, type a word or enter a sheet number such as `#42`. Use **Next** and **Previous** to browse long lists. **Read text** selects the first matching passage when the PDF has searchable text. Select text there to copy or highlight it. Reader highlights are saved on this device. Export an annotated PDF to share them.
+3. Open **Notebook tools > Study printout** to browse **Pages**, embedded **Contents** and **Annotations**. Choose a sheet to jump to it. In **Pages**, type a word or enter a sheet number such as `#42`. Use **Next** and **Previous** to browse long lists. **Read text** selects the first matching passage when the PDF has searchable text. Use **Previous** or **Next** to move between matches on that sheet. Select text to copy or highlight it. Select part of a highlight and tap **Remove highlight** to erase only that range. **Clear highlights on this sheet** asks for confirmation. Reader highlights are saved on this device. Export an annotated PDF to share them.
 4. In Study printout, choose **Insert writing sheet after** for a blank sheet. It follows the selected sheet in study and export order. On the canvas it is a separate sheet placed below existing drawings. In **Notebook tools**, **New notes beside printout** creates a note and opens the printout beside it.
 5. Return to **Export annotated PDF** and export. Look for a new file such as `Annotated-001.pdf` in **Files > On My iPad > Nocturne > Nocturne**.
 

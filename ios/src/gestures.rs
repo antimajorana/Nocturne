@@ -914,6 +914,51 @@ pub fn filter_pure_events_with_stylus_ids(
     );
 }
 
+/// Keep the last reading of each live contact. UIKit can interrupt a
+/// sequence without sending a terminal touch to the window. egui clears its
+/// keys on focus loss but needs an explicit cancellation for every touch.
+#[cfg(any(test, target_os = "ios"))]
+#[derive(Default)]
+pub(crate) struct Contacts {
+    live: std::collections::BTreeMap<egui::TouchId, (egui::TouchDeviceId, egui::Pos2, Option<f32>)>,
+}
+
+#[cfg(any(test, target_os = "ios"))]
+impl Contacts {
+    pub(crate) fn prepare(&mut self, events: &mut Vec<egui::Event>, interrupted: bool, pointer_was_down: bool) -> BTreeSet<egui::TouchId> {
+        use egui::{Event, TouchPhase};
+        let mut pens: BTreeSet<_> = self.live.iter().filter_map(|(&id, (_, _, p))| p.map(|_| id)).collect();
+        let mut down = pointer_was_down;
+        for event in events.iter() {
+            match *event {
+                Event::Touch { id, device_id, pos, phase: TouchPhase::Start | TouchPhase::Move, force } => {
+                    let force = force.filter(|p| p.is_finite());
+                    if force.is_some() {
+                        pens.insert(id);
+                    }
+                    self.live.insert(id, (device_id, pos, force.or_else(|| pens.contains(&id).then_some(0.))));
+                }
+                Event::Touch { id, phase: TouchPhase::End | TouchPhase::Cancel, .. } => {
+                    self.live.remove(&id);
+                }
+                Event::PointerButton { button: egui::PointerButton::Primary, pressed, .. } => down = pressed,
+                _ => {}
+            }
+        }
+        if interrupted {
+            for (id, (device_id, pos, force)) in std::mem::take(&mut self.live) {
+                events.push(Event::Touch { id, device_id, phase: TouchPhase::Cancel, pos, force });
+            }
+            if down {
+                let pos = egui::pos2(OFFSCREEN_RELEASE_POS[0], OFFSCREEN_RELEASE_POS[1]);
+                events.push(Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+                events.push(Event::PointerGone);
+            }
+        }
+        pens
+    }
+}
+
 #[cfg(any(test, target_os = "ios"))]
 fn filter_egui_events(events: &mut Vec<egui::Event>, state: &mut GestureBridgeState, pointer_was_down: bool, active_stylus_ids: &BTreeSet<u64>) {
     filter_events_core(
@@ -953,6 +998,10 @@ fn filter_egui_events(events: &mut Vec<egui::Event>, state: &mut GestureBridgeSt
             pointer_gone: || egui::Event::PointerGone,
         },
     );
+    // The frame ID set includes the Pencil lift so its final events pass
+    // through. UIKit can ask about the next finger before another frame
+    // runs. Only contacts still down may block that new pan.
+    state.stylus_active = !state.known_stylus_ids.is_empty();
 }
 
 #[cfg(target_os = "ios")]
@@ -1456,17 +1505,23 @@ pub mod ios {
         /// Filters `raw_input.events` while native pan/pinch is active and synthesizes clean pointer release
         /// on `TouchPhase::Cancel` or suppressed pointer events without touching Apple Pencil events.
         pub fn filter_raw_input(&self, raw_input: &mut egui::RawInput, pointer_was_down: bool, active_stylus_ids: &BTreeSet<egui::TouchId>) {
-            let cancel_pan = {
-                let Ok(mut state) = self.state.try_borrow_mut() else {
-                    return;
-                };
-                let pure_ids: BTreeSet<u64> = active_stylus_ids.iter().map(|id| id.0).collect();
-                filter_egui_events(&mut raw_input.events, &mut state, pointer_was_down, &pure_ids);
-                if !pure_ids.is_empty() || !state.known_stylus_ids.is_empty() { state.set_stylus_active(true) } else { false }
-            };
-            if cancel_pan {
+            let Ok(mut state) = self.state.try_borrow_mut() else { return };
+            let pure_ids = active_stylus_ids.iter().map(|id| id.0).collect();
+            filter_egui_events(&mut raw_input.events, &mut state, pointer_was_down, &pure_ids);
+        }
+
+        /// Discard queued motion, history actions and contact ownership at
+        /// the app boundary. Recognizer callbacks can run synchronously.
+        pub(crate) fn interrupt(&self) {
+            let Ok(mut state) = self.state.try_borrow_mut() else { return };
+            let active = state.is_native_gesture_active();
+            *state = GestureBridgeState::default();
+            drop(state);
+            if active {
                 self.pan.setEnabled(false);
+                self.pinch.setEnabled(false);
                 self.pan.setEnabled(true);
+                self.pinch.setEnabled(true);
             }
         }
 
@@ -1520,6 +1575,48 @@ mod tests {
 
     fn assert_close(actual: f32, expected: f32) {
         assert!((actual - expected).abs() <= 1e-5, "expected {expected}, got {actual}");
+    }
+
+    #[test]
+    fn interrupted_pencil_and_pan_rearm_without_an_idle_frame() {
+        use egui::{Event, TouchPhase};
+        let touch =
+            |id, phase, force| Event::Touch { device_id: egui::TouchDeviceId(0), id: egui::TouchId(id), phase, pos: egui::pos2(230., 380.), force };
+        let mut contacts = Contacts::default();
+        let mut state = GestureBridgeState::default();
+        for index in 0..256 {
+            state.begin_pan();
+            state.track_pan_uikit([0., -30.], true);
+            let mut landing = vec![touch(1, TouchPhase::Start, Some(0.7))];
+            let ids = contacts.prepare(&mut landing, false, false);
+            assert!(state.set_stylus_active(!ids.is_empty()));
+            filter_egui_events(&mut landing, &mut state, false, &ids.into_iter().map(|id| id.0).collect());
+            assert!(state.is_stylus_active());
+            assert_eq!(state.drain_pan_delta(), None);
+            let interrupted = index % 3 == 2;
+            let mut ending = match index % 3 {
+                0 => vec![touch(1, TouchPhase::End, None)],
+                1 => vec![touch(1, TouchPhase::Cancel, None)],
+                _ => vec![touch(1, TouchPhase::Move, None), touch(2, TouchPhase::Start, None)],
+            };
+            let ids = contacts.prepare(&mut ending, interrupted, true);
+            assert!(contacts.live.is_empty());
+            if interrupted {
+                assert_eq!(ending.iter().filter(|e| matches!(e, Event::Touch { phase: TouchPhase::Cancel, .. })).count(), 2);
+                assert!(matches!(ending.last(), Some(Event::PointerGone)));
+            }
+            state.set_stylus_active(!ids.is_empty());
+            filter_egui_events(&mut ending, &mut state, true, &ids.into_iter().map(|id| id.0).collect());
+            // No intervening repaint before UIKit asks about the new finger.
+            assert!(should_receive_gesture_touch(true, 12., state.is_stylus_active(), true));
+            state.begin_pan();
+            for y in [-12., 7., -3., 1.] {
+                state.track_pan_uikit([0., y], y != 7.);
+                assert_eq!(state.drain_pan_delta(), Some([0., y]));
+            }
+            state.finish_pan_uikit([0., 0.]);
+            assert_eq!(state.drain_pan_delta(), None);
+        }
     }
 
     #[test]

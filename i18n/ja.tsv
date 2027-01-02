@@ -742,7 +742,7 @@
 @id	ui.under_the	下にある
 @id	ui.undo	元に戻す
 @id	ui.undo_ctrl_z	元に戻す (Ctrl+Z)
-@id	ui.undo_stroke	Undo\nstroke
+@id	ui.undo_stroke	ストロークを\n元に戻す
 @id	ui.unread	未読
 @id	ui.updated_the_welcome_notebook	ウェルカムノートブックを更新しました
 @id	ui.use_nocturne_s_own_title_bar	Nocturne独自のタイトルバーを使用する
@@ -787,14 +787,14 @@
 @id	ui.welcome_wizard_finish	完了
 @id	ui.welcome_wizard_done_title	ありがとうございます
 @id	ui.welcome_wizard_done_body	Nocturne の準備ができました。選択内容は保存されています。この設定は環境設定をリセットしたときにだけ再表示されます。
-@id	ui.duplicate	Duplicate
-@id	ui.ink_paste_page_full	This page already has {have} strokes; pages hold at most {max}.
-@id	ui.ink_paste_partial	Pasted {pasted} of {total} strokes; pages hold at most {max}.
-@id	ui.ink_paste_non_editable	Could not paste the copied ink because the clipboard SVG is not editable Nocturne ink.
-@id	ui.ink_paste_empty	There are no ink strokes to paste.
-@id	ui.notes_as_plain_folders_pick_a_page_to_start	Notes as plain folders. Pick a page in the sidebar to open it.
-@id	ui.more_commands_to_the_left	More commands to the left
-@id	ui.more_commands_to_the_right	More commands to the right
+@id	ui.duplicate	複製
+@id	ui.ink_paste_page_full	このページにはすでに {have} 画のインクがあります。上限は 1 ページあたり {max} 画です。
+@id	ui.ink_paste_partial	{total} 画中 {pasted} 画を貼り付けました。上限は 1 ページあたり {max} 画です。
+@id	ui.ink_paste_non_editable	クリップボードの SVG を Nocturne のインクとして編集できないため、貼り付けられませんでした。
+@id	ui.ink_paste_empty	貼り付けるインクがありません。
+@id	ui.notes_as_plain_folders_pick_a_page_to_start	ノートは通常のフォルダに保存されます。サイドバーでページを選ぶと開きます。
+@id	ui.more_commands_to_the_left	左側のコマンドをさらに表示
+@id	ui.more_commands_to_the_right	右側のコマンドをさらに表示
 @id	ui.notebook_tools	ノートブックのツール
 @id	ui.all_commands	すべてのコマンド
 @id	ui.command_groups	コマンド グループ
@@ -920,7 +920,7 @@
 @id	ui.pdf_highlight_help	テキストを選択してコピーまたはハイライトできます。ハイライトはこのデバイスに保存され、注釈付き PDF にも書き出されます。
 @id	ui.recovery.backup_hint	バックアップにはページ、手書き、添付ファイルが含まれます。ゴミ箱に移動してもノートブック内に残ります。復元すると別のコピーが作成されます。
 @id	ui.ink_fit	図形に整える
-@id	ui.ink_fit_help	1 本の線、または同じペンで描いたつながった 3～6 辺を選択してください。
+@id	ui.ink_fit_help	同じペンで 6 画以内で描いた図形または矢印を選択してください。
 @id	ui.pentagon	五角形
 @id	ui.hexagon	六角形
 @id	ui.high_contrast	ハイコントラスト
@@ -964,3 +964,727 @@
 @id	ui.underline	下線
 @id	ui.workspace_view	手書きとナビゲーション
 @id	ui.writing_focus	全画面で書く
+@id	ui.ink_arrange	インクを配置
+@id	ui.ink_front	最前面へ移動
+@id	ui.ink_back	最背面へ移動
+@id	ui.ink_left	左揃え
+@id	ui.ink_center	左右中央揃え
+@id	ui.ink_right	右揃え
+@id	ui.ink_top	上揃え
+@id	ui.ink_middle	上下中央揃え
+@id	ui.ink_bottom	下揃え
+@id	ui.ink_across	左右に均等配置
+@id	ui.ink_down	上下に均等配置
+@id	ui.ink_nudge	1ポイント移動
+@id	ui.research.matrix	行列
+@id	ui.research.matrix_hint	各セルに LaTeX を入力します。空のセルはゼロになります。
+@id	ui.research.matrix_cell	{row} 行 {column} 列
+@id	ui.research.copy_page_latex	ページを LaTeX としてコピー
+@id	ui.research.inline_math	インライン数式
+@id	ui.research.math_hint	記号、LaTeX、ラベルで検索
+@id	ui.research.unhighlight	ハイライトを削除
+@id	ui.research.clear_marks	このシートのハイライトをすべて削除しますか？
+@id	ui.research.match_position	一致 {index} / {total}
+@id	ui.recovery.inspect	バックアップを確認
+@id	ui.recovery.verified	検証済みファイル · {count} · {size}
+@id	ui.recovery.item_hint	ページを手書きや添付ファイルごと復元するか、ファイルを単独で添付ファイルとして復元できます。復元するたびに、このノートブックに新しいページが作成されます。
+@id	ui.recovery.assets_only	添付ファイルのみ
+@id	ui.recovery.recover_page	ページを復元
+@id	ui.recovery.recover_file	ファイルを復元
+@id	ui.beta.notice	ノートの内容を送らずに GitHub を確認します。インストールの時期は自分で選べます。
+@id	ui.update.auto	更新を自動でダウンロード
+@id	ui.update.ready	Nocturne {version} をインストールできます
+@id	ui.update.install	更新をインストール
+@id	ui.update.deferred	保存が完了してから Nocturne を閉じて更新してください。
+@id	ui.update.source	インストーラで更新元を追加します。開かない場合はリンクを「ソース」にコピーしてください。
+@id	ui.library.saved_searches	保存した検索
+@id	ui.library.save_search	検索を保存
+@id	ui.library.remove_search	保存した検索を削除
+@id	ui.library.search_limit	各 160 文字以内で 16 件まで検索を保存できます。
+@id	ui.library.select_shown	表示中の項目をすべて選択
+@id	ui.library.deselect_shown	表示中の項目の選択を解除
+@id	ui.ink_group	インクをグループ化
+@id	ui.ink_ungroup	グループ解除
+@id	ui.ink_lock	インクをロック
+@id	ui.ink_unlock	ロック解除
+@id	ui.android.inbox_hint	USB でこのフォルダにファイルをコピーし、更新をタップしてください。ファイルを選択するとコピーが読み込まれます。
+@id	ui.android.inbox_empty	Inbox に一致するファイルがありません。
+@id	ui.android.inbox_error	Inbox を利用できません。ストレージを再接続してやり直してください。
+@id	ui.android.inbox_changed	ファイルまたは保存先が変わりました。Inbox を開き直してください。
+@id	ui.a_new_section_in_the_chosen_notebook	選択したノートブックの新しいセクション
+@id	ui.android_no_file_picker	Android ではまだこのファイルダイアログを表示できません。ノートブックは Android/data/io.github.antimajorana.nocturne/files/Nocturne にあります。
+@id	ui.the_line_changed_put_the_link_in_again	行が変更されました。リンクをもう一度挿入してください
+@id	ui.select_words_in_one_line_for_a_link	リンクを設定する文字を 1 行内で選択してください
+@id	ui.that_address_cannot_be_used_for_a_link	このアドレスはリンクに使えません
+@id	ui.remove_link	リンクを削除
+@id	ui.text_to_display	表示するテキスト
+@id	ui.font_size_box	フォントサイズ
+@id	ui.font_family	フォントファミリー
+@id	ui.font_family_box	フォント名
+@id	ui.pick_date	日付を選択
+@id	ui.pick_time	時刻を選択
+@id	ui.am	午前
+@id	ui.pm	午後
+@id	ui.pick_date_and_time	日時を選択
+@id	ui.today	今日
+@id	ui.month_1	1月
+@id	ui.month_2	2月
+@id	ui.month_3	3月
+@id	ui.month_4	4月
+@id	ui.month_5	5月
+@id	ui.month_6	6月
+@id	ui.month_7	7月
+@id	ui.month_8	8月
+@id	ui.month_9	9月
+@id	ui.month_10	10月
+@id	ui.month_11	11月
+@id	ui.month_12	12月
+@id	ui.weekday_short_0	日
+@id	ui.weekday_short_1	月
+@id	ui.weekday_short_2	火
+@id	ui.weekday_short_3	水
+@id	ui.weekday_short_4	木
+@id	ui.weekday_short_5	金
+@id	ui.weekday_short_6	土
+@id	ui.loading_fonts	フォントを読み込み中…
+@id	ui.mixed	混在
+@id	ui.font_catalog_unavailable	このデバイスのインストール済みフォントを取得できませんでした。
+@id	ui.subscript	下付き
+@id	ui.superscript	上付き
+@id	ui.inline_mark_whole_line	現在の選択範囲やカーソル位置ではまだこの書式を使えません。行全体を選択してください。
+@id	ui.fonts_unavailable	次のフォントを読み込めないため、代替フォントで表示しています：{fonts}
+@id	ui.cannot_read_the_picture_error	画像を読み込めません：{error}
+@id	ui.click_in_the_words_whose_formatting_to_copy	書式のコピー元の文字をクリックしてください
+@id	ui.pick_the_words_to_give_that_formatting	書式を適用する文字を選択してください
+@id	ui.format_painter_keeps_painting_until_escape	Esc キーを押すまで書式を繰り返し適用できます
+@id	ui.format_painter_put_down	書式のコピーを終了しました
+@id	ui.format_painter_tip	カーソル位置の書式を次に選択した文字に適用します。ダブルクリックすると Esc キーを押すまで繰り返し適用できます。
+@id	ui.snap_boxes_to_the_page_s_grid_hold_alt_to_place_one_freely	ボックスの移動やサイズ変更時にページのグリッドに合わせます。Alt キーを押しながら操作すると自由に配置できます。
+@id	ui.snap_to_grid	グリッドに合わせる
+@id	ui.sort_ascending_2	昇順に\n並べ替え
+@id	ui.sort_descending_2	降順に\n並べ替え
+@id	ui.sort_the_rows_by_the_caret_s_column_a_to_z	カーソルがある列を基準に行を昇順（A→Z、1→9）に並べ替えます。見出しは先頭に残ります。
+@id	ui.sort_the_rows_by_the_caret_s_column_z_to_a	カーソルがある列を基準に行を降順（Z→A、9→1）に並べ替えます。見出しは先頭に残ります。
+@id	ui.the_rows_are_already_in_that_order	すでにこの順序で並んでいます
+@id	ui.new_section_button	+ 新しいセクション
+@id	ui.it_is_in_place_now	現在の場所は {place} です
+@id	ui.move_or_copy_title_to	「{title}」の移動先またはコピー先
+@id	ui.moved	移動しました
+@id	ui.move	移動
+@id	ui.move_or_copy	移動またはコピー
+@id	ui.move_or_copy_ellipsis	移動またはコピー…
+@id	ui.save_picture_as	名前を付けて画像を保存…
+@id	ui.saved_picture_as_path	画像を保存しました：{path}
+@id	ui.this_is_the_first_page	最初のページです
+@id	ui.this_is_the_last_page	最後のページです
+@id	ui.kept_in_this_tab	このタブ内で保持
+@id	ui.session_only_storage_notice	このセッション限定のメモです。タブを再読み込みするか閉じると変更が失われます。
+@id	ui.session_storage_guard_failed	タブを閉じる際の警告を有効にできませんでした。再読み込みやタブを閉じる前にメモをコピーしてください。
+@id	ui.table_align_left	左\n揃え
+@id	ui.table_align_left_tip	セル内の文字を左揃えにする
+@id	ui.table_align_center	中央揃え
+@id	ui.table_align_center_tip	セル内の文字を中央に揃える
+@id	ui.table_align_right	右\n揃え
+@id	ui.table_align_right_tip	セル内の文字を右揃えにする
+@id	ui.table_shading	網かけ
+@id	ui.table_shading_tip	選択したセルの背景色
+@id	ui.list_the_tagged_notes_and_go_to_them	タグ付きのメモを一覧表示し、該当箇所に移動する
+@id	ui.tags_summary	タグの概要
+@id	ui.close_the_tags_summary	タグの概要を閉じる
+@id	ui.tags_look_in	検索範囲
+@id	ui.tags_scope_this_page	このページ
+@id	ui.tags_scope_this_section	このセクション
+@id	ui.tags_scope_this_notebook	このノートブック
+@id	ui.tags_scope_all_notebooks	すべてのノートブック
+@id	ui.tags_only_unchecked_to_do_items	未完了のタスクのみ
+@id	ui.refresh	更新
+@id	ui.look_again_for_tagged_notes	タグ付きのメモを再検索する
+@id	ui.no_tagged_notes_here	タグ付きのメモはありません。
+@id	ui.tags_empty_line	（空行）
+@id	ui.scroll_the_page_sideways	ページを横にスクロール
+@id	ui.collect_all	すべて\n集める
+@id	ui.collect_all_tip	ページ上で離れたボックスとインクを 1 か所に集める
+@id	ui.page_templates	ページ\nテンプレート
+@id	ui.page_templates_tip	テンプレートから新しいページを作成するか、このページをテンプレートとして保存する
+@id	ui.close_the_page_templates	ページテンプレートを閉じる
+@id	ui.page_templates_hint	テンプレートをクリックすると、このセクションにページが追加されます。
+@id	ui.add_a_page_from_this_template	このテンプレートからこのセクションにページを追加
+@id	ui.no_saved_templates	保存済みのテンプレートはまだありません。
+@id	ui.save_current_page_as_a_template	現在のページをテンプレートとして保存
+@id	ui.template_name	テンプレート名
+@id	ui.save_as_template	テンプレートとして保存
+@id	ui.page_from_template	テンプレート「{name}」から新規ページを作成
+@id	ui.saved_as_template	このページをテンプレート「{name}」として保存しました
+@id	ui.open_a_section_first_for_a_template	まず新しいページの追加先のセクションを開いてください
+@id	ui.template_category_academic	学習
+@id	ui.template_category_blank	白紙
+@id	ui.template_category_business	ビジネス
+@id	ui.template_category_planners	スケジュール帳
+@id	ui.template_category_mine	マイテンプレート
+@id	ui.template_lecture_notes	講義ノート
+@id	ui.template_study_guide	学習ガイド
+@id	ui.template_college_ruled	細罫ノート
+@id	ui.template_grid	方眼
+@id	ui.template_meeting_notes	会議メモ
+@id	ui.template_project_overview	プロジェクト概要
+@id	ui.template_to_do_list	タスク一覧
+@id	ui.template_weekly_planner	週間予定表
+@id	ui.insert_space_tip	下にドラッグして余白を広げ、上にドラッグして縮めます
+@id	ui.insert_space_how	余白を調整する位置で下にドラッグすると広がり、上にドラッグすると縮みます。Esc キーでツールを終了します。
+@id	ui.pen_keys_typing	文字入力 (Alt+0)
+@id	ui.pen_keys_picked	ペン {number} (Alt+{number})
+@id	ui.spreadsheet_gridcraft_is_not_installed	表計算には GridCraft のインストールが必要です
+@id	ui.redo_stroke	ストロークを\nやり直す
+@id	ui.put_back_the_stroke_undo_stroke_took_back	直前に取り消したストロークを復元
+@id	ui.version_and_updates	バージョンと更新
+@id	ui.you_are_running_version	Nocturne {version} を使用中です。
+@id	ui.check_for_updates	更新を確認
+@id	ui.open_the_releases_page	リリースページを開く
+@id	ui.update_checking	新しいバージョンを確認中…
+@id	ui.update_up_to_date	Nocturne は最新です。最新バージョンは {version} です。
+@id	ui.update_downloading_of	Nocturne {version} をダウンロード中（{done} / {total} MB）…
+@id	ui.update_downloading	Nocturne {version} をダウンロード中（{done} MB）…
+@id	ui.update_verifying	Nocturne {version} のダウンロードファイルを公開済みチェックサムで検証中…
+@id	ui.update_restarting	Nocturne {version} の準備ができました。インストールのためアプリを閉じ、完了後に再起動します。
+@id	ui.update_handed	Nocturne {version} をダウンロードし、システムのインストーラーで開きました。
+@id	ui.update_manual	Nocturne {version} が公開されました。このコンピューターではアプリからインストールできません。リリースページからダウンロードしてください。
+@id	ui.update_manual_this_build	このビルドではアプリ内で更新できません。最新版はリリースページにあります。
+@id	ui.update_failed	更新できませんでした：{reason}
+@id	ui.drag_to_move_around_the_page	ドラッグしてページ内を移動
+@id	ui.insert_table_2	表を挿入…
+@id	ui.number_of_columns	列数
+@id	ui.number_of_rows	行数
+@id	ui.table_size_limits	列数は 1～{columns}、行数は 1～{rows} です。
+@id	ui.delete_table_2	表を\n削除
+@id	ui.take_the_whole_table_out	表全体を削除
+@id	ui.put_the_caret_in_a_table_first	まず表内にカーソルを置いてください
+@id	ui.deleted_the_table	表を削除しました
+@id	ui.point_at_the_page_without_drawing_on_it	ページに書き込まずに場所を指し示す
+@id	ui.laser_pointer_put_down	レーザーポインターを終了しました
+@id	ui.rule_line_colour	罫線の色
+@id	ui.automatic_rule_lines	自動の罫線色
+@id	ui.the_lines_are_colour	ページの罫線の色は {colour} です
+@id	ui.the_lines_are_the_theme_s_own_colour	ページの罫線にテーマの色を使用しています
+@id	ui.colour_lines	{colour} の罫線
+@id	ui.this_picture_cannot_be_turned_here	この画像は回転や反転ができません
+@id	ui.rotated_the_picture	画像を回転しました
+@id	ui.flipped_the_picture	画像を反転しました
+@id	ui.rotated_the_picture_ink_on_the_page_stays_where_it_is	画像を回転しました。ページ上のインクの位置は変わりません
+@id	ui.flipped_the_picture_ink_on_the_page_stays_where_it_is	画像を反転しました。ページ上のインクの位置は変わりません
+@id	ui.ios_no_file_picker	iPadOS ではパソコン用のフォルダ選択画面を開けません。「ファイル」>「このiPad内」>「Nocturne」にフォルダを置くか同期してください。ファイルの読み込みには「共有」>「Nocturne」も使えます。
+@id	ui.finger_drawing	指で\n描く
+@id	ui.finger_drawing_tip	1 本指でスクロールせずに描画する
+@id	ui.toggle_eraser	消しゴム\n切り替え
+@id	ui.toggle_eraser_tip	消しゴムと使用中の筆記ツールを切り替える (Alt+E)
+@id	ui.pressure_curve	筆圧カーブ
+@id	ui.pressure_curve_tip	筆圧の強弱に応じた線の太さを調整する
+@id	ui.curve_linear	リニア
+@id	ui.curve_soft	軽め
+@id	ui.curve_firm	硬め
+@id	ui.curve_scurve	S 字カーブ
+@id	ui.curve_custom	カスタム
+@id	ui.collapse_minimap	キャンバスのミニマップを折りたたむ
+@id	ui.eraser_auto_return	自動でペンに戻る
+@id	ui.eraser_auto_return_tip	インクを消して消しゴムを離すと、自動で直前のペンに戻ります
+@id	ui.eraser_auto_short	自動
+@id	ui.expand_minimap	キャンバスのミニマップを展開
+@id	ui.fit_all	全体を表示
+@id	ui.fit_all_content_tip	ページ上のすべてのコンテナーとインクが収まるように表示倍率と位置を調整する
+@id	ui.fit_all_short	画面に合わせる
+@id	ui.drive_checking	同期ファイルを確認中…
+@id	ui.drive_create	同期ファイルを作成
+@id	ui.drive_disconnect	ドライブの接続を解除
+@id	ui.drive_disconnected	ドライブの接続を解除しました。ノートブックと同期ファイルはそのまま残ります。
+@id	ui.drive_exported	「ファイル」に保存しました。「同期ファイルを開く」を選び、ドライブ上の新しい書類を選択して連携を完了してください。
+@id	ui.drive_import	PDF や画像は「ノートブックのツール」からドライブ内のファイルを選択してください。
+@id	ui.drive_in_files	「ファイル」内の同期書類
+@id	ui.drive_intro_desktop	パソコン版 Google ドライブと同期しているフォルダを選択してください。同期ファイルを 1 つ作成し、他のデバイスでも同じファイルを開いてください。
+@id	ui.drive_intro_ios	「ファイル」でドライブを選び、新しい名前でファイルを作成してください。上書きすると元のファイルは消えます。その後、各デバイスで同じ同期ファイルを開いてください。
+@id	ui.drive_kdrive	kDrive
+@id	ui.drive_name	Google Drive
+@id	ui.drive_open	同期ファイルを開く
+@id	ui.drive_path_invalid	Nocturne が読み取れる名前のファイルを選択してください。
+@id	ui.drive_pending	「保存」でこのファイルを連携し、「今すぐ同期」で同期を開始します。
+@id	ui.drive_picker_busy	先に「ファイル」で前のファイルの選択を完了してください。
+@id	ui.drive_saved	Google ドライブの同期設定を保存しました。
+@id	ui.drive_scope	このライブラリ内の全ノートブックが同期されます。ZIP ファイルは暗号化されません。不足したファイルは復元し、競合した変更はコピーとして残します。
+@id	ui.drive_summary	Google ドライブのファイルを確認しました。送信 {up} 件、受信 {down} 件、競合コピー {conflicts} 件。ドライブのアップロードが完了してからデバイスを切り替えてください。
+@id	ui.drive_unavailable	ドライブのファイル同期には、iPad の「ファイル」アプリかパソコンの同期済みフォルダが必要です。
+@id	ui.kdrive_advanced_section	同期の詳細設定
+@id	ui.kdrive_auto_sync_label	自動同期（起動時、再開時、編集後）
+@id	ui.kdrive_clear_token	トークンを消去
+@id	ui.kdrive_convert_notebooks_md_btn	既存のノートブックで新規ページに Markdown (cmgfm) を使用
+@id	ui.kdrive_converted_notebooks_md	ユーザーのノートブックで新規ページを Markdown (cmgfm) 形式に設定しました。
+@id	ui.kdrive_drive_id_auto_hint	自動検出
+@id	ui.kdrive_drive_id_label	ドライブ ID（任意）
+@id	ui.kdrive_endpoint_label	kDrive API エンドポイント
+@id	ui.kdrive_markdown_default_label	Kandinsky 用に新規ノートブックとページの既定形式を Markdown (cmgfm) にする
+@id	ui.kdrive_propagate_deletes_label	ファイルの削除を同期（削除したファイルはゴミ箱に移動）
+@id	ui.kdrive_remote_folder_label	kDrive フォルダのパス
+@id	ui.kdrive_settings_saved	kDrive の同期設定を保存しました。
+@id	ui.kdrive_sync_cancelled	同期をキャンセルしました。
+@id	ui.kdrive_sync_finished_summary	kDrive の同期完了：アップロード {up} 件、ダウンロード {down} 件、競合 {conflicts} 件
+@id	ui.kdrive_sync_in_progress	ノートブックを同期中…
+@id	ui.kdrive_sync_intro	「drive」権限の個人用 API トークンで通常のノートブックフォルダを Infomaniak kDrive（無料プランを含む）と同期します。
+@id	ui.kdrive_sync_now_btn	今すぐ同期
+@id	ui.kdrive_sync_tip	Google ドライブまたは kDrive でノートブックの同期を設定・実行
+@id	ui.kdrive_sync_title	クラウド同期
+@id	ui.kdrive_sync_unsupported_build	このブラウザまたは実行環境のビルドでは kDrive のネットワーク同期を利用できません。
+@id	ui.kdrive_token_cleared	保存済みの kDrive 個人用 API トークンを削除しました。
+@id	ui.kdrive_token_label	個人用 API トークン（「drive」権限）
+@id	ui.kdrive_token_paste_hint	Infomaniak の個人用 API トークンを貼り付け
+@id	ui.kdrive_token_saved_hint	トークンは安全に保存されています（入力して置換）
+@id	ui.minimap_canvas_tip	キャンバスのミニマップ。タップまたはドラッグでページの表示位置を移動
+@id	ui.notebooks	ノートブック
+@id	ui.open_file_and_options	ファイル、ノートブック、オプションを開く
+@id	ui.pen_colour	ペンの色
+@id	ui.pen_thickness	ペンの太さ
+@id	ui.studio_cycle_paper_lines	用紙の罫線を切り替え（なし／横罫／方眼）
+@id	ui.studio_toggle_drawer	ノートブックパネルを表示または非表示
+@id	ui.sync_setup_short	同期…
+@id	ui.syncing_short	同期中
+@id	ui.toggle_minimap_tip	折りたたみ式の無限キャンバスのミニマップを表示または非表示
+@id	ui.object_eraser	オブジェクト消しゴム
+@id	ui.pixel_eraser	ピクセル消しゴム
+@id	ui.eraser_size_named	消しゴムのサイズ {size}
+@id	ui.tool_settings_eraser	消しゴム
+@id	ui.tool_bar_position	ツールバーの位置
+@id	ui.dock_tool_write	テキスト
+@id	ui.dock_tool_pens	ペン
+@id	ui.dock_tool_eraser	消しゴム
+@id	ui.dock_tool_lasso	投げ縄
+@id	ui.dock_tool_select	選択
+@id	ui.dock_tool_shapes	図形
+@id	ui.dock_tool_history	元に戻す・やり直し
+@id	ui.move_earlier_named	{tool} を前に移動
+@id	ui.move_later_named	{tool} を後ろに移動
+@id	ui.add_colour_named	{tool} に色を追加
+@id	ui.remove_colour_named	{tool} から色を削除
+@id	ui.colour_slot_named	{tool} の色 {n}
+@id	ui.convert_to_latex	LaTeX に変換
+@id	ui.reading_the_handwriting	手書き文字を認識中…
+@id	ui.latex_source	LaTeX
+@id	ui.insert_equation	数式を挿入
+@id	ui.latex_not_typeset	現在の LaTeX は組版できないため、入力されたまま保持します。
+@id	ui.ink_changed_not_converted	認識中にインクが変更されたため、置換しませんでした。
+@id	ui.equation_inserted	手書きを数式に置き換えました。「元に戻す」でインクを復元できます。
+@id	ui.recognise_handwritten_equations	手書きの数式を認識
+@id	ui.recognition_service	認識サービス
+@id	ui.recognition_service_open	認識サービス…
+@id	ui.recognition_sends_picture	変換時は選択したインクの画像だけがここで指定したサービスに送信されます。認識がオフの間は何も送信されません。
+@id	ui.service_address	アドレス
+@id	ui.model_name	モデル
+@id	ui.service_key	キー
+@id	ui.app_id	アプリ ID
+@id	ui.key_is_kept	このサービスのキーは保存されています。
+@id	ui.no_key_kept	このサービスのキーは保存されていません。
+@id	ui.forget_key	保存したキーを削除
+@id	ui.save_service	保存
+@id	ui.recognition_service_saved	認識サービスを保存しました。
+@id	ui.ocr_provider_anthropic	Anthropic
+@id	ui.ocr_provider_gemini	Gemini
+@id	ui.ocr_provider_openai	OpenAI
+@id	ui.ocr_provider_mathpix	Mathpix
+@id	ui.ocr_provider_custom	カスタム
+@id	ui.ocr_error_disabled	数式認識はオフです。
+@id	ui.ocr_error_not_configured	数式認識にはサービスとキーが必要です。「ツール設定」を開いてください。
+@id	ui.ocr_error_unsupported	このビルドでは数式認識を利用できません。
+@id	ui.ocr_error_no_ink	認識するインクがありません。
+@id	ui.ocr_error_auth	認識サービスがキーを受け付けませんでした。
+@id	ui.ocr_error_busy	認識サービスが混み合っています。少し待ってからやり直してください。
+@id	ui.ocr_error_refused	認識サービスがこの内容の読み取りを拒否しました。
+@id	ui.ocr_error_cut_off	認識サービスからの応答が途中で途切れました。
+@id	ui.ocr_error_status	認識サービスがステータス {code} を返しました。
+@id	ui.ocr_error_transport	認識サービスに接続できませんでした。
+@id	ui.ocr_error_bad_reply	認識サービスから LaTeX が返されませんでした。
+@id	ui.library_recents	最近使った項目
+@id	ui.library_handwrite	手書き
+@id	ui.library_type	文字入力
+@id	ui.library_import	インポート
+@id	ui.library_import_document	書類をインポート
+@id	ui.library_import_picture	画像をインポート
+@id	ui.library_no_recent_pages	最近のページはまだありません。
+@id	ui.back_to_library	ライブラリに戻る
+@id	ui.library_view_heading	ライブラリの表示形式
+@id	ui.library_view_grid	ライブラリのグリッド表示
+@id	ui.library_view_tree	ノートブックのツリー表示
+@id	ui.use_classic_tree	ノートブックをツリー表示
+@id	ui.use_library_grid	ライブラリをグリッド表示
+@id	ui.dock_tool_picture	画像
+@id	ui.dock_tool_math_ocr	数式 OCR
+@id	ui.dock_insert_picture	画像を挿入
+@id	ui.dock_math_ocr	数式を認識
+@id	ui.ocr_provider_apple_vision	Apple Vision
+@id	ui.ocr_provider_local_model	ローカルモデル
+@id	ui.ocr_apple_vision_desc	iPad、iPhone、Mac に内蔵の Apple Vision は無料でオフライン認識できます。データがデバイスの外に出ることはありません。
+@id	ui.ocr_apple_vision_ready	このデバイスで利用できます。API キーは不要です。
+@id	ui.ocr_apple_vision_unavailable	Apple Vision は Apple 製デバイス（iPad、iPhone、Mac）専用です。無料のローカルモデルまたはクラウドサービスを選択してください。
+@id	ui.ocr_local_model_desc	Pix2Text MFR 1.5（MIT ライセンス、約 114 MiB）はダウンロード後、このデバイスで無料でオフライン利用できます。
+@id	ui.ocr_local_model_unsupported	このビルドではダウンロード版のローカルモデルを利用できません。
+@id	ui.ocr_model_installed	インストール済み（約 114 MiB）。オフラインで認識できます。
+@id	ui.ocr_model_not_installed	未ダウンロード（約 114 MiB）。
+@id	ui.ocr_model_downloading	モデルをダウンロード中… {done} / {total} MiB ({percent}%)
+@id	ui.ocr_model_download	無料モデルをダウンロード
+@id	ui.ocr_model_remove	モデルを削除
+@id	ui.ocr_mathpix_incomplete	Mathpix にはアプリ ID とキーの両方が必要です。
+@id	ui.ocr_error_model_not_installed	まず「ツール設定」→「認識サービス」でローカルの数式モデルをダウンロードしてください。
+@id	ui.handwriting_ocr_enable	手書きを認識（テキスト）
+@id	ui.handwriting_ocr_enable_tip	投げ縄で囲んだ手書きインクのテキスト変換を有効にします。
+@id	ui.ocr_convert_to_text	テキストに変換
+@id	ui.ocr_convert_to_text_tip	選択した手書きメモを編集可能なテキストに変換します。
+@id	ui.ocr_text_window_title	手書き文字を認識
+@id	ui.ocr_text_edit_label	認識したテキスト
+@id	ui.ocr_insert_text	テキストを挿入
+@id	ui.canvas_layout	キャンバスのレイアウト
+@id	ui.canvas_infinite	無限キャンバス
+@id	ui.canvas_portrait	縦向きページ
+@id	ui.canvas_landscape	横向きページ
+@id	ui.paste_ink	インクを貼り付け
+@id	ui.no_ink_on_clipboard	クリップボードにインクがありません
+@id	ui.cannot_paste_ink	コピーしたインクを貼り付けられませんでした
+@id	ui.dock_pen_slot	{tool} {slot}、{colour}
+@id	ui.quick_access_separate	別の行に表示
+@id	ui.quick_access_inline	行内に表示
+@id	ui.scratchpad_discard	下書き用メモを破棄
+@id	ui.scratchpad_save	新しいページとして保存
+@id	ui.scratchpad_saved	下書き用メモを保存しました
+@id	ui.scratchpad_close_confirm	未保存の下書き用メモを破棄しますか？
+@id	ui.scratchpad_save_failed	下書き用メモを保存できませんでした。{error}
+@id	ui.pen_pressure_sensitivity	筆圧感度
+@id	ui.ios_import_from_files	ファイル
+@id	ui.ios_import_from_photos	写真
+@id	ui.ios_file_picker_failed	選択画面を開けないか、選択したファイルをインポートできませんでした。
+@id	ui.ios_shared_file_failed	共有された書類を開けませんでした。
+@id	ui.ios_finish_scratchpad_to_open_item	受け取った項目を開くには、下書き用メモを保存または破棄してください。
+@id	ui.library_search_results	検索結果
+@id	ui.no_backlinks	このページにリンクするページはありません。
+@id	ui.no_equations_in_open_notebooks	開いているノートブックに数式はありません。
+@id	ui.equation_reference_missing	リンク先の数式が見つかりません。
+@id	ui.equation_reference_number	数式 {number}
+@id	ui.equation_reference_select_text	数式への参照を挿入する場所をクリックまたはタップしてください。
+@id	ui.bookmark_name	この表示に名前を付ける
+@id	ui.bookmark_save	表示を保存
+@id	ui.last_stroke	最後のストローク
+@id	ui.recent_tabs	最近のページのタブ
+@id	ui.stop_writing_focus	全画面の筆記を終了
+@id	ui.reference_source	リンク元に移動
+@id	ui.reference_swap	ページを入れ替え
+@id	ui.split_choose	2 ページ目を選択
+@id	ui.pin_close	参照を閉じる
+@id	ui.pdf_margin	両側に追加する余白
+@id	ui.pdf_saved	注釈付き PDF を {path} に保存しました
+@id	ui.pdf_not_ready	すべての印刷イメージの読み込みが完了してからエクスポートしてください。
+@id	ui.reference_fit	画面に合わせる
+@id	ui.reference_zoom_out	−
+@id	ui.reference_zoom_in	+
+@id	ui.split_empty	分割表示を使うには、もう 1 ページ作成してください。
+@id	ui.pdf_continue	余白に書き込む
+@id	ui.canvas_bookmarks_short	ブックマーク
+@id	ui.cloud_sync_heading	クラウド同期
+@id	ui.left_handed	左利き用レイアウト
+@id	ui.auto_hide	筆記中はツールを隠す
+@id	ui.tap_gestures	2 本指で元に戻す、3 本指でやり直す
+@id	ui.swipe_recents	端からスワイプして最近のページを表示
+@id	ui.ivory	アイボリー
+@id	ui.glacier	グレイシャー
+@id	ui.midnight	ミッドナイト
+@id	ui.graphite	グラファイト
+@id	ui.page_order	ページの順序
+@id	ui.reopen_page	閉じたページを再度開く
+@id	ui.library.select_pages	複数ページを選択
+@id	ui.library.cancel_selection	選択を解除
+@id	ui.library.delete_selected	選択項目を削除
+@id	ui.library.duplicate_selected	選択項目を複製
+@id	ui.library.select_page	ページを選択
+@id	ui.library.move_to_section	セクションに移動
+@id	ui.library.move_here	ここに移動
+@id	ui.library.bin_confirmation	これらのページとサブページを「削除済みのページ」に移動しますか？
+@id	ui.library.selection_changed	選択範囲が変わりました。ページを選び直してください。
+@id	ui.library.batch_result	選択したページの処理状況：{done} / {total}
+@id	ui.library.duplicates	作成したコピー · {count} 件
+@id	ui.ink_search	インクを残して検索用の索引を作成
+@id	ui.ink_indexed	このデバイスでインクを検索できるようになりました
+@id	ui.pdf_outline	目次
+@id	ui.pdf_sheets	ページ
+@id	ui.pdf_marks	注釈
+@id	ui.pdf_ink_count	インク {count} 画
+@id	ui.pdf_text_read	テキストを読む
+@id	ui.pdf_write_after	この後に筆記用紙を挿入
+@id	ui.pdf_leaf	筆記用紙
+@id	ui.pdf_leaf_error	筆記用紙を作成できませんでした。{error}
+@id	ui.pdf_unmark	この用紙のハイライトを消去
+@id	ui.pdf_blank_result	一致するページはありません
+@id	ui.pdf_copied	PDF のテキストをコピーしました
+@id	ui.pdf_text_error	入力したメモを描画できませんでした。エクスポートするには短くするか、小さなブロックに分割してください。
+@id	ui.pdf_ink_forget	インクの文字起こしを削除
+@id	ui.pdf_ink_forgotten	このページの検索用文字起こしを削除しました
+@id	ui.pdf_no_outline	この書類には見出しが埋め込まれていません。「ページ」から移動できます。
+@id	ui.pdf_no_marks	用紙に書き込むか文章をハイライトすると、ここに表示されます。
+@id	ui.library.selected_count	選択したページ · {count}
+@id	ui.pdf_select_all	すべてのテキストを選択
+@id	ui.pdf_one_stroke	インク 1 画
+@id	ui.research.equation	数式
+@id	ui.research.heading	見出し
+@id	ui.research.definition	定義
+@id	ui.research.theorem	定理
+@id	ui.research.lemma	補題
+@id	ui.research.proof	証明
+@id	ui.research.example	例
+@id	ui.research.result	結果
+@id	ui.research.title	リサーチ
+@id	ui.research.search	ページタイトル、命題、数式、リンクを検索
+@id	ui.research.current_page	このページ
+@id	ui.research.current_notebook	このノートブック
+@id	ui.research.all_notebooks	開いているすべてのノートブック
+@id	ui.research.all	すべて
+@id	ui.research.equations	数式
+@id	ui.research.statements	命題
+@id	ui.research.outline	アウトライン
+@id	ui.research.related	関連ページ
+@id	ui.research.refresh	更新
+@id	ui.research.unreadable	一部のページを読み込めませんでした。更新してやり直してください。
+@id	ui.research.insert	研究ブロックを挿入
+@id	ui.research.insert_hint	現在の行の後に見出しと段落を追加します。どちらのページ形式でも構造が保持されます。
+@id	ui.research.writable_required	内容を挿入するには編集可能なページを開いてください。
+@id	ui.research.statement_hint	命題には「定理」「定義」「証明」などの見出しや行頭の太字ラベルを使います。
+@id	ui.research.link_source	リンク元に移動
+@id	ui.research.open_related	リンク先のページを開く
+@id	ui.research.copy_link	リンクをコピー
+@id	ui.research.jump	このブロックに移動
+@id	ui.research.reference	参照を挿入
+@id	ui.research.copy_latex	LaTeX をコピー
+@id	ui.research.backlinks	このページへのリンク
+@id	ui.research.empty	一致する研究項目がありません。検索範囲か検索語を変更してください。
+@id	ui.research.copied	コピーしました
+@id	ui.research.statement_placeholder	ここに入力してください。
+@id	ui.research.heading_level	見出し {level}
+@id	ui.citation.bibliography_title	参考文献
+@id	ui.citation.saved	文献ライブラリを保存しました
+@id	ui.citation.imported	BibTeX をインポートし、一致するキーの項目を更新しました
+@id	ui.citation.copied	BibTeX をコピーしました
+@id	ui.citation.syntax_error	{position} 文字目付近で BibTeX を読み取れませんでした。波かっこ、引用符、コンマを確認してください。
+@id	ui.citation.limit_error	ライブラリの上限は文献 1,000 件、データ量 2 MB です。
+@id	ui.citation.invalid_error	一意の引用キーとタイトルを指定してください。波かっこの対応や末尾のバックスラッシュを確認してください。
+@id	ui.citation.storage_error	ローカルの文献ライブラリの読み込みまたは保存ができませんでした。
+@id	ui.citation.title	参考文献と引用
+@id	ui.citation.local_hint	文献ライブラリはこのデバイスに保存されます。引用はノート内の通常の [key] リンクです。
+@id	ui.citation.search	タイトル、著者、年、DOI、URL、引用キーを検索
+@id	ui.citation.export	ライブラリを BibTeX としてコピー
+@id	ui.citation.insert_bibliography	引用文献一覧を挿入
+@id	ui.citation.bibliography_hint	まず編集可能なページに [key] 形式の引用を追加してください。一致する文献だけが含まれます。
+@id	ui.citation.import_title	BibTeX を貼り付け
+@id	ui.citation.import_hint	BibTeX の項目を貼り付けてください。インポートすると新しいキーを追加し、一致するキーの項目を更新します。グループ化や追加フィールドは保持されます。
+@id	ui.citation.import	BibTeX をインポート
+@id	ui.citation.edit_title	文献を追加または編集
+@id	ui.citation.key	引用キー
+@id	ui.citation.field_title	タイトル
+@id	ui.citation.author	著者
+@id	ui.citation.year	年
+@id	ui.citation.doi	DOI
+@id	ui.citation.url	URL
+@id	ui.citation.save	文献を保存
+@id	ui.citation.cited	このページで引用済み
+@id	ui.citation.cite	ページ内で引用
+@id	ui.citation.writable_required	引用を挿入するには編集可能なページを開いてください。
+@id	ui.citation.copy_entry	BibTeX をコピー
+@id	ui.citation.edit	編集
+@id	ui.citation.remove	ライブラリから削除
+@id	ui.citation.empty	一致する文献がありません。文献を追加するか BibTeX を貼り付けてください。
+@id	ui.citation.entry_type	BibTeX の項目の種類
+@id	ui.citation.key_hint	既存の [key] 形式の引用と対応するよう、引用キーは固定されています。
+@id	ui.citation.new	新しい文献
+@id	ui.recovery.title	バックアップと復元
+@id	ui.recovery.review	同期の競合を確認
+@id	ui.recovery.preview	プレビュー
+@id	ui.recovery.includes_ink	現在のバージョンを先に保存し、テキストとインクをまとめて復元します。添付ファイルはそのまま残ります。
+@id	ui.recovery.legacy	この旧バージョンからはテキストだけを復元します。現在の手書きと添付ファイルはそのまま残ります。
+@id	ui.recovery.no_preview	プレビューできません
+@id	ui.recovery.no_ink	このバージョンには手書きがありません。
+@id	ui.recovery.bad_book	続けるにはノートブックを選択してください。
+@id	ui.recovery.working	このノートブックを処理中…
+@id	ui.recovery.pending	前回の同期後のローカルの変更
+@id	ui.recovery.backups	バックアップ
+@id	ui.recovery.conflicts	競合
+@id	ui.recovery.check	ノートブックの検査
+@id	ui.recovery.pref_error	この設定を保存できませんでした。
+@id	ui.recovery.interrupted	操作が停止しました。やり直してください。
+@id	ui.recovery.created	バックアップを保存し、検証しました。
+@id	ui.recovery.deleted	バックアップを削除しました。
+@id	ui.recovery.exported	{file} にエクスポートしました
+@id	ui.recovery.kept	{name} に別のコピーを作成しました
+@id	ui.recovery.create	今すぐバックアップ
+@id	ui.recovery.daily	開いている間は毎日バックアップし、最新の 7 件を保持します。
+@id	ui.recovery.manual	手動
+@id	ui.recovery.automatic	自動
+@id	ui.recovery.confirm_delete	このバックアップを完全に削除しますか？
+@id	ui.recovery.restore_copy	コピーとして復元
+@id	ui.recovery.export	ZIP をエクスポート
+@id	ui.recovery.conflict_hint	2 つのファイルを比較してください。競合を確認済みにしても、どちらのファイルもディスクに残ります。
+@id	ui.recovery.show_reviewed	確認済みを表示
+@id	ui.recovery.current	現在のファイル
+@id	ui.recovery.incoming	競合コピー
+@id	ui.recovery.keep	コピーを新しいページとして保存
+@id	ui.recovery.recovered_name	{name}（復元済み）
+@id	ui.recovery.compare	比較
+@id	ui.recovery.unmark	未確認にする
+@id	ui.recovery.mark	確認済みにする
+@id	ui.recovery.clear	確認する競合はありません。
+@id	ui.recovery.check_hint	ID の欠落や重複、ページファイルの対応が曖昧な箇所、名前の問題を検出します。ファイルは変更されません。
+@id	ui.recovery.run_check	ノートブックを検査
+@id	ui.recovery.report	検査済み · {count} 件    問題 · {issues} 件
+@id	ui.citation.remove_confirm	このデバイスの文献ライブラリから [{key}] を削除しますか？既存のメモとリンクはそのまま残ります。
+@id	ui.citation.remove_cancel	文献を残す
+@id	ui.citation.remove_confirm_action	参照を削除
+@id	ui.research.indexing	ページを読み込み中…
+@id	ui.folio.preview	リンクのプレビュー
+@id	ui.folio.missing	参照元が変更されたか、利用できません。
+@id	ui.folio.open	参照元を開く
+@id	ui.folio.status	保存と同期の状態
+@id	ui.folio.local	このデバイス上
+@id	ui.folio.none	検証済みのバックアップはまだありません
+@id	ui.folio.nosync	同期の記録はまだありません
+@id	ui.folio.select	まずノートブックを選択してください。
+@id	ui.folio.pending	ローカルに保存済み。同期を待っています。
+@id	ui.folio.saving	未保存の変更
+@id	ui.folio.check	保存または同期の状態を確認
+@id	ui.folio.applied	レイアウトを復元しました
+@id	ui.undo_page.renamed	名前を「{title}」に変更しました
+@id	ui.undo_page.empty	元に戻せるページ操作はありません。
+@id	ui.undo_page.busy	同期または復元の完了後にもう一度「元に戻す」を実行してください。
+@id	ui.undo_page.changed	操作後にこのページが変更されました。更新して現在の場所またはタイトルを確認してください。
+@id	ui.undo_page.original_changed	ページの元の場所が変更されました。ノートブックとセクションを確認してからやり直してください。
+@id	ui.undo_page.done	ページ操作を元に戻しました。
+@id	ui.undo_page.original_occupied	元の場所は使用中です
+@id	ui.undo_page.safe_destination	{place} にフォルダ「{folder}」を使って復元しますか？
+@id	ui.undo_page.restore_beside	既存のページの隣に復元
+@id	ui.undo_page.undo	ページ操作を元に戻す
+@id	ui.cover.edit	表紙を編集
+@id	ui.cover.title	表紙のタイトル
+@id	ui.cover.plain	無地の表紙
+@id	ui.cover.symbol	科目の記号
+@id	ui.cover.none	なし
+@id	ui.pencil_wheel.title	Pencil のショートカット
+@id	ui.pencil_wheel.pen	現在のペンを使う
+@id	ui.smart_zoom.action	スマートズーム
+@id	ui.smart_zoom.hint	ページを拡大するか、前の表示に戻す
+@id	ui.paper.pdf_import	PDF をインポート中
+@id	ui.paper.pdf_import_preparing	最初の用紙を準備中…
+@id	ui.paper.pdf_import_progress	{total} 枚中 {completed} 枚を準備完了
+@id	ui.paper.pdf_import_cancelled	PDF のインポートをキャンセルしました
+@id	ui.paper.pdf_import_failed	PDF のインポートが予期せず停止しました
+@id	ui.paper.pdf_import_error	PDF のインポートに失敗しました。{error}
+@id	ui.paper.pdf_import_destination	移動先のページを利用できません
+@id	ui.paper.pdf_figure	図を切り抜く
+@id	ui.paper.pdf_figure_help	図の上をドラッグして残す範囲を選択してください。
+@id	ui.paper.pdf_figure_clip	選択範囲を使う
+@id	ui.paper.pdf_quote_clip	選択範囲を引用
+@id	ui.paper.pdf_excerpt_destination	抜粋をどこに挿入しますか？
+@id	ui.paper.pdf_excerpt_here	このページに挿入
+@id	ui.paper.pdf_excerpt_new_note	新しいノートに挿入
+@id	ui.paper.pdf_excerpt_source	引用元の PDF
+@id	ui.paper.pdf_excerpt_saved	PDF の抜粋を保存しました
+@id	ui.paper.pdf_excerpt_unavailable	PDF のこの選択範囲は利用できません
+@id	ui.folio.sync_error	同期の確認が必要です
+@id	ui.folio.sync_retry	同期を再試行
+@id	ui.folio.sync_hint	「クラウド同期」でノートブックのサービスに接続してください。
+@id	ui.paper.study_cover	ステップを隠す
+@id	ui.paper.study_reveal	次を表示
+@id	ui.paper.study_reset	すべて隠す
+@id	ui.paper.study_remove	最後の目隠しを削除
+@id	ui.paper.study_done	完了
+@id	ui.paper.study_drag	隠すステップを囲むように長方形をドラッグしてください。
+@id	ui.paper.study_progress	{total} ステップ中 {revealed} ステップを表示
+@id	ui.paper.study_limit	このページに追加できる学習用の目隠しの上限に達しました
+@id	ui.undo_page.already_active	このページはすでにライブラリにあります。元に戻すと重複します。
+@id	ui.folio.replaced	保存を一時停止しました。元のページが移動または置換されています。このウィンドウを開いたまま元のフォルダを復元し、やり直してください。
+@id	ui.paper.pdf_import_cancelling	前の PDF インポートを停止中です。少し待ってからやり直してください。
+@id	ui.beta.write	書く
+@id	ui.beta.navigate	移動する
+@id	ui.beta.organize	整理する
+@id	ui.beta.navigation	2 本指でドラッグするとページ内を移動し、ピンチで拡大・縮小できます。ミニマップをダブルタップすると最後のストロークに戻ります。最近のページはキャンバスメニューから開けます。
+@id	ui.beta.organization	ライブラリでページのメニューを開き、「移動」を選んでノートブックとセクションを指定します。復元するにはライブラリメニューの「削除済みのページ」を開きます。
+@id	ui.beta.practice	ここに描くかサンプルの線を試し、元に戻してみましょう。この練習スペースは保存されません。
+@id	ui.beta.try	試し書き
+@id	ui.beta.undo	ストロークを元に戻す
+@id	ui.beta.panic	直近の予期しないエラーが発生したバージョン
+@id	ui.beta.privacy	下書きはこのウィンドウを閉じるまでここに残ります。公開 Issue に貼り付ける前に内容を確認してください。ログやノートブックは含まれません。
+@id	ui.beta.consent	予期しないエラーが発生したときにアプリのバージョンを記録
+@id	ui.beta.describe	何が起きましたか？個人情報や機密情報は含めないでください。
+@id	ui.beta.preview	レポートのプレビュー
+@id	ui.beta.copy	レポートをコピー
+@id	ui.beta.github	GitHub で公開 Issue を作成
+@id	ui.beta.paste	共有する場合は GitHub にレポートを貼り付けてください。
+@id	ui.beta.forget	クラッシュ記録を消去
+@id	ui.beta.notify	更新の通知を 1 日 1 回受け取る
+@id	ui.beta.available	Nocturne {version} を利用できます
+@id	ui.beta.current	最新です · 最新リリース {version}
+@id	ui.beta.offline	GitHub に接続できませんでした。オンラインになってからやり直してください。
+@id	ui.beta.manual	ここでは自動確認を利用できません。GitHub で最新リリースをご確認ください。
+@id	ui.beta.compatibility	更新の前に
+@id	ui.beta.review	このデバイスで開いているすべてのノートブックの形式を確認します。ファイルは読み取りのみで変更されません。更新前にバックアップを取ってください。
+@id	ui.beta.native	確認するにはインストール済みのアプリでノートブックを開いてください。
+@id	ui.beta.scan	ノートブックを確認
+@id	ui.beta.scan_failed	確認が中断されました。やり直してください。
+@id	ui.beta.incompatible	更新前に確認する項目 · {count} 件
+@id	ui.beta.ready	形式の競合なし · {count} フォルダを確認済み
+@id	ui.beta.install	ダウンロードしてインストール
+@id	ui.beta.guide	ガイド
+@id	ui.beta.feedback	フィードバック
+@id	ui.beta.warning	変更を保存できませんでした。ストレージを確認してからやり直してください。
+@id	ui.check_for_updates_hint	ダウンロード前に GitHub の最新リリースとノートブックを確認してください。自動通知は既定でオフです。
+@id	ui.pen_stabilization	ストローク補正
+@id	ui.pen_opacity	不透明度
+@id	ui.pen_beautify	手書きを滑らかにする
+@id	ui.beta.github_info	GitHub でドキュメントの閲覧、問題の報告、開発状況の確認ができます。
+@id	ui.beta.copy_manual	クリップボードを利用できません。プレビューを選択し、手動でコピーしてください。
+@id	ui.beta.changed	別のリリースが公開されました。インストール前に内容を確認してください。
+@id	ui.research.symbol_favourites	お気に入り
+@id	ui.research.symbol_recent	最近使った項目
+@id	ui.research.symbol_available	組み込み記号
+@id	ui.research.symbol_custom	カスタム LaTeX 記号または式
+@id	ui.research.symbol_use_custom	カスタム記号をプレビュー
+@id	ui.research.symbol_unfavourite	お気に入りから削除
+@id	ui.research.symbol_favourite	お気に入りに追加
+@id	ui.research.symbol_insert	記号を挿入
+@id	ui.research.symbol_storage_error	記号パレットを保存できませんでした。
+@id	ui.research.align_equation	等号で揃える
+@id	ui.research.align_hint	等号を含む行が 2 行以上ある独立行の数式にカーソルを置いてください。
+@id	ui.research.fold_proof	証明を折りたたむ
+@id	ui.research.expand_proof	証明を展開
+@id	ui.research.proof_hint	証明の見出しを選択してください。
+@id	ui.research.concepts	概念
+@id	ui.research.dependencies	数式の依存関係
+@id	ui.research.graph	研究グラフ
+@id	ui.research.graph_contains	含む
+@id	ui.research.graph_links	リンク先
+@id	ui.research.graph_cites	引用先
+@id	ui.research.graph_depends	依存先
+@id	ui.research.dependencies_hint	LaTeX の参照や、独立行の数式の直前のブロックにある数式リンクから依存関係を検出します。
+@id	ui.research.graph_incoming	この項目への接続
+@id	ui.research.graph_outgoing	この項目からの接続
+@id	ui.research.graph_open_node	選択項目を開く
+@id	ui.research.graph_no_edges	選択した範囲では、この項目に接続はありません。
+@id	ui.research.concepts_hint	数学や物理の概念を検索して、関連するノートや論文を探せます。
+@id	ui.research.concept_match	関連する概念
+@id	ui.research.concept_limit	最初の 100 件を表示しています。検索条件を追加すると結果を絞り込めます。
+@id	ui.research.annotation_note	ノートを開く
+@id	ui.research.annotation_pdf	引用元の PDF に移動
+@id	ui.research.annotation_missing	リンク先の PDF の抜粋が変更されたか、利用できません。
+@id	ui.citation.import_zotero_title	Zotero、CSL JSON、BibTeX をインポート
+@id	ui.citation.import_zotero_hint	Zotero から CSL JSON または BibTeX としてエクスポートしてください。インポート時に同じキーの項目が置き換わります。
+@id	ui.citation.import_paste	貼り付けた文献をインポート
+@id	ui.citation.import_file	文献ファイルをインポート
+@id	ui.folio.edge_top	上
+@id	ui.folio.edge_bottom	下
+@id	ui.folio.edge_left	左
+@id	ui.folio.edge_right	右
+@id	ui.canvas_letter_portrait	US レター縦
+@id	ui.canvas_letter_landscape	US レター横
+@id	ui.canvas_a3_portrait	A3 縦
+@id	ui.canvas_a3_landscape	A3 横
+@id	ui.canvas_square	四角
+@id	ui.canvas_widescreen	ワイド画面 (16∶9)
+@id	ui.notion	Notion
+@id	ui.obsidian	Obsidian
+@id	ui.paper_white	白
+@id	ui.paper_black	黒
