@@ -49,6 +49,7 @@ pub struct StagedSync {
     _stage: SyncStage,
     manifest_entries: BTreeMap<String, ManifestEntry>,
     manifest_page_ids: BTreeMap<String, String>,
+    omitted_folders: BTreeSet<String>,
     downloads: Vec<StagedDownload>,
     local_trashes: Vec<StagedLocalTrash>,
     page_guards: BTreeMap<String, drive::PageGuard>,
@@ -534,6 +535,7 @@ fn stage_sync_into_dir(
         _stage: stage,
         manifest_entries: next_manifest,
         manifest_page_ids: BTreeMap::new(),
+        omitted_folders: BTreeSet::new(),
         downloads,
         local_trashes: planned_local_deletes,
         page_guards: BTreeMap::new(),
@@ -755,7 +757,7 @@ pub fn apply_staged_sync_observing_moves(
 
     staged.report.moved_local = staged.local_moves;
     staged.report.finished_unix_secs = unix_now_secs();
-    save_manifest(&staged.manifest_path, &staged.target_key, &staged.manifest_entries, &staged.manifest_page_ids)?;
+    save_manifest(&staged.manifest_path, &staged.target_key, &staged.manifest_entries, &staged.manifest_page_ids, &staged.omitted_folders)?;
     SyncConfig::record_last_sync(settings, &staged.report);
     Ok(std::mem::take(&mut staged.report))
 }

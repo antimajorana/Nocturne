@@ -470,6 +470,48 @@ impl NocturneApp {
         }
     }
 
+    /// One set of localized notebook actions and availability rules for the
+    /// notebook sheet and command search.
+    pub(super) fn notebook_tool_groups(&self, mut group: impl FnMut(&'static str, &[(&'static str, &'static str, bool)])) {
+        let writable = self.page_is_writable() && !self.show_source;
+        let has_printout = self.editor.as_ref().is_some_and(|e| e.blocks.iter().any(is_printout));
+        group(
+            tl_id!("ui.workspace_view"),
+            &[
+                ("scratchpad", if self.scratchpad_draft_exists { tl_id!("ui.scratchpad_resume") } else { tl_id!("ui.scratchpad") }, true),
+                ("last_stroke", tl_id!("ui.canvas_last_stroke"), self.ink_stroke_count() > 0 && !self.show_source),
+                ("pin", tl_id!("ui.reference_pin"), !self.show_source),
+                (
+                    if self.workspace.split.is_some() { "unsplit" } else { "choose" },
+                    if self.workspace.split.is_some() { tl_id!("ui.split_close") } else { tl_id!("ui.split_open") },
+                    !self.show_source,
+                ),
+            ],
+        );
+        group(
+            tl_id!("ui.page_links"),
+            &[
+                ("backlinks", tl_id!("ui.backlinks"), true),
+                ("equation", tl_id!("ui.insert_equation_reference"), writable),
+                ("symbols", tl_id!("ui.research.math_symbols"), !self.show_source),
+                ("research", tl_id!("ui.research_open"), !self.show_source),
+                ("citations", tl_id!("ui.citation_open"), !self.show_source),
+            ],
+        );
+        group(
+            tl_id!("ui.pdf_section"),
+            &[
+                ("pdf", tl_id!("ui.annotate_pdf"), writable),
+                ("annotations", tl_id!("ui.research.annotations"), !self.show_source),
+                ("export", tl_id!("ui.export_pdf"), has_printout && !self.show_source),
+                ("study", tl_id!("ui.pdf_study"), has_printout && !self.show_source),
+                ("beside", tl_id!("ui.pdf_beside"), has_printout && writable),
+                ("photo", tl_id!("ui.picture_insert"), writable),
+                ("file", tl_id!("ui.file_insert"), writable),
+            ],
+        );
+    }
+
     pub(super) fn notebook_tools(&mut self, ctx: &Context, panel: Panel) -> bool {
         let title = match panel {
             Panel::Tools => tl_id!("ui.notebook_tools"),
@@ -484,15 +526,13 @@ impl NocturneApp {
         let mut action = None;
         let mut chosen = None;
         let mut bookmark = None;
-        let writable = self.page_is_writable() && !self.show_source;
         let tokens = self.tokens;
         let res = Modal::new(("notebook-tools", panel as u8), title).width(536.0).max_height_fraction(0.94).show(ctx, &tokens, |ui| {
             ui.spacing_mut().interact_size.y = 44.0;
             ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
             match panel {
                 Panel::Tools => {
-                    let has_printout = self.editor.as_ref().is_some_and(|e| e.blocks.iter().any(is_printout));
-                    let mut group = |heading: &str, items: &[(&str, &str, bool)]| {
+                    let group = |heading: &str, items: &[(&str, &str, bool)]| {
                         // A blank page has no study sheets or last stroke. Keep the
                         // ways to add content and navigation to other pages available.
                         let items: Vec<_> = items.iter().filter_map(|&(id, label, available)| available.then_some((id, label))).collect();
@@ -516,41 +556,7 @@ impl NocturneApp {
                         });
                         ui.add_space(2.0);
                     };
-                    group(
-                        tl_id!("ui.workspace_view"),
-                        &[
-                            ("scratchpad", if self.scratchpad_draft_exists { tl_id!("ui.scratchpad_resume") } else { tl_id!("ui.scratchpad") }, true),
-                            ("last_stroke", tl_id!("ui.canvas_last_stroke"), self.ink_stroke_count() > 0 && !self.show_source),
-                            ("pin", tl_id!("ui.reference_pin"), !self.show_source),
-                            (
-                                if self.workspace.split.is_some() { "unsplit" } else { "choose" },
-                                if self.workspace.split.is_some() { tl_id!("ui.split_close") } else { tl_id!("ui.split_open") },
-                                !self.show_source,
-                            ),
-                        ],
-                    );
-                    group(
-                        tl_id!("ui.page_links"),
-                        &[
-                            ("backlinks", tl_id!("ui.backlinks"), true),
-                            ("equation", tl_id!("ui.insert_equation_reference"), writable),
-                            ("symbols", tl_id!("ui.research.math_symbols"), !self.show_source),
-                            ("research", tl_id!("ui.research_open"), !self.show_source),
-                            ("citations", tl_id!("ui.citation_open"), !self.show_source),
-                        ],
-                    );
-                    group(
-                        tl_id!("ui.pdf_section"),
-                        &[
-                            ("pdf", tl_id!("ui.annotate_pdf"), writable),
-                            ("annotations", tl_id!("ui.research.annotations"), !self.show_source),
-                            ("export", tl_id!("ui.export_pdf"), has_printout && !self.show_source),
-                            ("study", tl_id!("ui.pdf_study"), has_printout && !self.show_source),
-                            ("beside", tl_id!("ui.pdf_beside"), has_printout && writable),
-                            ("photo", tl_id!("ui.picture_insert"), writable),
-                            ("file", tl_id!("ui.file_insert"), writable),
-                        ],
-                    );
+                    self.notebook_tool_groups(group);
                     if self.editor.as_ref().is_some_and(|ed| nocturne_engine::reading::has_ink_captions(&self.session, &ed.dir))
                         && ui.button(tl_id!("ui.pdf_ink_forget")).clicked()
                     {
@@ -631,36 +637,40 @@ impl NocturneApp {
             return false;
         }
         if let Some(action) = action {
-            match action.as_str() {
-                "research" | "citations" => self.open_research_tools(action == "citations"),
-                "backlinks" => self.open_backlinks(),
-                "equation" => self.open_equation_references(),
-                "symbols" => self.open_math_symbols(),
-                "choose" => self.dialog = Some(Dialog::NotebookTools(Panel::Split)),
-                "export" => self.dialog = Some(Dialog::NotebookTools(Panel::Pdf)),
-                "forget" => {
-                    if let Some(dir) = self.editor.as_ref().map(|ed| path_str(&ed.dir))
-                        && self.run("page.index_ink", &params(&[("path", &dir), ("clear", "true")])).is_some()
-                    {
-                        self.searched.clear();
-                        self.library_grid.invalidate_all();
-                        self.say(tl_id!("ui.pdf_ink_forgotten"));
-                    }
-                }
-                "study" => self.open_reader(),
-                "annotations" => self.open_research_view("annotations"),
-                "beside" => self.read_beside_new_notes(ctx),
-                "pdf" => self.ribbon_act(ribbon::Act::AddPrintout),
-                "photo" => self.ribbon_act(ribbon::Act::AddPicture),
-                "file" => self.ribbon_act(ribbon::Act::AddFile),
-                "annotate" => self.ink_insert(),
-                "write" => self.export_annotations(ctx),
-                other => self.workspace_action(ctx, other, None, None),
-            }
-            ctx.request_repaint();
+            self.run_notebook_tool(ctx, &action);
             return false;
         }
         !res.closed && !res.backdrop_clicked
+    }
+
+    pub(super) fn run_notebook_tool(&mut self, ctx: &Context, action: &str) {
+        match action {
+            "research" | "citations" => self.open_research_tools(action == "citations"),
+            "backlinks" => self.open_backlinks(),
+            "equation" => self.open_equation_references(),
+            "symbols" => self.open_math_symbols(),
+            "choose" => self.dialog = Some(Dialog::NotebookTools(Panel::Split)),
+            "export" => self.dialog = Some(Dialog::NotebookTools(Panel::Pdf)),
+            "forget" => {
+                if let Some(dir) = self.editor.as_ref().map(|ed| path_str(&ed.dir))
+                    && self.run("page.index_ink", &params(&[("path", &dir), ("clear", "true")])).is_some()
+                {
+                    self.searched.clear();
+                    self.library_grid.invalidate_all();
+                    self.say(tl_id!("ui.pdf_ink_forgotten"));
+                }
+            }
+            "study" => self.open_reader(),
+            "annotations" => self.open_research_view("annotations"),
+            "beside" => self.read_beside_new_notes(ctx),
+            "pdf" => self.ribbon_act(ribbon::Act::AddPrintout),
+            "photo" => self.ribbon_act(ribbon::Act::AddPicture),
+            "file" => self.ribbon_act(ribbon::Act::AddFile),
+            "annotate" => self.ink_insert(),
+            "write" => self.export_annotations(ctx),
+            other => self.workspace_action(ctx, other, None, None),
+        }
+        ctx.request_repaint();
     }
 
     fn export_annotations(&mut self, ctx: &Context) {

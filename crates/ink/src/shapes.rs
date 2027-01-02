@@ -9,7 +9,13 @@
 //! the corner it ended at. The pressure is even along it, because a drawn shape is not a
 //! hand stroke and should not thin and thicken as if it were.
 
-use crate::Dab;
+use crate::{Dab, MAX_DABS};
+
+mod held;
+mod selection;
+
+pub use held::recognize_held;
+pub use selection::fit_selection;
 
 /// The shapes offered, in the order the ribbon shows them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,10 +30,12 @@ pub enum Shape {
     Diamond,
     Triangle,
     Star,
+    Pentagon,
+    Hexagon,
 }
 
 impl Shape {
-    pub const ALL: [Shape; 10] = [
+    pub const ALL: [Shape; 12] = [
         Shape::Line,
         Shape::Arrow,
         Shape::Rectangle,
@@ -38,6 +46,8 @@ impl Shape {
         Shape::Diamond,
         Shape::Triangle,
         Shape::Star,
+        Shape::Pentagon,
+        Shape::Hexagon,
     ];
 
     /// The name it is stored and scripted by.
@@ -53,6 +63,8 @@ impl Shape {
             Shape::Diamond => "diamond",
             Shape::Triangle => "triangle",
             Shape::Star => "star",
+            Shape::Pentagon => "pentagon",
+            Shape::Hexagon => "hexagon",
         }
     }
 
@@ -69,6 +81,8 @@ impl Shape {
             Shape::Diamond => "Diamond",
             Shape::Triangle => "Triangle",
             Shape::Star => "Star",
+            Shape::Pentagon => "Pentagon",
+            Shape::Hexagon => "Hexagon",
         }
     }
 
@@ -78,7 +92,7 @@ impl Shape {
 
     /// True for the ones that are drawn inside a square, however the drag was shaped.
     fn even(self) -> bool {
-        matches!(self, Shape::Square | Shape::Circle | Shape::Star)
+        matches!(self, Shape::Square | Shape::Circle | Shape::Star | Shape::Pentagon | Shape::Hexagon)
     }
 
     /// True for a shape that comes back to where it started.
@@ -131,165 +145,46 @@ pub fn trace(shape: Shape, from: (f32, f32), to: (f32, f32), pressure: f32) -> V
         Shape::Diamond => vec![(cx, top), (right, cy), (cx, bottom), (left, cy), (cx, top)],
         Shape::Triangle => vec![(cx, top), (right, bottom), (left, bottom), (cx, top)],
         Shape::Star => star(cx, cy, rx, ry),
+        Shape::Pentagon | Shape::Hexagon => {
+            let count = if shape == Shape::Pentagon { 5 } else { 6 };
+            let mut corners: Vec<_> = (0..count)
+                .map(|i| {
+                    let a = std::f32::consts::TAU * i as f32 / count as f32;
+                    (cx + rx * a.sin(), cy - ry * a.cos())
+                })
+                .collect();
+            corners.push(corners[0]);
+            corners
+        }
     };
     along(&points, pressure)
 }
 
 /// Fits a square to a near-closed freehand outline, preserving its rotation and center.
 pub fn trace_square(drawn: &[Dab], zoom: f32, pressure: f32) -> Option<Vec<Dab>> {
-    trace_box(drawn, zoom, pressure, true)
+    let (shape, dabs) = recognize_held(drawn, zoom, pressure)?;
+    (shape == Shape::Square).then_some(dabs)
 }
 
-fn trace_box(drawn: &[Dab], zoom: f32, pressure: f32, square: bool) -> Option<Vec<Dab>> {
-    // Split a closed loop along its diagonal. The farthest point on either
-    // side of that diagonal is the other corner on that half of the loop.
-    let first = *drawn.first()?;
-    let last = *drawn.last()?;
-    let farthest = |from: Dab| (0..drawn.len()).max_by(|&a, &b| distance(from, drawn[a]).total_cmp(&distance(from, drawn[b])));
-    let a = farthest(first)?;
-    let c = farthest(drawn[a])?;
-    let diagonal = distance(drawn[a], drawn[c]);
-    if diagonal * zoom < 28.0 || distance(first, last) > diagonal * 0.19 {
-        return None;
-    }
-    let arc = |start: usize, end: usize| (start..drawn.len()).chain(0..end).take(if end >= start { end - start } else { drawn.len() - start + end });
-    let corner = |start, end| {
-        arc(start, end).max_by(|&i, &j| cross(drawn[start], drawn[end], drawn[i]).abs().total_cmp(&cross(drawn[start], drawn[end], drawn[j]).abs()))
-    };
-    let b = corner(a, c)?;
-    let d = corner(c, a)?;
-    let corners = [a, b, c, d];
-    let mut side_sum = 0.0;
-    let mut shortest = f32::INFINITY;
-    let mut longest = 0.0_f32;
-    let mut sign = 0.0;
-    for i in 0..4 {
-        let (start, end, next) = (corners[i], corners[(i + 1) % 4], corners[(i + 2) % 4]);
-        let side = distance(drawn[start], drawn[end]);
-        let angle = cross(drawn[start], drawn[end], drawn[next]) / (side * distance(drawn[end], drawn[next]));
-        if !(if square { 0.52 } else { 0.22 } * diagonal..=0.98 * diagonal).contains(&side)
-            || !angle.is_finite()
-            || angle.abs() < 0.86
-            || (i > 0 && angle * sign < 0.0)
-            || arc(start, end).any(|j| cross(drawn[start], drawn[end], drawn[j]).abs() > 0.11 * side * side)
-        {
-            return None;
-        }
-        side_sum += side;
-        shortest = shortest.min(side);
-        longest = longest.max(side);
-        sign = angle.signum();
-    }
-    if longest > shortest * if square { 1.35 } else { 4.0 } {
-        return None;
-    }
-
-    let [a, b, c, d] = corners.map(|i| drawn[i]);
-    let (cx, cy) = ((a.x + b.x + c.x + d.x) * 0.25, (a.y + b.y + c.y + d.y) * 0.25);
-    // Average all four sides in the same direction before normalizing.
-    let ux = b.x - a.x + c.x - d.x + sign * (c.y - b.y + d.y - a.y);
-    let uy = b.y - a.y + c.y - d.y - sign * (c.x - b.x + d.x - a.x);
-    let half_u = if square { side_sum * 0.125 } else { (distance(a, b) + distance(c, d)) * 0.25 };
-    let half_v = if square { half_u } else { (distance(b, c) + distance(d, a)) * 0.25 };
-    let scale = half_u / ux.hypot(uy);
-    let (ux, uy) = (ux * scale, uy * scale);
-    let (vx, vy) = (-sign * uy * half_v / half_u, sign * ux * half_v / half_u);
-    let points = [
-        (cx - ux - vx, cy - uy - vy),
-        (cx + ux - vx, cy + uy - vy),
-        (cx + ux + vx, cy + uy + vy),
-        (cx - ux + vx, cy - uy + vy),
-        (cx - ux - vx, cy - uy - vy),
-    ];
-    Some(along(&points, pressure))
-}
-
-/// Conservatively recognizes a held rectangle, circle, or single-stroke arrow.
-/// Returns ordinary editable ink, with no change to the page file format.
+/// Fits a held closed shape or single-stroke arrow as ordinary editable ink.
 pub fn trace_held(drawn: &[Dab], zoom: f32, pressure: f32) -> Option<Vec<Dab>> {
-    if let Some(rectangle) = trace_box(drawn, zoom, pressure, false) {
-        return Some(rectangle);
-    }
-    let first = *drawn.first()?;
-    let last = *drawn.last()?;
-    let left = drawn.iter().map(|d| d.x).fold(f32::INFINITY, f32::min);
-    let right = drawn.iter().map(|d| d.x).fold(f32::NEG_INFINITY, f32::max);
-    let top = drawn.iter().map(|d| d.y).fold(f32::INFINITY, f32::min);
-    let bottom = drawn.iter().map(|d| d.y).fold(f32::NEG_INFINITY, f32::max);
-    let (w, h) = (right - left, bottom - top);
-    let size = w.max(h);
-    if !size.is_finite() || size * zoom < 28.0 {
-        return None;
-    }
-    let path: f32 = drawn.windows(2).map(|p| distance(p[0], p[1])).sum();
-    if distance(first, last) <= size * 0.2 && drawn.len() >= 8 {
-        let (cx, cy) = ((left + right) * 0.5, (top + bottom) * 0.5);
-        if w.min(h) >= size * 0.75 && path > size * 2.5 && path < size * 4.0 {
-            let radius = (w + h) * 0.25;
-            if drawn.iter().all(|d| ((d.x - cx).hypot(d.y - cy) - radius).abs() < radius * 0.25) {
-                let points: Vec<_> = (0..=48)
-                    .map(|i| {
-                        let a = std::f32::consts::TAU * i as f32 / 48.0;
-                        (cx + radius * a.cos(), cy + radius * a.sin())
-                    })
-                    .collect();
-                return Some(along(&points, pressure));
-            }
-        }
-        // Four straight sides, with samples close to an axis-aligned box and
-        // enough travel to exclude a short arc or handwritten loop.
-        if w.min(h) > size * 0.25
-            && path > (w + h) * 1.7
-            && path < (w + h) * 2.4
-            && drawn.iter().all(|d| (d.x - left).abs().min((d.x - right).abs()).min((d.y - top).abs()).min((d.y - bottom).abs()) < size * 0.09)
-        {
-            return Some(along(&[(left, top), (right, top), (right, bottom), (left, bottom), (left, top)], pressure));
-        }
-    }
-    // Arrow is drawn tail to tip, back along one barb, to the tip, then the other barb.
-    let tip_index = (1..drawn.len()).fold(0, |best, i| if distance(first, drawn[i]) > distance(first, drawn[best]) { i } else { best });
-    let tip = drawn[tip_index];
-    let shaft = distance(first, tip);
-    if shaft * zoom < 28.0 || tip_index < 1 || tip_index + 3 >= drawn.len() {
-        return None;
-    }
-    let tail = &drawn[..=tip_index];
-    let shaft_path: f32 = tail.windows(2).map(|p| distance(p[0], p[1])).sum();
-    if shaft_path > shaft * 1.2 {
-        return None;
-    }
-    let after = &drawn[tip_index + 1..];
-    let first_barb = after.iter().position(|d| distance(tip, *d) >= shaft * 0.14)?;
-    let return_index = after.iter().enumerate().skip(first_barb + 1).find(|(_, d)| distance(tip, **d) <= shaft * 0.08).map(|(i, _)| i)?;
-    if return_index + 1 >= after.len() || distance(after[return_index], tip) > shaft * 0.12 {
-        return None;
-    }
-    let barb = after[..return_index].iter().max_by(|a, b| distance(tip, **a).total_cmp(&distance(tip, **b)))?;
-    let (b1, b2) = (distance(tip, *barb), distance(tip, last));
-    let side1 = cross(first, tip, *barb);
-    let side2 = cross(first, tip, last);
-    if !(shaft * 0.08..=shaft * 0.45).contains(&b1)
-        || !(shaft * 0.08..=shaft * 0.45).contains(&b2)
-        || side1 * side2 >= 0.0
-        || side1.abs().min(side2.abs()) < shaft * shaft * 0.025
-    {
-        return None;
-    }
-    Some(along(&arrow_points((first.x, first.y), (tip.x, tip.y)), pressure))
-}
-
-fn distance(a: Dab, b: Dab) -> f32 {
-    (b.x - a.x).hypot(b.y - a.y)
-}
-
-fn cross(a: Dab, b: Dab, p: Dab) -> f32 {
-    (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)
+    let (shape, dabs) = recognize_held(drawn, zoom, pressure)?;
+    (shape != Shape::Line).then_some(dabs)
 }
 
 /// Samples the straight edges and repeats the corners to preserve them during smoothing.
 fn along(points: &[(f32, f32)], pressure: f32) -> Vec<Dab> {
     const STEP: f32 = 7.0;
     const CORNER: usize = 3;
+    // A highly zoomed-out outline can be long in page space. Leave room for its
+    // corners, then space the remaining samples so the saved stroke stays whole.
+    let distance = |&(x0, y0): &(f32, f32), &(x1, y1): &(f32, f32)| (x1 - x0).hypot(y1 - y0);
+    let length: f32 = points.windows(2).map(|w| distance(&w[0], &w[1])).sum();
+    if !length.is_finite() {
+        return Vec::new();
+    }
+    let budget = MAX_DABS.saturating_sub(points.len() * CORNER).max(1);
+    let step = (length / budget as f32).max(STEP);
     let mut out: Vec<Dab> = Vec::with_capacity(points.len() * 4);
     let mut push = |x: f32, y: f32| out.push(Dab { x, y, pressure });
     for pair in points.windows(2) {
@@ -297,8 +192,7 @@ fn along(points: &[(f32, f32)], pressure: f32) -> Vec<Dab> {
         for _ in 0..CORNER {
             push(x0, y0);
         }
-        let length = (x1 - x0).hypot(y1 - y0);
-        let steps = (length / STEP).floor() as usize;
+        let steps = (distance(&pair[0], &pair[1]) / step).floor() as usize;
         for i in 1..steps {
             let t = i as f32 / steps as f32;
             push(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
@@ -388,9 +282,11 @@ mod tests {
         assert!(fitted.iter().all(|dab| dab.pressure == 0.6));
         let corners: Vec<_> = fitted.windows(3).filter_map(|w| (w[0] == w[1] && w[1] == w[2]).then_some(w[0])).collect();
         assert_eq!(corners.len(), 5);
-        let side = distance(corners[0], corners[1]);
-        assert!(corners.windows(2).all(|w| (distance(w[0], w[1]) - side).abs() < 0.001));
-        assert!((cross(corners[0], corners[1], corners[2]).abs() - side * side).abs() < 0.01);
+        let side = corners[0].distance_to(corners[1]);
+        assert!(corners.windows(2).all(|w| (w[0].distance_to(w[1]) - side).abs() < 0.001));
+        let (a, b, c) = (corners[0], corners[1], corners[2]);
+        let dot = (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y);
+        assert!(dot.abs() < 0.01);
         assert!(trace_square(&drawn[..7], 1.0, 0.6).is_none());
         assert!(trace_square(&trace(Shape::Circle, (0.0, 0.0), (70.0, 70.0), 0.7), 1.0, 0.6).is_none());
         assert!(trace_square(&trace(Shape::Triangle, (0.0, 0.0), (70.0, 70.0), 0.7), 1.0, 0.6).is_none());
@@ -470,7 +366,7 @@ mod tests {
             assert_eq!(Shape::parse(shape.id()), Some(shape));
             assert_eq!(Shape::parse(&shape.id().to_uppercase()), Some(shape));
         }
-        assert_eq!(Shape::parse("hexagon"), None);
+        assert_eq!(Shape::parse("decagon"), None);
     }
 
     #[test]

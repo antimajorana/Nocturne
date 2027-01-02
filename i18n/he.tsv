@@ -797,6 +797,7 @@
 @id	ui.more_commands_to_the_right	More commands to the right
 @id	ui.notebook_tools	כלי המחברת
 @id	ui.all_commands	כל הפקודות
+@id	ui.command_groups	קבוצות פקודות
 @id	ui.close_commands	סגירת הפקודות
 @id	ui.folio_reference	עיון
 @id	ui.folio_previous_page	העמוד הקודם
@@ -886,7 +887,10 @@
 @id	ui.folio.split_view	תצוגה מפוצלת
 @id	ui.folio.warm	חם
 @id	ui.folio.zoom	הקשה כפולה על נייר ריק לשינוי התקריב
-@id	ui.hold_to_straighten	החזקה למשך 2 שניות ליישור קו או ריבוע
+@id	ui.hold_to_straighten	לחיצה של 2 שניות לתיקון צורה
+@id	ui.rotate_selection	סיבוב הבחירה
+@id	ui.rotation_angle	זווית סיבוב
+@id	ui.rotate_apply	סיבוב
 @id	ui.minimap	מפה
 @id	ui.ocr_recognition_heading	זיהוי כתב יד ומשוואות
 @id	ui.pens_and_colours	עטים וצבעים
@@ -903,6 +907,7 @@
 @id	ui.trash.hint	אפשר לשחזר את המחברת יחד עם הגיבויים והדפים שנמחקו דרך סל המיחזור בספרייה.
 @id	ui.trash.external	המחברת נמצאת מחוץ לספרייה. אפשר להסיר אותה מרשימת המחברות האחרונות בלי למחוק את הקבצים שלה.
 @id	ui.trash.purge	המחברת, הגיבויים שלה והדפים שנמחקו יימחקו לצמיתות מהמכשיר הזה. עותק שנשמר בענן עשוי לחזור בסנכרון הבא.
+@id	ui.trash.drive_purge	העותק המקומי יימחק לצמיתות. העותק ב־Google Drive יישמר. שינויים במכשיר אחר עשויים להחזיר אותו.
 @id	ui.trash.collision	מחברת אחרת כבר משתמשת בתיקייה הזו. יש להעביר אותה תחילה ואז לשחזר את המחברת הזו.
 @id	ui.scratchpad_resume	המשך העבודה בדף הטיוטה
 @id	ui.scratchpad_recovered	דף הטיוטה שוחזר
@@ -914,3 +919,48 @@
 @id	ui.pdf_ink_hint	הייצוא כולל דיו והערות מוקלדות בתוך המסגרת וגם הדגשות מתצוגת הקריאה. קטעים שלא ניתן למקם יהפכו לתגובות בקובץ ה-PDF. הקובץ המקורי נשאר ללא שינוי.
 @id	ui.pdf_highlight_help	יש לבחור טקסט כדי להעתיק או להדגיש אותו. ההדגשות נשמרות במכשיר הזה ונכללות בייצוא קובצי PDF עם הערות.
 @id	ui.recovery.backup_hint	הגיבויים כוללים דפים, דיו וקבצים מצורפים. הם נשארים בתוך המחברת גם בסל המיחזור. השחזור יוצר עותק נפרד.
+@id	ui.ink_fit	התאמה לצורה
+@id	ui.ink_fit_help	יש לבחור קו אחד או 3–6 צלעות נוגעות שצוירו באותו עט.
+@id	ui.pentagon	מחומש
+@id	ui.hexagon	משושה
+@id	ui.high_contrast	ניגודיות גבוהה
+@id	ui.flip_horizontal	היפוך אופקי
+@id	ui.flip_vertical	היפוך אנכי
+@id	ui.annotate_pdf	הוספת תדפיס PDF
+@id	ui.backlinks	קישורים נכנסים
+@id	ui.canvas_bookmarks	סימניות בלוח הציור
+@id	ui.canvas_last_stroke	חזרה למשיכת העט האחרונה
+@id	ui.citation_open	ציטוטים
+@id	ui.export_pdf	ייצוא PDF עם הערות
+@id	ui.file_insert	צירוף קובץ
+@id	ui.folio.search_commands	חיפוש פקודות
+@id	ui.folio.settings	העדפות לוח הציור
+@id	ui.insert_equation_reference	הוספת הפניה למשוואה
+@id	ui.insert_table	הוספת טבלה
+@id	ui.kdrive_sync_open_btn	סנכרון בענן…
+@id	ui.minimize_drawing_tools	מזעור כלי הציור
+@id	ui.page_links	עמודים וקישורים
+@id	ui.page_templates_title	תבניות עמוד
+@id	ui.panning_hand_2	כלי היד\nלהזזה
+@id	ui.paper.study_mode	מצב למידה
+@id	ui.pdf_beside	הערות חדשות לצד התדפיס
+@id	ui.pdf_section	קובצי PDF וקבצים אחרים
+@id	ui.pdf_study	לימוד התדפיס
+@id	ui.picture_insert	הוספת תמונה
+@id	ui.reference_close_symbol	×
+@id	ui.reference_pin	הצמדת הבחירה או התצוגה
+@id	ui.reference_title	חלון עזר צף
+@id	ui.research.annotations	הערות PDF
+@id	ui.research.math_symbols	לוח סמלים מתמטיים
+@id	ui.research_open	מחקר
+@id	ui.rotate_left_90	סיבוב 90° שמאלה
+@id	ui.rotate_right_90	סיבוב 90° ימינה
+@id	ui.scratchpad	דף טיוטה
+@id	ui.show_minimap	הצגת מפה ממוזערת של לוח הציור
+@id	ui.split_close	סגירת תצוגה מפוצלת
+@id	ui.split_open	פיצול תצוגת העמוד
+@id	ui.sync_short	סנכרון
+@id	ui.toggle_minimap	מפה ממוזערת של לוח הציור
+@id	ui.underline	קו תחתון
+@id	ui.workspace_view	כתיבה וניווט
+@id	ui.writing_focus	כתיבה במסך מלא

@@ -25,7 +25,7 @@ Chaque page de cette section montre une partie de Nocturne, sur la page elle-mê
 - [Images et fichiers](../pictures-and-files/) : déposez un fichier sur la page.
 - [Deux formats de page](../page-formats/) : HTML ou Markdown, à vous de choisir.
 - [Synchronisation et sauvegarde](../sync-and-backup/) : mettez le dossier là où votre outil regarde.
-- [À votre goût](../make-it-yours/) - 13 palettes et neuf couleurs de carnet.
+- [À votre goût](../make-it-yours/) - 18 palettes et neuf couleurs de carnet.
 - [De droite à gauche](../right-to-left/) : arabe, hébreu, persan et ourdou.
 - [Formes](../shapes/) : les dix formes de dessin.
 - [Écriture manuscrite et dessin](../handwriting-and-drawing/) : des traits de stylo modifiables.

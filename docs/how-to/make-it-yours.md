@@ -4,7 +4,7 @@
 
 Open **… > Settings > Theme**. In the first row, try **Notion** for a quiet white workspace with compact controls, or **Obsidian** for dark graphite panels with violet highlights and rounder controls. These are independent Nocturne designs inspired by the two apps. The floating tools stay in place as you switch.
 
-All 13 palettes have light and dark versions. Choosing a swatch sets that mode. Turn on **Follow the system light or dark setting** to switch modes automatically. See [theme contrast checks](../themes.md).
+All 18 palettes have light and dark versions. Choosing a swatch sets that mode. Turn on **Follow the system light or dark setting** to switch modes automatically. See [theme contrast checks](../themes.md).
 
 ## Default paper
 
@@ -22,8 +22,13 @@ A page's colour, ruling and layout travel with its file. The interface theme sta
 
 Folio's floating header has controls for adding pages and searching. Tap the stacked
 pages icon to open **Notebook tools**.
-Open **… > All commands** to show the full command panel at the bottom of the window.
-**Ctrl+F1** on Windows and Linux or **Cmd+F1** on Mac toggles that panel.
+Open **… > All commands** to browse the actions available on your current page.
+For keyboard search, press **Ctrl+Shift+P** on Windows and Linux or **Cmd+Shift+P**
+on iPad and Mac. Try **scratchpad** or **backlinks**. Select a result to run it.
+
+Tap the **Command groups** button beside the search field for detailed controls.
+**Ctrl+F1** or **Cmd+F1** toggles the grouped panel. Close the panel when you're done.
+It starts closed each time you open the app.
 
 The pencil case floats over the canvas. Drag the folded pen or the expanded case's grip to move it. Use the chevron to fold the case and tap the pen to reopen it.
 
@@ -55,7 +60,7 @@ so it travels with the folder.
 
 Choose **… > View**. Use **-** or **+** to adjust the zoom. Tap the percentage to reset to 100%.
 **Page Width** and **Fit all content** are in the same view.
-Use **All commands > View** for more page appearance choices, including rule lines and hiding
+Use **All commands > Command groups > View** for more page appearance choices, including rule lines and hiding
 the title. Zoom scales the page while keeping the controls at their usual size.
 
 ## Browse the library as a grid or a tree

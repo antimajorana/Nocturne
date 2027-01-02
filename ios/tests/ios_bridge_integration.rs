@@ -1289,6 +1289,45 @@ fn deliberate_0_6s_tap_on_modal_button_clicks_with_canvas_long_press_guard() {
 }
 
 #[test]
+fn native_upward_pan_after_switching_from_write_to_draw() {
+    let (_dir, mut app, _clip) = make_test_app("ios-native-pan-across-tools");
+    let ctx = egui::Context::default();
+    ctx.set_os(egui::os::OperatingSystem::IOS);
+    app.set_body(&(0..120).map(|i| format!("Paragraph {i}\n\n")).collect::<String>());
+    focus_block_zero(&ctx, &mut app);
+
+    let mut bridge = GestureBridgeState::new();
+    let mut pan = |app: &mut NocturneApp, dy| {
+        bridge.begin_pan();
+        bridge.track_pan_uikit([0.0, dy], true);
+        bridge.finish_pan_uikit([0.0, 0.0]);
+        let [dx, dy] = bridge.drain_pan_delta().expect("native pan delta");
+        app.apply_external_pan(Vec2::new(dx, dy));
+        for _ in 0..3 {
+            step_app_frame(&ctx, app, egui::RawInput::default());
+        }
+        app.editor_origin().expect("page origin").y
+    };
+
+    let home = app.editor_origin().expect("home origin").y;
+    let scrolled = pan(&mut app, -800.0);
+    assert!((home - scrolled - 800.0).abs() <= 2.0, "Write mode should scroll down by 800 points: {home} -> {scrolled}");
+    app.toggle_eraser_tool();
+    app.toggle_eraser_tool();
+    assert_eq!(app.session().ink_tool_state().active_mode, InkActiveMode::Draw);
+
+    let up = pan(&mut app, 120.0);
+    assert!((up - scrolled - 120.0).abs() <= 2.0, "Draw mode should first move up the scrolled page: {scrolled} -> {up}");
+    let reversed = pan(&mut app, -60.0);
+    assert!((up - reversed - 60.0).abs() <= 2.0, "reversing in Draw mode should follow the finger: {up} -> {reversed}");
+
+    let past_top = pan(&mut app, home - reversed + 45.0);
+    assert!((past_top - home - 45.0).abs() <= 2.0, "the same Draw pan should reach the top and use the canvas margin: {past_top} vs {home}");
+    let back_inside = pan(&mut app, -70.0);
+    assert!((home - back_inside - 25.0).abs() <= 2.0, "Draw should reverse through the top without sticking: {back_inside} vs {home}");
+}
+
+#[test]
 fn scrolled_page_view_rect_and_foreground_pill_do_not_steal_or_poison_native_gestures() {
     let (_dir, mut app, _clip) = make_test_app("ios-scrolled-view-rect-guard");
     let ctx = egui::Context::default();

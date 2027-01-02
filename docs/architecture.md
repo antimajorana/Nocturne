@@ -70,11 +70,11 @@ When something there should be scriptable, it becomes an engine command.
 
 ## Themes
 
-Nocturne offers 13 palettes, each with a light and dark mode. The chooser can also follow
+Nocturne offers 18 palettes, each with a light and dark mode. The chooser can also follow
 the system setting. The interface preference is saved on the device. An individual page can
 store a colour, rule pattern, line colour and layout in its HTML head or Markdown front matter.
 The editor resolves these settings separately from the controls, so choosing a dark interface
-does not change paper that the writer explicitly coloured. Tests check all 26 themes and the
+does not change paper that the writer explicitly coloured. Tests check all 36 themes and the
 rendered text on contrasting paper.
 See [`themes.md`](themes.md).
 

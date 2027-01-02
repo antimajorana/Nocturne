@@ -797,6 +797,7 @@
 @id	ui.more_commands_to_the_right	More commands to the right
 @id	ui.notebook_tools	전자 필기장 도구
 @id	ui.all_commands	모든 명령
+@id	ui.command_groups	명령 그룹
 @id	ui.close_commands	명령 닫기
 @id	ui.folio_reference	참고 자료
 @id	ui.folio_previous_page	이전 페이지
@@ -886,7 +887,10 @@
 @id	ui.folio.split_view	분할 보기
 @id	ui.folio.warm	따뜻하게
 @id	ui.folio.zoom	빈 용지를 두 번 탭하여 확대
-@id	ui.hold_to_straighten	2초 동안 유지하여 선이나 정사각형 보정
+@id	ui.hold_to_straighten	2초 동안 길게 눌러 도형 보정
+@id	ui.rotate_selection	선택 영역 회전
+@id	ui.rotation_angle	회전 각도
+@id	ui.rotate_apply	회전
 @id	ui.minimap	지도
 @id	ui.ocr_recognition_heading	손글씨 및 수식 인식
 @id	ui.pens_and_colours	펜과 색상
@@ -903,6 +907,7 @@
 @id	ui.trash.hint	라이브러리의 휴지통에서 백업과 삭제된 페이지를 포함한 이 노트북을 복원할 수 있습니다.
 @id	ui.trash.external	이 노트북은 라이브러리 외부에 있습니다. 파일을 삭제하지 않고 최근 항목에서 제거할 수 있습니다.
 @id	ui.trash.purge	이 기기에서 노트북과 백업, 삭제된 페이지를 영구적으로 삭제합니다. 동기화하면 클라우드에 있는 사본이 다시 나타날 수 있습니다.
+@id	ui.trash.drive_purge	이 기기의 사본이 영구 삭제됩니다. Google Drive의 사본은 유지됩니다. 다른 기기에서 변경하면 다시 나타날 수 있습니다.
 @id	ui.trash.collision	다른 노트북에서 이미 이 폴더를 사용 중입니다. 해당 노트북을 먼저 이동한 다음 이 노트북을 복원하세요.
 @id	ui.scratchpad_resume	메모장 이어 쓰기
 @id	ui.scratchpad_recovered	메모장을 복구했습니다
@@ -914,3 +919,48 @@
 @id	ui.pdf_ink_hint	윤곽선 안의 필기와 입력한 메모, 리더의 강조 표시를 내보냅니다. 위치를 확인할 수 없는 구절은 PDF 주석으로 추가합니다. 원본은 그대로 유지됩니다.
 @id	ui.pdf_highlight_help	텍스트를 선택하여 복사하거나 강조 표시하세요. 강조 표시는 이 기기에 저장되며 주석이 달린 PDF를 내보낼 때 포함됩니다.
 @id	ui.recovery.backup_hint	백업에는 페이지, 필기, 첨부 파일이 포함됩니다. 휴지통으로 이동해도 노트북 안에 보관됩니다. 복원하면 별도의 사본이 만들어집니다.
+@id	ui.ink_fit	도형으로 정리
+@id	ui.ink_fit_help	한 획 또는 같은 펜으로 그린 서로 맞닿은 변 3~6개를 선택하세요.
+@id	ui.pentagon	오각형
+@id	ui.hexagon	육각형
+@id	ui.high_contrast	고대비
+@id	ui.flip_horizontal	좌우 반전
+@id	ui.flip_vertical	상하 반전
+@id	ui.annotate_pdf	PDF 인쇄물 삽입
+@id	ui.backlinks	백링크
+@id	ui.canvas_bookmarks	캔버스 책갈피
+@id	ui.canvas_last_stroke	마지막 획으로 돌아가기
+@id	ui.citation_open	인용
+@id	ui.export_pdf	주석이 있는 PDF 내보내기
+@id	ui.file_insert	파일 첨부
+@id	ui.folio.search_commands	명령 검색
+@id	ui.folio.settings	캔버스 환경설정
+@id	ui.insert_equation_reference	수식 참조 삽입
+@id	ui.insert_table	표 삽입
+@id	ui.kdrive_sync_open_btn	클라우드 동기화…
+@id	ui.minimize_drawing_tools	그리기 도구 최소화
+@id	ui.page_links	페이지 및 링크
+@id	ui.page_templates_title	페이지 서식 파일
+@id	ui.panning_hand_2	이동용\n손 도구
+@id	ui.paper.study_mode	학습 모드
+@id	ui.pdf_beside	인쇄물 옆에 새 노트 만들기
+@id	ui.pdf_section	PDF 및 파일
+@id	ui.pdf_study	인쇄물 학습
+@id	ui.picture_insert	그림 삽입
+@id	ui.reference_close_symbol	×
+@id	ui.reference_pin	선택 항목 또는 보기 고정
+@id	ui.reference_title	참조용 플로팅 창
+@id	ui.research.annotations	PDF 주석
+@id	ui.research.math_symbols	수학 기호 팔레트
+@id	ui.research_open	연구
+@id	ui.rotate_left_90	왼쪽으로 90° 회전
+@id	ui.rotate_right_90	오른쪽으로 90° 회전
+@id	ui.scratchpad	연습장
+@id	ui.show_minimap	캔버스 미니맵 표시
+@id	ui.split_close	분할 보기 닫기
+@id	ui.split_open	페이지 분할 보기
+@id	ui.sync_short	동기화
+@id	ui.toggle_minimap	캔버스 미니맵
+@id	ui.underline	밑줄
+@id	ui.workspace_view	쓰기 및 탐색
+@id	ui.writing_focus	전체 화면으로 쓰기

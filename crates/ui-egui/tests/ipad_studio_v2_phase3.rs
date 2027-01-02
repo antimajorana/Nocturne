@@ -199,7 +199,10 @@ fn the_floating_case_runs_along_each_edge_and_keeps_history_in_one_place() {
             assert!(!any_in(&h, label, popup), "{dock:?}: {label} has no duplicate in More");
         }
         click_named(&mut h, "Shapes");
-        assert!(named(&h, "Rectangle").is_some(), "Shapes opens the actual shape choices");
+        let picker = area(&h, POPOVER).expect("the Shapes panel opens");
+        for shape in nocturne_ink::shapes::Shape::ALL {
+            assert!(any_in(&h, shape.label(), picker), "{dock:?}: {shape:?} is reachable in the Shapes panel");
+        }
         open_more_tools(&mut h);
         click_named(&mut h, "Text");
         assert_eq!(h.state().inspect(&h.ctx)["ink"]["pointer"], "write");
@@ -336,7 +339,7 @@ fn tool_settings_holds_the_drawing_switches_and_eraser_choices() {
     click_named(&mut h, "Draw with finger");
     assert!(h.state().is_finger_drawing());
     assert!(h.state().session().ink_options().hold_to_straighten);
-    click_named(&mut h, "Hold 2 seconds to snap a line or square");
+    click_named(&mut h, "Hold 2 seconds to snap a shape");
     assert!(!h.state().session().ink_options().hold_to_straighten);
     click_named(&mut h, "Pixel eraser");
     assert_eq!(h.state().session().ink_options().eraser_kind, nocturne_engine::EraserKind::Pixel);

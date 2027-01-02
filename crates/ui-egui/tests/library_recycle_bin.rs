@@ -176,3 +176,23 @@ fn notebook_trash_survives_restart_and_restores_the_only_notebook_with_its_delet
     click_button(&mut h, "Restore");
     assert_restored(&h, &page, &id);
 }
+
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+#[test]
+fn drive_purge_warning_explains_local_deletion_and_cancel_keeps_restore_available() {
+    let temp = TempDir::new("drive-purge-confirmation");
+    let mut session = session(&temp);
+    let path = temp.path().join("Nocturne.zip");
+    nocturne_engine::sync::DriveFile::create(&path, session.root()).expect("drive document");
+    run(&mut session, "sync.configure", &[("provider", "google_drive"), ("sync_file", path.to_str().expect("file name"))]);
+    let (page, id) = deleted_page(&mut session, "Field Notebook", "Observations", "Field Draft");
+    let mut h = library(session, 390.0);
+    click_button(&mut h, "Notebooks");
+    let deleted = h.get_by_label("Trash").rect().center();
+    pointer_click(&mut h, deleted);
+    click_button(&mut h, "Delete permanently");
+    assert_eq!(h.query_all_by_label_contains("Google Drive keeps its copy").count(), 1);
+    click_button(&mut h, "Cancel");
+    click_button(&mut h, "Restore");
+    assert_restored(&h, &page, &id);
+}

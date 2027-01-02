@@ -30,6 +30,21 @@ the process high-water mark from `/proc/self/status`, including setup and
 the test harness. Run them separately because this counter never decreases
 within the process.
 
+## Larger fixtures
+
+Set `NOCTURNE_STRESS=1` for a 10,000-page section, 400 favourites and
+100,000 editable strokes across five pages. Each page reloads separately.
+The timed minimap runs on the last page at the 20,000-stroke storage limit.
+The thumbnail check opens 1,000 PNG previews and verifies the cache holds
+128. A separate PDF test generates 1,000 sheets, selects the second occurrence
+of a word on both end sheets and exports in reverse order. It checks annotation
+placement on rotated raster and vector sheets and compares the source bytes.
+
+```sh
+NOCTURNE_STRESS=1 cargo test -p nocturne-ui-egui --test performance -- --nocapture --test-threads=1
+NOCTURNE_STRESS=1 cargo test --workspace --exclude nocturne-ui-egui --lib -- reordered_long_pdf_places_the_selected_occurrence
+```
+
 ## Host results
 
 These local measurements used an x86-64 Linux worker with an AMD EPYC

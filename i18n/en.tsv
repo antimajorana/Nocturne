@@ -1041,7 +1041,10 @@
 @id	ui.eraser_size_named	Eraser size {size}
 @id	ui.tool_settings	Tool settings
 @id	ui.move_tool_bar	Move pencil case
-@id	ui.hold_to_straighten	Hold 2 seconds to snap a line or square
+@id	ui.hold_to_straighten	Hold 2 seconds to snap a shape
+@id	ui.rotate_selection	Rotate selection
+@id	ui.rotation_angle	Rotation angle
+@id	ui.rotate_apply	Rotate
 @id	ui.tool_settings_eraser	Eraser
 @id	ui.tool_bar_position	Tool bar position
 @id	ui.edge_bottom	Bottom
@@ -1156,6 +1159,7 @@
 @id	ui.more_commands_to_the_left	More commands to the left
 @id	ui.more_commands_to_the_right	More commands to the right
 @id	ui.all_commands	All commands
+@id	ui.command_groups	Command groups
 @id	ui.dock_pen_slot	{tool} {slot}, {colour}
 @id	ui.close_commands	Close commands
 @id	ui.quick_access_separate	Show on a separate row
@@ -1624,6 +1628,7 @@
 @id	ui.trash.hint	Restore this notebook, including backups and deleted pages, from Trash in the library.
 @id	ui.trash.external	This notebook is outside the library. You can remove it from Recents without deleting its files.
 @id	ui.trash.purge	This permanently deletes the notebook, its backups and its deleted pages from this device. A copy in cloud storage may return when you sync.
+@id	ui.trash.drive_purge	This permanently deletes the local copy. Google Drive keeps its copy. Changes on another device can bring it back.
 @id	ui.trash.collision	A notebook already uses this folder. Move it first, then restore this notebook.
 @id	ui.scratchpad_resume	Resume scratchpad
 @id	ui.scratchpad_recovered	Scratchpad recovered
@@ -1632,3 +1637,8 @@
 @id	ui.reference_changed	Source changed
 @id	ui.reference_refresh_page	Refresh full page
 @id	ui.layout_hint	Tap a control in the preview to move it.
+@id	ui.ink_fit	Snap to shape
+@id	ui.ink_fit_help	Select one stroke or 3–6 touching sides drawn with the same pen.
+@id	ui.pentagon	Pentagon
+@id	ui.hexagon	Hexagon
+@id	ui.high_contrast	High contrast

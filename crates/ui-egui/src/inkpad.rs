@@ -39,7 +39,7 @@ pub struct Pen {
     pub pixel_eraser: bool,
     /// How wide the eraser is, in points across. It is the eraser's own, not the pen's.
     pub eraser_width: f32,
-    /// Holding the pen still cleans up a nearly straight line or a hand-drawn square.
+    /// Holding the pen still fits a line or a regular shape to the stroke.
     pub hold_to_straighten: bool,
 }
 
@@ -106,44 +106,28 @@ struct Rest {
 #[derive(Clone, Copy, Debug)]
 enum HeldShape {
     Line,
-    Square,
-    Other,
+    Fixed,
 }
 
-/// Whether what was drawn before the pen came to rest is near enough to a straight line to be
-/// made one, with `zoom` turning its page points into points on the screen.
-///
-/// It has to be long enough to be a line at all, and not much longer than the straight way
-/// between its ends. A circle, a loop, a zigzag or a written letter is a good deal longer than
-/// that, however small it is: resting the pen after one of those must not flatten it.
-fn nearly_straight(drawn: &[Dab], zoom: f32) -> bool {
-    let (Some(first), Some(last)) = (drawn.first(), drawn.last()) else { return false };
-    let chord = (last.x - first.x).hypot(last.y - first.y);
-    if chord * zoom < 12.0 {
-        return false;
-    }
-    let path: f32 = drawn.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum();
-    path <= 1.35 * chord
-}
-
-/// Makes `stroke` the straight line from where it began to `to`, at the pressure the pen held
-/// for most of what it drew before it came to rest (the middle one of those readings).
+/// Fit only the readings before the pause, retaining the median pressure. The
+/// line's far end stays attached to the Pencil until the tip lifts.
 fn straighten(stroke: &mut Stroke, drawn: usize, to: (f32, f32), zoom: f32) -> Option<HeldShape> {
     let readings = stroke.dabs.get(..drawn)?;
-    let first = *readings.first()?;
     let mut pressures: Vec<f32> = readings.iter().map(|d| d.pressure).collect();
-    pressures.sort_by(f32::total_cmp);
-    let pressure = pressures.get(pressures.len() / 2).copied().unwrap_or(1.0);
-    if nearly_straight(readings, zoom) {
-        stroke.dabs = vec![Dab::new(first.x, first.y, pressure), Dab::new(to.0, to.1, pressure)].into();
-        Some(HeldShape::Line)
-    } else if let Some(dabs) = nocturne_ink::shapes::trace_square(readings, zoom, pressure) {
-        stroke.dabs = dabs.into();
-        Some(HeldShape::Square)
-    } else {
-        stroke.dabs = nocturne_ink::shapes::trace_held(readings, zoom, pressure)?.into();
-        Some(HeldShape::Other)
+    let middle = pressures.len() / 2;
+    if pressures.is_empty() {
+        return None;
     }
+    let pressure = *pressures.select_nth_unstable_by(middle, f32::total_cmp).1;
+    let (shape, mut dabs) = nocturne_ink::shapes::recognize_held(readings, zoom, pressure)?;
+    let held = if shape == nocturne_ink::shapes::Shape::Line {
+        *dabs.last_mut()? = Dab::new(to.0, to.1, pressure);
+        HeldShape::Line
+    } else {
+        HeldShape::Fixed
+    };
+    stroke.dabs = dabs.into();
+    Some(held)
 }
 
 /// The file a page's ink lives in, inside the page's own folder.
@@ -961,6 +945,40 @@ impl Pad {
         indices.into_iter().filter_map(|i| self.drawing.strokes.get(i).cloned()).collect()
     }
 
+    /// Sample directly from the selection. A slider drag must not copy and sort
+    /// the entire drawing for each new angle.
+    pub(super) fn held_preview(&self) -> impl Iterator<Item = &Stroke> {
+        self.held.iter().step_by(self.held.len().div_ceil(2048).max(1)).filter_map(|&i| self.drawing.strokes.get(i))
+    }
+
+    pub fn rotate_held(&mut self, degrees: i16) -> bool {
+        self.transform_held(|drawing, held| pick::rotate(drawing, held, degrees))
+    }
+
+    pub fn flip_held(&mut self, horizontal: bool) -> bool {
+        self.transform_held(|drawing, held| pick::flip(drawing, held, horizontal))
+    }
+
+    /// Keep the resulting outline selected so it can be transformed or recoloured immediately.
+    pub fn fit_held(&mut self) -> bool {
+        self.transform_held(|drawing, held| {
+            let Some(index) = nocturne_ink::shapes::fit_selection(drawing, held) else { return false };
+            held.clear();
+            held.push(index);
+            true
+        })
+    }
+
+    fn transform_held(&mut self, apply: impl FnOnce(&mut Drawing, &mut Vec<usize>) -> bool) -> bool {
+        if self.is_tool_drag_active() || !apply(&mut self.drawing, &mut self.held) {
+            return false;
+        }
+        self.invalidate_render();
+        self.dirty = true;
+        self.touched = true;
+        true
+    }
+
     pub fn recolour_held(&mut self, colour: Rgb) -> bool {
         let mut changed = false;
         for &i in &self.held {
@@ -974,8 +992,7 @@ impl Pad {
         self.dirty |= changed;
         self.touched |= changed;
         if changed {
-            self.render.get_mut().shapes.clear();
-            self.append_from = None;
+            self.invalidate_render();
         }
         changed
     }
@@ -1016,7 +1033,16 @@ impl Pad {
     /// The box round the held ink, `[x0, y0, x1, y1]` in page points, when any is held.
     #[must_use]
     pub fn held_bounds(&self) -> Option<[f32; 4]> {
-        pick::bounds(&self.drawing, &self.held).map(|(x0, y0, x1, y1)| [x0, y0, x1, y1])
+        if self.held.is_empty() {
+            return None;
+        }
+        // Painting and the minimap already calculated each pressure-sensitive
+        // outline. Reuse those bounds for handles, hit testing and the preview.
+        let bounds = self.map_bounds();
+        self.held
+            .iter()
+            .filter_map(|&i| bounds.get(i).copied().filter(|_| !self.drawing.strokes[i].is_empty()))
+            .reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])])
     }
 
     /// Removes every stroke in `snapshot` one-for-one if all of them are still in the drawing.
@@ -1141,7 +1167,7 @@ fn update_held_hit_cache(
     zoom: f32,
     handle_reach: f32,
 ) -> Option<((f32, f32, f32, f32), egui::Rect, egui::Rect)> {
-    let b = pick::bounds(&pad.drawing, &pad.held)?;
+    let b: (f32, f32, f32, f32) = pad.held_bounds()?.into();
     let held_box = egui::Rect::from_min_max(origin + vec2(b.0 * zoom, b.1 * zoom), origin + vec2(b.2 * zoom, b.3 * zoom)).expand(3.0);
     let area = held_box.intersect(body);
     let interact_area = held_box.expand(handle_reach).intersect(body);
@@ -1161,7 +1187,7 @@ fn apply_grab_transform(pad: &mut Pad, was: (f32, f32, f32, f32), grab: Grab, dx
         return;
     }
     let (x0, y0, x1, y1) = was;
-    let now = pick::bounds(&pad.drawing, &pad.held).unwrap_or(was);
+    let now = pad.held_bounds().map(Into::into).unwrap_or(was);
     match grab {
         Grab::Move => {
             let step = (x0 + dx - now.0, y0 + dy - now.1);
@@ -1189,8 +1215,8 @@ fn apply_grab_transform(pad: &mut Pad, was: (f32, f32, f32, f32), grab: Grab, dx
 }
 
 /// Returns the page-space bounds and screen-space selection box around `held`, if any strokes exist.
-fn held_box_rect(drawing: &Drawing, held: &[usize], origin: egui::Pos2, zoom: f32) -> (Option<(f32, f32, f32, f32)>, Option<egui::Rect>) {
-    let bounds = pick::bounds(drawing, held);
+fn held_box_rect(pad: &Pad, origin: egui::Pos2, zoom: f32) -> (Option<(f32, f32, f32, f32)>, Option<egui::Rect>) {
+    let bounds = pad.held_bounds().map(Into::into);
     let rect =
         bounds.map(|(x0, y0, x1, y1)| egui::Rect::from_min_max(origin + vec2(x0 * zoom, y0 * zoom), origin + vec2(x1 * zoom, y1 * zoom)).expand(3.0));
     (bounds, rect)
@@ -1235,7 +1261,7 @@ fn lasso_cursor(pad: &Pad, origin: egui::Pos2, zoom: f32, handle_reach: f32, her
         Some((_, _, Grab::Corner(r, b), _)) if r == b => egui::CursorIcon::ResizeNwSe,
         Some((_, _, Grab::Corner(..), _)) => egui::CursorIcon::ResizeNeSw,
         None if pad.loop_now.is_empty() && !pad.held.is_empty() => {
-            let (_, held_box) = held_box_rect(&pad.drawing, &pad.held, origin, zoom);
+            let (_, held_box) = held_box_rect(pad, origin, zoom);
             match (held_box, here) {
                 (Some(box_), Some(pos)) => match grab_corner(box_, pos, handle_reach) {
                     Some(Grab::Corner(r, b)) if r == b => egui::CursorIcon::ResizeNwSe,
@@ -1432,7 +1458,7 @@ pub fn show_with_input_and_handles(
     // What is held is outlined wherever the pointer is, so it is plain what a move or a
     // delete would take.
     if !pad.held.is_empty()
-        && let Some((x0, y0, x1, y1)) = pick::bounds(&pad.drawing, &pad.held)
+        && let Some([x0, y0, x1, y1]) = pad.held_bounds()
     {
         let box_ = egui::Rect::from_min_max(origin + vec2(x0 * zoom, y0 * zoom), origin + vec2(x1 * zoom, y1 * zoom)).expand(3.0);
         painter.rect_stroke(box_, 2.0, egui::Stroke::new(1.0, t.accent), egui::StrokeKind::Outside);
@@ -1701,16 +1727,20 @@ pub fn show_with_input_and_handles(
                     match pad.rest.filter(|rest| (rest.at.0 - x).hypot(rest.at.1 - y) * zoom <= HOLD_DRIFT) {
                         Some(rest) if !rest.checked && now_secs - rest.since >= HOLD_TO_STRAIGHTEN_SECS => {
                             pad.rest = Some(Rest { checked: true, ..rest });
-                            let mut original = stroke.clone();
-                            let drawn = rest.drawn.min(original.dabs.len());
-                            original.dabs.truncate(drawn);
+                            // Undo must recover the full freehand stroke, including
+                            // movements ignored by the shape fit.
+                            let original = stroke.clone();
                             pad.held_shape = straighten(stroke, rest.drawn.min(stroke.dabs.len()), (x, y), zoom);
                             if pad.held_shape.is_some() {
                                 pad.held_original = Some(original);
-                            }
-                            if pad.held_shape.is_some() {
                                 pad.predict_history.clear();
                             }
+                        }
+                        // A short arrowhead can fit entirely within HOLD_DRIFT.
+                        // Include the end of the gesture, then ignore small shifts
+                        // and pressure noise for the rest of the two-second hold.
+                        Some(rest) if !rest.checked && now_secs - rest.since <= 0.15 => {
+                            pad.rest = Some(Rest { drawn: stroke.dabs.len(), ..rest });
                         }
                         Some(_) => {}
                         None => pad.rest = Some(Rest { at: (x, y), since: now_secs, drawn: stroke.dabs.len(), checked: false }),
@@ -1765,7 +1795,7 @@ pub fn show_with_input_and_handles(
                 && pad.loop_now.is_empty()
                 && let Some(here_pos) = here
             {
-                let (held_bounds, held_box) = held_box_rect(&pad.drawing, &pad.held, origin, zoom);
+                let (held_bounds, held_box) = held_box_rect(pad, origin, zoom);
                 let corner = held_box.and_then(|b| grab_corner(b, here_pos, handle_reach));
                 match (corner, held_box, held_bounds) {
                     (Some(c), _, Some(bounds)) => pad.grabbed = Some((here_pos, bounds, c, false)),
@@ -1795,7 +1825,7 @@ pub fn show_with_input_and_handles(
             }
         }
         Pointer::Pick => {
-            let (held_bounds, held_box) = held_box_rect(&pad.drawing, &pad.held, origin, zoom);
+            let (held_bounds, held_box) = held_box_rect(pad, origin, zoom);
             if down
                 && pad.grabbed.is_none()
                 && let Some(here_pos) = here
@@ -2421,6 +2451,31 @@ mod tests {
         pad.save().expect("delete after pending save");
         assert!(!pad.file.exists());
         assert!(!pad.has_unsaved_changes());
+    }
+
+    #[test]
+    fn fit_selection_keeps_outline_selected_and_undo_restores_every_edge() {
+        let temp = TempDir::new("ink-fit-selection");
+        let mut pad = Pad::of_page(temp.path());
+        let points = [(10., 10.), (100., 100.), (10., 100.), (10., 10.)];
+        for pair in points.windows(2) {
+            let mut edge = Stroke::default();
+            for &(x, y) in pair {
+                edge.add(Dab::new(x, y, 0.5));
+            }
+            draw(&mut pad, edge);
+        }
+        let edges = pad.drawing.strokes.clone();
+        pad.hold_touching((0., 0., 120., 120.));
+        assert!(pad.fit_held());
+        pad.settle();
+        let outline = pad.held_strokes();
+        assert_eq!(outline.len(), 1);
+        assert_eq!(pad.drawing.strokes, outline);
+        assert!(pad.undo());
+        assert_eq!(pad.drawing.strokes, edges);
+        assert!(pad.redo());
+        assert_eq!(pad.drawing.strokes, outline);
     }
 
     #[test]

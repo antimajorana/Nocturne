@@ -1,8 +1,8 @@
 # Themes
 
-Last reviewed on 31 December 2026.
+Last reviewed on 2 January 2027.
 
-Nocturne offers 13 palettes in light and dark modes for 26 combinations.
+Nocturne offers 18 palettes in light and dark modes for 36 combinations.
 
 | Accent | Light accent | Dark accent | Surfaces |
 |---|---|---|---|
@@ -15,8 +15,13 @@ Nocturne offers 13 palettes in light and dark modes for 26 combinations.
 | Purple | purple | lighter purple | clean charcoal / tinted purple paper |
 | Ivory | burgundy | rose | warm ivory / dark plum |
 | Glacier | blue | ice blue | pale blue / slate |
-| Midnight | purple | lavender | cool gray / dark violet |
+| Midnight | purple | lavender | cool gray / true black |
 | Graphite | gray | silver | stone / charcoal |
+| Glass | teal | ice | sky / deep blue with rounded translucent controls on clear paper |
+| Atelier | terracotta | apricot | parchment / umber |
+| Blueprint | marine blue | cyan | drafting blue / navy with compact corners |
+| Academic | forest | mint | book paper / deep green |
+| High contrast | ink blue | yellow | white / black, opaque controls with strong edges and no popup shadows |
 | Notion | blue | pale blue | white / soft black |
 | Obsidian | purple | lavender | pearl / graphite |
 
@@ -84,7 +89,7 @@ must be visible on the page but must never compete with the writing on top of it
 
 The unit tests `every_theme_is_readable`, `visuals_follow_the_tokens`,
 `gray_is_true_neutral_and_default_preserves_midnight_navy`, and
-`every_mark_meets_wcag_non_text_contrast_in_all_fourteen_themes` verify all 26 themes.
+`every_mark_meets_wcag_non_text_contrast_in_all_fourteen_themes` verify all 36 themes.
 
 ## Adding or changing a theme
 

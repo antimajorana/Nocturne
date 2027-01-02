@@ -4,16 +4,8 @@ title: Formas
 
 # Formas
 
-Choose a shape in the **Draw** tab, then drag on the page. Each shape is an editable ink stroke. Select it to move or resize it, or use **Undo stroke** to remove it.
+Elige **Formas** en el estuche y arrastra el lápiz sobre la página. Para girar una forma, selecciónala y arrastra la flecha circular.
 
-The ten shapes are arranged in the same two-column order as the **Shapes** group.
+Línea y flecha · Rectángulo y rectángulo redondeado · Cuadrado y elipse · Círculo y rombo · Triángulo y estrella · Pentágono y hexágono
 
-| Left | Right |
-|---|---|
-| Line | Arrow |
-| Rectangle | Rounded |
-| Square | Ellipse |
-| Circle | Diamond |
-| Triangle | Star |
-
-Next: [Handwriting and drawing](../handwriting-and-drawing/).
+[Siguiente · Escritura a mano y dibujo](../handwriting-and-drawing/)

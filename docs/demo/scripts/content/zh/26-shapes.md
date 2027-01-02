@@ -4,16 +4,8 @@ title: 形状
 
 # 形状
 
-Choose a shape in the **Draw** tab, then drag on the page. Each shape is an editable ink stroke. Select it to move or resize it, or use **Undo stroke** to remove it.
+在笔盒中选择**形状**，然后在页面上拖动笔。选中形状后，拖动环形箭头即可旋转。
 
-The ten shapes are arranged in the same two-column order as the **Shapes** group.
+直线和箭头 · 矩形和圆角矩形 · 正方形和椭圆 · 圆形和菱形 · 三角形和星形 · 五边形和六边形
 
-| Left | Right |
-|---|---|
-| Line | Arrow |
-| Rectangle | Rounded |
-| Square | Ellipse |
-| Circle | Diamond |
-| Triangle | Star |
-
-Next: [Handwriting and drawing](../handwriting-and-drawing/).
+[下一页 · 手写与绘图](../handwriting-and-drawing/)

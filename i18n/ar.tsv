@@ -797,6 +797,7 @@
 @id	ui.more_commands_to_the_right	More commands to the right
 @id	ui.notebook_tools	أدوات دفتر الملاحظات
 @id	ui.all_commands	كل الأوامر
+@id	ui.command_groups	مجموعات الأوامر
 @id	ui.close_commands	إغلاق الأوامر
 @id	ui.folio_reference	مرجع
 @id	ui.folio_previous_page	الصفحة السابقة
@@ -886,7 +887,10 @@
 @id	ui.folio.split_view	العرض المنقسم
 @id	ui.folio.warm	دافئ
 @id	ui.folio.zoom	انقر مرتين على مساحة فارغة للتكبير
-@id	ui.hold_to_straighten	استمر ثانيتين لتسوية خط أو مربع
+@id	ui.hold_to_straighten	اضغط لثانيتين لضبط الشكل
+@id	ui.rotate_selection	تدوير التحديد
+@id	ui.rotation_angle	زاوية التدوير
+@id	ui.rotate_apply	تدوير
 @id	ui.minimap	الخريطة
 @id	ui.ocr_recognition_heading	التعرف على الكتابة اليدوية والمعادلات
 @id	ui.pens_and_colours	الأقلام والألوان
@@ -903,6 +907,7 @@
 @id	ui.trash.hint	يمكنك استعادة هذا الدفتر مع نسخه الاحتياطية وصفحاته المحذوفة من سلة المهملات في المكتبة.
 @id	ui.trash.external	هذا الدفتر خارج المكتبة. يمكنك إزالته من قائمة الدفاتر الأخيرة دون حذف ملفاته.
 @id	ui.trash.purge	سيُحذف هذا الدفتر ونسخه الاحتياطية وصفحاته المحذوفة نهائيًا من هذا الجهاز. قد تعود نسخة من التخزين السحابي عند المزامنة.
+@id	ui.trash.drive_purge	ستُحذف النسخة المحلية نهائيًا. يحتفظ Google Drive بنسخته. قد تظهر من جديد عند إجراء تغييرات على جهاز آخر.
 @id	ui.trash.collision	يستخدم دفتر آخر هذا المجلد. انقله أولًا ثم استعد هذا الدفتر.
 @id	ui.scratchpad_resume	متابعة العمل في المسودة
 @id	ui.scratchpad_recovered	تمت استعادة المسودة
@@ -914,3 +919,48 @@
 @id	ui.pdf_ink_hint	يشمل التصدير الحبر والملاحظات المكتوبة بلوحة المفاتيح داخل الإطار، إضافةً إلى النصوص المميّزة في القارئ. تتحول المقاطع التي يتعذّر تحديد موضعها إلى تعليقات في ملف PDF. يبقى الملف الأصلي دون تغيير.
 @id	ui.pdf_highlight_help	حدّد نصًا لنسخه أو تمييزه. تُحفظ التمييزات على هذا الجهاز وتُدرج عند تصدير ملف PDF مع التعليقات التوضيحية.
 @id	ui.recovery.backup_hint	تشمل النسخ الاحتياطية الصفحات والحبر والمرفقات. وتبقى داخل هذا الدفتر حتى في سلة المهملات. تنشئ الاستعادة نسخة منفصلة.
+@id	ui.ink_fit	ضبط الشكل
+@id	ui.ink_fit_help	حدد خطًا واحدًا أو ٣ إلى ٦ أضلاع متصلة مرسومة بالقلم نفسه.
+@id	ui.pentagon	خماسي الأضلاع
+@id	ui.hexagon	سداسي الأضلاع
+@id	ui.high_contrast	تباين عالٍ
+@id	ui.flip_horizontal	قلب أفقي
+@id	ui.flip_vertical	قلب عمودي
+@id	ui.annotate_pdf	إدراج نسخة مطبوعة من ملف PDF
+@id	ui.backlinks	الروابط الواردة
+@id	ui.canvas_bookmarks	إشارات اللوحة المرجعية
+@id	ui.canvas_last_stroke	العودة إلى آخر ضربة قلم
+@id	ui.citation_open	الاستشهادات
+@id	ui.export_pdf	تصدير ملف PDF مع التعليقات
+@id	ui.file_insert	إرفاق ملف
+@id	ui.folio.search_commands	البحث في الأوامر
+@id	ui.folio.settings	تفضيلات اللوحة
+@id	ui.insert_equation_reference	إدراج مرجع إلى معادلة
+@id	ui.insert_table	إدراج جدول
+@id	ui.kdrive_sync_open_btn	المزامنة السحابية…
+@id	ui.minimize_drawing_tools	تصغير أدوات الرسم
+@id	ui.page_links	الصفحات والروابط
+@id	ui.page_templates_title	قوالب الصفحات
+@id	ui.panning_hand_2	يد التحريك
+@id	ui.paper.study_mode	وضع الدراسة
+@id	ui.pdf_beside	ملاحظات جديدة بجوار النسخة المطبوعة
+@id	ui.pdf_section	ملفات PDF والملفات الأخرى
+@id	ui.pdf_study	دراسة النسخة المطبوعة
+@id	ui.picture_insert	إدراج صورة
+@id	ui.reference_close_symbol	×
+@id	ui.reference_pin	تثبيت التحديد أو العرض
+@id	ui.reference_title	نافذة مرجعية عائمة
+@id	ui.research.annotations	تعليقات PDF
+@id	ui.research.math_symbols	لوحة الرموز الرياضية
+@id	ui.research_open	البحث العلمي
+@id	ui.rotate_left_90	تدوير 90° إلى اليسار
+@id	ui.rotate_right_90	تدوير 90° إلى اليمين
+@id	ui.scratchpad	مسودة
+@id	ui.show_minimap	إظهار خريطة اللوحة المصغّرة
+@id	ui.split_close	إغلاق العرض المقسّم
+@id	ui.split_open	تقسيم عرض الصفحة
+@id	ui.sync_short	مزامنة
+@id	ui.toggle_minimap	خريطة اللوحة المصغّرة
+@id	ui.underline	تسطير
+@id	ui.workspace_view	الكتابة والتنقل
+@id	ui.writing_focus	الكتابة بملء الشاشة

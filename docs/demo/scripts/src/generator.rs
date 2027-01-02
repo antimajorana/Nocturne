@@ -488,7 +488,7 @@ fn write_ink(dir: &Path) -> Result<(), String> {
 /// A two-column sheet of every shape offered by the Draw tab.
 fn write_shapes_ink(dir: &Path) -> Result<(), String> {
     use nocturne_ink::{Drawing, Rgb, Stroke, Tool};
-    let mut drawing = Drawing::new(820.0, 800.0);
+    let mut drawing = Drawing::new(820.0, 900.0);
     for (index, shape) in nocturne_ink::shapes::Shape::ALL.into_iter().enumerate() {
         let column = index % 2;
         let row = index / 2;

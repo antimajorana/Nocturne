@@ -11,8 +11,18 @@ Folio is the shared layout on iPad, Android and PC. It opens automatically, even
 - In **Recent pages**, the left pair of arrows takes you back and forward through your history. The right pair opens the previous or next page in order. Close a recent tab with its close button. Choose **Reopen closed page** in Recent pages or the library to return to the last closed page. **Ctrl+Shift+T** or **Cmd+Shift+T** also reopens it.
 - Tap **…** for page actions. The bottom row gives you **File**, **Cloud Sync**, **Settings** and **All commands** from either tab. [Connect Google Drive](google-drive.md) or kDrive here. A configured connection is labelled **Sync**.
 - Choose **View** at the top of the same menu for zoom and page display controls. Find **Theme** and **Tool settings** under **… > Settings**, and **Canvas layout** under **… > Page colour and template**. Tap **Page** to return.
-- Choose **… > All commands** for editing groups such as **Home**, **Insert**, **Draw** and **View**. Use **Search commands** to find common actions available on the current page. Scroll sideways to reach additional commands. Press **Ctrl+F1** to toggle the panel, or use **Close commands**. It starts closed each time you open the app.
+- Tap **… > All commands**. Browse the list or tap **Search commands** and type a few words, such as **draw triangle**. Tap a result to run it. You can browse without opening the on-screen keyboard.
+- On a keyboard, **Cmd+Shift+P** on iPad and Mac or **Ctrl+Shift+P** on Windows and Linux opens command search. Use **↑** and **↓** to highlight a result, **Enter** to run it or **Escape** to close the panel.
+- Tap **Command groups** beside the search field for **Home**, **Insert**, **Draw** and **View**. Scroll sideways to see more controls. **Ctrl+F1** or **Cmd+F1** toggles the grouped panel. Tap **Close commands** to return to the full canvas.
 - Change the language and interface size in **… > Settings > General settings**. Choose **File options** there for recognition, updates and diagnostics. Use **Tab** and **Shift+Tab** to move between controls, **Enter** to activate a focused button and **Escape** to dismiss a popup. See [Make it yours](make-it-yours.md) for themes and layout choices.
+
+
+### Drawing shapes and turning ink
+
+Draw a shape in one stroke and keep the Pencil still for two seconds. Use **Lasso** to
+circle the ink you want to turn. Tap the circular arrow, then choose **−90°**, **+90°** or **180°**.
+For a custom angle, adjust the preview and tap **Rotate**. Ink stays editable. Pictures
+have their own quarter-turn actions. See [Drawing with a pen](draw-with-a-pen.md).
 
 ## Keep the page clear
 
@@ -86,7 +96,7 @@ A preview of the first sheet appears while the remaining sheets load. Cancel bef
 
 1. Choose **Insert PDF printout** and pick a PDF in Files. To start on a new page, share the PDF from Files to Nocturne.
 2. Select a pen or highlighter and write on the printout. Open **Export annotated PDF** to adjust the extra width on each side and choose **Write inside margins**. The outline shows what fits. You can also place basic typed notes within the outline.
-3. Open **Notebook tools > Study printout** to browse **Pages**, embedded **Contents** and **Annotations**. Choose a sheet to jump to it. **Read text** shows locally extracted PDF text where available. Select text there to copy or highlight it. Reader highlights are saved on this device. Export an annotated PDF to share them.
+3. Open **Notebook tools > Study printout** to browse **Pages**, embedded **Contents** and **Annotations**. Choose a sheet to jump to it. In **Pages**, type a word or enter a sheet number such as `#42`. Use **Next** and **Previous** to browse long lists. **Read text** selects the first matching passage when the PDF has searchable text. Select text there to copy or highlight it. Reader highlights are saved on this device. Export an annotated PDF to share them.
 4. In Study printout, choose **Insert writing sheet after** for a blank sheet. It follows the selected sheet in study and export order. On the canvas it is a separate sheet placed below existing drawings. In **Notebook tools**, **New notes beside printout** creates a note and opens the printout beside it.
 5. Return to **Export annotated PDF** and export. Look for a new file such as `Annotated-001.pdf` in **Files > On My iPad > Nocturne > Nocturne**.
 

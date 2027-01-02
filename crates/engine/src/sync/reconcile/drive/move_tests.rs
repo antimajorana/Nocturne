@@ -938,3 +938,163 @@ fn trashing_the_destination_before_sync_never_downloads_the_moved_page_into_its_
         }
     }
 }
+
+#[test]
+fn replacing_a_recycled_section_cannot_merge_unrelated_sections_on_drive() {
+    for format in PageFormat::ALL {
+        let temp = TempDir::new("drive-recycled-section-reuse");
+        let (sender, mut receiver, doc) = prepare_devices(&temp, format);
+        let receipt = recycle_page(&mut receiver, SOURCE_SECTION);
+        let replacement =
+            ops::create_node(&receiver.root().join("source"), "Notes", NodeKind::Section, None, &receiver.settings).expect("replacement");
+        assert_eq!(replacement, receiver.root().join(SOURCE_SECTION));
+        ops::create_node(&replacement, "Another page", NodeKind::Page, None, &receiver.settings).expect("unrelated page");
+        let before = fs::read(&doc.path).expect("shared copy");
+        let local = file_hashes(&receiver);
+        let error = stage_drive_sync(receiver.root(), &receiver.settings, &doc, None, None).expect_err("unrelated section");
+        assert!(error.to_string().contains("different folder"));
+        assert_eq!(fs::read(&doc.path).expect("shared copy intact"), before);
+        assert_eq!(file_hashes(&receiver), local);
+        fs::rename(replacement, temp.path().join("other-section")).expect("move aside");
+        run(&mut receiver, "recycle.restore", &[("notebook", "source"), ("id", &receipt)]);
+        sync(&receiver, &doc);
+        assert_eq!(file_hashes(&sender), file_hashes(&receiver));
+    }
+}
+
+#[test]
+fn recycling_an_entire_section_keeps_the_restore_path_free() {
+    for format in PageFormat::ALL {
+        let temp = TempDir::new("drive-section-restore-path");
+        let (sender, mut receiver, doc) = prepare_devices(&temp, format);
+        let receipt = recycle_page(&mut receiver, SOURCE_SECTION);
+        assert!(sync(&receiver, &doc).downloaded.is_empty());
+        assert!(!receiver.root().join(SOURCE_SECTION).exists(), "even the section metadata would occupy its restore path");
+        run(&mut receiver, "recycle.restore", &[("notebook", "source"), ("id", &receipt)]);
+        assert_eq!(file_hashes(&sender), file_hashes(&receiver));
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+#[test]
+fn purged_page_stays_off_this_device_until_the_shared_copy_changes() {
+    for format in PageFormat::ALL {
+        let temp = TempDir::new("drive-local-purge");
+        let (sender, mut receiver, doc) = prepare_devices(&temp, format);
+        let archive = temp.path().join("Nocturne.zip");
+        connect(&mut receiver, &archive);
+        let shared = fs::read(&archive).expect("shared revision");
+        let receipt = recycle_page(&mut receiver, SOURCE_PAGE);
+        run(&mut receiver, "recycle.purge", &[("notebook", "source"), ("id", &receipt)]);
+        assert_eq!(sync_now(&mut receiver)["downloaded"], json!([]));
+        assert_no_source(&receiver);
+        drop(receiver);
+        let mut reopened = open_device(&temp, "receiver");
+        assert_eq!(sync_now(&mut reopened)["downloaded"], json!([]));
+        assert_no_source(&reopened);
+        assert_eq!(fs::read(&archive).expect("shared revision after purge"), shared);
+        let fresh = open_device(&temp, "fresh");
+        sync(&fresh, &doc);
+        assert_eq!(file_hashes(&sender), file_hashes(&fresh), "other devices still receive the entire shared copy");
+
+        // A change to an attachment alone must recover the entire page, not
+        // just its attachment or an incomplete directory.
+        fs::write(sender.root().join(SOURCE_PAGE).join(ATTACHMENT), b"revised").expect("remote edit");
+        sync(&sender, &doc);
+        sync_now(&mut reopened);
+        assert_eq!(file_hashes(&sender), file_hashes(&reopened));
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+#[test]
+fn purging_a_synced_notebook_or_section_is_local_and_scoped_to_its_document() {
+    for notebook in [false, true] {
+        let temp = TempDir::new("drive-local-folder-purge");
+        let (sender, mut receiver, doc) = prepare_devices(&temp, PageFormat::Html);
+        let archive = temp.path().join("Nocturne.zip");
+        connect(&mut receiver, &archive);
+        let name = if notebook {
+            let Output::Text(id) = run(&mut receiver, "notebook.trash", &[("path", "source")]) else { panic!("receipt") };
+            run(&mut receiver, "notebook.purge", &[("id", &id)]);
+            "source"
+        } else {
+            let id = recycle_page(&mut receiver, SOURCE_SECTION);
+            run(&mut receiver, "recycle.purge", &[("notebook", "source"), ("id", &id)]);
+            SOURCE_SECTION
+        };
+        fs::write(receiver.root().join("destination/local.txt"), b"unrelated").expect("local edit");
+        assert_eq!(sync_now(&mut receiver)["uploaded"], json!(["destination/local.txt"]));
+        assert!(!receiver.root().join(name).exists());
+        sync(&sender, &doc);
+        assert!(sender.root().join(SOURCE_PAGE).join(ATTACHMENT).exists());
+
+        let second = temp.path().join("Second.zip");
+        let second_doc = DriveFile::create(&second, sender.root()).expect("different document");
+        sync(&sender, &second_doc);
+        connect(&mut receiver, &second);
+        sync_now(&mut receiver);
+        assert_eq!(file_hashes(&receiver), file_hashes(&sender));
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+#[test]
+fn an_active_sync_blocks_permanent_deletion_without_changing_trash_or_the_checkpoint() {
+    let temp = TempDir::new("drive-purge-in-flight");
+    let (sender, mut receiver, doc) = prepare_devices(&temp, PageFormat::Cmgfm);
+    connect(&mut receiver, &temp.path().join("Nocturne.zip"));
+    let id = recycle_page(&mut receiver, SOURCE_PAGE);
+    let incoming = stage(&receiver, &doc);
+    let args: Params = [("notebook".to_owned(), "source".to_owned()), ("id".to_owned(), id.clone())].into_iter().collect();
+    let error = receiver.run("recycle.purge", &args).expect_err("sync owns the library");
+    assert!(error.to_string().contains("already in progress"));
+    drop(incoming);
+    run(&mut receiver, "recycle.restore", &[("notebook", "source"), ("id", &id)]);
+    sync_now(&mut receiver);
+    assert_eq!(file_hashes(&sender), file_hashes(&receiver));
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+#[test]
+fn an_offline_move_followed_by_permanent_delete_does_not_restore_the_old_path() {
+    let temp = TempDir::new("drive-recycled-offline-move");
+    let (sender, mut receiver, doc) = prepare_devices(&temp, PageFormat::Html);
+    connect(&mut receiver, &temp.path().join("Nocturne.zip"));
+    transfer(&mut receiver, "node.move");
+    let id = recycle_page(&mut receiver, DESTINATION_PAGE);
+    run(&mut receiver, "recycle.purge", &[("notebook", "destination"), ("id", &id)]);
+    sync_now(&mut receiver);
+    assert_no_source(&receiver);
+    assert!(!receiver.root().join(DESTINATION_PAGE).exists());
+    sync(&sender, &doc);
+    assert!(sender.root().join(SOURCE_PAGE).join(ATTACHMENT).exists());
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+#[test]
+fn reusing_a_purged_notebook_name_never_combines_unrelated_notebooks() {
+    let temp = TempDir::new("drive-purge-reuse");
+    let (sender, mut receiver, doc) = prepare_devices(&temp, PageFormat::Html);
+    let archive = temp.path().join("Nocturne.zip");
+    connect(&mut receiver, &archive);
+    let Output::Text(id) = run(&mut receiver, "notebook.trash", &[("path", "source")]) else { panic!("receipt") };
+    run(&mut receiver, "notebook.purge", &[("id", &id)]);
+    let replacement = ops::create_notebook(receiver.root(), "Source", Some(PageFormat::Html), &receiver.settings).expect("replacement");
+    let before = fs::read(&archive).expect("shared copy");
+    let error = stage_drive_sync(receiver.root(), &receiver.settings, &doc, None, None).expect_err("unrelated notebook");
+    assert!(error.to_string().contains("different folder"));
+    assert_no_source(&receiver);
+    assert_eq!(fs::read(&archive).expect("archive intact"), before);
+    fs::rename(&replacement, receiver.root().join("new-source")).expect("resolve the conflict");
+    sync_now(&mut receiver);
+    assert!(!receiver.root().join("source").exists());
+
+    // A genuinely new shared notebook with the old name is imported.
+    let old = sender.root().join("source");
+    fs::rename(&old, temp.path().join("previous")).expect("set aside previous notebook");
+    let incoming = ops::create_notebook(sender.root(), "Source", Some(PageFormat::Html), &sender.settings).expect("new notebook");
+    sync(&sender, &doc);
+    sync_now(&mut receiver);
+    assert_eq!(node_id(&receiver.root().join("source")), node_id(&incoming));
+}

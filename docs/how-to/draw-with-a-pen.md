@@ -17,18 +17,65 @@ Choose **Eraser** to remove ink. Select it again to choose the eraser size and s
 between erasing whole strokes or only the ink you touch. Use **Undo** to take back an edit.
 To draw with your finger, turn on **Tool settings > Draw with finger**.
 
+## Turn a sketch into a shape
+
+To start with a precise outline, choose **Shapes** in the pencil case, pick a shape and
+drag across the page. Choose **Rounded** for a rectangle with round corners.
+
+To tidy a sketch as you draw, use **one stroke** and pause for two seconds with the tip
+still down. Nocturne recognises lines, arrows, triangles, squares, rectangles, diamonds,
+regular pentagons and hexagons, five-pointed stars, circles and ellipses.
+
+- Close an outline near its starting point. For a star, trace the outline or draw five
+  connected lines that cross the middle.
+- For an arrow, draw the shaft to the tip, draw back along one side of the head, return
+  to the tip and finish the other side.
+- If a small mark stays freehand, draw it larger or zoom in before drawing.
+- Move the end of a straightened line before lifting to aim it. **Undo** once restores
+  the original stroke.
+
+Turn off **Hold 2 seconds to snap a shape** in **Tool settings** to keep every stroke
+freehand. You can still tidy a shape after lifting the pen.
+
+### Snap a shape after drawing
+
+1. Use **Select** for one stroke or **Lasso** for a group of sides.
+2. Tap **Rotate selection** (the circular arrow), then **Snap to shape**.
+3. The fitted outline stays selected. Tap the page to let go, or choose **Undo** once
+   to recover the original strokes.
+
+For example, draw the four sides of a rectangle in any order, with a separate stroke
+for each side. Use the same pen settings and meet the ends at each corner. Select
+just the sides. This also works for triangles, squares, diamonds and regular pentagons
+and hexagons. If a corner has a large gap or the selection includes extra marks, the
+sketch stays as drawn.
+
 ## Picking ink up
 
-Ink is its own thing on the page, not part of any paragraph, so it is picked up on its own.
-
-- **Select** then click a stroke to hold it. Drag inside the box to move it, drag a corner
-  to stretch it, and press Delete to throw it away. Clicking bare page lets go.
+- Choose **Select** and tap a stroke. Drag inside the box to move it, drag a corner
+  to stretch it, or tap **Delete** to remove it. Tap the bare page to let go.
 - Choose **Lasso** and draw a loop to pick up every stroke wholly inside it. A long stroke
   crossing the loop stays in place.
 - Choose **Text** to return to writing with the caret.
 
-Moving a paragraph does not move ink that happens to sit near it, and moving ink does not
-disturb the words under it. They are two layers on one sheet.
+Ink moves independently of the words beneath it. These controls work on handwriting
+and shapes drawn in ink.
+
+### Rotate or flip a selection
+
+Drag the circular arrow around the centre of the selection. The preview shows the angle
+and snaps near multiples of 15°. Lift to apply the rotation. If the selection is cut off
+or the handle would cover the controls, use the circular arrow in the selection bar.
+
+Tap the circular arrow for more precise adjustments.
+
+- Choose **−90°**, **+90°** or **180°** for an immediate turn.
+- Drag the slider or edit the degree value, check the preview and tap **Rotate**.
+  Positive angles turn clockwise. **Cancel** discards the preview.
+- Tap **Flip Horizontal** to swap left and right or **Flip Vertical** to swap top and bottom.
+
+The selected strokes move together around their shared centre. One **Undo** restores
+the whole group.
 
 ## Arranging the rack
 

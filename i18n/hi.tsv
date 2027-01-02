@@ -797,6 +797,7 @@
 @id	ui.more_commands_to_the_right	More commands to the right
 @id	ui.notebook_tools	नोटबुक टूल
 @id	ui.all_commands	सभी कमांड
+@id	ui.command_groups	कमांड समूह
 @id	ui.close_commands	कमांड बंद करें
 @id	ui.folio_reference	संदर्भ
 @id	ui.folio_previous_page	पिछला पेज
@@ -886,7 +887,10 @@
 @id	ui.folio.split_view	स्प्लिट व्यू
 @id	ui.folio.warm	गर्म
 @id	ui.folio.zoom	ज़ूम करने के लिए खाली कागज़ पर दो बार टैप करें
-@id	ui.hold_to_straighten	रेखा या वर्ग सीधा करने के लिए 2 सेकंड रोकें
+@id	ui.hold_to_straighten	आकार सुधारने के लिए 2 सेकंड दबाए रखें
+@id	ui.rotate_selection	चयन घुमाएँ
+@id	ui.rotation_angle	घुमाव का कोण
+@id	ui.rotate_apply	घुमाएँ
 @id	ui.minimap	मानचित्र
 @id	ui.ocr_recognition_heading	हस्तलेखन और समीकरण पहचान
 @id	ui.pens_and_colours	पेन और रंग
@@ -903,6 +907,7 @@
 @id	ui.trash.hint	लाइब्रेरी के ट्रैश से इस नोटबुक को इसके बैकअप और हटाए गए पेजों समेत वापस ला सकते हैं।
 @id	ui.trash.external	यह नोटबुक लाइब्रेरी से बाहर है। इसकी फ़ाइलें सुरक्षित रखते हुए इसे हाल ही में खोली गई नोटबुक की सूची से हटा सकते हैं।
 @id	ui.trash.purge	इस डिवाइस से नोटबुक, उसके बैकअप और हटाए गए पेज हमेशा के लिए मिट जाएँगे। सिंक करने पर क्लाउड में मौजूद कॉपी फिर दिखाई दे सकती है।
+@id	ui.trash.drive_purge	स्थानीय कॉपी हमेशा के लिए मिट जाएगी। Google Drive अपनी कॉपी रखेगा। दूसरे डिवाइस पर किए गए बदलाव इसे वापस ला सकते हैं।
 @id	ui.trash.collision	कोई दूसरी नोटबुक इस फ़ोल्डर का इस्तेमाल कर रही है। पहले उसे दूसरी जगह ले जाएँ, फिर इस नोटबुक को वापस लाएँ।
 @id	ui.scratchpad_resume	स्क्रैचपैड पर काम जारी रखें
 @id	ui.scratchpad_recovered	स्क्रैचपैड वापस मिल गया
@@ -914,3 +919,48 @@
 @id	ui.pdf_ink_hint	रूपरेखा के अंदर की लिखावट और टाइप किए गए नोट्स के साथ रीडर के हाइलाइट भी एक्सपोर्ट होते हैं। जिन अंशों की जगह तय नहीं हो पाती, वे PDF में टिप्पणियों के रूप में जुड़ते हैं। मूल फ़ाइल नहीं बदलती।
 @id	ui.pdf_highlight_help	टेक्स्ट को कॉपी या हाइलाइट करने के लिए चुनें। हाइलाइट इस डिवाइस पर सहेजे जाते हैं और टिप्पणियों वाली PDF में भी एक्सपोर्ट होते हैं।
 @id	ui.recovery.backup_hint	बैकअप में पेज, लिखावट और अटैचमेंट शामिल हैं। ट्रैश में जाने पर भी बैकअप इसी नोटबुक में रहते हैं। बैकअप वापस लाने पर एक अलग कॉपी बनती है।
+@id	ui.ink_fit	आकृति में बदलें
+@id	ui.ink_fit_help	एक स्ट्रोक या एक ही पेन से बनाई गई 3–6 जुड़ी भुजाएँ चुनें।
+@id	ui.pentagon	पंचभुज
+@id	ui.hexagon	षट्भुज
+@id	ui.high_contrast	उच्च कंट्रास्ट
+@id	ui.flip_horizontal	क्षैतिज पलटें
+@id	ui.flip_vertical	लंबवत पलटें
+@id	ui.annotate_pdf	PDF प्रिंटआउट डालें
+@id	ui.backlinks	बैकलिंक
+@id	ui.canvas_bookmarks	कैनवास बुकमार्क
+@id	ui.canvas_last_stroke	आखिरी स्ट्रोक पर लौटें
+@id	ui.citation_open	उद्धरण
+@id	ui.export_pdf	टिप्पणियों के साथ PDF निर्यात करें
+@id	ui.file_insert	फ़ाइल संलग्न करें
+@id	ui.folio.search_commands	कमांड खोजें
+@id	ui.folio.settings	कैनवास प्राथमिकताएँ
+@id	ui.insert_equation_reference	समीकरण का संदर्भ डालें
+@id	ui.insert_table	तालिका डालें
+@id	ui.kdrive_sync_open_btn	क्लाउड सिंक…
+@id	ui.minimize_drawing_tools	ड्रॉइंग टूल छोटे करें
+@id	ui.page_links	पेज और लिंक
+@id	ui.page_templates_title	पेज टेम्पलेट
+@id	ui.panning_hand_2	पैन करने का\nहाथ
+@id	ui.paper.study_mode	अध्ययन मोड
+@id	ui.pdf_beside	प्रिंटआउट के बगल में नए नोट्स
+@id	ui.pdf_section	PDF और फ़ाइलें
+@id	ui.pdf_study	प्रिंटआउट का अध्ययन करें
+@id	ui.picture_insert	चित्र डालें
+@id	ui.reference_close_symbol	×
+@id	ui.reference_pin	चयन या दृश्य पिन करें
+@id	ui.reference_title	फ़्लोटिंग संदर्भ विंडो
+@id	ui.research.annotations	PDF टिप्पणियाँ
+@id	ui.research.math_symbols	गणितीय प्रतीकों का पैलेट
+@id	ui.research_open	शोध
+@id	ui.rotate_left_90	90° बाएँ घुमाएँ
+@id	ui.rotate_right_90	90° दाएँ घुमाएँ
+@id	ui.scratchpad	रफ़ पैड
+@id	ui.show_minimap	कैनवास का छोटा नक्शा दिखाएँ
+@id	ui.split_close	विभाजित दृश्य बंद करें
+@id	ui.split_open	पेज का दृश्य बाँटें
+@id	ui.sync_short	सिंक करें
+@id	ui.toggle_minimap	कैनवास का छोटा नक्शा
+@id	ui.underline	रेखांकित करें
+@id	ui.workspace_view	लेखन और नेविगेशन
+@id	ui.writing_focus	पूरी स्क्रीन पर लिखें

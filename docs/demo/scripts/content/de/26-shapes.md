@@ -4,16 +4,8 @@ title: Formen
 
 # Formen
 
-Choose a shape in the **Draw** tab, then drag on the page. Each shape is an editable ink stroke. Select it to move or resize it, or use **Undo stroke** to remove it.
+Wähle **Formen** im Stiftetui und ziehe auf der Seite. Zum Drehen wählst du eine Form aus und ziehst am kreisförmigen Pfeil.
 
-The ten shapes are arranged in the same two-column order as the **Shapes** group.
+Linie und Pfeil · Rechteck und abgerundetes Rechteck · Quadrat und Ellipse · Kreis und Raute · Dreieck und Stern · Fünfeck und Sechseck
 
-| Left | Right |
-|---|---|
-| Line | Arrow |
-| Rectangle | Rounded |
-| Square | Ellipse |
-| Circle | Diamond |
-| Triangle | Star |
-
-Next: [Handwriting and drawing](../handwriting-and-drawing/).
+[Weiter · Handschrift und Zeichnen](../handwriting-and-drawing/)

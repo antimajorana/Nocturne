@@ -7,18 +7,10 @@ updated: 2026-10-18T00:00:00Z
 tags: []
 ---
 
-Choose a shape in the **Draw** tab, then drag on the page. Each shape is an editable ink stroke. Select it to move or resize it, or use **Undo stroke** to remove it.
+ペンケースの**図形**を選び、ページ上でペンをドラッグします。図形を選択し、円形の矢印をドラッグすると回転できます。
 
-The ten shapes are arranged in the same two-column order as the **Shapes** group.
+直線と矢印 · 長方形と角丸長方形 · 正方形と楕円 · 円とひし形 · 三角形と星 · 五角形と六角形
 
-| Left | Right |
-|---|---|
-| Line | Arrow |
-| Rectangle | Rounded |
-| Square | Ellipse |
-| Circle | Diamond |
-| Triangle | Star |
-
-Next: [Handwriting and drawing](../handwriting-and-drawing/).
+[次へ · 手書きと描画](../handwriting-and-drawing/)
 
 ![Ink](ink.svg)

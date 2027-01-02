@@ -273,6 +273,22 @@ fn about_and_options_show_the_version_and_an_update_button() {
     }
 }
 
+#[test]
+fn file_sidebar_opens_available_pages_without_placeholder_entries() {
+    let (_t, app, _s) = sample_app("ui-file-sidebar-pages");
+    let mut h = sized_harness(app, LIGHT, egui::vec2(1000.0, 800.0));
+    h.state_mut().open_backstage_page("Info");
+    settle(&mut h);
+    for name in ["Save a Copy", "Print", "Share", "Export", "Account"] {
+        assert!(h.query_by_label(name).is_none(), "{name} has no placeholder sidebar entry");
+    }
+    for (name, heading) in [("New", "New notebook"), ("Open", "Open a notebook"), ("About", "About Nocturne"), ("Info", "Notebook information")] {
+        h.get_by_label(name).click();
+        settle(&mut h);
+        assert!(h.query_all_by_label(heading).next().is_some(), "{name} opens its page");
+    }
+}
+
 /// Issue #63: on a high-resolution screen the ribbon and the menus can come out too small to
 /// read. File > Options has an interface size that draws the whole window larger, and it is
 /// there again when the app starts.
@@ -2497,6 +2513,8 @@ fn the_ribbon_theme_button_opens_the_chooser() {
     assert!(h.query_by_label("Theme").is_some(), "the underlying commands stay open");
 }
 
+const DRAW_GROUPS: [&str; 7] = ["Undo", "Selection", "Drawing Tools", "Input Mode", "Edit", "Shapes", "Mode"];
+
 /// The Draw tab end to end: pick a pen off the rack, write on the page itself, and the
 /// strokes are in `ink.svg` in the page's own folder with the pen's readings in them. Then
 /// rub one out and take the other back.
@@ -2509,10 +2527,16 @@ fn ink_is_written_on_the_page_itself_and_saved_beside_it() {
     h.get_by_label("Draw").click();
     h.run();
 
-    // Every group OneNote's Draw tab has is on the screen, built or honestly labelled.
-    for group in ["Undo", "Selection", "Drawing Tools", "Input Mode", "Stencils", "Edit", "Shapes", "Text", "Math", "Replay", "Mode", "Help"] {
+    // Every working group is present. The old placeholder-only groups and
+    // the second, disabled Shapes section should no longer occupy space.
+    for group in DRAW_GROUPS {
         assert!(h.query_all_by_label(group).count() >= 1, "the {group} group is there");
     }
+    for group in ["Stencils", "Text", "Math", "Replay"] {
+        assert!(h.query_all_by_label(group).next().is_none(), "{group} is no longer an inactive drawing group");
+    }
+    assert_eq!(h.query_all_by_label("Shapes").count(), 1, "just the working Shapes group");
+    assert!(!h.get_by_label("Triangle").accesskit_node().is_disabled());
     for pen in ["Pen black", "Pen red", "Pen blue", "Pen green", "Pencil grey", "Highlighter yellow", "Highlighter mint"] {
         assert!(h.query_all_by_label(pen).count() >= 1, "{pen} is on the rack");
     }
@@ -3313,10 +3337,9 @@ fn ink_can_be_picked_up_moved_and_deleted() {
     assert_eq!(after["holding"].as_u64(), Some(0), "and nothing is held");
 }
 
-/// The Insert tab, group for group as OneNote has it, with the stamps it can really put
-/// on a page actually putting them there.
+/// The Insert tab keeps its working groups and places all three stamps on the page.
 #[test]
-fn the_insert_tab_has_onenotes_groups_and_its_stamps_work() {
+fn the_insert_tab_has_working_groups_and_its_stamps_work() {
     let (_t, mut app, s) = sample_app("ui-insert");
     app.open_path(&s.md_page.to_string_lossy());
     let mut h = harness(app, LIGHT);
@@ -3324,7 +3347,7 @@ fn the_insert_tab_has_onenotes_groups_and_its_stamps_work() {
     h.get_by_label("Insert").click();
     h.run();
 
-    for group in ["Insert", "Tables", "Files", "Images", "Media", "Links", "Recording", "Time Stamp", "Pages", "Symbols", "More"] {
+    for group in ["Insert", "Tables", "Files", "Images", "Links", "Time Stamp", "Pages", "Symbols", "More"] {
         assert!(h.query_all_by_label(group).count() >= 1, "the {group} group is there");
     }
     for control in ["Table", "File Attachment", "Pictures", "Link", "Date", "Time", "Date & Time", "Equation", "Diagram"] {
@@ -3695,10 +3718,11 @@ fn the_table_tab_comes_with_the_caret_and_changes_the_table() {
     h.get_by_label("Table").click();
     settle(&mut h);
     review(&mut h, "tab_table");
-    for group in ["Select", "Delete", "Insert", "Merge", "Format", "Alignment", "Data", "Convert"] {
+    for group in ["Select", "Delete", "Insert", "Format", "Alignment", "Data", "Convert"] {
         assert!(h.query_all_by_label(group).count() >= 1, "the {group} group is there");
     }
 
+    assert!(h.query_by_label("Merge").is_none());
     // A column to the right, then a row below: the table grows both ways.
     h.get_by_label("Insert Column Right").click();
     settle(&mut h);
@@ -3937,6 +3961,81 @@ fn a_new_section_button_adds_a_section_to_the_chosen_notebook() {
             state["rows"].as_array().map(|r| r.iter().filter(|row| row["selected"] == json!(true)).collect()).unwrap_or_default();
         assert!(chosen.iter().any(|row| row["title"] == json!("Plans")), "split={split}: the new section is the chosen one: {chosen:?}");
     }
+}
+
+/// Keyboard search is usable even with a split-screen width and never types into the page.
+#[test]
+fn command_search_selects_a_shape_by_keyboard_in_a_narrow_canvas() {
+    use egui::{Key, Modifiers};
+    let (_t, mut app, s) = sample_app("ui-commands-search");
+    app.open_path(&s.md_page.to_string_lossy());
+    let body = app.body().map(str::to_owned);
+    let mut h = sized_harness(app, LIGHT, egui::vec2(375., 690.));
+    h.run_steps(5);
+    h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::P);
+    h.run_steps(4);
+    h.input_mut().events.push(egui::Event::Text("draw shapes".into()));
+    h.run_steps(4);
+    assert!(h.query_by_label("Notebook Safety").is_none());
+    assert_eq!(h.state().focused_text_field(&h.ctx).map(|field| field.text), Some("draw shapes".to_owned()));
+    for name in ["Close commands", "Command groups", "Arrow"] {
+        let rect = h.get_by_label(name).rect();
+        assert!(rect.height() >= 44. && rect.left() >= 0. && rect.right() <= 375., "{name} {rect:?}");
+    }
+    h.key_press(Key::ArrowDown);
+    h.run_steps(3);
+    h.key_press(Key::Enter);
+    h.run_steps(4);
+    let state = ask(&mut h, "ui.inspect", json!({})).expect("inspect");
+    assert_eq!(state["ink"]["pointer"], json!("arrow"));
+    assert_eq!(state["ribbon"]["shown"], json!(false));
+    assert_eq!(h.state().body(), body.as_deref());
+}
+
+#[test]
+fn command_search_uses_localized_commands_and_notebook_tools() {
+    use egui::{Key, Modifiers};
+    let t = TempDir::new("ui-commands-fr");
+    let mut s = session(&t);
+    s.settings.set("ui_language", "fr").expect("French UI setting");
+    let sample = create_sample(&mut s, Some(LOGO_PNG)).expect("sample");
+    let mut app = NocturneApp::new(s);
+    app.open_path(&sample.md_page.to_string_lossy());
+    let mut h = harness(app, LIGHT);
+    h.run_steps(4);
+    h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::P);
+    h.run_steps(4);
+    h.input_mut().events.push(egui::Event::Text("joindre".into()));
+    h.run_steps(4);
+    assert!(h.query_by_label("Groupes de commandes").is_some());
+    assert!(h.query_by_label("Joindre un fichier").is_some());
+    assert!(h.query_by_label("Paramètres").is_none());
+}
+
+#[test]
+fn command_search_dismisses_no_results_and_keeps_detailed_controls_available() {
+    use egui::{Key, Modifiers};
+    let (_t, mut app, s) = sample_app("ui-commands-groups");
+    app.open_path(&s.md_page.to_string_lossy());
+    let body = app.body().map(str::to_owned);
+    let mut h = harness(app, LIGHT);
+    h.run_steps(4);
+    h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::P);
+    h.run_steps(4);
+    h.input_mut().events.push(egui::Event::Text("xyzzy".into()));
+    h.run_steps(3);
+    assert!(h.query_by_label("No matches").is_some());
+    h.key_press(Key::Escape);
+    h.run_steps(3);
+    assert!(h.query_by_label("Close commands").is_none());
+    h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::P);
+    h.run_steps(4);
+    assert!(h.query_by_label("No matches").is_none());
+    h.get_by_label("Command groups").click();
+    h.run_steps(4);
+    assert!(h.query_by_label("Insert").is_some());
+    assert!(h.query_by_label("Bold").is_some());
+    assert_eq!(h.state().body(), body.as_deref());
 }
 
 /// The same command panel opens on request, and hides with Escape, Close or Ctrl+F1.
@@ -6322,9 +6421,7 @@ fn first_use_wizard_choices_survive_restarting_the_app() {
     assert_eq!(h.query_all_by_label("Finish").count(), 0, "a finished wizard does not open again on restart");
 }
 
-/// A tab with many groups in a narrow window: the Draw tab has eleven, as OneNote's does,
-/// and they are wider than a small window. They scroll rather than being cut off, and every
-/// one of them is still there to be reached.
+/// All working Draw groups remain reachable as the window narrows.
 #[test]
 fn the_ribbon_scrolls_rather_than_cutting_a_group_off() {
     let (_t, app, _s) = sample_app("ui-ribbon-narrow");
@@ -6332,16 +6429,15 @@ fn the_ribbon_scrolls_rather_than_cutting_a_group_off() {
     h.run();
     h.get_by_label("Draw").click();
     h.run();
-    let groups = ["Undo", "Selection", "Drawing Tools", "Input Mode", "Stencils", "Edit", "Shapes", "Text", "Math", "Replay", "Mode", "Help"];
 
     for width in [1400.0, 1100.0, 820.0, 640.0] {
         ask(&mut h, "ui.resize", json!({"width": width, "height": 700.0})).expect("resize");
         settle(&mut h);
-        for group in groups {
+        for group in DRAW_GROUPS {
             assert!(h.query_all_by_label(group).count() >= 1, "{group} is still there at {width} wide");
         }
         // Nothing drew itself off the left edge, which is what clipping looked like.
-        for group in groups {
+        for group in DRAW_GROUPS {
             // A name can belong to a group and to a button inside it; every one of them
             // has to be inside the window, so they are all checked.
             for node in h.get_all_by_label(group) {
@@ -10122,11 +10218,9 @@ fn the_snap_to_grid_toggle_is_on_the_view_tab_and_is_remembered() {
     assert!(saved.contains("snap_to_grid = \"false\""), "and turning it off is saved too:\n{saved}");
 }
 
-/// Issue #257: the View tab's placeholders were reported to accessibility as enabled buttons,
-/// so a screen reader had to guess from "(not built)" in the name. They are disabled, like the
-/// greyed `soon` buttons on Insert, and the working controls beside them stay enabled.
+/// Commands that cannot do anything stay out of both the panel and accessibility tree.
 #[test]
-fn not_built_placeholders_are_disabled_for_accessibility() {
+fn not_built_placeholders_are_absent_from_the_command_panel() {
     use egui_kittest::kittest::NodeT as _;
     let (_t, app, s) = sample_app("ui-not-built-disabled");
     let mut h = sized_harness(app, LIGHT, egui::vec2(1800.0, 800.0));
@@ -10134,24 +10228,26 @@ fn not_built_placeholders_are_disabled_for_accessibility() {
     settle(&mut h);
     h.get_by_label("View").click();
     settle(&mut h);
-    for name in ["Paper size", "Tabs layout", "Dock to desktop", "New window", "New quick note", "Immersive reader", "Live captions"] {
-        let label = format!("{name} (not built)");
-        let nodes: Vec<_> = h.query_all_by_label(&label).collect();
-        assert!(!nodes.is_empty(), "{label} is listed");
-        assert!(nodes.iter().all(|n| n.accesskit_node().is_disabled()), "{label} is reported as unavailable");
+    for label in ["Tabs layout", "Dock to desktop", "New window", "New quick note", "Immersive reader", "Live captions", "Paper size"] {
+        assert!(h.query_by_label_contains(label).is_none(), "{label} is unavailable");
     }
-    for working in ["Zoom In", "Zoom Out", "Always on top"] {
+    for working in ["Canvas layout", "Zoom In", "Zoom Out", "Always on top"] {
         assert!(!h.get_by_label(working).accesskit_node().is_disabled(), "{working} still works");
     }
-    // Insert's placeholders were already right and stay so.
-    h.get_by_label("Insert").click();
-    settle(&mut h);
-    assert!(h.get_by_label_contains("Screen").accesskit_node().is_disabled(), "Screen Clipping is unavailable");
+    for (tab, absent) in [
+        ("Insert", &["Screen Clipping", "Online Video", "Transcribe", "Record Video", "Stickers", "Media", "Recording"][..]),
+        ("History", &["Next Unread", "Mark as Read", "Recent Edits", "Find by Author", "Hide Authors", "Authors", "Unread"]),
+        ("Home", &["Send Page", "Meeting Details", "Meetings"]),
+    ] {
+        h.get_by_label(tab).click();
+        settle(&mut h);
+        for &label in absent {
+            assert!(h.query_by_label(label).is_none(), "{label} is unavailable");
+        }
+    }
 }
 
-/// Issue #256: the View tab had a second Window group after Source, repeating New window and
-/// Dock to desktop and calling the working Always on top "not built". Each window action is
-/// on the tab once, and Always on top is the working toggle.
+/// Issue #256: the one Window group contains one working Always on top toggle.
 #[test]
 fn the_view_tab_has_one_window_group_and_one_entry_per_action() {
     let (t, app, s) = sample_app("ui-view-one-window-group");
@@ -10162,8 +10258,6 @@ fn the_view_tab_has_one_window_group_and_one_entry_per_action() {
     settle(&mut h);
     assert_eq!(h.query_all_by_label("Window").count(), 1, "one Window group");
     assert_eq!(h.query_all_by_label("Always on top (not built)").count(), 0, "Always on top is not called unbuilt");
-    assert_eq!(h.query_all_by_label("New window (not built)").count(), 1, "New window is listed once");
-    assert_eq!(h.query_all_by_label("Dock to desktop (not built)").count(), 1, "Dock to desktop is listed once, in Views");
     h.get_by_label("Always on top").click();
     settle(&mut h);
     let saved = std::fs::read_to_string(t.path().join("settings.toml")).unwrap_or_default();

@@ -797,6 +797,7 @@
 @id	ui.more_commands_to_the_right	Más comandos a la derecha
 @id	ui.notebook_tools	Herramientas del bloc
 @id	ui.all_commands	Todos los comandos
+@id	ui.command_groups	Grupos de comandos
 @id	ui.close_commands	Cerrar comandos
 @id	ui.folio_reference	Referencia
 @id	ui.folio_previous_page	Página anterior
@@ -886,7 +887,10 @@
 @id	ui.folio.split_view	Vista dividida
 @id	ui.folio.warm	Cálido
 @id	ui.folio.zoom	Toca dos veces el papel vacío para ampliar
-@id	ui.hold_to_straighten	Mantén 2 segundos para ajustar una línea o un cuadrado
+@id	ui.hold_to_straighten	Mantén 2 segundos para ajustar la forma
+@id	ui.rotate_selection	Girar selección
+@id	ui.rotation_angle	Ángulo de giro
+@id	ui.rotate_apply	Girar
 @id	ui.minimap	Mapa
 @id	ui.ocr_recognition_heading	Reconocimiento de escritura y ecuaciones
 @id	ui.pens_and_colours	Lápices y colores
@@ -903,6 +907,7 @@
 @id	ui.trash.hint	Puedes restaurar este cuaderno, sus copias de seguridad y sus páginas eliminadas desde la papelera de la biblioteca.
 @id	ui.trash.external	Este cuaderno está fuera de la biblioteca. Puedes quitarlo de Recientes sin borrar sus archivos.
 @id	ui.trash.purge	Se eliminarán definitivamente de este dispositivo el cuaderno, sus copias de seguridad y sus páginas eliminadas. Al sincronizar, puede reaparecer una copia de la nube.
+@id	ui.trash.drive_purge	Se eliminará definitivamente la copia local. Google Drive conserva su copia. Los cambios en otro dispositivo pueden hacer que vuelva a aparecer.
 @id	ui.trash.collision	Otro cuaderno ya usa esta carpeta. Muévelo antes de restaurar este cuaderno.
 @id	ui.scratchpad_resume	Retomar borrador
 @id	ui.scratchpad_recovered	Borrador recuperado
@@ -914,3 +919,48 @@
 @id	ui.pdf_ink_hint	Se exportan los trazos y el texto dentro del marco, además de los resaltados del lector. Los pasajes que no se puedan ubicar se añadirán como comentarios al PDF. El original se conserva intacto.
 @id	ui.pdf_highlight_help	Selecciona texto para copiarlo o resaltarlo. Los resaltados se guardan en este dispositivo y se incluyen al exportar el PDF anotado.
 @id	ui.recovery.backup_hint	Las copias de seguridad incluyen páginas, trazos y adjuntos. Se guardan en este cuaderno incluso en la papelera. Al restaurar se crea una copia independiente.
+@id	ui.ink_fit	Ajustar a forma
+@id	ui.ink_fit_help	Selecciona un trazo o entre 3 y 6 lados unidos dibujados con el mismo lápiz.
+@id	ui.pentagon	Pentágono
+@id	ui.hexagon	Hexágono
+@id	ui.high_contrast	Contraste alto
+@id	ui.flip_horizontal	Voltear horizontalmente
+@id	ui.flip_vertical	Voltear verticalmente
+@id	ui.annotate_pdf	Insertar copia impresa de PDF
+@id	ui.backlinks	Enlaces entrantes
+@id	ui.canvas_bookmarks	Marcadores del lienzo
+@id	ui.canvas_last_stroke	Volver al último trazo
+@id	ui.citation_open	Citas
+@id	ui.export_pdf	Exportar PDF con anotaciones
+@id	ui.file_insert	Adjuntar archivo
+@id	ui.folio.search_commands	Buscar comandos
+@id	ui.folio.settings	Preferencias del lienzo
+@id	ui.insert_equation_reference	Insertar referencia a una ecuación
+@id	ui.insert_table	Insertar tabla
+@id	ui.kdrive_sync_open_btn	Sincronización en la nube…
+@id	ui.minimize_drawing_tools	Minimizar herramientas de dibujo
+@id	ui.page_links	Páginas y enlaces
+@id	ui.page_templates_title	Plantillas de página
+@id	ui.panning_hand_2	Mano de\ndesplazamiento
+@id	ui.paper.study_mode	Modo de estudio
+@id	ui.pdf_beside	Nuevas notas junto al documento
+@id	ui.pdf_section	PDF y archivos
+@id	ui.pdf_study	Estudiar documento
+@id	ui.picture_insert	Insertar imagen
+@id	ui.reference_close_symbol	×
+@id	ui.reference_pin	Fijar selección o vista
+@id	ui.reference_title	Referencia flotante
+@id	ui.research.annotations	Anotaciones PDF
+@id	ui.research.math_symbols	Paleta de símbolos matemáticos
+@id	ui.research_open	Investigación
+@id	ui.rotate_left_90	Girar 90° a la izquierda
+@id	ui.rotate_right_90	Girar 90° a la derecha
+@id	ui.scratchpad	Bloc de borradores
+@id	ui.show_minimap	Mostrar minimapa del lienzo
+@id	ui.split_close	Cerrar vista dividida
+@id	ui.split_open	Dividir vista de página
+@id	ui.sync_short	Sincronizar
+@id	ui.toggle_minimap	Minimapa del lienzo
+@id	ui.underline	Subrayar
+@id	ui.workspace_view	Escritura y navegación
+@id	ui.writing_focus	Escritura a pantalla completa

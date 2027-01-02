@@ -6,7 +6,7 @@ title: Nach Ihrem Geschmack
 
 ## Designs
 
-Öffnen Sie **… > Einstellungen > Thema**. Wählen Sie ein Farbfeld aus 13 Paletten mit je einer hellen und dunklen Version für 26 Kombinationen. Aktivieren Sie die Systemeinstellung für hell oder dunkel, um den Modus automatisch zu wechseln.
+Öffnen Sie **… > Einstellungen > Thema**. Wählen Sie ein Farbfeld aus 18 Paletten mit je einer hellen und dunklen Version für 36 Kombinationen. Aktivieren Sie die Systemeinstellung für hell oder dunkel, um den Modus automatisch zu wechseln.
 
 Öffnen Sie **… > Einstellungen > Standardpapier**, wählen Sie **Benutzerdefinierte Farbe**, legen Sie einen RGB-Farbwert fest und wählen Sie **Speichern**. Diese Einstellung gilt für neue und vorhandene Seiten auf diesem Gerät. Seiten mit einer eigenen Farbe behalten diese. Zum Zurücksetzen wählen Sie **Thema übernehmen** und dann **Speichern**. Für eine einzelne Seite öffnen Sie **… > Seitenfarbe und Vorlage** und wählen ein Farbfeld oder **Benutzerdefinierte Farbe** und anschließend **Farbe anwenden**. Mit dem Farbfeld **Standardpapier** übernimmt die Seite wieder die Geräteeinstellung. Im selben Bereich stehen neun Layouts zur Auswahl.
 

@@ -564,7 +564,7 @@ Parameters:
 
 ## `ink.hold_to_straighten`
 
-Snap a hand-drawn line or square when the pen is held still.
+Snap a hand-drawn line or shape when the pen is held still.
 
 Parameters:
 
@@ -624,6 +624,28 @@ Parameters:
 
 - tools (optional): the tools in order, comma separated, a minus before one to hide it (write, pens, eraser, lasso, select, shapes, picture, math_ocr, history); without it, reports the list
 
+## `ui.rotate_ink`
+
+Rotate the current ink selection in the active window.
+
+Parameters:
+
+- degrees (required): whole degrees clockwise from -180 to 180, excluding zero
+
+## `ui.flip_ink`
+
+Flip the current ink selection in the active window.
+
+Parameters:
+
+- axis (required): horizontal or vertical
+
+## `ui.fit_ink`
+
+Snap a selected stroke or separately drawn polygon sides to one editable shape.
+
+No parameters.
+
 ## `ui.undo_page_operation`
 
 Undo the most recent page move, rename or deletion.
@@ -661,6 +683,14 @@ Parameters:
 Edit the selected notebook cover.
 
 No parameters.
+
+## `ui.pdf_search`
+
+Find text or a sheet in the current printout.
+
+Parameters:
+
+- query (required): text or # followed by a sheet number, up to 180 characters
 
 ## `ui.pdf_excerpt`
 

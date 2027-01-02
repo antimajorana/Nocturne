@@ -3,7 +3,7 @@
 use crate::sync::SyncError;
 use nocturne_store::Settings;
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,6 +30,9 @@ pub(crate) struct ManifestEntry {
 pub(crate) struct SyncManifest {
     pub entries: BTreeMap<String, ManifestEntry>,
     pub page_ids: BTreeMap<String, String>,
+    /// Previously synced folders explicitly purged on this device. These
+    /// prefixes never travel in the shared Google Drive document.
+    pub omitted_folders: BTreeSet<String>,
 }
 
 /// Returns `true` when `rel_path` (slash-separated) must NEVER be synced to or from kDrive.
@@ -241,7 +244,16 @@ pub(crate) fn load_manifest(path: &Path, expected_key: &str) -> SyncManifest {
         .flatten()
         .filter_map(|(path, value)| value.as_str().filter(|_| out.contains_key(path)).map(|id| (path.clone(), id.to_owned())))
         .collect();
-    SyncManifest { entries: out, page_ids }
+    let omitted_folders = json
+        .get("omitted_folders")
+        .and_then(|v| v.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str())
+        .filter(|dir| !is_excluded_rel_path(dir))
+        .map(str::to_owned)
+        .collect();
+    SyncManifest { entries: out, page_ids, omitted_folders }
 }
 
 pub(crate) fn save_manifest(
@@ -249,6 +261,7 @@ pub(crate) fn save_manifest(
     target_key: &str,
     entries: &BTreeMap<String, ManifestEntry>,
     page_ids: &BTreeMap<String, String>,
+    omitted_folders: &BTreeSet<String>,
 ) -> Result<(), SyncError> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| SyncError::Io(format!("create {}: {e}", parent.display())))?;
@@ -271,6 +284,9 @@ pub(crate) fn save_manifest(
         "target_key": target_key,
         "files": files,
     });
+    if !omitted_folders.is_empty() {
+        doc["omitted_folders"] = serde_json::json!(omitted_folders);
+    }
     if !page_ids.is_empty() {
         doc["page_ids"] = serde_json::json!(page_ids);
     }
@@ -299,7 +315,7 @@ mod tests {
             },
         )]);
 
-        save_manifest(&path, "target", &entries, &BTreeMap::new()).expect("save manifest");
+        save_manifest(&path, "target", &entries, &BTreeMap::new(), &BTreeSet::new()).expect("save manifest");
 
         assert_eq!(load_manifest(&path, "target").entries, entries);
         assert_eq!(std::fs::read_to_string(sibling).expect("sibling file retained"), "sibling file");

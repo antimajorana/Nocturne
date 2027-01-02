@@ -10,7 +10,7 @@ tags: []
 
 ## Thèmes
 
-Ouvrez **… > Paramètres > Thème**. Choisissez une pastille parmi 13 palettes, chacune en clair et en sombre, soit 26 combinaisons. Activez le suivi du réglage clair ou sombre du système pour changer de mode automatiquement.
+Ouvrez **… > Paramètres > Thème**. Choisissez une pastille parmi 18 palettes, chacune en clair et en sombre, soit 36 combinaisons. Activez le suivi du réglage clair ou sombre du système pour changer de mode automatiquement.
 
 Ouvrez **… > Paramètres > Papier par défaut**, choisissez **Couleur personnalisée**, sélectionnez une couleur RVB, puis cliquez sur **Enregistrer**. Ce réglage s'applique aux nouvelles pages et aux pages existantes sur cet appareil. Les pages qui ont leur propre couleur la conservent. Pour rétablir la couleur du thème, choisissez **Suivre le thème**, puis **Enregistrer**. Pour une seule page, ouvrez **… > Couleur et modèle de page** et choisissez une pastille, ou choisissez **Couleur personnalisée**, puis **Appliquer la couleur**. La pastille **Papier par défaut** rétablit le réglage de l'appareil pour cette page. Dans le même panneau, **Disposition du canevas** propose neuf dispositions.
 

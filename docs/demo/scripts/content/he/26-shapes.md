@@ -4,16 +4,8 @@ title: צורות
 
 # צורות
 
-Choose a shape in the **Draw** tab, then drag on the page. Each shape is an editable ink stroke. Select it to move or resize it, or use **Undo stroke** to remove it.
+בחרו **צורות** בקלמר וגררו את העט על הדף. כדי לסובב צורה, בחרו אותה וגררו את החץ המעגלי.
 
-The ten shapes are arranged in the same two-column order as the **Shapes** group.
+קו וחץ · מלבן ומלבן מעוגל · ריבוע ואליפסה · עיגול ומעוין · משולש וכוכב · מחומש ומשושה
 
-| Left | Right |
-|---|---|
-| Line | Arrow |
-| Rectangle | Rounded |
-| Square | Ellipse |
-| Circle | Diamond |
-| Triangle | Star |
-
-Next: [Handwriting and drawing](../handwriting-and-drawing/).
+[הבא · כתב יד וציור](../handwriting-and-drawing/)

@@ -228,6 +228,40 @@ fn a_pen_held_still_for_two_seconds_straightens_a_nearly_straight_stroke() {
 }
 
 #[test]
+fn a_small_arrowhead_survives_the_hold_and_undo() {
+    let mut desk = Desk::new("held-small-arrow");
+    desk.pick(ribbon::Act::InkPen(0));
+    let tip = desk.paper(300., 304.);
+    let path = [tip - vec2(40., 0.), tip, tip + vec2(-4., 2.1), tip, tip + vec2(-4., -2.1)];
+    draw_and_hold(&mut desk, &path, 2.4);
+    desk.lift(path[4]);
+    let cleaned = desk.app.ink_dab_counts();
+    assert_eq!(cleaned.len(), 1);
+    assert!(cleaned[0] > path.len(), "both barbs are part of the snapped arrow: {cleaned:?}");
+    desk.pick(ribbon::Act::Undo);
+    assert_eq!(desk.app.ink_dab_counts(), vec![path.len()], "undo restores the full freehand head");
+}
+
+#[test]
+fn hold_a_rough_triangle_and_undo_just_the_correction() {
+    let mut desk = Desk::new("held-triangle");
+    desk.pick(ribbon::Act::InkPen(0));
+    let vertices = [desk.paper(150., 330.), desk.paper(245., 205.), desk.paper(358., 324.), desk.paper(153., 331.)];
+    let path: Vec<_> = vertices.windows(2).flat_map(|w| line(w[0], w[1], 14)).collect();
+    draw_and_hold(&mut desk, &path, 2.4);
+    desk.lift(vertices[3]);
+    let cleaned = desk.app.ink_dab_counts();
+    assert_eq!(cleaned.len(), 1);
+    assert!(cleaned[0] > path.len(), "regular edges are resampled with pinned corners: {cleaned:?}");
+    desk.pick(ribbon::Act::Undo);
+    let original = desk.app.ink_dab_counts();
+    assert_eq!(original.len(), 1);
+    assert!(original[0] > 15 && original[0] < cleaned[0], "undo recovers the freehand outline");
+    desk.pick(ribbon::Act::Undo);
+    assert_eq!(desk.app.ink_stroke_count(), 0);
+}
+
+#[test]
 fn a_pause_after_a_loop_does_not_flatten_it_and_the_setting_turns_straightening_off() {
     let mut desk = Desk::new("p2-straighten-guard");
     desk.pick(ribbon::Act::InkPen(0));
@@ -435,4 +469,73 @@ fn a_pen_that_trembles_while_it_rests_still_straightens_its_line() {
         "at the pressure it was drawn with, not the resting one: {:?}",
         desk.app.ink_pressures()
     );
+}
+
+/// The same round handle opens exact commands on tap and previews a rotation on drag.
+#[test]
+fn drag_turn_previews_then_commits_the_lasso_once_and_tap_can_flip_it() {
+    use nocturne_ink::{Dab, Drawing, Stroke, Tool, svg};
+    let tmp = TempDir::new("held-turn-drag");
+    let (session, page) = session_with_page(&tmp);
+    let mut drawing = Drawing::new(820., 1100.);
+    for y in [225., 275., 485.] {
+        let mut stroke = Stroke::new(Tool::Pen, Rgb::BLACK, 3.);
+        stroke.add(Dab::new(150., y, 1.));
+        stroke.add(Dab::new(350., y, 1.));
+        drawing.add(stroke);
+    }
+    let file = page.join("ink.svg");
+    std::fs::write(&file, svg::write(&drawing, svg::Flavour::Editable)).expect("fixture");
+    let mut app = NocturneApp::new(session);
+    app.open_path(&page.to_string_lossy());
+    app.ribbon_act_for_test(ribbon::Act::InkPointer(ribbon::Pointer::Lasso));
+    let mut h = Harness::builder().with_size(SCREEN).with_accessibility_check(false).build_ui_state(|ui, app: &mut NocturneApp| app.show(ui), app);
+    h.ctx.set_os(OperatingSystem::IOS);
+    h.run_steps(6);
+    let origin = h.state().editor_origin().expect("page origin");
+    let start = origin + vec2(120., 195.);
+    h.hover_at(start);
+    h.drag_at(start);
+    h.step();
+    for at in [vec2(380., 195.), vec2(380., 305.), vec2(120., 305.), vec2(120., 195.)] {
+        h.hover_at(origin + at);
+        h.step();
+    }
+    h.drop_at(start);
+    h.run_steps(6);
+    assert_eq!(h.state().held_ink_count(), 2);
+    let handle = h.get_by_label("Rotate selection").rect();
+    let pivot = origin + vec2(250., 250.);
+    assert!(handle.bottom() < pivot.y - 25. && handle.width() >= 44.);
+    let end = pivot + vec2(pivot.y - handle.center().y, 0.);
+    let original_bounds = h.state().ink_bounds();
+    h.hover_at(handle.center());
+    h.drag_at(handle.center());
+    h.step();
+    h.hover_at(pivot + vec2(60., -60.));
+    h.step();
+    h.hover_at(end);
+    h.run_steps(3);
+    assert_eq!(h.state().ink_bounds(), original_bounds, "preview leaves the page alone");
+    h.drop_at(end);
+    h.run_steps(5);
+    h.state_mut().save_page_now();
+    let read = || svg::read(&std::fs::read_to_string(&file).expect("ink")).expect("editable").0;
+    let mut expected = drawing.clone();
+    assert!(nocturne_ink::pick::rotate(&mut expected, &[0, 1], 90));
+    assert_eq!(read().strokes, expected.strokes);
+    h.get_by_label("Rotate selection").click();
+    h.run_steps(5);
+    h.get_by_label("Flip Vertical").click();
+    h.run_steps(5);
+    h.state_mut().save_page_now();
+    let rotated = expected.strokes.clone();
+    assert!(nocturne_ink::pick::flip(&mut expected, &[0, 1], false));
+    assert_eq!(read().strokes, expected.strokes);
+    for strokes in [rotated, drawing.strokes] {
+        h.state_mut().ribbon_act_for_test(ribbon::Act::Undo);
+        h.run_steps(3);
+        h.state_mut().save_page_now();
+        assert_eq!(read().strokes, strokes);
+    }
 }

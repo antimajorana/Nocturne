@@ -1,7 +1,6 @@
 //! The File screen: what Office calls the backstage. It takes over the window and shows the
 //! notebooks with where they live, and the things done to a whole notebook rather than to a
-//! page. Anything that needs a service Nocturne does not have is listed and marked as not
-//! built, rather than hidden, so nobody goes looking for it.
+//! page. The sidebar lists the pages that can be opened.
 
 use crate::icons::{self, Icon};
 use crate::modal;
@@ -58,24 +57,10 @@ pub enum Act {
     ResetPreferences,
     /// Another page of the File screen: Info, New or Open.
     Page(&'static str),
-    /// A side entry that is listed but not built yet.
-    NotBuilt(&'static str),
 }
 
-/// The entries down the left side, in the order the Office apps use. The flag says whether
-/// it works.
-pub const SIDE: [(&str, bool); 10] = [
-    ("Info", true),
-    ("New", true),
-    ("Open", true),
-    ("Save a Copy", false),
-    ("Print", false),
-    ("Share", false),
-    ("Export", false),
-    ("Account", false),
-    ("Options", true),
-    ("About", true),
-];
+/// The available File pages, in sidebar order.
+pub const SIDE: [&str; 5] = ["Info", "New", "Open", "Options", "About"];
 
 /// Where Nocturne comes from. Named once, here, so there is one place to change it.
 pub const REPOSITORY: &str = "https://github.com/antimajorana/Nocturne";
@@ -212,7 +197,7 @@ fn side_bar(ui: &mut Ui, width: f32, page: &str, t: &Tokens, acts: &mut Vec<Act>
             acts.push(Act::Close);
         }
         ui.add_space(8.0);
-        for (name, built) in SIDE {
+        for name in SIDE {
             let selected = name == page;
             let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
             let painter = ui.painter_at(rect);
@@ -223,22 +208,12 @@ fn side_bar(ui: &mut Ui, width: f32, page: &str, t: &Tokens, acts: &mut Vec<Act>
             } else if resp.hovered() {
                 painter.rect_filled(rect, radius, t.row_hover);
             }
-            let color = if built { t.text } else { t.disabled };
-            painter.text(pos2(rect.min.x + 12.0, rect.center().y), Align2::LEFT_CENTER, crate::tl!(name), FontId::proportional(13.5), color);
-            if !built {
-                painter.text(
-                    pos2(rect.max.x - 8.0, rect.center().y),
-                    Align2::RIGHT_CENTER,
-                    crate::tl_id!("ui.not_built_2"),
-                    FontId::proportional(10.0),
-                    t.disabled,
-                );
-            }
+            painter.text(pos2(rect.min.x + 12.0, rect.center().y), Align2::LEFT_CENTER, crate::tl!(name), FontId::proportional(13.5), t.text);
             let enabled = ui.is_enabled();
             let label = crate::tl!(name).to_string();
             resp.widget_info(move || egui::WidgetInfo::selected(egui::WidgetType::Button, enabled, selected, label.clone()));
             if resp.clicked() {
-                acts.push(if built { Act::Page(name) } else { Act::NotBuilt(name) });
+                acts.push(Act::Page(name));
             }
         }
     });
@@ -662,14 +637,6 @@ fn options_page(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_side_entries_say_what_works() {
-        let built: Vec<&str> = SIDE.iter().filter(|(_, b)| *b).map(|(n, _)| *n).collect();
-        assert_eq!(built, vec!["Info", "New", "Open", "Options", "About"]);
-        assert_eq!(SIDE.len(), 10, "the rest are listed and marked, not hidden");
-        assert!(SIDE.iter().any(|(n, b)| *n == "Print" && !*b));
-    }
 
     #[test]
     fn about_says_where_the_code_lives_and_asks_for_nothing() {

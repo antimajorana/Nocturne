@@ -4,16 +4,8 @@ title: شکل‌ها
 
 # شکل‌ها
 
-Choose a shape in the **Draw** tab, then drag on the page. Each shape is an editable ink stroke. Select it to move or resize it, or use **Undo stroke** to remove it.
+در جامدادی **شکل‌ها** را انتخاب کنید و قلم را روی صفحه بکشید. برای چرخاندن شکل، آن را انتخاب کنید و پیکان دایره‌ای را بکشید.
 
-The ten shapes are arranged in the same two-column order as the **Shapes** group.
+خط و پیکان · مستطیل و مستطیل گوشه‌گرد · مربع و بیضی · دایره و لوزی · مثلث و ستاره · پنج‌ضلعی و شش‌ضلعی
 
-| Left | Right |
-|---|---|
-| Line | Arrow |
-| Rectangle | Rounded |
-| Square | Ellipse |
-| Circle | Diamond |
-| Triangle | Star |
-
-Next: [Handwriting and drawing](../handwriting-and-drawing/).
+[بعدی · دست‌نویس و طراحی](../handwriting-and-drawing/)
