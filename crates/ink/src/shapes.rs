@@ -232,6 +232,10 @@ fn rounded(left: f32, top: f32, right: f32, bottom: f32) -> Vec<(f32, f32)> {
     let short = width.min(height);
     let max_r = (0.5 * short).max(0.0);
     let r = (short * 0.2).clamp(2.0, 40.0).min(max_r);
+    rounded_with_radius(left, top, right, bottom, r)
+}
+
+fn rounded_with_radius(left: f32, top: f32, right: f32, bottom: f32, r: f32) -> Vec<(f32, f32)> {
     if r <= f32::EPSILON {
         return vec![(left, top), (right, top), (right, bottom), (left, bottom), (left, top)];
     }

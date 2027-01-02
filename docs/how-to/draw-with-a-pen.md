@@ -14,7 +14,8 @@ page. A stylus can draw over text, pictures or open space.
   its whole width however you hold it.
 
 Choose **Eraser** to remove ink. Select it again to choose the eraser size and switch
-between erasing whole strokes or only the ink you touch. Use **Undo** to take back an edit.
+between erasing whole strokes or only the ink you touch. Both follow your sweep,
+including bends between screen refreshes. **Undo** restores a whole sweep.
 To draw with your finger, turn on **Tool settings > Draw with finger**.
 
 ## Turn a sketch into a shape
@@ -23,7 +24,8 @@ To start with a precise outline, choose **Shapes** in the pencil case, pick a sh
 drag across the page. Choose **Rounded** for a rectangle with round corners.
 
 To tidy a sketch as you draw, use **one stroke** and pause for two seconds with the tip
-still down. Nocturne recognises lines, arrows, triangles, squares, rectangles, diamonds,
+still down. Nocturne recognises lines, arrows, triangles, squares,
+rectangles with sharp or rounded corners, diamonds,
 regular pentagons and hexagons, five-pointed stars, circles and ellipses.
 
 - Close an outline near its starting point. For a star, trace the outline or draw five
@@ -44,11 +46,15 @@ freehand. You can still tidy a shape after lifting the pen.
 3. The fitted outline stays selected. Tap the page to let go, or choose **Undo** once
    to recover the original strokes.
 
-For example, draw the four sides of a rectangle in any order, with a separate stroke
-for each side. Use the same pen settings and meet the ends at each corner. Select
-just the sides. This also works for triangles, squares, diamonds and regular pentagons
-and hexagons. If a corner has a large gap or the selection includes extra marks, the
-sketch stays as drawn.
+Use the same pen settings for up to six strokes. Select just the shape.
+
+- For an arrow, draw a shaft and add a V at the tip. You can draw each barb separately.
+- For a rectangle, draw two L shapes whose ends meet, or draw the four sides in any
+  order. This also works for triangles, squares, diamonds, regular pentagons and
+  hexagons, and five-pointed stars.
+
+Large gaps, ambiguous corners or extra marks can prevent a match. If that happens,
+the sketch stays as drawn. Ungroup grouped ink before snapping a shape.
 
 ## Picking ink up
 
@@ -77,6 +83,36 @@ Tap the circular arrow for more precise adjustments.
 The selected strokes move together around their shared centre. One **Undo** restores
 the whole group.
 
+### Turn a picture
+
+Tap a picture, then the sliders beside **Rotate Right 90°**, or right-click
+the picture. Set **Rotation angle** and tap **Rotate**. The picture menu also
+offers a quarter turn in either direction and both flips. An angled picture
+gets a new PNG with transparent corners. The original file stays in the page
+folder, so **Undo** restores it. Ink above the picture stays where you drew it.
+
+### Arrange, group or lock ink
+
+Tap **Arrange ink** (the overlapping squares) on the selection bar.
+
+- **Group ink** keeps a diagram together. Selecting a member picks up the whole
+  group, even after reopening the page. Rotate, flip, stretch or move it as one.
+  **Ungroup ink** makes each stroke independent again.
+- **Lock ink** protects the selection from changes and erasing. Use **Select**
+  to tap a protected stroke and choose **Unlock ink**. If a lasso surrounds both
+  editable and locked ink, it picks up only the editable ink.
+- **Bring to front** or **Send to back** moves the selection above or below
+  the other ink. Selected strokes keep their order relative to one another.
+- With two or more strokes or groups, align their edges or centres. With three
+  or more, distribute their centres horizontally or vertically. The two outer
+  centres stay in place.
+- Tap an arrow to move the selection by one page point. Tap again to keep moving,
+  then tap outside the menu to close it. Zoom in to see small changes clearly.
+
+Each action can be undone. Groups are flat, so grouping several groups creates
+one group. Pasting makes an independent, unlocked copy. Locks prevent accidental
+edits in Nocturne and provide no security against changes in other apps.
+
 ## Arranging the rack
 
 The rack is yours to arrange, and it is remembered between runs.
@@ -92,6 +128,9 @@ in **Workspace layout**. See [Make it yours](make-it-yours.md#controls-around-th
 ## Sensitivity
 
 In **Tool settings > Pens and colours**, select a pen and adjust **Pressure sensitivity**.
+**Stroke stabilization** smooths small deviations behind the tip while keeping the first
+and last points and the pressure readings.
+
 Higher sensitivity makes a lighter touch produce a broader line. The selected thickness is
 the full-pressure width at the middle setting. Each pen keeps its own sensitivity.
 

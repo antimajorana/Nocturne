@@ -29,7 +29,7 @@ const DRAWER_CLOSE: &str = "studio-library-drawer-close";
 impl LibraryGrid {
     pub fn show(&mut self, ui: &mut Ui, session: &mut Session, t: &Tokens, sync_busy: bool, sync_configured: bool) -> LibraryOut {
         let mut out = LibraryOut::default();
-        self.sync_tree_state(session.tree());
+        self.sync_tree_state(session, &mut out);
         let recents = resolve_recents(session.root(), session.tree(), &self.recent_pages);
         let favourites = session.favourite_pages();
         let folder_counts = (recents.len(), favourites.len());
@@ -51,7 +51,7 @@ impl LibraryGrid {
         let main = sidebar.map_or(full, |left| full.with_min_x(left.max.x));
         ui.painter().rect_filled(full, 0.0, t.editor);
         if let Some(left) = sidebar {
-            self.sidebar(ui, session.tree(), folder_counts, left, t, false, &mut out);
+            self.sidebar(ui, session, folder_counts, left, t, false, &mut out);
         }
         let drawer = compact && self.drawer_open;
         let ctx = ui.ctx().clone();
@@ -77,7 +77,7 @@ impl LibraryGrid {
                 if ui.interact(scrim, Id::unique("studio-library-drawer-scrim"), Sense::CLICK | Sense::DRAG).clicked() {
                     close = true;
                 }
-                self.sidebar(ui, session.tree(), folder_counts, left, t, true, &mut out);
+                self.sidebar(ui, session, folder_counts, left, t, true, &mut out);
             });
             if close || out.new_notebook || out.new_section_in.is_some() || !out.ribbon_acts.is_empty() || !out.actions.is_empty() {
                 self.drawer_open = false;
@@ -111,13 +111,14 @@ impl LibraryGrid {
     fn sidebar(
         &mut self,
         ui: &mut Ui,
-        tree: &[Node],
+        session: &Session,
         (recent_count, favourite_count): (usize, usize),
         rect: Rect,
         t: &Tokens,
         drawer: bool,
         out: &mut LibraryOut,
     ) {
+        let tree = session.tree();
         let surface = sidebar_surface(t);
         let divider = mix(surface, t.border_subtle, 0.54);
         ui.painter().rect_filled(rect, 0.0, surface);
@@ -152,7 +153,7 @@ impl LibraryGrid {
                     (FAVOURITES_ROW, crate::tl_id!("ui.library.favourites"), favourite_count, SidebarIcon::Star, LibraryScope::Favourites),
                 ];
                 for (id, name, count, icon, scope) in views {
-                    let active = self.scope.as_ref() == Some(&scope);
+                    let active = self.search_query.trim().is_empty() && self.scope.as_ref() == Some(&scope);
                     if sidebar_pill(ui, (Path::new(id), name, Some(count)), icon, (active, 0, None), None, t, &mut out.actions).0 {
                         self.clear_search();
                         self.scope = Some(scope);
@@ -165,14 +166,25 @@ impl LibraryGrid {
                 if sidebar_pill(ui, deleted, SidebarIcon::Icon(Icon::RecycleBin), (false, 0, None), None, t, &mut out.actions).0 {
                     out.ribbon_acts.push(Act::RecycleBin);
                 }
+                if !session.saved_searches().is_empty() {
+                    let active = session.saved_search_index(&self.search_query);
+                    sidebar_heading(ui, crate::tl_id!("ui.library.saved_searches"), t);
+                    for (index, query) in session.saved_searches().iter().enumerate() {
+                        let id = format!("__saved_search_{index}__");
+                        let row = (Path::new(&id), query.as_str(), None);
+                        let layout = (active == Some(index), 0, None);
+                        if sidebar_pill(ui, row, SidebarIcon::Icon(Icon::Search), layout, None, t, &mut out.actions).0 {
+                            // Even an already-active collection reruns its search so
+                            // external changes and moved pages appear immediately.
+                            self.clear_search();
+                            self.search_query.clone_from(query);
+                            self.drawer_open = false;
+                            ui.ctx().request_repaint();
+                        }
+                    }
+                }
                 if !tree.is_empty() {
-                    ui.add_space(17.0);
-                    ui.horizontal(|ui| {
-                        ui.add_space(8.0);
-                        let ink = readable_on(t.muted, surface, 4.5, t.is_dark());
-                        ui.add(egui::Label::new(RichText::new(crate::tl_id!("ui.notebooks")).strong().size(13.0).color(ink)).truncate());
-                    });
-                    ui.add_space(5.0);
+                    sidebar_heading(ui, crate::tl_id!("ui.notebooks"), t);
                     tree.iter().for_each(|node| self.tree_row(ui, node, 0, drawer, t, &mut out.actions));
                 }
                 if !fixed_footer {
@@ -223,7 +235,7 @@ impl LibraryGrid {
         }
         let has_children = node.children.iter().any(|child| child.info.kind != NodeKind::Page);
         let expanded = self.expanded.contains(&node.path);
-        let active = self.scope_node_path() == Some(node.path.as_path());
+        let active = self.search_query.trim().is_empty() && self.scope_node_path() == Some(node.path.as_path());
         let row = (node.path.as_path(), node.info.title.as_str(), Some(page_count(node)));
         let layout = (active, depth, has_children.then_some(expanded));
         let colour = node.info.color.map(|c| {
@@ -266,6 +278,7 @@ impl LibraryGrid {
         t: &Tokens,
         out: &mut LibraryOut,
     ) {
+        let mut preference = None;
         let gutter: f32 = if compact { 16.0 } else { 34.0 };
         let content = rect.shrink2(vec2(gutter.min(rect.width() * 0.1), 0.0));
         let scope_node = self.scope_node_path().and_then(|path| find_node(session.tree(), path));
@@ -320,7 +333,10 @@ impl LibraryGrid {
 
                 let results = self.search_results(session);
                 let searching = results.is_some();
-                let (cards, context) = self.cards(session, lists, results.as_deref());
+                let (cards, context) = self.cards(session, lists, results.as_deref().map(|hits| &hits[..hits.len().min(100)]));
+                if results.as_ref().is_some_and(|hits| hits.len() > 100) {
+                    ui.colored_label(t.muted, crate::tl_id!("ui.research.concept_limit"));
+                }
                 ui.add_space(if compact { 10.0 } else { 14.0 });
                 let show_actions = !searching && !self.selecting_pages;
                 let inline = show_actions && ui.available_width() >= 555.0;
@@ -333,34 +349,86 @@ impl LibraryGrid {
                         page_actions(ui, &target, t, out);
                     }
 
+                    if searching && !self.selecting_pages {
+                        let query = self.search_query.trim();
+                        let existing = session.saved_search_index(query).and_then(|index| session.saved_searches().get(index));
+                        let saved = existing.is_some();
+                        let can_save = Session::valid_saved_search(query) && session.saved_searches().len() < Session::MAX_SAVED_SEARCHES;
+                        if saved || can_save {
+                            let label = if saved { crate::tl_id!("ui.library.remove_search") } else { crate::tl_id!("ui.library.save_search") };
+                            if selection_button(ui, t, label).clicked() {
+                                // Use the canonical spelling for removal, even when
+                                // the field contains a differently spaced query.
+                                let query = existing.map_or(query, String::as_str);
+                                preference =
+                                    Some(("search.saved", Params::from([("q".into(), query.into()), ("enabled".into(), (!saved).to_string())])));
+                            }
+                        } else {
+                            ui.colored_label(t.muted, crate::tl_id!("ui.library.search_limit"));
+                        }
+                    }
                     let label =
                         if self.selecting_pages { crate::tl_id!("ui.library.cancel_selection") } else { crate::tl_id!("ui.library.select_pages") };
                     if (self.selecting_pages || !cards.is_empty()) && selection_button(ui, t, label).clicked() {
                         self.selecting_pages = !self.selecting_pages;
                         self.selected_pages.clear();
                     }
+                    if self.selecting_pages && !cards.is_empty() {
+                        let all = cards.iter().all(|&(path, _)| self.selected_pages.contains_key(path));
+                        let select = if all { crate::tl_id!("ui.library.deselect_shown") } else { crate::tl_id!("ui.library.select_shown") };
+                        if selection_button(ui, t, select).clicked() {
+                            if all {
+                                for &(path, _) in &cards {
+                                    self.selected_pages.remove(path);
+                                }
+                            } else {
+                                let ids = session.open_page_ids();
+                                for &(path, _) in &cards {
+                                    let Some(id) = ids.get(path.as_path()) else {
+                                        self.selected_pages.clear();
+                                        out.notice = Some(crate::tl_id!("ui.library.selection_changed").into());
+                                        break;
+                                    };
+                                    self.selected_pages.insert(path.clone(), (*id).to_owned());
+                                }
+                            }
+                        }
+                    }
                     if self.selecting_pages && !self.selected_pages.is_empty() {
+                        let count = self.selected_pages.len();
+                        ui.label(crate::i18n::format_message_id("ui.library.selected_count", &[("count", &count.to_string())]));
+                        let marked = lists.1.iter().filter(|(path, _)| self.selected_pages.contains_key(path)).count();
+                        let add = marked < count;
+                        let label = if add { crate::tl_id!("ui.library.add_favourite") } else { crate::tl_id!("ui.library.remove_favourite") };
+                        if selection_button(ui, t, label).clicked() {
+                            if let Ok(paths) = serde_json::to_string(&Self::selection_paths(&self.selected_pages)) {
+                                preference = Some(("page.favourite", Params::from([("paths".into(), paths), ("enabled".into(), add.to_string())])));
+                            } else {
+                                out.notice = Some(crate::tl_id!("ui.library.selection_changed").into());
+                            }
+                        }
                         if selection_button(ui, t, crate::tl_id!("ui.library.move_to_section")).clicked() {
-                            out.batch_move = self.selection_paths();
+                            out.batch_move = Self::selection_paths(&self.selected_pages);
                             self.selected_pages.clear();
                             self.selecting_pages = false;
                         }
                         if selection_button(ui, t, crate::tl_id!("ui.library.duplicate_selected")).clicked() {
-                            out.batch_duplicate = self.selection_paths();
+                            out.batch_duplicate = Self::selection_paths(&self.selected_pages);
                             self.selected_pages.clear();
                             self.selecting_pages = false;
                         }
                         if selection_button(ui, t, crate::tl_id!("ui.library.delete_selected")).clicked() {
-                            out.batch_delete = self.selection_paths();
+                            out.batch_delete = Self::selection_paths(&self.selected_pages);
                             self.selected_pages.clear();
                             self.selecting_pages = false;
                         }
-                        if let Some(section) =
-                            self.scope_node_path().and_then(|path| find_node(session.tree(), path)).filter(|n| n.info.kind == NodeKind::Section)
-                            && self.selected_pages.iter().any(|page| page.parent() != Some(&section.path))
+                        if !searching
+                            && let Some(section) =
+                                self.scope_node_path().and_then(|path| find_node(session.tree(), path)).filter(|n| n.info.kind == NodeKind::Section)
+                            && self.selected_pages.keys().any(|page| page.parent() != Some(&section.path))
                             && selection_button(ui, t, crate::tl_id!("ui.library.move_here")).clicked()
                         {
-                            out.move_pages_to = Some((self.selection_paths(), section.path.clone()));
+                            out.move_pages_to = Some((Self::selection_paths(&self.selected_pages), section.path.clone()));
                             self.selected_pages.clear();
                             self.selecting_pages = false;
                         }
@@ -391,6 +459,18 @@ impl LibraryGrid {
                 ui.add_space(12.0);
             });
         });
+        if let Some((id, params)) = preference {
+            match session.run(id, &params) {
+                Ok(_) => {
+                    self.selected_pages.clear();
+                    self.selecting_pages = false;
+                    ui.ctx().request_repaint();
+                }
+                Err(error) => {
+                    out.notice = Some(crate::i18n::format_message_id("ui.could_not_complete_the_action_error", &[("error", &error.to_string())]));
+                }
+            }
+        }
     }
 
     fn card_rows(
@@ -430,9 +510,9 @@ impl LibraryGrid {
                         let card_rect = Rect::from_min_size(ui.next_widget_position(), card_size);
                         let visible = ui.is_rect_visible(card_rect);
                         let preview_rect = card_rect.with_max_y(card_rect.min.y + preview_height);
-                        let page_selected = self.selected_pages.contains(dir);
+                        let page_selected = self.selected_pages.contains_key(dir);
                         let selected = page_selected || self.page_menu.as_ref().is_some_and(|menu| menu.path == *dir);
-                        let (thumb, favourite, location, drag_paths) = if visible {
+                        let (thumb, favourite, location) = if visible {
                             super::transition::card(ui.ctx(), dir, preview_rect);
                             if self.thumbs.needs_work(dir, name) {
                                 if thumbnail_budget > 0 {
@@ -444,10 +524,9 @@ impl LibraryGrid {
                             }
                             let favourite = favourite_paths.contains(dir);
                             let location = if context { dir.parent().map(|path| breadcrumb(session.tree(), path)) } else { None };
-                            let drag_paths = if self.selecting_pages && page_selected { self.selection_paths() } else { vec![dir.clone()] };
-                            (self.thumbs.cached(dir), favourite, location, drag_paths)
+                            (self.thumbs.cached(dir), favourite, location)
                         } else {
-                            (None, false, None, Vec::new())
+                            (None, false, None)
                         };
                         match draw_page_card(
                             ui,
@@ -455,7 +534,7 @@ impl LibraryGrid {
                             thumb,
                             (card_size, preview_height),
                             (t, selected, self.selecting_pages),
-                            drag_paths,
+                            || if self.selecting_pages && page_selected { Self::selection_paths(&self.selected_pages) } else { vec![dir.clone()] },
                         ) {
                             Some(PageCardEvent::Open) => {
                                 super::transition::begin(ui.ctx(), dir, preview_rect);
@@ -463,11 +542,15 @@ impl LibraryGrid {
                             }
                             Some(PageCardEvent::Menu(anchor)) => self.page_menu = Some(PageMenu::new(dir.clone(), anchor, false)),
                             Some(PageCardEvent::Preview(anchor)) => self.page_menu = Some(PageMenu::new(dir.clone(), anchor, true)),
-                            Some(PageCardEvent::Select) if self.selected_pages.contains(dir) => {
+                            Some(PageCardEvent::Select) if self.selected_pages.contains_key(dir) => {
                                 self.selected_pages.remove(dir);
                             }
                             Some(PageCardEvent::Select) => {
-                                self.selected_pages.insert(dir.clone());
+                                if let Some(node) = find_node(session.tree(), dir).filter(|n| n.info.kind == NodeKind::Page) {
+                                    self.selected_pages.insert(dir.clone(), node.info.id.clone());
+                                } else {
+                                    out.notice = Some(crate::tl_id!("ui.library.selection_changed").into());
+                                }
                             }
                             None => {}
                         }
@@ -515,7 +598,7 @@ impl LibraryGrid {
         let query = self.search_query.trim();
         if !query.is_empty() {
             if query != self.last_searched {
-                let params = Params::from([("q".to_string(), query.to_owned()), ("limit".to_string(), "100".to_string())]);
+                let params = Params::from([("q".to_string(), query.to_owned()), ("limit".to_string(), "101".to_string())]);
                 let hits = match session.run("search.query", &params) {
                     Ok(Output::Hits(hits)) => hits.into_iter().map(|hit| hit.path).collect(),
                     _ => Vec::new(),
@@ -524,6 +607,12 @@ impl LibraryGrid {
                 self.last_searched = query.to_string();
             }
             return Some(self.search_cards.clone());
+        }
+        // Backspace can clear the field without invoking the clear button.
+        // Pasting the same phrase again must refresh the results too.
+        if !self.last_searched.is_empty() {
+            self.last_searched.clear();
+            self.search_cards = Default::default();
         }
         None
     }
@@ -616,6 +705,16 @@ impl LibraryGrid {
             }
         }
     }
+}
+
+fn sidebar_heading(ui: &mut Ui, title: &str, t: &Tokens) {
+    ui.add_space(17.);
+    ui.horizontal(|ui| {
+        ui.add_space(8.);
+        let ink = readable_on(t.muted, sidebar_surface(t), 4.5, t.is_dark());
+        ui.add(egui::Label::new(RichText::new(title).strong().size(13.).color(ink)).truncate());
+    });
+    ui.add_space(5.);
 }
 
 fn draw_heading(ui: &mut Ui, title: &str, parents: &str, searching: bool, compact: bool, t: &Tokens) {
@@ -732,7 +831,7 @@ pub(super) fn trigger_import(ctx: &egui::Context, target: &Option<PathBuf>, kind
         out.new_notebook = true;
         return;
     };
-    if cfg!(target_os = "ios") {
+    if cfg!(any(target_os = "ios", target_os = "android")) {
         out.import = Some((Some(section.clone()), kind));
     } else if ctx.os() == egui::os::OperatingSystem::IOS {
         out.notice = Some(crate::tl_id!("ui.ios_no_file_picker").to_string());
@@ -758,7 +857,10 @@ fn control(ui: &mut Ui, label: &str, icon: Option<Icon>, width: f32, filled: boo
 
 // i18n-ui-text: label
 fn control_at(ui: &mut Ui, label: &str, icon: Option<Icon>, width: f32, filled: bool, t: &Tokens, id: Option<Id>) -> Response {
-    let (auto_id, rect) = ui.allocate_space(vec2(width.min(ui.available_width()).max(1.0), TARGET));
+    // Give wrapping rows the full requested width so a control moves to
+    // the next line instead of becoming a narrow, unlabeled sliver.
+    let room = if ui.layout().main_wrap() { ui.max_rect().width() } else { ui.available_width() };
+    let (auto_id, rect) = ui.allocate_space(vec2(width.min(room).max(1.0), TARGET));
     let response = ui.interact(rect, id.unwrap_or(auto_id), Sense::click());
     if response.gained_focus() {
         response.scroll_to_me(None);

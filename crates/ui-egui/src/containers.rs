@@ -1264,7 +1264,7 @@ pub fn show_with_touch_and_handles(
                 TouchPillAction::Delete => {
                     delete_at = Some(i);
                 }
-                TouchPillAction::Rotate => {}
+                TouchPillAction::Rotate | TouchPillAction::Angle => {}
             });
         } else if let (Some((block, kind)), Some(anchor)) = (&object_sel, obj_sel_rect)
             && delete_object.is_none()
@@ -1275,7 +1275,10 @@ pub fn show_with_touch_and_handles(
             let block = *block;
             pill_rect = show_image_touch_pill(ui.ctx(), anchor, t, |kind| match kind {
                 TouchPillAction::Rotate => {
-                    out.acts.push(Act::TurnPicture(src.clone(), crate::turn::Turn::Right));
+                    out.acts.push(Act::TurnPictureAt(block, src.clone(), crate::turn::Turn::Right));
+                }
+                TouchPillAction::Angle => {
+                    crate::imagemenu::open(ui.ctx(), anchor.right_top(), src.clone(), block);
                 }
                 TouchPillAction::Delete => {
                     delete_object = Some(block);
@@ -2039,6 +2042,7 @@ enum TouchPillAction {
     Copy,
     Delete,
     Rotate,
+    Angle,
 }
 
 fn show_container_touch_pill(ctx: &egui::Context, anchor: Rect, t: &Tokens, mut on_action: impl FnMut(TouchPillAction)) -> Option<Rect> {
@@ -2053,6 +2057,7 @@ fn show_container_touch_pill(ctx: &egui::Context, anchor: Rect, t: &Tokens, mut 
 fn show_image_touch_pill(ctx: &egui::Context, anchor: Rect, t: &Tokens, mut on_action: impl FnMut(TouchPillAction)) -> Option<Rect> {
     let buttons = [
         (Glyph::Icon(crate::icons::Icon::Redo), crate::tl_id!("ui.rotate_right_90"), TouchPillAction::Rotate),
+        (Glyph::Icon(crate::icons::Icon::Settings), crate::tl_id!("ui.rotation_angle"), TouchPillAction::Angle),
         (Glyph::Mark(Mark::Delete), crate::tl_id!("ui.delete"), TouchPillAction::Delete),
     ];
     show_touch_pill(ctx, image_pill_id(), anchor, t, &buttons, &mut on_action)
@@ -2066,7 +2071,7 @@ fn show_touch_pill(
     buttons: &[(Glyph, &'static str, TouchPillAction)],
     on_action: &mut impl FnMut(TouchPillAction),
 ) -> Option<Rect> {
-    let btn = crate::touch_ux::TOUCH_PILL_HEIGHT;
+    let btn = crate::touch_ux::TOUCH_PILL_HEIGHT.max(44.);
     let room_above = anchor.min.y - ctx.content_rect().min.y;
     let want = btn + 16.0;
     let (pivot, at) = if room_above >= want + 4.0 {

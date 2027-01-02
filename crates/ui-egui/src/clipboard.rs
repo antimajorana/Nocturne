@@ -94,6 +94,56 @@ pub fn open() -> Result<Box<dyn Board>, String> {
     arboard::Clipboard::new().map(|_| Box::new(System) as Box<dyn Board>).map_err(|e| e.to_string())
 }
 
+/// One clipboard per app window on hosts without access to the system board.
+/// Only the most recent item is retained and nothing is persisted to storage.
+#[derive(Default)]
+pub struct AppClipboard {
+    plain: Option<String>,
+    rich: Option<String>,
+    strokes: Option<String>,
+}
+
+impl Board for AppClipboard {
+    fn text(&mut self) -> Option<String> {
+        self.plain.clone()
+    }
+
+    fn html(&mut self) -> Option<String> {
+        self.rich.clone()
+    }
+
+    fn ink(&mut self) -> Option<String> {
+        self.strokes.clone()
+    }
+
+    fn picture(&mut self) -> Option<Picture> {
+        None
+    }
+
+    fn has_picture(&mut self) -> bool {
+        false
+    }
+
+    fn has_content(&mut self) -> bool {
+        self.plain.is_some() || self.strokes.is_some()
+    }
+
+    fn set_text(&mut self, text: &str) -> Result<(), String> {
+        *self = Self { plain: Some(text.to_owned()), ..Self::default() };
+        Ok(())
+    }
+
+    fn set_html(&mut self, html: &str, text: &str) -> Result<(), String> {
+        *self = Self { plain: Some(text.to_owned()), rich: Some(html.to_owned()), strokes: None };
+        Ok(())
+    }
+
+    fn set_ink(&mut self, svg: &str, _png: Option<&Picture>) -> Result<(), String> {
+        *self = Self { strokes: Some(svg.to_owned()), ..Self::default() };
+        Ok(())
+    }
+}
+
 /// The clipboard the app holds when the system one could not be opened. Every action reports
 /// that the clipboard is unavailable, and nothing is read from or written to anywhere.
 pub struct Unavailable;
@@ -283,6 +333,25 @@ pub fn picture_name() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn app_clipboard_keeps_only_the_last_item_and_its_matching_formats() {
+        let mut board = AppClipboard::default();
+        assert!(!board.has_content());
+        board.set_html("<b>abc</b>", "abc").expect("formatted");
+        assert_eq!(board.html().as_deref(), Some("<b>abc</b>"));
+        assert_eq!(board.text().as_deref(), Some("abc"));
+        let svg = nocturne_ink::svg::write_selection(&[]);
+        board.set_ink(&svg, None).expect("ink");
+        assert!(board.has_content());
+        assert_eq!(board.ink().as_deref(), Some(svg.as_str()));
+        assert!(board.text().is_none() && board.html().is_none());
+        board.set_text("new").expect("plain");
+        assert!(board.ink().is_none() && board.html().is_none());
+        assert_eq!(board.text().as_deref(), Some("new"));
+        assert!(!AppClipboard::default().has_content());
+    }
+
     // std's own Instant panics on wasm32-unknown-unknown, which has no clock; web_time is
     // the same type everywhere else and performance.now()/Date.now() there.
     use web_time::Instant;

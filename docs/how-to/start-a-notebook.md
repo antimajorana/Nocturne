@@ -54,6 +54,29 @@ Everything is a folder, so you can also make one in your file manager: create th
 `_node.toml` in it (or an `index.md` for a page) and Nocturne picks it up the next time it
 reads the tree.
 
+## Save a search
+
+In the library grid, type a phrase in **Search all pages** and choose **Save search**.
+Your query appears under **Saved searches** in the sidebar. On a narrow screen, open
+**Notebooks** first. Select a saved phrase to search the current library again. For
+example, a search for *field survey* can include new notes as you create them.
+The grid lists up to 100 matches. Add words to narrow a longer list.
+
+Use **Clear search** to return to the previous section. To delete a shortcut, open
+the search and choose **Remove saved search**. Your pages stay in place. This device
+stores up to 16 search phrases, each up to 160 characters, in its local settings.
+
+## Organize several pages at once
+
+Choose **Select pages** and tap the cards you want. **Select all shown** selects
+the full list in the current view, including results below the screen. **Deselect shown**
+removes that list from the selection. Check the selected count before applying an action.
+It includes any pages you selected in another section.
+
+Choose **Add to favourites** to mark the whole selection in one step. If all selected
+pages are already favourites, **Remove from favourites** becomes available.
+Use **Cancel selection** to leave without changing your pages.
+
 ## Moving and deleting
 
 Move a notebook, section or page by moving its folder. The page keeps its pictures because they

@@ -411,7 +411,7 @@ fn recovery_plan(root: &Path, conflict: &Conflict) -> io::Result<Option<Recovery
     Ok(None)
 }
 
-fn validate_page(format: PageFormat, text: &str) -> io::Result<()> {
+pub(crate) fn validate_page(format: PageFormat, text: &str) -> io::Result<()> {
     if text.len() > MAX_PAGE_BYTES || text.contains('\0') {
         return Err(bad("This is not a valid bounded text page"));
     }
@@ -557,7 +557,7 @@ fn replace_staged(path: &Path, bytes: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
-fn identity(format: PageFormat, text: &str, id: &str, title: &str) -> String {
+pub(crate) fn identity(format: PageFormat, text: &str, id: &str, title: &str) -> String {
     match format {
         PageFormat::Html => {
             let text = html::set_meta(text, "nocturne:id", &html::escape(id));

@@ -283,6 +283,13 @@ It says what is built, what is decided but not built, and what is open.
   which the outlines were 30.8 KB and the readings 0.6 KB. The outline is finely sampled along the
   curve, two points a sample, each with two decimals. Rounding the outline and sampling it by how
   much the curve actually bends is where the size is, not the readings.
+- **Grouping and protection** are optional attributes on the same editable paths.
+  `nc:group` is a positive, page-local 32-bit unsigned integer shared by the strokes
+  of a flat group. Missing or zero means independent ink. `nc:locked="1"` protects a
+  stroke from edits and erasure in the app. Older drawings have neither attribute
+  and open as editable independent strokes. Clipboard SVG retains the attributes.
+  Paste assigns fresh IDs and unlocks the copies. Plain SVG exports omit both.
+  Older editors can discard this metadata on save without changing the outlines.
 - **Coordinates** are the page body's own, measured from its top left corner, so strokes stay beside
   the words they were written against when the window is resized. The `viewBox` (820 by 1100) is
   only what another program uses to frame the picture; the pen may write past it.

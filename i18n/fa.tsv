@@ -920,7 +920,7 @@
 @id	ui.pdf_highlight_help	برای کپی یا برجسته کردن متن، آن را انتخاب کنید. بخش‌های برجسته‌شده روی این دستگاه ذخیره می‌شوند و در خروجی PDF حاشیه‌نویسی‌شده هم می‌آیند.
 @id	ui.recovery.backup_hint	نسخه‌های پشتیبان شامل صفحه‌ها، دست‌نوشته‌ها و پیوست‌ها هستند و حتی در سطل زباله هم داخل این دفترچه می‌مانند. بازیابی یک نسخهٔ جداگانه ایجاد می‌کند.
 @id	ui.ink_fit	تنظیم شکل
-@id	ui.ink_fit_help	یک خط یا ۳ تا ۶ ضلع متصل را که با یک قلم رسم شده‌اند انتخاب کنید.
+@id	ui.ink_fit_help	شکل یا پیکانی را انتخاب کنید که با یک قلم و حداکثر در شش حرکت رسم شده باشد.
 @id	ui.pentagon	پنج‌ضلعی
 @id	ui.hexagon	شش‌ضلعی
 @id	ui.high_contrast	کنتراست بالا
@@ -964,3 +964,50 @@
 @id	ui.underline	زیرخط
 @id	ui.workspace_view	نوشتن و پیمایش
 @id	ui.writing_focus	نوشتن در حالت تمام‌صفحه
+@id	ui.ink_arrange	چیدمان خطوط
+@id	ui.ink_front	آوردن به جلو
+@id	ui.ink_back	فرستادن به عقب
+@id	ui.ink_left	تراز به چپ
+@id	ui.ink_center	وسط‌چین افقی
+@id	ui.ink_right	تراز به راست
+@id	ui.ink_top	تراز به بالا
+@id	ui.ink_middle	وسط‌چین عمودی
+@id	ui.ink_bottom	تراز به پایین
+@id	ui.ink_across	توزیع افقی
+@id	ui.ink_down	توزیع عمودی
+@id	ui.ink_nudge	حرکت به اندازهٔ ۱ پوینت
+@id	ui.research.matrix	ماتریس
+@id	ui.research.matrix_hint	در هر خانه LaTeX وارد کنید. خانه‌های خالی صفر می‌شوند.
+@id	ui.research.matrix_cell	ردیف {row}، ستون {column}
+@id	ui.research.copy_page_latex	کپی صفحه به صورت LaTeX
+@id	ui.research.inline_math	فرمول درون‌خطی
+@id	ui.research.math_hint	جستجو بر اساس نماد، LaTeX یا برچسب
+@id	ui.research.unhighlight	حذف برجسته‌سازی
+@id	ui.research.clear_marks	همهٔ برجسته‌سازی‌های این برگه پاک شوند؟
+@id	ui.research.match_position	نتیجهٔ {index} از {total}
+@id	ui.recovery.inspect	بررسی پشتیبان
+@id	ui.recovery.verified	پرونده‌های تأییدشده · {count} · {size}
+@id	ui.recovery.item_hint	صفحه را با دست‌نوشته‌ها و پیوست‌ها یا یک پرونده را به‌عنوان پیوست بازیابی کنید. هر بار یک صفحهٔ تازه در این دفترچه ساخته می‌شود.
+@id	ui.recovery.assets_only	فقط پیوست‌ها
+@id	ui.recovery.recover_page	بازیابی صفحه
+@id	ui.recovery.recover_file	بازیابی پرونده
+@id	ui.beta.notice	بررسی GitHub بدون ارسال داده‌های دفترها انجام می‌شود. زمان نصب را خودتان انتخاب می‌کنید.
+@id	ui.update.auto	دریافت خودکار به‌روزرسانی‌ها
+@id	ui.update.ready	Nocturne {version} آمادهٔ نصب است
+@id	ui.update.install	نصب به‌روزرسانی
+@id	ui.update.deferred	پیش از بستن Nocturne برای به‌روزرسانی، ذخیره را کامل کنید.
+@id	ui.update.source	منبع به‌روزرسانی را در برنامهٔ نصب اضافه کنید. اگر باز نشد، پیوند را در بخش منابع کپی کنید.
+@id	ui.library.saved_searches	جستجوهای ذخیره‌شده
+@id	ui.library.save_search	ذخیرهٔ جستجو
+@id	ui.library.remove_search	حذف جستجوی ذخیره‌شده
+@id	ui.library.search_limit	تا ۱۶ جستجو، هر یک تا ۱۶۰ نویسه، ذخیره کنید.
+@id	ui.library.select_shown	انتخاب همهٔ موارد نمایش‌داده‌شده
+@id	ui.library.deselect_shown	لغو انتخاب موارد نمایش‌داده‌شده
+@id	ui.ink_group	گروه‌بندی خطوط
+@id	ui.ink_ungroup	لغو گروه‌بندی
+@id	ui.ink_lock	قفل خطوط
+@id	ui.ink_unlock	باز کردن قفل
+@id	ui.android.inbox_hint	فایل‌ها را با USB در این پوشه کپی کنید و روی تازه‌سازی بزنید. فایلی را انتخاب کنید تا یک نسخه از آن وارد شود.
+@id	ui.android.inbox_empty	فایل مطابقی در Inbox نیست.
+@id	ui.android.inbox_error	Inbox در دسترس نیست. حافظه را دوباره وصل کنید و بار دیگر امتحان کنید.
+@id	ui.android.inbox_changed	فایل یا مقصد تغییر کرده است. Inbox را دوباره باز کنید.

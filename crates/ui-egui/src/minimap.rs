@@ -28,16 +28,23 @@ pub struct MinimapOut {
 /// and all ink strokes (including negative coordinates when strokes reach left of or above `origin`).
 #[must_use]
 pub fn content_bounds_page(container_frames: &[Rect], stroke_bounds: &[[f32; 4]]) -> Rect {
-    let mut bounds: Option<Rect> = None;
-    for r in container_frames {
-        if r.is_finite() && r.width() > 0.5 && r.height() > 0.5 {
-            bounds = Some(bounds.map_or(*r, |acc| acc.union(*r)));
-        }
-    }
+    combined_bounds(container_frames, extend_extent(None, stroke_bounds))
+}
+
+fn extend_extent(mut bounds: Option<Rect>, stroke_bounds: &[[f32; 4]]) -> Option<Rect> {
     for &[x0, y0, x1, y1] in stroke_bounds {
         let sr = Rect::from_min_max(pos2(x0, y0), pos2(x1.max(x0 + 1.0), y1.max(y0 + 1.0)));
         if sr.is_finite() {
             bounds = Some(bounds.map_or(sr, |acc| acc.union(sr)));
+        }
+    }
+    bounds
+}
+
+fn combined_bounds(container_frames: &[Rect], mut bounds: Option<Rect>) -> Rect {
+    for r in container_frames {
+        if r.is_finite() && r.width() > 0.5 && r.height() > 0.5 {
+            bounds = Some(bounds.map_or(*r, |acc| acc.union(*r)));
         }
     }
     bounds.unwrap_or_else(|| Rect::from_min_size(Pos2::ZERO, vec2(DEFAULT_SHEET_W, DEFAULT_SHEET_H)))
@@ -114,7 +121,7 @@ pub fn show(
     tokens: &Tokens,
 ) -> MinimapOut {
     let free_rect = Rect::from_min_max(view_rect.min + vec2(0.0, top_clearance.max(0.0)), view_rect.max - vec2(right_clearance.max(0.0), 0.0));
-    show_in(ctx, view_rect, free_rect, origin, zoom_percent, collapsed, container_frames, stroke_bounds, tokens)
+    show_in(ctx, Id::NULL, view_rect, free_rect, origin, zoom_percent, collapsed, container_frames, stroke_bounds, None, tokens)
 }
 
 /// Keep the full viewport for coordinate conversion while making space for floating controls.
@@ -170,6 +177,7 @@ pub(crate) fn clear_controls(room: Rect, header: Option<Rect>, pen: Option<Rect>
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn show_in(
     ctx: &Context,
+    page: Id,
     view_rect: Rect,
     free_rect: Rect,
     origin: Pos2,
@@ -177,6 +185,7 @@ pub(crate) fn show_in(
     collapsed: bool,
     container_frames: &[Rect],
     stroke_bounds: &[[f32; 4]],
+    mut cache: Option<&mut Overview>,
     tokens: &Tokens,
 ) -> MinimapOut {
     let mut out = MinimapOut::default();
@@ -210,18 +219,37 @@ pub(crate) fn show_in(
                 if collapsed {
                     let (chip_rect, _) = ui.allocate_exact_size(vec2(panel_w, panel_h), Sense::hover());
                     out.toggle_collapsed = toggle_button(ui, chip_rect, collapsed, chip_label, tokens);
-                    ctx.data_mut(|d| d.remove::<Rect>(drag_world_id));
+                    ctx.data_mut(|d| d.remove::<(Id, Rect)>(drag_world_id));
                 } else {
                     #[allow(clippy::cast_precision_loss)]
                     let zoom_scale = (zoom_percent as f32 / 100.0).max(0.05);
-                    let content_page = content_bounds_page(container_frames, stroke_bounds);
+                    let content_page = if let Some(map) = cache.as_deref_mut() {
+                        combined_bounds(container_frames, map.extent(stroke_bounds))
+                    } else {
+                        content_bounds_page(container_frames, stroke_bounds)
+                    };
                     let view_page = viewport_in_page(view_rect, origin, zoom_scale);
                     // A small pan should move the viewport outline without recentering the map.
                     let workspace = Rect::from_center_size(content_page.center(), view_page.size() * 2.5);
                     let live_world = content_page.union(workspace).union(view_page).expand(24.0);
-                    let world = ctx.data(|d| d.get_temp::<Rect>(drag_world_id)).unwrap_or(live_world);
-
-                    let (map_rect, resp) = ui.allocate_exact_size(vec2(panel_w, panel_h), Sense::click_and_drag());
+                    // Keep the layer stable for layout, but never let a held pointer
+                    // carry a viewport or pan operation into the next page.
+                    let (id, map_rect) = ui.allocate_space(vec2(panel_w, panel_h));
+                    let resp = ui.interact(map_rect, id.with(page), Sense::click_and_drag());
+                    let held = resp.dragged() || resp.is_pointer_button_down_on();
+                    let previous = ctx.data(|d| d.get_temp::<(Id, Rect)>(drag_world_id));
+                    if let Some((owner, _)) = previous
+                        && owner != resp.id
+                        && ctx.dragged_id() == Some(owner)
+                    {
+                        ctx.stop_dragging();
+                    }
+                    let world = previous.filter(|(owner, _)| *owner == resp.id).map_or(live_world, |(_, rect)| rect);
+                    if held {
+                        ctx.data_mut(|d| d.insert_temp(drag_world_id, (resp.id, world)));
+                    } else if previous.is_some() {
+                        ctx.data_mut(|d| d.remove::<(Id, Rect)>(drag_world_id));
+                    }
                     let action = if stroke_bounds.is_empty() { crate::tl_id!("ui.fit_all_content") } else { crate::tl_id!("ui.last_stroke") };
                     let label = format!("{} · {action}", crate::tl_id!("ui.minimap"));
                     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
@@ -254,7 +282,10 @@ pub(crate) fn show_in(
                         }
                     }
                     let ink_fill = tokens.text.gamma_multiply(0.45);
-                    let overview = overview_ink(ctx, stroke_bounds, s);
+                    let overview = match cache {
+                        Some(map) => map.marks(stroke_bounds, s),
+                        None => overview_ink(ctx, stroke_bounds, s),
+                    };
                     for &[x0, y0, x1, y1] in overview.as_deref().map_or(stroke_bounds, Vec::as_slice) {
                         let sr = Rect::from_min_max(pos2(x0, y0), pos2(x1.max(x0 + 2.0), y1.max(y0 + 2.0)));
                         if sr.is_finite() {
@@ -295,15 +326,6 @@ pub(crate) fn show_in(
                             ui.close();
                         }
                     });
-                    if resp.dragged() || resp.is_pointer_button_down_on() {
-                        ctx.data_mut(|d| {
-                            if d.get_temp::<Rect>(drag_world_id).is_none() {
-                                d.insert_temp(drag_world_id, world);
-                            }
-                        });
-                    } else {
-                        ctx.data_mut(|d| d.remove::<Rect>(drag_world_id));
-                    }
                     // Keyboard and accessibility activations have no pointer position.
                     // Offer the same shortcut as a double tap, or frame an uninked page.
                     let jump = resp.double_clicked() || (resp.clicked() && resp.interact_pointer_pos().is_none());
@@ -329,40 +351,76 @@ pub(crate) fn show_in(
     out
 }
 
-#[derive(Clone, Default)]
-struct Overview {
+/// Lives with the page's stroke geometry. Appends update just the new tail.
+/// Any change to earlier geometry invalidates both this extent and its marks.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Overview {
+    extent: Option<Rect>,
+    measured: usize,
     scale: f32,
-    bounds: Vec<[f32; 4]>,
+    grouped: usize,
     cells: std::collections::BTreeMap<(i32, i32), [f32; 4]>,
-    // Large strokes retain insertion order at the start, followed by cells in key order.
     large: usize,
-    marks: std::sync::Arc<Vec<[f32; 4]>>,
+    marks: Arc<Vec<[f32; 4]>>,
 }
 
-/// A new pen stroke normally just appends to the previous page. Check the entire
-/// prefix so edits, erases, undo and page switches can never reuse stale geometry.
-fn overview_ink(ctx: &Context, bounds: &[[f32; 4]], scale: f32) -> Option<std::sync::Arc<Vec<[f32; 4]>>> {
+impl Overview {
+    pub(crate) fn extent(&mut self, bounds: &[[f32; 4]]) -> Option<Rect> {
+        if self.measured > bounds.len() {
+            *self = Self::default();
+        }
+        self.extent = extend_extent(self.extent, &bounds[self.measured..]);
+        self.measured = bounds.len();
+        self.extent
+    }
+
+    pub(crate) fn marks(&mut self, bounds: &[[f32; 4]], scale: f32) -> Option<Arc<Vec<[f32; 4]>>> {
+        if bounds.len() < 80 || !scale.is_finite() || scale <= 0. {
+            return None;
+        }
+        // Keep the projection exact, but group tiny marks at stable scale steps.
+        // Panning just past the last stroke used to rebuild every cell each frame.
+        let scale = ((scale.log2() * 8.).ceil() / 8.).exp2();
+        if self.scale != scale || self.grouped > bounds.len() {
+            self.scale = scale;
+            self.grouped = 0;
+            self.large = 0;
+            self.cells.clear();
+        }
+        let added = &bounds[self.grouped..];
+        if !added.is_empty() {
+            let marks = Arc::make_mut(&mut self.marks);
+            marks.truncate(self.large);
+            group_ink(added, scale, marks, &mut self.cells);
+            self.large = marks.len();
+            marks.extend(self.cells.values().copied());
+            self.grouped = bounds.len();
+        }
+        Some(self.marks.clone())
+    }
+}
+
+/// Callers of the public slice-based API have no invalidation signal. Only
+/// that path needs to check previous bounds for replacements and edits.
+fn overview_ink(ctx: &Context, bounds: &[[f32; 4]], scale: f32) -> Option<Arc<Vec<[f32; 4]>>> {
+    #[derive(Clone, Default)]
+    struct Snapshot {
+        bounds: Vec<[f32; 4]>,
+        overview: Overview,
+    }
     let id = egui::Id::unique("minimap-overview");
-    if bounds.len() < 80 || !scale.is_finite() || scale <= 0. {
-        ctx.data_mut(|d| d.remove::<Overview>(id));
+    if bounds.len() < 80 {
+        ctx.data_mut(|d| d.remove::<Snapshot>(id));
         return None;
     }
-    Some(ctx.data_mut(|d| {
-        let last = d.get_temp_mut_or_default::<Overview>(id);
-        if last.scale != scale || !bounds.starts_with(&last.bounds) {
-            *last = Overview { scale, ..Default::default() };
+    ctx.data_mut(|d| {
+        let last = d.get_temp_mut_or_default::<Snapshot>(id);
+        if !bounds.starts_with(&last.bounds) {
+            *last = Snapshot::default();
         }
-        let added = &bounds[last.bounds.len()..];
-        if !added.is_empty() {
-            let marks = std::sync::Arc::make_mut(&mut last.marks);
-            marks.truncate(last.large);
-            group_ink(added, scale, marks, &mut last.cells);
-            last.large = marks.len();
-            marks.extend(last.cells.values().copied());
-            last.bounds.extend_from_slice(added);
-        }
-        last.marks.clone()
-    }))
+        last.bounds.extend_from_slice(&bounds[last.bounds.len()..]);
+        last.overview.marks(bounds, scale)
+    })
 }
 
 /// The grid is anchored in page coordinates, so it remains stable while panning.
@@ -428,6 +486,42 @@ fn toggle_button(ui: &Ui, rect: Rect, collapsed: bool, label: Option<Arc<Galley>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn changing_pages_cancels_the_held_minimap_pan_until_a_new_press() {
+        use egui::{Event, Modifiers, PointerButton};
+        use egui_kittest::{Harness, kittest::Queryable as _};
+
+        let tokens = crate::theme::Theme::DEFAULT.tokens();
+        let mut h = Harness::builder().with_size(vec2(960., 720.)).build_ui_state(
+            move |ui, (page, out): &mut (u8, MinimapOut)| {
+                let view = ui.ctx().content_rect();
+                *out = show_in(ui.ctx(), Id::new(*page), view, view, view.min, 100, false, &[], &[], None, &tokens);
+            },
+            (0, MinimapOut::default()),
+        );
+        h.run_steps(3);
+        let map = h.get_by_label("Map · Fit All Content").rect();
+        let from = map.left_bottom() + vec2(16., -16.);
+        let button = |pressed, pos| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+        h.input_mut().events.extend([Event::PointerMoved(from), button(true, from)]);
+        h.step();
+        h.input_mut().events.push(Event::PointerMoved(map.center()));
+        h.step();
+        assert!(h.state().1.pan_to_page_center.is_some());
+        h.state_mut().0 = 1;
+        h.input_mut().events.push(Event::PointerMoved(from));
+        h.step();
+        assert_eq!(h.state().1.pan_to_page_center, None);
+        h.input_mut().events.push(button(false, from));
+        h.step();
+        assert_eq!(h.state().1.pan_to_page_center, None);
+        h.input_mut().events.push(button(true, from));
+        h.step();
+        h.input_mut().events.push(Event::PointerMoved(map.center()));
+        h.step();
+        assert!(h.state().1.pan_to_page_center.is_some());
+    }
 
     #[test]
     fn incremental_overview_agrees_with_a_fresh_map_after_append_undo_edit_and_zoom() {

@@ -10,8 +10,8 @@ pub(crate) use purge::purge_local_copy;
 
 use super::{StagedDownload, StagedSync, SyncError, SyncReport, SyncStage, local_path_for};
 use crate::sync::manifest::{
-    LocalEntry, ManifestEntry, guard_pending_restores, is_excluded_rel_path, load_manifest, make_target_key, scan_local_tree, scan_recycled_items,
-    sha256_file, unix_now_secs,
+    LocalEntry, ManifestEntry, SyncManifest, guard_pending_restores, is_excluded_rel_path, load_manifest, make_target_key, scan_local_tree,
+    scan_recycled_items, sha256_file, unix_now_secs,
 };
 use nocturne_model::id::new_id;
 use nocturne_store::{Settings, tree};
@@ -45,6 +45,21 @@ pub struct DriveFile {
     path: PathBuf,
 }
 
+fn load_checkpoint(path: &Path, target_key: &str) -> Result<SyncManifest, SyncError> {
+    let Some(manifest) = load_manifest(path, target_key)? else { return Ok(SyncManifest::default()) };
+    let digest = |hash: &str| hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit());
+    let checkpoint = manifest.entries.get(CHECKPOINT);
+    if !checkpoint.is_some_and(|entry| entry.local_sha256 == entry.remote_fingerprint)
+        || manifest
+            .entries
+            .values()
+            .any(|entry| !digest(&entry.remote_fingerprint) || (!entry.local_sha256.is_empty() && !digest(&entry.local_sha256)))
+    {
+        return Err(refused("The local Drive checkpoint is incomplete. Keep both copies, restore the sync history or connect a new sync document."));
+    }
+    Ok(manifest)
+}
+
 fn io_err(e: impl std::fmt::Display) -> SyncError {
     SyncError::Io(format!("Google Drive file: {e}"))
 }
@@ -57,25 +72,52 @@ fn check_cancel(cancel: Option<&AtomicBool>) -> Result<(), SyncError> {
     if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) { Err(SyncError::Cancelled) } else { Ok(()) }
 }
 
-/// The same page may be edited during sync. A replacement page must never
-/// receive the previous page's downloads, even if its folder name matches.
+/// Page edits are allowed, but swapping one node for another is not. Watch
+/// every marker at a guarded path, including absent markers of other kinds.
 #[derive(Debug)]
 pub(super) enum PageGuard {
-    Existing(Option<String>),
-    Vacant,
+    Existing(String),
+    Marker(Option<String>),
 }
 
 impl PageGuard {
     pub(super) fn check(&self, path: &Path, rel: &str) -> Result<(), SyncError> {
-        let valid = match self {
-            Self::Existing(id) => path.is_file() && relocation::read_note_id(path, rel)? == *id,
-            Self::Vacant => path.parent().and_then(tree::page_file).is_none(),
+        let valid = match std::fs::symlink_metadata(path) {
+            Ok(meta) if meta.is_file() => match self {
+                Self::Existing(id) => relocation::read_note_id(path, rel)?.as_ref() == Some(id),
+                Self::Marker(Some(hash)) => sha256_file(path)?.0 == *hash,
+                Self::Marker(None) => false,
+            },
+            Err(error) if error.kind() == io::ErrorKind::NotFound => matches!(self, Self::Marker(None)),
+            _ => false,
         };
         if !valid {
-            return Err(refused(&format!("The page at {rel} moved or changed during sync. Sync again to check the new location.")));
+            return Err(refused(&format!("The page or folder at {rel} moved or changed during sync. Sync again to check the new location.")));
         }
         Ok(())
     }
+}
+
+/// A batch can take time to install. Never reuse a previous item's decision
+/// about the identity of this item's ancestors. Recheck symlinks as well.
+pub(super) fn check_ancestors(root: &Path, guards: &BTreeMap<String, PageGuard>, rel: &str) -> Result<(), SyncError> {
+    if guards.is_empty() {
+        return Ok(());
+    }
+    local_path_for(root, rel)?;
+    for (i, _) in rel.match_indices('/') {
+        for marker in relocation::MARKERS {
+            let key = format!("{}/{marker}", &rel[..i]);
+            if let Some(guard) = guards.get(&key) {
+                guard.check(&root.join(&key), &key)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn moved_guards(guards: &mut BTreeMap<String, PageGuard>, from: &str, to: &str) {
+    relocation::rekey(guards, from, to, |_, _| {});
 }
 
 fn file_outside_notebooks(path: &Path, local_root: &Path) -> Result<(), SyncError> {
@@ -133,7 +175,11 @@ impl DriveDocument for DriveFile {
             if !std::fs::symlink_metadata(&self.path).map_err(io_err)?.is_file() || sha256_file(&self.path)? != expected {
                 return Err(refused(STOPPED));
             }
-            std::fs::rename(&path, &self.path).map_err(io_err)
+            std::fs::rename(&path, &self.path).map_err(io_err)?;
+            if let Some(parent) = self.path.parent() {
+                nocturne_store::page::sync_directory(parent).map_err(io_err)?;
+            }
+            Ok(())
         })();
         if result.is_err() {
             let _ = std::fs::remove_file(path);
@@ -395,11 +441,9 @@ fn protected_pages(
             refused(&format!("Different pages use {dir} on this device and in Drive. Move the local page to a different folder, then sync again."))
         };
         if let Some(here) = local.get(index) {
-            if here.sha256 != entry.hash
-                && let Some(id) = &entry.note_id
-            {
+            if here.sha256 != entry.hash {
                 let source = moves.sources.get(index).unwrap_or(index);
-                if relocation::read_note_id(&local_path_for(root, source)?, source)?.is_some_and(|local_id| local_id != *id) {
+                if relocation::read_note_id(&local_path_for(root, source)?, source)? != entry.note_id {
                     return Err(occupied());
                 }
             }
@@ -584,7 +628,7 @@ pub(super) fn stage_drive_sync(
     }
     let manifest_path = settings.path().with_file_name(format!("drive-{id}.json"));
     let target_key = make_target_key(local_root, "google-drive", 0, &id);
-    let manifest = load_manifest(&manifest_path, &target_key);
+    let manifest = load_checkpoint(&manifest_path, &target_key)?;
     let mut baseline = manifest.entries;
     let mut revision = sha256_file(&original)?.0;
     if let Some(last) = baseline.remove(CHECKPOINT)
@@ -620,7 +664,19 @@ pub(super) fn stage_drive_sync(
         all = local.keys().chain(remote.keys()).chain(baseline.keys()).cloned().collect();
         validate_paths(local_root, &all)?;
     }
+    relocation::guard_node_kinds(local_root, &all, &local, &remote, &moves, cancel)?;
     let mut skipped = protected_pages(local_root, &local, &remote, &baseline, &moves, &trash, cancel)?;
+    // Two libraries can independently create the same notebook or
+    // section name. Never merge their children based on that name alone.
+    for rel in remote.keys() {
+        check_cancel(cancel)?;
+        if let Some(dir) = rel.strip_suffix("/_node.toml")
+            && local.contains_key(rel)
+            && !dir.split('/').any(|part| part.eq_ignore_ascii_case("assets"))
+        {
+            purge::guard_folder_reuse(local_root, dir, &local, &remote)?;
+        }
+    }
     let mut omitted_folders = BTreeSet::new();
     for dir in manifest.omitted_folders {
         check_cancel(cancel)?;
@@ -687,7 +743,7 @@ pub(super) fn stage_drive_sync(
             }
         }
     }
-    let page_guards = relocation::guard_pages(local_root, &local, &moves, &downloads)?;
+    let page_guards = relocation::guard_pages(local_root, &local, &remote, &moves, &downloads)?;
     report.moved_remote = moves.outgoing;
     if !report.uploaded.is_empty() || !report.moved_remote.is_empty() {
         let updated = stage.dir.join("updated.zip");

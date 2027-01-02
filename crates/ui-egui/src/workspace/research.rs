@@ -26,6 +26,7 @@ pub(super) struct Research {
     equation: Option<explore::Node>,
     cache: explore::Cache,
     initialized: bool,
+    result_page: usize,
     unreadable: usize,
     index: Option<std::sync::mpsc::Receiver<Option<ResearchPage>>>,
 }
@@ -68,6 +69,7 @@ struct Entry {
     heading: Option<u8>,
     text: String,
     equation: Option<(usize, String)>,
+    math_key: Option<String>,
 }
 
 struct PageLink {
@@ -80,6 +82,7 @@ struct PageLink {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
     Equation,
+    InlineMath,
     Heading,
     Definition,
     Theorem,
@@ -97,6 +100,7 @@ enum Action {
     Paper(String),
     Reference(PathBuf, String),
     Copy(String),
+    CopyPageLatex,
     Insert(Kind),
     Refresh,
 }
@@ -105,6 +109,7 @@ impl Kind {
     fn label(self) -> &'static str {
         match self {
             Self::Equation => crate::tl_id!("ui.research.equation"),
+            Self::InlineMath => crate::tl_id!("ui.research.inline_math"),
             Self::Heading => crate::tl_id!("ui.research.heading"),
             Self::Definition => crate::tl_id!("ui.research.definition"),
             Self::Theorem => crate::tl_id!("ui.research.theorem"),
@@ -140,7 +145,7 @@ impl Kind {
 
 fn index_blocks(blocks: &[Block]) -> Vec<Entry> {
     let mut formulas = equations::list(blocks).into_iter().peekable();
-    blocks
+    let mut entries: Vec<_> = blocks
         .iter()
         .enumerate()
         .filter_map(|(block, value)| {
@@ -154,6 +159,7 @@ fn index_blocks(blocks: &[Block]) -> Vec<Entry> {
                     kind: Kind::Equation,
                     heading: None,
                     text: eq.tex.to_owned(),
+                    math_key: Some(nocturne_math::search_key(eq.tex)),
                     equation: Some((eq.number, eq.key().to_owned())),
                 });
             }
@@ -176,9 +182,32 @@ fn index_blocks(blocks: &[Block]) -> Vec<Entry> {
             }
             .or(heading.map(|_| Kind::Heading))?;
             let text = if tagged_definition { rest.to_owned() } else { text };
-            Some(Entry { block, kind, heading, text, equation: None })
+            Some(Entry { block, kind, heading, text, equation: None, math_key: None })
         })
-        .collect()
+        .collect();
+    let mut inline = |block, spans: &[Span]| {
+        for span in spans.iter().filter(|s| s.math && !s.text.trim().is_empty()) {
+            entries.push(Entry {
+                block,
+                kind: Kind::InlineMath,
+                heading: None,
+                text: span.text.clone(),
+                equation: None,
+                math_key: Some(nocturne_math::search_key(&span.text)),
+            });
+        }
+    };
+    for (block, value) in blocks.iter().enumerate() {
+        if let Block::Table { head, rows } = value {
+            for cell in head.iter().chain(rows.iter().flatten()) {
+                inline(block, cell);
+            }
+        } else if let Some(spans) = pageedit::spans_of(value) {
+            inline(block, spans);
+        }
+    }
+    entries.sort_by_key(|entry| entry.block);
+    entries
 }
 
 fn index_links(blocks: &[Block], roots: &[PathBuf], source: &Path) -> Vec<PageLink> {
@@ -249,6 +278,30 @@ fn matches_query(query: &str, values: &[&str]) -> bool {
     query.split_whitespace().all(|word| haystack.contains(&word.to_lowercase()))
 }
 
+struct SearchTerms(Vec<(String, String)>);
+
+impl SearchTerms {
+    fn new(query: &str) -> Self {
+        Self(query.split_whitespace().map(|word| (word.to_lowercase(), nocturne_math::search_key(word))).collect())
+    }
+
+    fn matches(&self, entry: &Entry, title: &str) -> bool {
+        if self.0.is_empty() {
+            return true;
+        }
+        let text = entry.text.to_lowercase();
+        let kind = entry.kind.label().to_lowercase();
+        let label = entry.equation.as_ref().map(|(_, key)| key.to_lowercase());
+        self.0.iter().all(|(term, math)| {
+            title.contains(term)
+                || text.contains(term)
+                || kind.contains(term)
+                || entry.math_key.as_ref().is_some_and(|key| !math.is_empty() && key.contains(math))
+                || label.as_ref().is_some_and(|label| label.contains(term.strip_prefix("#eq-").unwrap_or(term)))
+        })
+    }
+}
+
 fn template(kind: Kind) -> Vec<Block> {
     vec![
         Block::Heading { level: 3, spans: vec![Span { text: kind.label().to_owned(), ..Default::default() }] },
@@ -257,6 +310,17 @@ fn template(kind: Kind) -> Vec<Block> {
 }
 
 impl NocturneApp {
+    pub(in crate::app) fn copy_page_latex(&mut self, ctx: &Context) -> bool {
+        let Some(ed) = self.editor.as_ref().filter(|_| !self.show_source) else { return false };
+        let roots = roots_for(&self.session);
+        let source = nocturne_formats::latex::document(&ed.blocks, |href| {
+            href.starts_with('#') || matches!(links::resolve_in(&roots, &ed.dir, href), links::Link::Node(target) if target == ed.dir)
+        });
+        ctx.copy_text(source);
+        self.say(crate::tl_id!("ui.research.copied"));
+        true
+    }
+
     /// Rebuild on opening or explicit refresh. The active page always uses its live blocks.
     pub(super) fn prepare_research(&mut self) {
         let mut paths = Vec::new();
@@ -269,6 +333,7 @@ impl NocturneApp {
         state.index = None;
         state.unreadable = 0;
         state.initialized = true;
+        state.result_page = 0;
         // The current page is available immediately, including edits that are still
         // in memory. All other pages can arrive as they are read. Closing the panel
         // drops its receiver, which stops a pending scan at the next page.
@@ -349,20 +414,27 @@ impl NocturneApp {
         if notebook.is_none() && state.scope == Scope::Notebook {
             state.scope = Scope::All;
         }
+        let can_export = current.is_some() && !self.show_source;
         let mut action = None;
         let response =
             Modal::new("research-navigator", crate::tl_id!("ui.research.title")).width(680.0).max_height_fraction(0.94).show(ctx, &tokens, |ui| {
                 ui.spacing_mut().interact_size.y = 44.0;
                 ui.spacing_mut().item_spacing = vec2(8.0, 7.0);
+                let before = (state.tab, state.scope);
                 if ui
                     .add(
                         egui::TextEdit::singleline(&mut state.query)
                             .id(Id::new("research-query"))
-                            .hint_text(crate::tl_id!("ui.research.search"))
+                            .hint_text(if state.tab == Tab::Equations {
+                                crate::tl_id!("ui.research.math_hint")
+                            } else {
+                                crate::tl_id!("ui.research.search")
+                            })
                             .desired_width(f32::INFINITY),
                     )
                     .changed()
                 {
+                    state.result_page = 0;
                     state.graph = None;
                     state.equation = None;
                 }
@@ -393,6 +465,11 @@ impl NocturneApp {
                 ui.horizontal_wrapped(|ui| {
                     if touch_button(ui, crate::tl_id!("ui.research.refresh"), ButtonKind::Secondary, true, &tokens).clicked() {
                         action = Some(Action::Refresh);
+                    }
+                    if state.tab == Tab::Equations
+                        && touch_button(ui, crate::tl_id!("ui.research.copy_page_latex"), ButtonKind::Secondary, can_export, &tokens).clicked()
+                    {
+                        action = Some(Action::CopyPageLatex);
                     }
                     if state.index.is_some() {
                         ui.spinner();
@@ -429,6 +506,11 @@ impl NocturneApp {
                 if state.tab == Tab::Statements {
                     ui.colored_label(tokens.muted, crate::tl_id!("ui.research.statement_hint"));
                 }
+                if before != (state.tab, state.scope) {
+                    state.result_page = 0;
+                }
+                const BATCH: usize = 24;
+                let query = SearchTerms::new(&state.query);
                 let mut shown = 0;
                 for research_page in &state.pages {
                     let in_scope = match state.scope {
@@ -475,19 +557,23 @@ impl NocturneApp {
                         }
                         continue;
                     }
-                    for entry in &research_page.entries {
+                    let title_key = research_page.title.to_lowercase();
+                    for (entry_id, entry) in research_page.entries.iter().enumerate() {
                         let visible = match state.tab {
                             Tab::All => true,
-                            Tab::Equations => entry.equation.is_some(),
-                            Tab::Statements => !matches!(entry.kind, Kind::Equation | Kind::Heading),
+                            Tab::Equations => entry.math_key.is_some(),
+                            Tab::Statements => !matches!(entry.kind, Kind::Equation | Kind::InlineMath | Kind::Heading),
                             Tab::Outline => entry.heading.is_some(),
                             _ => false,
                         };
-                        if !visible || !matches_query(&state.query, &[&research_page.title, &entry.text, entry.kind.label()]) {
+                        if !visible || !query.matches(entry, &title_key) {
                             continue;
                         }
                         shown += 1;
-                        ui.push_id((&research_page.path, entry.block), |ui| {
+                        if (shown - 1) / BATCH != state.result_page {
+                            continue;
+                        }
+                        ui.push_id((&research_page.path, entry_id), |ui| {
                             egui::Frame::NONE.fill(tokens.faint).corner_radius(10).inner_margin(10).show(ui, |ui| {
                                 ui.label(egui::RichText::new(&research_page.title).color(tokens.muted).size(12.0));
                                 let caption = if let Some((number, _)) = &entry.equation {
@@ -504,6 +590,11 @@ impl NocturneApp {
                                     .clicked()
                                 {
                                     action = Some(Action::Jump(research_page.path.clone(), entry.block));
+                                }
+                                if entry.kind == Kind::InlineMath
+                                    && touch_button(ui, crate::tl_id!("ui.research.copy_latex"), ButtonKind::Secondary, true, &tokens).clicked()
+                                {
+                                    action = Some(Action::Copy(entry.text.clone()));
                                 }
                                 if let Some((_, key)) = &entry.equation {
                                     ui.horizontal_wrapped(|ui| {
@@ -524,6 +615,21 @@ impl NocturneApp {
                                 }
                             });
                         });
+                    }
+                }
+                if state.tab != Tab::Links && shown > BATCH {
+                    let before = state.result_page;
+                    ui.horizontal_wrapped(|ui| {
+                        if touch_button(ui, crate::tl_id!("ui.previous"), ButtonKind::Secondary, before > 0, &tokens).clicked() {
+                            state.result_page = before.saturating_sub(1);
+                        }
+                        ui.label(format!("{}–{} / {shown}", before * BATCH + 1, ((before + 1) * BATCH).min(shown)));
+                        if touch_button(ui, crate::tl_id!("ui.next"), ButtonKind::Secondary, (before + 1) * BATCH < shown, &tokens).clicked() {
+                            state.result_page = before + 1;
+                        }
+                    });
+                    if state.result_page != before {
+                        ui.scroll_to_rect(egui::Rect::from_min_size(ui.min_rect().min, vec2(1., 1.)), Some(egui::Align::TOP));
                     }
                 }
                 if state.tab == Tab::Links
@@ -553,6 +659,10 @@ impl NocturneApp {
             match action {
                 Action::Refresh => {
                     self.prepare_research();
+                    return true;
+                }
+                Action::CopyPageLatex => {
+                    self.copy_page_latex(ctx);
                     return true;
                 }
                 Action::Copy(text) => {
@@ -662,6 +772,31 @@ mod tests {
         }
         assert_eq!(Kind::statement("Theorematic prose"), None);
         assert_eq!(Kind::statement("Proof."), Some(Kind::Proof));
+    }
+
+    #[test]
+    fn research_search_matches_inline_and_table_math_without_numbering_them() {
+        let inline = |text: &str| Span { text: text.into(), math: true, ..Default::default() };
+        let blocks = [
+            Block::Paragraph(vec![inline(r"\alpha_{1}"), Span { text: " and ".into(), ..Default::default() }, inline(r"\pi")]),
+            Block::MathBlock(equations::with_label(r"\int x\, dx", "area")),
+            Block::Table { head: vec![vec![Span { text: "Values".into(), ..Default::default() }]], rows: vec![vec![vec![inline(r"\lambda^2")]]] },
+        ];
+        for format in PageFormat::ALL {
+            let entries = index_blocks(&boxes::read(format, &boxes::write(format, &blocks, None)).0);
+            let search = |query: &str| {
+                let terms = SearchTerms::new(query);
+                entries.iter().filter(|e| terms.matches(e, "analysis")).map(|e| e.block).collect::<Vec<_>>()
+            };
+            assert_eq!(search("α₁"), vec![0]);
+            assert_eq!(search("analysis π"), vec![0]);
+            assert_eq!(search("∫x"), vec![1]);
+            assert_eq!(search("#eq-area"), vec![1]);
+            assert_eq!(search("λ²"), vec![2]);
+            assert_eq!(search(r"\lambda^2"), vec![2]);
+            assert_eq!(search("λ π"), Vec::<usize>::new());
+            assert_eq!(entries.iter().filter_map(|entry| entry.equation.clone()).collect::<Vec<_>>(), vec![(1, "area".into())]);
+        }
     }
 
     #[test]

@@ -7,14 +7,30 @@ statement, equation or link. Results from the open page include your latest edit
 Other pages appear as the index reads them. Use **Refresh** if a file changed.
 
 - Choose **This page**, **This notebook** or **All open notebooks** to change the scope.
-- Under **Equations**, tap a display equation to jump to it. Use **Copy LaTeX**
-  to reuse the expression. Place the caret in an editable page before opening
-  Research to **Insert reference** to a result on another page.
+- Under **Equations**, search both display equations and inline math, including table cells.
+  Try `α₁` for `\alpha_{1}`, `∫` for `\int`, or `#eq-area` for an equation labelled `area`.
+  Matching compares notation and ignores spacing. It does not evaluate formulas.
+  Tap a result to jump to its block. Use **Copy LaTeX** to reuse the expression.
+  Place the caret in an editable page before opening Research to **Insert reference** to
+  a numbered display equation on another page.
 - Under **Statements**, find a definition, theorem, lemma, proof, example or result.
   The index recognizes a heading or a paragraph beginning with the label in bold.
   **Insert a research block** adds a heading and a paragraph that you can edit.
 - **Outline** lists headings. **Related pages** includes outgoing links and
   pages that link back to the current page. Open the source to read the context.
+
+## Copy the current page to LaTeX
+
+In the page editor, open **Notebook tools > Research > Equations** and tap
+**Copy page as LaTeX**. Paste into a new `.tex` file. The document includes your
+unsaved edits on this page regardless of search scope. Review it before compiling
+with a Unicode-capable LaTeX engine and fonts for your writing system.
+
+The export includes headings, prose, lists, tables, code as text, common math commands and
+equation labels. Automatically named local equation links become `\eqref` references.
+External links retain their captions. Unrecognized math commands appear as literal text.
+Images and PDF sheets use text placeholders. Ink and canvas positioning stay in Nocturne.
+For a visual copy with pen marks, use **Export annotated PDF** on a printout.
 
 ## Explore a collection
 

@@ -920,7 +920,7 @@
 @id	ui.pdf_highlight_help	حدّد نصًا لنسخه أو تمييزه. تُحفظ التمييزات على هذا الجهاز وتُدرج عند تصدير ملف PDF مع التعليقات التوضيحية.
 @id	ui.recovery.backup_hint	تشمل النسخ الاحتياطية الصفحات والحبر والمرفقات. وتبقى داخل هذا الدفتر حتى في سلة المهملات. تنشئ الاستعادة نسخة منفصلة.
 @id	ui.ink_fit	ضبط الشكل
-@id	ui.ink_fit_help	حدد خطًا واحدًا أو ٣ إلى ٦ أضلاع متصلة مرسومة بالقلم نفسه.
+@id	ui.ink_fit_help	حدّد شكلاً أو سهماً مرسوماً بالقلم نفسه بستة خطوط على الأكثر.
 @id	ui.pentagon	خماسي الأضلاع
 @id	ui.hexagon	سداسي الأضلاع
 @id	ui.high_contrast	تباين عالٍ
@@ -964,3 +964,50 @@
 @id	ui.underline	تسطير
 @id	ui.workspace_view	الكتابة والتنقل
 @id	ui.writing_focus	الكتابة بملء الشاشة
+@id	ui.ink_arrange	ترتيب الخطوط
+@id	ui.ink_front	إحضار إلى المقدمة
+@id	ui.ink_back	إرسال إلى الخلف
+@id	ui.ink_left	محاذاة لليسار
+@id	ui.ink_center	توسيط أفقي
+@id	ui.ink_right	محاذاة لليمين
+@id	ui.ink_top	محاذاة لأعلى
+@id	ui.ink_middle	توسيط عمودي
+@id	ui.ink_bottom	محاذاة لأسفل
+@id	ui.ink_across	توزيع أفقي
+@id	ui.ink_down	توزيع عمودي
+@id	ui.ink_nudge	تحريك بمقدار نقطة واحدة
+@id	ui.research.matrix	مصفوفة
+@id	ui.research.matrix_hint	أدخل LaTeX في كل خلية. تصبح الخلايا الفارغة أصفارًا.
+@id	ui.research.matrix_cell	الصف {row}، العمود {column}
+@id	ui.research.copy_page_latex	نسخ الصفحة بصيغة LaTeX
+@id	ui.research.inline_math	معادلة ضمن السطر
+@id	ui.research.math_hint	البحث برمز أو LaTeX أو تسمية
+@id	ui.research.unhighlight	إزالة التمييز
+@id	ui.research.clear_marks	هل تريد مسح كل التمييز في هذه الورقة؟
+@id	ui.research.match_position	التطابق {index} من {total}
+@id	ui.recovery.inspect	فحص النسخة الاحتياطية
+@id	ui.recovery.verified	الملفات التي تم التحقق منها · {count} · {size}
+@id	ui.recovery.item_hint	استعد صفحة مع الكتابة اليدوية والمرفقات أو ملفًا واحدًا كمرفق. تُنشئ كل عملية استعادة صفحة جديدة في دفتر الملاحظات هذا.
+@id	ui.recovery.assets_only	المرفقات فقط
+@id	ui.recovery.recover_page	استعادة الصفحة
+@id	ui.recovery.recover_file	استعادة الملف
+@id	ui.beta.notice	تحقق من GitHub دون إرسال بيانات الدفاتر. أنت تختار وقت التثبيت.
+@id	ui.update.auto	تنزيل التحديثات تلقائيًا
+@id	ui.update.ready	Nocturne {version} جاهز للتثبيت
+@id	ui.update.install	تثبيت التحديث
+@id	ui.update.deferred	أكمل الحفظ قبل إغلاق Nocturne للتحديث.
+@id	ui.update.source	أضف مصدر التحديث في تطبيق التثبيت. إذا لم يفتح، انسخ الرابط إلى المصادر.
+@id	ui.library.saved_searches	عمليات البحث المحفوظة
+@id	ui.library.save_search	حفظ البحث
+@id	ui.library.remove_search	إزالة البحث المحفوظ
+@id	ui.library.search_limit	يمكنك حفظ 16 بحثًا كحد أقصى، كل منها 160 حرفًا.
+@id	ui.library.select_shown	تحديد كل المعروض
+@id	ui.library.deselect_shown	إلغاء تحديد المعروض
+@id	ui.ink_group	تجميع الخطوط
+@id	ui.ink_ungroup	فك التجميع
+@id	ui.ink_lock	قفل الخطوط
+@id	ui.ink_unlock	إلغاء القفل
+@id	ui.android.inbox_hint	انسخ الملفات إلى هذا المجلد عبر USB ثم اضغط على تحديث. اختر ملفًا لاستيراد نسخة منه.
+@id	ui.android.inbox_empty	لا توجد ملفات مطابقة في Inbox.
+@id	ui.android.inbox_error	مجلد Inbox غير متاح. أعد توصيل وحدة التخزين وحاول مجددًا.
+@id	ui.android.inbox_changed	تغيّر الملف أو الوجهة. افتح Inbox مجددًا.

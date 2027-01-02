@@ -13,6 +13,8 @@
 //! strokes are kept in the page body's own coordinates, measured from its top left corner,
 //! so they stay beside the words they were written against as the window is resized.
 
+mod sweep;
+
 use crate::theme::Tokens;
 use egui::{Sense, Ui, vec2};
 use nocturne_ink::{Dab, Drawing, PressureCurve, Rgb, Stroke, TimedDab, Tool, pick, shape, svg};
@@ -62,11 +64,27 @@ impl Default for Pen {
     }
 }
 
-fn stabilized_dab(previous: Option<Dab>, current: Dab, strength: u8) -> Dab {
-    let Some(previous) = previous else { return current };
-    // Limit lag and preserve pressure readings. A zero setting keeps the raw point.
-    let blend = f32::from(strength.min(100)) / 100.0 * 0.45;
-    Dab::new(current.x + (previous.x - current.x) * blend, current.y + (previous.y - current.y) * blend, current.pressure)
+/// Stabilise the most recent *interior* point. The tip follows the pen
+/// exactly, even on a quick lift or a slow frame. Weight by segment length
+/// so uneven sampling cannot pull points along the line. Leave deliberate
+/// turns, pressure-only readings and the original pressure channel intact.
+fn add_stabilized(stroke: &mut Stroke, current: Dab, strength: u8, zoom: f32) {
+    if !stroke.add(current) || strength == 0 {
+        return;
+    }
+    let [.., a, b, c] = stroke.dabs.as_slice() else { return };
+    let (ux, uy, vx, vy) = (b.x - a.x, b.y - a.y, c.x - b.x, c.y - b.y);
+    let (before, after) = (ux.hypot(uy), vx.hypot(vy));
+    if before.min(after) < 0.1 || ux * vx + uy * vy <= 0.0 {
+        return;
+    }
+    let x = (vx * before - ux * after) / (before + after);
+    let y = (vy * before - uy * after) / (before + after);
+    let delta = x.hypot(y) * zoom.max(0.01);
+    let blend = f32::from(strength.min(100)) * 0.006 / delta.max(1.);
+    let adjusted = Dab::new(b.x + x * blend, b.y + y * blend, b.pressure);
+    let middle = stroke.dabs.len() - 2;
+    stroke.dabs[middle] = adjusted;
 }
 
 /// Smooth small deviations while retaining endpoints, pressure and sharp corners.
@@ -159,8 +177,8 @@ pub fn is_ink_line(src: &str, alt: &str) -> bool {
 /// `assets/drawing-1.svg`. Nothing draws those now, so such a page showed a broken picture
 /// where its drawing had been. This says whether an image block is one of them.
 pub fn is_old_sheet(src: &str) -> bool {
-    let src = src.trim();
-    !src.contains("://") && src.to_ascii_lowercase().starts_with("assets/drawing-") && src.to_ascii_lowercase().ends_with(".svg")
+    let lower = src.trim().to_ascii_lowercase();
+    lower.strip_prefix("assets/drawing-").is_some_and(|name| name.ends_with(".svg") && !name.contains(['/', '\\', ':']))
 }
 
 /// How large a page's ink sheet is said to be in the file's `viewBox`. The pen may write
@@ -260,6 +278,7 @@ const STROKES_PER_CHUNK: usize = 64;
 
 #[derive(Clone, Debug, Default)]
 struct InkRenderCache {
+    overview: crate::minimap::Overview,
     bounds: Vec<[f32; 4]>,
     chunks: Vec<egui::Rect>,
     content: Option<egui::Rect>,
@@ -300,18 +319,9 @@ impl InkRenderCache {
         if self.bounds.len() > strokes.len() {
             *self = Self::default();
         }
-        for (i, stroke) in strokes.iter().enumerate().skip(self.bounds.len()) {
+        for stroke in &strokes[self.bounds.len()..] {
             let bounds = stroke.bounds().map_or([0.0; 4], |(x0, y0, x1, y1)| [x0, y0, x1, y1]);
-            let rect = ink_rect(bounds);
-            self.bounds.push(bounds);
-            if i % STROKES_PER_CHUNK == 0 {
-                self.chunks.push(rect);
-            } else if let Some(last) = self.chunks.last_mut() {
-                *last = last.union(rect);
-            }
-            if !stroke.is_empty() {
-                self.content = Some(self.content.map_or(rect, |content| content.union(rect)));
-            }
+            self.append_bounds(bounds, stroke.is_empty());
         }
     }
 
@@ -675,17 +685,31 @@ impl Pad {
     /// The sheet's own file is left where it is: it is the owner's, and nothing here
     /// throws away a file it has only read.
     pub fn absorb(&mut self, page_dir: &Path, src: &str) -> usize {
-        if !is_old_sheet(src) {
+        if !is_old_sheet(src) || page_dir.join("assets").is_symlink() || self.incomplete {
             return 0;
         }
         let file = page_dir.join(src.trim().replace('/', std::path::MAIN_SEPARATOR_STR));
+        if !std::fs::symlink_metadata(&file).is_ok_and(|m| m.is_file()) {
+            return 0;
+        }
         let Ok(text) = std::fs::read_to_string(&file) else { return 0 };
-        let Ok((old, _)) = svg::read(&text) else { return 0 };
+        // Leave the picture reference in place unless we can import every stroke.
+        if !svg::is_ink(&text) || !text.trim_end().ends_with("</svg>") {
+            return 0;
+        }
+        let Ok((mut old, 0)) = svg::read(&text) else { return 0 };
+        if old.strokes.len() > nocturne_ink::MAX_STROKES.saturating_sub(self.drawing.strokes.len()) {
+            return 0;
+        }
+        nocturne_ink::arrange::remap_groups(&self.drawing, &mut old);
         let before = self.drawing.strokes.len();
         for stroke in old.strokes {
             self.drawing.add(stroke);
         }
         let came = self.drawing.strokes.len() - before;
+        // These strokes were already on the page when it opened. The first
+        // subsequent edit must undo back to the complete, migrated drawing.
+        self.kept.extend_from_slice(&self.drawing.strokes[before..]);
         self.dirty |= came > 0;
         came
     }
@@ -751,6 +775,23 @@ impl Pad {
     /// How many strokes are being held.
     pub fn holding(&self) -> usize {
         self.held.len()
+    }
+
+    pub(crate) fn selection(&self) -> nocturne_ink::arrange::Selection {
+        nocturne_ink::arrange::Selection::new(&self.drawing, &self.held)
+    }
+
+    pub(crate) fn locked(&self) -> bool {
+        self.held.iter().any(|&i| self.drawing.strokes.get(i).is_some_and(|s| s.locked))
+    }
+
+    /// Keep a locked background out of a lasso that also encloses editable
+    /// foreground ink. The Select tool can still pick it up for unlocking.
+    fn select(&mut self, mut indices: Vec<usize>) {
+        if indices.iter().any(|&i| !self.drawing.strokes[i].locked) {
+            indices.retain(|&i| !self.drawing.strokes[i].locked);
+        }
+        self.held = nocturne_ink::arrange::expand(&self.drawing, &indices);
     }
 
     /// Lets go of whatever is held, which is what happens when the tool changes or the
@@ -847,16 +888,16 @@ impl Pad {
     /// Picks up every stroke a selection box touches; `rect` is two corners in page points.
     pub fn hold_touching(&mut self, rect: (f32, f32, f32, f32)) {
         self.let_go();
-        self.held = pick::touching(&self.drawing, rect);
+        self.select(pick::touching(&self.drawing, rect));
     }
 
     /// Moves the held ink by (`dx`, `dy`) page points: the boxes picked up with it were moved.
     pub fn move_held(&mut self, dx: f32, dy: f32) {
-        if self.held.is_empty() || (dx == 0.0 && dy == 0.0) {
+        if self.held.is_empty() || self.locked() || (dx == 0.0 && dy == 0.0) {
             return;
         }
         pick::move_by(&mut self.drawing, &self.held, dx, dy);
-        self.invalidate_render();
+        self.refresh_held();
         self.dirty = true;
         self.touched = true;
     }
@@ -870,6 +911,12 @@ impl Pad {
     /// The box round each stroke, in page points, in the drawing's order.
     pub fn stroke_bounds(&self) -> Vec<[f32; 4]> {
         self.map_bounds().to_vec()
+    }
+
+    pub(crate) fn map_data(&mut self) -> (&[[f32; 4]], &mut crate::minimap::Overview) {
+        let cache = self.render.get_mut();
+        cache.update(&self.drawing.strokes);
+        (&cache.bounds, &mut cache.overview)
     }
 
     pub(crate) fn map_bounds(&self) -> std::cell::Ref<'_, [[f32; 4]]> {
@@ -886,9 +933,17 @@ impl Pad {
     /// issue #23). True when any moved.
     pub fn move_each(&mut self, by: &[(f32, f32)]) -> bool {
         let mut moved = false;
-        for (i, (dx, dy)) in by.iter().enumerate().take(self.drawing.strokes.len()) {
-            if *dx != 0.0 || *dy != 0.0 {
-                pick::move_by(&mut self.drawing, &[i], *dx, *dy);
+        let mut groups = std::collections::BTreeMap::new();
+        for (i, &delta) in by.iter().enumerate().take(self.drawing.strokes.len()) {
+            let stroke = &self.drawing.strokes[i];
+            if stroke.locked {
+                continue;
+            }
+            // Collect All assigns a separate destination to every stroke.
+            // Keep each group's geometry by sharing the first member's offset.
+            let (dx, dy) = if stroke.group == 0 { delta } else { *groups.entry(stroke.group).or_insert(delta) };
+            if dx != 0.0 || dy != 0.0 {
+                pick::move_by(&mut self.drawing, &[i], dx, dy);
                 moved = true;
             }
         }
@@ -902,15 +957,9 @@ impl Pad {
     /// Insert Space (issue #164): every stroke whose top is at or below `y`, in page points,
     /// moves down by `dy`, or up when `dy` is negative. True when any moved.
     pub fn shift_below(&mut self, y: f32, dy: f32) -> bool {
-        if dy == 0.0 || !dy.is_finite() {
+        if pick::shift_below(&mut self.drawing, y, dy) == 0 {
             return false;
         }
-        let below: Vec<usize> =
-            (0..self.drawing.strokes.len()).filter(|i| pick::bounds(&self.drawing, &[*i]).is_some_and(|(_, top, _, _)| top >= y)).collect();
-        if below.is_empty() {
-            return false;
-        }
-        pick::move_by(&mut self.drawing, &below, 0.0, dy);
         self.invalidate_render();
         self.dirty = true;
         self.touched = true;
@@ -926,6 +975,9 @@ impl Pad {
 
     /// Throws away the held ink and says whether any went.
     pub fn delete_held(&mut self) -> bool {
+        if self.locked() {
+            return false;
+        }
         let went = pick::remove(&mut self.drawing, &self.held) > 0;
         self.let_go();
         if went {
@@ -955,6 +1007,10 @@ impl Pad {
         self.transform_held(|drawing, held| pick::rotate(drawing, held, degrees))
     }
 
+    pub fn arrange_held(&mut self, operation: nocturne_ink::arrange::Arrange) -> bool {
+        self.transform_held(|drawing, held| operation.apply(drawing, held))
+    }
+
     pub fn flip_held(&mut self, horizontal: bool) -> bool {
         self.transform_held(|drawing, held| pick::flip(drawing, held, horizontal))
     }
@@ -980,6 +1036,9 @@ impl Pad {
     }
 
     pub fn recolour_held(&mut self, colour: Rgb) -> bool {
+        if self.locked() {
+            return false;
+        }
         let mut changed = false;
         for &i in &self.held {
             if let Some(stroke) = self.drawing.strokes.get_mut(i)
@@ -1005,15 +1064,55 @@ impl Pad {
     /// on `at`, returning a structured outcome so callers can report page-full or partial pastes.
     pub fn paste_strokes_detailed(&mut self, mut drawing: Drawing, at: (f32, f32)) -> PasteResult {
         let total = drawing.strokes.len();
-        let indices: Vec<_> = (0..total).collect();
+        if drawing.is_empty() || !at.0.is_finite() || !at.1.is_finite() {
+            return PasteResult::Empty;
+        }
+        let have = self.drawing.strokes.len();
+        let mut room = nocturne_ink::MAX_STROKES.saturating_sub(have);
+        if room == 0 {
+            return PasteResult::PageFull { have, max: nocturne_ink::MAX_STROKES };
+        }
+        if total > room {
+            // Reserve whole groups in first-appearance order. Their members
+            // can be interleaved with other strokes in the paint order.
+            let mut counts = std::collections::BTreeMap::new();
+            for s in &drawing.strokes {
+                if s.group != 0 {
+                    *counts.entry(s.group).or_insert(0_usize) += 1;
+                }
+            }
+            let mut admitted = std::collections::BTreeMap::new();
+            drawing.strokes.retain(|s| {
+                let mut reserve = |n| {
+                    let Some(left) = room.checked_sub(n) else { return false };
+                    room = left;
+                    true
+                };
+                if s.group == 0 { reserve(1) } else { *admitted.entry(s.group).or_insert_with(|| reserve(counts[&s.group])) }
+            });
+            if drawing.strokes.is_empty() {
+                return PasteResult::PageFull { have, max: nocturne_ink::MAX_STROKES };
+            }
+        }
+        let indices: Vec<_> = (0..drawing.strokes.len()).collect();
         let Some((x0, y0, x1, y1)) = pick::bounds(&drawing, &indices) else {
             return PasteResult::Empty;
         };
-        let have = self.drawing.strokes.len();
-        if have >= nocturne_ink::MAX_STROKES {
-            return PasteResult::PageFull { have, max: nocturne_ink::MAX_STROKES };
+        nocturne_ink::arrange::remap_groups(&self.drawing, &mut drawing);
+        for stroke in &mut drawing.strokes {
+            stroke.locked = false;
         }
-        pick::move_by(&mut drawing, &indices, at.0 - (x0 + x1) * 0.5, at.1 - (y0 + y1) * 0.5);
+        // Bound the offset once for the selection. Clamping each reading
+        // independently would flatten a copy near the edge of the SVG range.
+        let mut dx = at.0 - (x0 + x1) * 0.5;
+        let mut dy = at.1 - (y0 + y1) * 0.5;
+        for stroke in &drawing.strokes {
+            for dab in &stroke.dabs {
+                dx = dx.max(-1.0e6 - dab.x).min(1.0e6 - dab.x);
+                dy = dy.max(-1.0e6 - dab.y).min(1.0e6 - dab.y);
+            }
+        }
+        pick::move_by(&mut drawing, &indices, dx, dy);
         let start = self.drawing.strokes.len();
         for stroke in drawing.strokes {
             if !self.add_stroke(stroke) && self.drawing.strokes.len() >= nocturne_ink::MAX_STROKES {
@@ -1062,7 +1161,7 @@ impl Pad {
     /// Finds each stroke in `snapshot` one-for-one if all of them are still in the drawing
     /// untouched. An empty snapshot or a changed stroke means there is nothing to remove.
     pub(crate) fn exact_stroke_indices(&self, snapshot: &[Stroke]) -> Option<Vec<usize>> {
-        if snapshot.is_empty() {
+        if snapshot.is_empty() || snapshot.iter().any(|s| s.locked) {
             return None;
         }
         let mut targets: Vec<usize> = Vec::with_capacity(snapshot.len());
@@ -1128,7 +1227,7 @@ pub enum PasteResult {
     Added { pasted: usize, total: usize },
     /// The clipboard drawing had no finite strokes to paste.
     Empty,
-    /// The page is already at [`nocturne_ink::MAX_STROKES`] so nothing could be added.
+    /// No complete group or stroke fits under [`nocturne_ink::MAX_STROKES`].
     PageFull { have: usize, max: usize },
 }
 
@@ -1211,7 +1310,7 @@ fn apply_grab_transform(pad: &mut Pad, was: (f32, f32, f32, f32), grab: Grab, dx
             pick::scale_about(&mut pad.drawing, &pad.held, ox, oy, fx, fy);
         }
     }
-    pad.invalidate_render();
+    pad.refresh_held();
 }
 
 /// Returns the page-space bounds and screen-space selection box around `held`, if any strokes exist.
@@ -1290,6 +1389,12 @@ fn held_in_write(
     held_box: egui::Rect,
     area: egui::Rect,
 ) -> bool {
+    if pad.locked() {
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            pad.let_go();
+        }
+        return false;
+    }
     let resp = ui.interact(area, ui.id().with("ink-held"), Sense::drag());
     let here = ui.ctx().pointer_interact_pos();
     if resp.hovered() || resp.dragged() {
@@ -1308,12 +1413,14 @@ fn held_in_write(
     {
         let z = zoom.max(0.01);
         let (x, y) = ((here.x - origin.x) / z, (here.y - origin.y) / z);
-        if let Some(i) = pick::at(&pad.drawing, x, y, 3.0) {
-            match pad.held.iter().position(|h| *h == i) {
-                Some(k) => {
-                    pad.held.remove(k);
-                }
-                None => pad.held.push(i),
+        if let Some(i) = pad.pick_at(x, y, 3.0) {
+            let unit = nocturne_ink::arrange::expand(&pad.drawing, &[i]);
+            if pad.held.contains(&i) {
+                pad.held.retain(|idx| unit.binary_search(idx).is_err());
+            } else {
+                let mut selected = std::mem::take(&mut pad.held);
+                selected.extend(unit);
+                pad.select(selected);
             }
         }
         return false;
@@ -1462,7 +1569,7 @@ pub fn show_with_input_and_handles(
     {
         let box_ = egui::Rect::from_min_max(origin + vec2(x0 * zoom, y0 * zoom), origin + vec2(x1 * zoom, y1 * zoom)).expand(3.0);
         painter.rect_stroke(box_, 2.0, egui::Stroke::new(1.0, t.accent), egui::StrokeKind::Outside);
-        for corner in [box_.left_top(), box_.right_top(), box_.left_bottom(), box_.right_bottom()] {
+        for corner in [box_.left_top(), box_.right_top(), box_.left_bottom(), box_.right_bottom()].into_iter().filter(|_| !pad.locked()) {
             if touch_handles {
                 painter.circle_filled(corner, 7.0, t.editor);
                 painter.circle_stroke(corner, 7.0, egui::Stroke::new(2.0, t.accent));
@@ -1613,39 +1720,34 @@ pub fn show_with_input_and_handles(
     let mut changed = false;
     match pen.pointer {
         Pointer::Erase => {
-            if let Some((x, y)) = at.filter(|_| down) {
-                // The eraser has a width of its own. It used to take the pen's, so a thin pen
-                // made an eraser too small to aim and a highlighter made a huge one.
-                let radius = (pen.eraser_width / 2.0).max(0.5);
-                let (lx, ly) = pad.eraser_last.unwrap_or((x, y));
-                if pen.pixel_eraser {
-                    // Only what the eraser passed over since the last frame goes: the strokes
-                    // it crossed are cut into what is left either side.
-                    changed = pad.drawing.erase_pixel_segment((lx, ly), (x, y), radius);
-                } else {
-                    let (dx, dy) = (x - lx, y - ly);
-                    let dist = (dx * dx + dy * dy).sqrt();
-                    let step = (radius * 0.5).max(1.0);
-                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss)]
-                    let steps = ((dist / step).ceil() as usize).clamp(1, 256);
-                    for s in 1..=steps {
-                        #[allow(clippy::cast_precision_loss)]
-                        let frac = s as f32 / steps as f32;
-                        changed |= pad.drawing.erase_at(lx + dx * frac, ly + dy * frac, radius) > 0;
-                    }
+            let previous = pad.eraser_last;
+            if down || previous.is_some() {
+                let mut path: Vec<_> = previous.into_iter().collect();
+                match &pen_frame {
+                    Some(frame) => path.extend(
+                        frame.moves.iter().filter(|(p, _)| body.contains(*p)).map(|(p, _)| ((p.x - origin.x) / zoom, (p.y - origin.y) / zoom)),
+                    ),
+                    None => path.extend(frame_moves(ui, body, origin, zoom, pressure, previous.is_some()).into_iter().map(|(x, y, _)| (x, y))),
                 }
-                if changed {
-                    pad.invalidate_render();
+                // A mouse can hover after release in the same frame. Only
+                // append its final position while it is actually pressed.
+                if down {
+                    path.extend(at);
                 }
-                pad.erased_since_press |= changed;
-                pad.eraser_last = Some((x, y));
-            } else {
-                if !down && pad.erased_since_press {
-                    pad.finished_erase_gesture = true;
-                    pad.erased_since_press = false;
+                path.dedup();
+                if path.len() == 1 && previous.is_none() {
+                    path.push(path[0]); // stationary tap
                 }
-                pad.eraser_last = None;
+                if path.len() >= 2 {
+                    changed = pad.erase_path(&path, (pen.eraser_width / 2.).max(0.5), pen.pixel_eraser);
+                    pad.erased_since_press |= changed;
+                }
             }
+            if !down && pad.erased_since_press {
+                pad.finished_erase_gesture = true;
+                pad.erased_since_press = false;
+            }
+            pad.eraser_last = at.filter(|_| down);
         }
         Pointer::Draw => {
             let continuing_stroke = pad.drawing_now.is_some();
@@ -1683,8 +1785,7 @@ pub fn show_with_input_and_handles(
                     let count = moves.len();
                     for (idx, (x, y, force)) in moves.iter().enumerate() {
                         let dab = Dab::new(*x, *y, *force);
-                        let dab = stabilized_dab(stroke.dabs.last().copied(), dab, pen.stabilization);
-                        stroke.add(dab);
+                        add_stabilized(stroke, dab, pen.stabilization, zoom);
                         if down {
                             #[allow(clippy::cast_precision_loss)]
                             let frac = (idx + 1) as f64 / count as f64;
@@ -1790,6 +1891,7 @@ pub fn show_with_input_and_handles(
         }
         Pointer::Lasso => {
             if !pad.held.is_empty()
+                && !pad.locked()
                 && down
                 && pad.grabbed.is_none()
                 && pad.loop_now.is_empty()
@@ -1821,11 +1923,11 @@ pub fn show_with_input_and_handles(
                 }
             } else if !pad.loop_now.is_empty() {
                 let loop_ = std::mem::take(&mut pad.loop_now);
-                pad.held = pick::inside(&pad.drawing, &loop_);
+                pad.select(pick::inside(&pad.drawing, &loop_));
             }
         }
         Pointer::Pick => {
-            let (held_bounds, held_box) = held_box_rect(pad, origin, zoom);
+            let (held_bounds, held_box) = if pad.locked() { (None, None) } else { held_box_rect(pad, origin, zoom) };
             if down
                 && pad.grabbed.is_none()
                 && let Some(here_pos) = here
@@ -1838,10 +1940,12 @@ pub fn show_with_input_and_handles(
                 match (corner, held_box, held_bounds, at) {
                     (Some(c), _, Some(bounds), _) => pad.grabbed = Some((here_pos, bounds, c, false)),
                     (None, Some(b), Some(bounds), _) if b.contains(here_pos) => pad.grabbed = Some((here_pos, bounds, Grab::Move, false)),
-                    (_, _, _, Some((x, y))) => match pick::at(&pad.drawing, x, y, pick_radius) {
+                    (_, _, _, Some((x, y))) => match pad.pick_at(x, y, pick_radius) {
                         Some(i) => {
-                            pad.held = vec![i];
-                            if let Some(b) = pick::bounds(&pad.drawing, &pad.held) {
+                            pad.select(vec![i]);
+                            if !pad.locked()
+                                && let Some(b) = pick::bounds(&pad.drawing, &pad.held)
+                            {
                                 pad.grabbed = Some((here_pos, b, Grab::Move, false));
                             }
                         }
@@ -2229,6 +2333,227 @@ mod tests {
         assert_eq!(pad.bounds(), Some(bounds_before));
         assert!(pad.redo());
         assert_eq!(pad.strokes(), 2_049);
+    }
+
+    #[test]
+    fn grouped_ink_selects_moves_locks_and_pastes_independently_across_reloads() {
+        use nocturne_ink::arrange::Arrange;
+        let temp = nocturne_store::testing::TempDir::new("ink-stacking");
+        let mut pad = Pad::of_page(temp.path());
+        for x in [20., 80., 165.] {
+            assert!(pad.add_stroke(stroke(x)));
+        }
+        pad.touched = true;
+        pad.settle();
+        pad.hold_touching((15., 20., 115., 60.));
+        assert!(pad.arrange_held(Arrange::Group));
+        pad.settle();
+        pad.let_go();
+        pad.hold_touching((15., 20., 55., 60.));
+        assert_eq!(pad.holding(), 2);
+        assert!(pad.arrange_held(Arrange::Lock));
+        pad.settle();
+        pad.save().expect("grouped ink");
+        let mut pad = Pad::of_page(temp.path());
+        pad.hold_touching((15., 20., 55., 60.));
+        let original = pad.drawing.clone();
+        assert_eq!(pad.holding(), 2);
+        assert!(pad.locked());
+        assert!(!pad.erase_path(&[(30., 0.), (30., 80.)], 4., false));
+        assert!(!pad.erase_path(&[(30., 0.), (30., 80.)], 4., true));
+        assert!(!pad.rotate_held(90));
+        assert!(!pad.recolour_held(Rgb::BLACK));
+        assert!(!pad.delete_held());
+        pad.move_held(30., 20.);
+        assert_eq!(pad.drawing, original);
+        let clipboard = svg::write_selection(&pad.held_strokes());
+        assert!(pad.paste_strokes(svg::read(&clipboard).expect("clipboard").0, (400., 40.)));
+        pad.settle();
+        assert_eq!(pad.holding(), 2);
+        assert!(!pad.locked());
+        assert_ne!(pad.drawing.strokes[0].group, pad.drawing.strokes[3].group);
+        assert!(pad.undo());
+        pad.hold_touching((15., 20., 55., 60.));
+        assert!(pad.arrange_held(Arrange::Unlock));
+        pad.settle();
+        assert!(pad.rotate_held(90));
+        pad.settle();
+        assert!(pad.undo() && pad.undo());
+        assert_eq!(pad.drawing.strokes, original.strokes);
+    }
+
+    #[test]
+    fn imported_sheet_is_a_complete_undo_baseline_and_never_partially_loaded() {
+        let temp = TempDir::new("ink-import-whole");
+        let dir = temp.path();
+        let mut pad = Pad::of_page(dir);
+        let src = "assets/drawing-1.svg";
+        std::fs::create_dir(dir.join("assets")).expect("assets");
+        let path = dir.join(src);
+        let mut sheet = Drawing::new(100., 100.);
+        for x in [20., 80.] {
+            let mut s = stroke(x);
+            s.group = 1;
+            assert!(sheet.add(s));
+        }
+        std::fs::write(&path, svg::write(&sheet, svg::Flavour::Plain)).expect("write flat");
+        assert_eq!(pad.absorb(dir, src), 0);
+        let original = svg::write(&sheet, svg::Flavour::Editable);
+        std::fs::write(&path, &original).expect("write editable");
+        assert!(!is_old_sheet("assets/drawing-x/other.svg"));
+        assert_eq!(pad.absorb(dir, src), 2);
+        pad.hold_touching((15., 20., 55., 60.));
+        assert_eq!(pad.holding(), 2);
+        assert!(pad.delete_held());
+        pad.settle();
+        assert!(pad.undo());
+        assert_eq!(pad.drawing.strokes, sheet.strokes);
+        pad.drawing.strokes.resize(nocturne_ink::MAX_STROKES - 1, stroke(0.));
+        assert_eq!(pad.absorb(dir, src), 0);
+        assert_eq!(pad.strokes(), nocturne_ink::MAX_STROKES - 1);
+        assert_eq!(std::fs::read_to_string(path).expect("still there"), original);
+    }
+
+    #[test]
+    fn grouped_paste_reserves_interleaved_members_and_preserves_geometry_at_the_page_limit() {
+        let mut pad = Pad::temporary();
+        let mut clip = Drawing::new(100., 100.);
+        for (x, group) in [(0., 1), (50., 0), (100., 1)] {
+            let mut s = stroke(x);
+            s.group = group;
+            assert!(clip.add(s));
+        }
+        let max = nocturne_ink::MAX_STROKES;
+        pad.drawing.strokes.resize(max - 2, stroke(0.));
+        assert_eq!(pad.paste_strokes_detailed(clip.clone(), (1.0e6, 40.)), PasteResult::Added { pasted: 2, total: 3 });
+        let pasted = pad.held_strokes();
+        assert_eq!(pasted.len(), 2);
+        assert_ne!(pasted[0].group, 0);
+        assert_eq!(pasted[0].group, pasted[1].group);
+        assert_eq!(pasted[1].dabs[1].x - pasted[0].dabs[0].x, 130.);
+        clip.strokes.remove(1);
+        let mut short = Pad::temporary();
+        short.drawing.strokes.resize(max - 1, stroke(0.));
+        assert_eq!(short.paste_strokes_detailed(clip, (0., 40.)), PasteResult::PageFull { have: max - 1, max });
+        assert_eq!(short.strokes(), max - 1);
+    }
+
+    #[test]
+    fn cut_group_fragments_survive_save_undo_and_redo() {
+        let temp = TempDir::new("ink-group-cut");
+        let mut pad = Pad::of_page(temp.path());
+        for x in [0., 100.] {
+            let mut s = stroke(x);
+            s.group = 12;
+            assert!(pad.add_stroke(s));
+        }
+        pad.touched = true;
+        pad.settle();
+        let original = pad.drawing.strokes.clone();
+        assert!(pad.erase_path(&[(115., 0.), (115., 80.)], 2., true));
+        pad.touched = true;
+        pad.settle();
+        let cut = pad.drawing.strokes.clone();
+        assert_eq!(cut.len(), 3);
+        assert!(cut.iter().all(|s| s.group == 12));
+        assert!(pad.undo());
+        assert_eq!(pad.drawing.strokes, original);
+        assert!(pad.redo());
+        assert_eq!(pad.drawing.strokes, cut);
+        pad.save().expect("save");
+        let mut reopened = Pad::of_page(temp.path());
+        reopened.hold_touching((0., 20., 35., 60.));
+        assert_eq!(reopened.holding(), 3);
+    }
+
+    #[test]
+    fn minimap_tracks_dense_page_appends_edits_and_reuses_marks_when_panning() {
+        let mut pad = Pad::temporary();
+        let check = |pad: &mut Pad| {
+            let (bounds, map) = pad.map_data();
+            assert_eq!(map.extent(bounds), Some(crate::minimap::content_bounds_page(&[], bounds)));
+            let marks = map.marks(bounds, 0.1).expect("dense page");
+            let fresh = crate::minimap::Overview::default().marks(bounds, 0.1).expect("fresh");
+            assert_eq!(marks, fresh);
+            assert!(std::sync::Arc::ptr_eq(&marks, &map.marks(bounds, 0.1001).expect("pan")));
+        };
+        for index in 0..2048 {
+            assert!(pad.add_stroke(stroke(index as f32 * 100.)));
+        }
+        pad.touched = true;
+        pad.settle();
+        check(&mut pad);
+        assert!(pad.add_stroke(stroke(-500.)));
+        pad.touched = true;
+        pad.settle();
+        check(&mut pad);
+        assert!(pad.undo());
+        check(&mut pad);
+        pad.hold_touching((0., 20., 40., 60.));
+        pad.move_held(-200., -200.);
+        check(&mut pad);
+        pad.settle();
+        assert!(pad.erase_path(&[(110., 10.), (110., 70.)], 2., true));
+        check(&mut pad);
+        // Trimming the leftmost stroke changes the extent and projection
+        // without changing the array length, including on undo and redo.
+        pad.touched = true;
+        pad.settle();
+        let count = pad.strokes();
+        let left = pad.bounds().expect("bounds")[0];
+        assert!(pad.erase_path(&[(-200., -180.), (-200., -140.)], 4., true));
+        assert_eq!(pad.strokes(), count);
+        assert!(pad.bounds().expect("trimmed")[0] > left);
+        check(&mut pad);
+        pad.touched = true;
+        pad.settle();
+        assert!(pad.undo());
+        check(&mut pad);
+        assert!(pad.redo());
+        check(&mut pad);
+    }
+
+    #[test]
+    fn dense_erase_and_drag_reuse_geometry_and_keep_pick_bounds_current() {
+        let mut pad = Pad::temporary();
+        for index in 0..2_048 {
+            assert!(pad.add_stroke(stroke(index as f32 * 100.)));
+        }
+        pad.touched = true;
+        pad.settle();
+        let original = pad.drawing.clone();
+        let _ = pad.bounds();
+        let ctx = egui::Context::default();
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(300., 200.));
+        let view = InkView { origin: egui::Pos2::ZERO, zoom: 1., pixels_per_point: 1., dark: false };
+        let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(rect), ..Default::default() }, |ui| {
+            pad.render.get_mut().paint(&ui.painter_at(rect), &pad.drawing.strokes, view);
+        });
+        output.textures_delta.clear();
+        let Some(egui::Shape::Mesh(mesh)) = pad.render.borrow().shapes[2].clone() else { panic!("mesh") };
+        assert_eq!(pad.pick_at(210., 40., 1.), Some(2));
+        let cut = [(110., 10.), (110., 70.)];
+        assert!(!pad.erase_path(&[(60., 0.), (60., 80.)], 2., false));
+        assert!(pad.erase_path(&cut, 2., true));
+        assert_eq!(pad.strokes(), 2049);
+        let Some(egui::Shape::Mesh(after)) = pad.render.borrow().shapes[3].clone() else { panic!("cached") };
+        assert!(std::sync::Arc::ptr_eq(&mesh, &after));
+        assert_eq!(pad.pick_at(110., 40., 0.), None);
+        assert_eq!(pad.pick_at(210., 40., 1.), Some(3));
+        pad.touched = true;
+        pad.settle();
+        pad.hold_touching((0., 20., 40., 60.));
+        pad.move_held(-200., -200.);
+        pad.settle();
+        assert_eq!(pad.pick_at(-190., -160., 1.), Some(0));
+        assert_eq!(pad.pick_at(10., 40., 1.), None);
+        assert_eq!(pad.bounds(), pad.drawing.bounds().map(Into::into));
+        let cache = pad.render.get_mut();
+        assert!(cache.shapes[0].is_none());
+        assert_eq!(cache.shape_bytes, cache.shapes.iter().map(shape_bytes).sum::<usize>());
+        assert!(cache.shapes[3].is_some());
+        assert!(pad.undo() && pad.undo());
+        assert_eq!(pad.drawing.strokes, original.strokes);
     }
 
     #[test]
@@ -2959,7 +3284,29 @@ mod tests {
         assert_eq!(stroke.dabs[2], before[2]);
         assert!(stroke.dabs[1].y < before[1].y);
         assert_eq!(stroke.dabs[1].pressure, before[1].pressure);
-        assert_eq!(stabilized_dab(Some(before[0]), before[1], 0), before[1]);
+    }
+
+    #[test]
+    fn stabilization_preserves_the_live_tip_pressure_and_corner_at_every_zoom() {
+        let readings = [Dab::new(0., 0., 0.3), Dab::new(8., 1., 0.9), Dab::new(20., 0., 0.1), Dab::new(20., 40., 0.7)];
+        for zoom in [0.1, 1., 8.] {
+            for strength in [0, 50, 100] {
+                let mut s = Stroke::new(Tool::Pen, Rgb::BLACK, 3.);
+                for dab in readings {
+                    add_stabilized(&mut s, dab, strength, zoom);
+                    assert_eq!(s.dabs.last(), Some(&dab));
+                }
+                assert_eq!(s.dabs[0], readings[0]);
+                assert_eq!(s.dabs[2], readings[2]);
+                assert_eq!(s.dabs[1].pressure, readings[1].pressure);
+                if strength == 0 {
+                    assert_eq!(s.dabs.as_slice(), readings);
+                } else {
+                    assert!(s.dabs[1].y < readings[1].y);
+                    assert!((readings[1].y - s.dabs[1].y) * zoom <= 0.61);
+                }
+            }
+        }
     }
 
     #[test]

@@ -603,20 +603,36 @@ pub fn write_atomic(path: &Path, text: &str) -> Result<()> {
     write_atomic_locked(path, text)
 }
 
+/// A synced revision can replace the last editable copy on this device.
+/// Save the outgoing text and ink even inside the usual autosave interval.
+/// Recheck the file under the same writer lock used for autosave, after
+/// recovering any interrupted restore. The check must only read the file.
+pub fn write_synced_text(path: &Path, text: &str, check_current: impl FnOnce() -> Result<()>) -> Result<()> {
+    let _guard = versions::lock()?;
+    checkpoint_before_write(path, text, true)?;
+    check_current()?;
+    write_atomic_file(path, text)
+}
+
 fn write_atomic_locked(path: &Path, text: &str) -> Result<()> {
+    checkpoint_before_write(path, text, false)?;
+    write_atomic_file(path, text)
+}
+
+fn checkpoint_before_write(path: &Path, text: &str, force: bool) -> Result<()> {
     if let Some(parent) = path.parent()
         && let Some((_, page)) = crate::tree::page_file(parent)
     {
         versions::recover_restore(parent)?;
         if page == path {
             versions::check_page_write(parent, text)?;
-            versions::snapshot_current(parent, false)?;
+            versions::snapshot_current(parent, force)?;
         } else if versions::is_ink_write(path, text)? {
             versions::check_ink_write(parent, path, text)?;
-            versions::snapshot_current(parent, false)?;
+            versions::snapshot_current(parent, force)?;
         }
     }
-    write_atomic_file(path, text)
+    Ok(())
 }
 
 fn check_page_size(text: &str) -> Result<()> {
@@ -647,7 +663,7 @@ pub(crate) fn write_atomic_file(path: &Path, text: &str) -> Result<()> {
 
 /// Flush directory entries where the host filesystem supports it. Filesystems
 /// without directory flushing retain the file-sync and atomic-rename guarantees.
-fn sync_directory(path: &Path) -> Result<()> {
+pub fn sync_directory(path: &Path) -> Result<()> {
     #[cfg(unix)]
     {
         match fs::File::open(path).and_then(|directory| directory.sync_all()) {
@@ -776,6 +792,22 @@ mod tests {
         let nb = ops::create_notebook(&t.path().join("nb"), "NB", None, &s).expect("nb");
         let page = ops::create_node(&nb, "Page", NodeKind::Page, Some(format), &s).expect("page");
         (t, page)
+    }
+
+    #[test]
+    fn sync_cannot_overwrite_a_save_that_completed_while_waiting_for_the_writer() {
+        for format in PageFormat::ALL {
+            let (_temp, page) = setup("late-save", format);
+            let path = page.join(format.file_name());
+            let expected = fs::read_to_string(&path).expect("initial page");
+            save_body(&page, "Saved locally").expect("newer save");
+            let local = fs::read_to_string(&path).expect("saved page");
+            let result = write_synced_text(&path, &expected, || {
+                if fs::read_to_string(&path).expect("current page") == expected { Ok(()) } else { Err(StoreError::invalid("newer save")) }
+            });
+            assert!(matches!(result, Err(StoreError::Invalid(reason)) if reason == "newer save"));
+            assert_eq!(fs::read_to_string(&path).expect("saved page"), local);
+        }
     }
 
     #[test]

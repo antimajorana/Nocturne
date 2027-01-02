@@ -920,7 +920,7 @@
 @id	ui.pdf_highlight_help	Wähle Text aus, um ihn zu kopieren oder hervorzuheben. Markierungen werden auf diesem Gerät gespeichert und mit dem kommentierten PDF exportiert.
 @id	ui.recovery.backup_hint	Sicherungen enthalten Seiten, Stiftstriche und Anhänge. Sie bleiben im Notizbuch, auch im Papierkorb. Beim Wiederherstellen entsteht eine separate Kopie.
 @id	ui.ink_fit	Form begradigen
-@id	ui.ink_fit_help	Einen Strich oder 3–6 verbundene Seiten desselben Stifts auswählen.
+@id	ui.ink_fit_help	Eine Form oder einen Pfeil aus bis zu sechs Strichen desselben Stifts auswählen.
 @id	ui.pentagon	Fünfeck
 @id	ui.hexagon	Sechseck
 @id	ui.high_contrast	Hoher Kontrast
@@ -964,3 +964,50 @@
 @id	ui.underline	Unterstreichen
 @id	ui.workspace_view	Schreiben und Navigation
 @id	ui.writing_focus	Im Vollbild schreiben
+@id	ui.ink_arrange	Striche anordnen
+@id	ui.ink_front	In den Vordergrund
+@id	ui.ink_back	In den Hintergrund
+@id	ui.ink_left	Linksbündig
+@id	ui.ink_center	Horizontal zentrieren
+@id	ui.ink_right	Rechtsbündig
+@id	ui.ink_top	Oben ausrichten
+@id	ui.ink_middle	Vertikal zentrieren
+@id	ui.ink_bottom	Unten ausrichten
+@id	ui.ink_across	Horizontal verteilen
+@id	ui.ink_down	Vertikal verteilen
+@id	ui.ink_nudge	Um 1 Punkt verschieben
+@id	ui.research.matrix	Matrix
+@id	ui.research.matrix_hint	LaTeX in jede Zelle eingeben. Leere Zellen werden zu Nullen.
+@id	ui.research.matrix_cell	Zeile {row}, Spalte {column}
+@id	ui.research.copy_page_latex	Seite als LaTeX kopieren
+@id	ui.research.inline_math	Formel im Text
+@id	ui.research.math_hint	Nach Symbol, LaTeX oder Bezeichnung suchen
+@id	ui.research.unhighlight	Markierung entfernen
+@id	ui.research.clear_marks	Alle Markierungen auf diesem Blatt löschen?
+@id	ui.research.match_position	Treffer {index} von {total}
+@id	ui.recovery.inspect	Sicherung prüfen
+@id	ui.recovery.verified	Geprüfte Dateien · {count} · {size}
+@id	ui.recovery.item_hint	Eine Seite mit Freihand und Anhängen oder eine einzelne Datei als Anhang wiederherstellen. Jede Wiederherstellung erstellt eine neue Seite in diesem Notizbuch.
+@id	ui.recovery.assets_only	Nur Anhänge
+@id	ui.recovery.recover_page	Seite wiederherstellen
+@id	ui.recovery.recover_file	Datei wiederherstellen
+@id	ui.beta.notice	GitHub erhält keine Notizbuchdaten. Sie entscheiden, wann das Update installiert wird.
+@id	ui.update.auto	Updates automatisch herunterladen
+@id	ui.update.ready	Nocturne {version} ist zur Installation bereit
+@id	ui.update.install	Update installieren
+@id	ui.update.deferred	Speichern Sie Ihre Änderungen, bevor Sie Nocturne für das Update schließen.
+@id	ui.update.source	Fügen Sie die Quelle in der Installations-App hinzu. Falls sie sich nicht öffnet, kopieren Sie den Link in Quellen.
+@id	ui.library.saved_searches	Gespeicherte Suchen
+@id	ui.library.save_search	Suche speichern
+@id	ui.library.remove_search	Gespeicherte Suche entfernen
+@id	ui.library.search_limit	Bis zu 16 Suchen mit je 160 Zeichen speichern.
+@id	ui.library.select_shown	Alle angezeigten auswählen
+@id	ui.library.deselect_shown	Angezeigte abwählen
+@id	ui.ink_group	Striche gruppieren
+@id	ui.ink_ungroup	Gruppe auflösen
+@id	ui.ink_lock	Striche sperren
+@id	ui.ink_unlock	Entsperren
+@id	ui.android.inbox_hint	Dateien per USB in diesen Ordner kopieren und auf Aktualisieren tippen. Eine Datei wählen, um eine Kopie zu importieren.
+@id	ui.android.inbox_empty	Keine passenden Dateien im Ordner Inbox.
+@id	ui.android.inbox_error	Inbox ist nicht verfügbar. Speicher erneut verbinden und nochmals versuchen.
+@id	ui.android.inbox_changed	Datei oder Ziel wurde geändert. Inbox erneut öffnen.

@@ -24,6 +24,7 @@ pub struct Session {
     pub settings: Settings,
     tree: Vec<Node>,
     favourite_pages: Vec<FavouritePage>,
+    saved_searches: Vec<String>,
     ink_tool: InkToolState,
     finger_drawing: bool,
     ink_options: InkOptions,
@@ -44,6 +45,24 @@ const SEP: char = '|';
 /// Whether one finger draws. Off unless the file says `true`.
 const FINGER_DRAWING_KEY: &str = "finger_drawing";
 const FAVOURITE_PAGES_KEY: &str = "favourite_pages";
+const SAVED_SEARCHES_KEY: &str = "library_saved_searches";
+
+fn search_phrase(query: &str) -> String {
+    query.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn load_searches(settings: &Settings) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    settings
+        .get(SAVED_SEARCHES_KEY)
+        .and_then(|raw| serde_json::from_str::<Vec<String>>(&raw).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|query| search_phrase(&query))
+        .filter(|query| Session::valid_saved_search(query) && seen.insert(query.to_lowercase()))
+        .take(Session::MAX_SAVED_SEARCHES)
+        .collect()
+}
 
 #[derive(Clone, Debug)]
 enum FavouritePage {
@@ -99,6 +118,7 @@ impl Session {
         let dock_chosen = settings.get(StudioOptions::TOOLBAR_DOCK_KEY).and_then(|v| ToolbarDock::parse(&v)).is_some();
         let finger_drawing = settings.get(FINGER_DRAWING_KEY).is_some_and(|v| v.trim().eq_ignore_ascii_case("true"));
         let favourite_pages = FavouritePage::load(&settings);
+        let saved_searches = load_searches(&settings);
         let mut s = Session {
             root,
             extra,
@@ -106,6 +126,7 @@ impl Session {
             settings,
             tree: Vec::new(),
             favourite_pages,
+            saved_searches,
             ink_tool: InkToolState::default(),
             finger_drawing,
             ink_options,
@@ -160,6 +181,23 @@ impl Session {
         &self.tree
     }
 
+    /// Snapshot of the identities shown by the library. Batch actions can
+    /// validate a large selection with one tree walk, including legacy pages
+    /// that have a path but no ID.
+    pub fn open_page_ids(&self) -> std::collections::HashMap<&Path, &str> {
+        fn collect<'a>(nodes: &'a [Node], out: &mut std::collections::HashMap<&'a Path, &'a str>) {
+            for node in nodes {
+                if node.info.kind == nocturne_store::NodeKind::Page {
+                    out.insert(&node.path, &node.info.id);
+                }
+                collect(&node.children, out);
+            }
+        }
+        let mut ids = std::collections::HashMap::new();
+        collect(&self.tree, &mut ids);
+        ids
+    }
+
     /// Favourite pages in open notebooks, most recently added first.
     pub fn favourite_pages(&self) -> Vec<(PathBuf, String)> {
         use std::collections::HashMap;
@@ -198,18 +236,84 @@ impl Session {
         self.favourite_pages.iter().any(|entry| entry.matches(path, id))
     }
 
-    pub(crate) fn set_page_favourite(&mut self, path: PathBuf, id: String, enabled: bool) -> Result<(), EngineError> {
-        if enabled == self.is_page_favourite(&path, &id) {
-            return Ok(());
-        }
+    /// One settings write for the entire selection. Keep the original in-memory
+    /// order on failure, and preserve the position of existing favourites.
+    pub(crate) fn set_page_favourites(&mut self, pages: Vec<(PathBuf, String)>, enabled: bool) -> Result<(), EngineError> {
+        use std::collections::HashSet;
+
         let mut entries = self.favourite_pages.clone();
         if enabled {
-            entries.insert(0, if id.is_empty() { FavouritePage::LegacyPath(path) } else { FavouritePage::Id(id) });
+            let mut ids = HashSet::new();
+            let mut paths = HashSet::new();
+            for entry in &entries {
+                match entry {
+                    FavouritePage::Id(id) => {
+                        ids.insert(id.clone());
+                    }
+                    FavouritePage::LegacyPath(path) => {
+                        paths.insert(path.clone());
+                    }
+                }
+            }
+            let mut added = Vec::new();
+            for (path, id) in pages {
+                if paths.contains(&path) {
+                    continue;
+                }
+                if id.is_empty() {
+                    paths.insert(path.clone());
+                    added.push(FavouritePage::LegacyPath(path));
+                } else if ids.insert(id.clone()) {
+                    added.push(FavouritePage::Id(id));
+                }
+            }
+            entries.splice(0..0, added);
         } else {
-            entries.retain(|entry| !entry.matches(&path, &id));
+            let (paths, ids): (HashSet<_>, HashSet<_>) = pages.into_iter().unzip();
+            entries.retain(|entry| match entry {
+                FavouritePage::Id(id) => !ids.contains(id),
+                FavouritePage::LegacyPath(path) => !paths.contains(path),
+            });
         }
-        FavouritePage::save(&entries, &self.settings)?;
-        self.favourite_pages = entries;
+        if entries.len() != self.favourite_pages.len() {
+            FavouritePage::save(&entries, &self.settings)?;
+            self.favourite_pages = entries;
+        }
+        Ok(())
+    }
+
+    pub const MAX_SAVED_SEARCHES: usize = 16;
+
+    /// Queries stay on this device. Page text, snippets and paths are never saved here.
+    pub fn saved_searches(&self) -> &[String] {
+        &self.saved_searches
+    }
+
+    pub fn valid_saved_search(query: &str) -> bool {
+        !query.trim().is_empty() && query.chars().count() <= 160 && !query.chars().any(char::is_control)
+    }
+
+    pub fn saved_search_index(&self, query: &str) -> Option<usize> {
+        let term = search_phrase(query).to_lowercase();
+        self.saved_searches.iter().position(|saved| saved.to_lowercase() == term)
+    }
+
+    pub(crate) fn set_saved_search(&mut self, query: &str, enabled: bool) -> Result<(), EngineError> {
+        if !Self::valid_saved_search(query) {
+            return Err(EngineError::BadParam("save a search of 1 to 160 printable characters".into()));
+        }
+        let mut updated = self.saved_searches.clone();
+        match (self.saved_search_index(query), enabled) {
+            (Some(index), false) => {
+                updated.remove(index);
+            }
+            (None, true) if updated.len() < Self::MAX_SAVED_SEARCHES => updated.insert(0, search_phrase(query)),
+            (None, true) => return Err(EngineError::BadParam("remove a saved search first".into())),
+            _ => return Ok(()),
+        }
+        let value = serde_json::to_string(&updated).map_err(|error| EngineError::BadParam(error.to_string()))?;
+        self.settings.set(SAVED_SEARCHES_KEY, &value)?;
+        self.saved_searches = updated;
         Ok(())
     }
 

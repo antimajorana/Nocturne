@@ -18,6 +18,17 @@ pub fn id() -> egui::Id {
     egui::Id::new("image-menu")
 }
 
+/// Bind menu actions to this exact occurrence. The same file can appear
+/// multiple times on one page. Discard any previous in-progress angle.
+pub(crate) fn open(ctx: &egui::Context, at: egui::Pos2, src: String, block: usize) {
+    ctx.data_mut(|d| {
+        d.insert_temp(id().with("block"), block);
+        d.insert_temp(id().with("angle"), 0_i16);
+        d.insert_temp(id(), (at, src));
+    });
+    ctx.request_repaint();
+}
+
 /// Validates that `src` is a safe path within `page_dir/assets/` and reads the original file bytes
 /// without re-encoding. Returns the resolved file path on disk, default file name, and raw bytes.
 pub fn validate_and_read_image(page_dir: &Path, src: &str) -> Result<(PathBuf, String, Vec<u8>), std::io::Error> {
@@ -25,7 +36,15 @@ pub fn validate_and_read_image(page_dir: &Path, src: &str) -> Result<(PathBuf, S
     if rel.is_empty() || rel.contains("..") || rel.contains('\\') || rel.starts_with('/') {
         return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid path"));
     }
-    let source_path = page_dir.join("assets").join(rel);
+    let assets = page_dir.join("assets");
+    let source_path = assets.join(rel);
+    #[cfg(not(target_arch = "wasm32"))]
+    if !assets.symlink_metadata()?.is_dir()
+        || !source_path.symlink_metadata()?.is_file()
+        || !source_path.canonicalize()?.starts_with(assets.canonicalize()?)
+    {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid image location"));
+    }
     let bytes = std::fs::read(&source_path)?;
     let default_name = Path::new(rel).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "picture.png".to_owned());
     Ok((source_path, default_name, bytes))
@@ -47,7 +66,7 @@ pub fn show(ui: &mut Ui, body: egui::Rect, acts: &mut Vec<Act>, t: &Tokens) {
         if let Some(hit) = hit_image {
             let at = pointer.unwrap_or(hit.rect.min);
             log::debug!("image menu: right-clicked at {:?} on {:?}", at, hit.src);
-            ui.data_mut(|d| d.insert_temp(id(), (at, hit.src)));
+            open(ui.ctx(), at, hit.src, hit.block);
             crate::containers::claim_right_click(ui.ctx());
         } else {
             ui.data_mut(|d| d.remove::<(egui::Pos2, String)>(id()));
@@ -55,30 +74,55 @@ pub fn show(ui: &mut Ui, body: egui::Rect, acts: &mut Vec<Act>, t: &Tokens) {
     }
     let Some((at, src)) = state(ui.ctx()) else { return };
 
+    let block = ui.data(|d| d.get_temp::<usize>(id().with("block")));
+    let turn = |how| match block {
+        Some(i) => Act::TurnPictureAt(i, src.clone(), how),
+        None => Act::TurnPicture(src.clone(), how),
+    };
     let mut picked = false;
     let area = egui::Area::new(id().with("area"))
         .order(egui::Order::Foreground)
         .fixed_pos(at)
         .show(ui.ctx(), |ui| {
             egui::Frame::popup(ui.style()).inner_margin(egui::Margin::same(4)).show(ui, |ui| {
-                ui.set_width(floating::MENU_W);
-                ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-                if floating::menu_row(ui, Some(Glyph::Icon(Icon::Picture)), crate::tl_id!("ui.save_picture_as"), t).clicked() {
-                    acts.push(Act::SavePictureAs(src.clone()));
-                    picked = true;
-                }
-                ui.separator();
-                for (glyph, label, how) in [
-                    (Some(Glyph::Icon(Icon::Redo)), crate::tl_id!("ui.rotate_right_90"), crate::turn::Turn::Right),
-                    (Some(Glyph::Icon(Icon::Undo)), crate::tl_id!("ui.rotate_left_90"), crate::turn::Turn::Left),
-                    (None, crate::tl_id!("ui.flip_horizontal"), crate::turn::Turn::FlipHorizontal),
-                    (None, crate::tl_id!("ui.flip_vertical"), crate::turn::Turn::FlipVertical),
-                ] {
-                    if floating::menu_row(ui, glyph, label, t).clicked() {
-                        acts.push(Act::TurnPicture(src.clone(), how));
+                let screen = ui.ctx().content_rect().size();
+                ui.set_width((screen.x - 26.).clamp(150., floating::MENU_W));
+                egui::ScrollArea::vertical().max_height((screen.y - 28.).max(44.)).show(ui, |ui| {
+                    ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                    if floating::menu_row(ui, Some(Glyph::Icon(Icon::Picture)), crate::tl_id!("ui.save_picture_as"), t).clicked() {
+                        acts.push(Act::SavePictureAs(src.clone()));
                         picked = true;
                     }
-                }
+                    ui.separator();
+                    for (glyph, label, how) in [
+                        (Some(Glyph::Icon(Icon::Redo)), crate::tl_id!("ui.rotate_right_90"), crate::turn::Turn::Right),
+                        (Some(Glyph::Icon(Icon::Undo)), crate::tl_id!("ui.rotate_left_90"), crate::turn::Turn::Left),
+                        (None, crate::tl_id!("ui.flip_horizontal"), crate::turn::Turn::FlipHorizontal),
+                        (None, crate::tl_id!("ui.flip_vertical"), crate::turn::Turn::FlipVertical),
+                    ] {
+                        if floating::menu_row(ui, glyph, label, t).clicked() {
+                            acts.push(turn(how));
+                            picked = true;
+                        }
+                    }
+                    ui.separator();
+                    ui.label(crate::tl_id!("ui.rotation_angle"));
+                    let mut angle = ui.data(|d| d.get_temp::<i16>(id().with("angle")).unwrap_or_default());
+                    ui.spacing_mut().interact_size.y = 44.;
+                    ui.spacing_mut().slider_width = (ui.available_width() - 68.).max(60.);
+                    let slider = ui.add(egui::Slider::new(&mut angle, -180..=180).suffix("°"));
+                    slider.widget_info(|| egui::WidgetInfo::slider(true, f64::from(angle), crate::tl_id!("ui.rotation_angle")));
+                    ui.data_mut(|d| d.insert_temp(id().with("angle"), angle));
+                    ui.add_enabled_ui(angle != 0, |ui| {
+                        if ui
+                            .add_sized(egui::vec2(ui.available_width(), 44.), egui::Button::new(crate::tl_id!("ui.rotate_apply")).corner_radius(10))
+                            .clicked()
+                        {
+                            acts.push(turn(crate::turn::Turn::Angle(angle)));
+                            picked = true;
+                        }
+                    });
+                });
             });
         })
         .response;
@@ -121,6 +165,26 @@ mod tests {
         assert!(validate_and_read_image(page_dir, "assets//root.png").is_err());
         assert!(validate_and_read_image(page_dir, "assets/").is_err());
         assert!(validate_and_read_image(page_dir, "not_assets/pic.png").is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_validate_and_read_image_rejects_linked_images_and_folders() {
+        use std::os::unix::fs::symlink;
+        let temp = nocturne_store::testing::TempDir::new("imgmenu-links");
+        let page = temp.path();
+        let assets = page.join("assets");
+        let original = page.join("private.png");
+        fs::write(&original, b"private").expect("file");
+        fs::create_dir(&assets).expect("folder");
+        symlink(original, assets.join("linked.png")).expect("link");
+        symlink(page, assets.join("dir")).expect("link");
+        assert!(validate_and_read_image(page, "assets/linked.png").is_err());
+        assert!(validate_and_read_image(page, "assets/dir/private.png").is_err());
+        let other = page.join("other");
+        fs::create_dir(&other).expect("other page");
+        symlink(page, other.join("assets")).expect("link");
+        assert!(validate_and_read_image(&other, "assets/private.png").is_err());
     }
 
     #[test]
@@ -236,6 +300,38 @@ mod tests {
 
         assert_eq!(*h.state(), vec![Act::SavePictureAs("assets/my_photo.png".to_string())]);
         assert_eq!(state(&h.ctx), None);
+    }
+
+    #[test]
+    fn picture_angle_menu_targets_only_the_tapped_occurrence_and_resets_after_dismissal() {
+        use egui_kittest::Harness;
+        use egui_kittest::kittest::{NodeT, Queryable};
+        let tokens = crate::theme::Theme::DEFAULT.tokens();
+        let body = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(375., 690.));
+        let mut h = Harness::builder()
+            .with_size(body.size())
+            .with_accessibility_check(false)
+            .build_ui_state(|ui, acts: &mut Vec<Act>| show(ui, body, acts, &tokens), Vec::new());
+        let src = String::from("assets/shared.png");
+        open(&h.ctx, egui::pos2(130., 120.), src.clone(), 4);
+        h.run_steps(5);
+        let slider = h.get_by_role(egui::accesskit::Role::Slider);
+        let p = slider.rect().left_center() + egui::vec2(44., 0.);
+        h.hover_at(p);
+        h.drag_at(p);
+        h.step();
+        h.drop_at(p);
+        h.run_steps(4);
+        assert!(h.state().is_empty());
+        h.get_by_label("Rotate").click();
+        h.run_steps(4);
+        assert!(matches!(h.state().as_slice(), [Act::TurnPictureAt(4, s, crate::turn::Turn::Angle(degrees))] if s == &src && *degrees != 0));
+        open(&h.ctx, egui::pos2(130., 120.), src.clone(), 1);
+        h.run_steps(5);
+        assert!(h.get_by_label("Rotate").accesskit_node().is_disabled());
+        h.get_by_label("Flip Horizontal").click();
+        h.run_steps(4);
+        assert_eq!(h.state().last(), Some(&Act::TurnPictureAt(1, src, crate::turn::Turn::FlipHorizontal)));
     }
 
     /// Issue #273: the menu offers the four turns, each for the picture it was opened on.

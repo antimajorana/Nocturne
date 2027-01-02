@@ -1119,7 +1119,12 @@
 @id	ui.beta.github	Ouvrir un ticket public sur GitHub
 @id	ui.beta.paste	Collez le rapport dans GitHub si vous souhaitez le partager.
 @id	ui.beta.forget	Effacer l’erreur
-@id	ui.beta.notice	Consulte la version publique sur GitHub. Aucune donnée des blocs-notes n’est transmise. Les téléchargements nécessitent votre accord.
+@id	ui.beta.notice	La vérification sur GitHub ne transmet aucune note. Vous choisissez quand installer la mise à jour.
+@id	ui.update.auto	Télécharger automatiquement les mises à jour
+@id	ui.update.ready	Nocturne {version} est prêt à être installé
+@id	ui.update.install	Installer la mise à jour
+@id	ui.update.deferred	Terminez l’enregistrement avant de fermer Nocturne pour la mise à jour.
+@id	ui.update.source	Ajoutez la source dans votre programme d’installation. S’il ne s’ouvre pas, copiez le lien dans Sources.
 @id	ui.beta.notify	Me signaler les mises à jour une fois par jour
 @id	ui.beta.available	Nocturne {version} est disponible
 @id	ui.beta.current	À jour · Dernière version {version}
@@ -1245,7 +1250,7 @@
 @id	ui.reference_refresh_page	Actualiser la page entière
 @id	ui.layout_hint	Touchez une commande dans l’aperçu pour la déplacer.
 @id	ui.ink_fit	Ajuster la forme
-@id	ui.ink_fit_help	Sélectionnez un trait ou 3 à 6 côtés qui se touchent, tracés avec le même stylo.
+@id	ui.ink_fit_help	Sélectionnez une forme ou une flèche dessinée avec le même stylo en six traits au maximum.
 @id	ui.pentagon	Pentagone
 @id	ui.hexagon	Hexagone
 @id	ui.high_contrast	Contraste élevé
@@ -1279,3 +1284,44 @@
 @id	ui.underline	Souligner
 @id	ui.workspace_view	Écriture et navigation
 @id	ui.writing_focus	Écriture en plein écran
+@id	ui.ink_arrange	Organiser les traits
+@id	ui.ink_front	Mettre au premier plan
+@id	ui.ink_back	Mettre à l’arrière-plan
+@id	ui.ink_left	Aligner à gauche
+@id	ui.ink_center	Centrer horizontalement
+@id	ui.ink_right	Aligner à droite
+@id	ui.ink_top	Aligner en haut
+@id	ui.ink_middle	Centrer verticalement
+@id	ui.ink_bottom	Aligner en bas
+@id	ui.ink_across	Répartir horizontalement
+@id	ui.ink_down	Répartir verticalement
+@id	ui.ink_nudge	Déplacer de 1 point
+@id	ui.research.matrix	Matrice
+@id	ui.research.matrix_hint	Saisissez du LaTeX dans chaque cellule. Les cellules vides valent zéro.
+@id	ui.research.matrix_cell	Ligne {row}, colonne {column}
+@id	ui.research.copy_page_latex	Copier la page en LaTeX
+@id	ui.research.inline_math	Formule en ligne
+@id	ui.research.math_hint	Rechercher par symbole, LaTeX ou étiquette
+@id	ui.research.unhighlight	Retirer le surlignage
+@id	ui.research.clear_marks	Effacer tous les surlignages de cette feuille ?
+@id	ui.research.match_position	Résultat {index} sur {total}
+@id	ui.recovery.inspect	Examiner la sauvegarde
+@id	ui.recovery.verified	Fichiers vérifiés · {count} · {size}
+@id	ui.recovery.item_hint	Récupérez une page avec ses tracés et ses pièces jointes, ou un seul fichier en pièce jointe. Chaque récupération crée une page dans ce bloc-notes.
+@id	ui.recovery.assets_only	Pièces jointes uniquement
+@id	ui.recovery.recover_page	Récupérer la page
+@id	ui.recovery.recover_file	Récupérer le fichier
+@id	ui.library.saved_searches	Recherches enregistrées
+@id	ui.library.save_search	Enregistrer la recherche
+@id	ui.library.remove_search	Retirer la recherche
+@id	ui.library.search_limit	Enregistrez jusqu’à 16 recherches de 160 caractères chacune.
+@id	ui.library.select_shown	Sélectionner les pages affichées
+@id	ui.library.deselect_shown	Désélectionner les pages affichées
+@id	ui.ink_group	Grouper les traits
+@id	ui.ink_ungroup	Dissocier les traits
+@id	ui.ink_lock	Verrouiller les traits
+@id	ui.ink_unlock	Déverrouiller
+@id	ui.android.inbox_hint	Copiez les fichiers dans ce dossier par USB, puis touchez Actualiser. Sélectionnez un fichier pour en importer une copie.
+@id	ui.android.inbox_empty	Aucun fichier correspondant dans Inbox.
+@id	ui.android.inbox_error	Inbox est indisponible. Reconnectez le stockage et réessayez.
+@id	ui.android.inbox_changed	Le fichier ou la destination a changé. Rouvrez Inbox.

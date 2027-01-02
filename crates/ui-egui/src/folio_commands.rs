@@ -24,7 +24,8 @@ fn catalogue(query: &str, app: &NocturneApp) -> Vec<(&'static str, &'static str,
     let source = app.show_source;
     let page = app.editor.is_some();
     let editable = app.page_is_writable() && !source;
-    let held = editable && app.held_ink_count() > 0;
+    let selected = app.pad.as_ref().map(|pad| pad.selection()).unwrap_or_default();
+    let held = editable && app.held_ink_count() > 0 && !selected.locked;
     let tools_label = if app.tools_minimized() { tl_id!("ui.pencils.open") } else { tl_id!("ui.minimize_drawing_tools") };
     let source_label = if source { tl_id!("ui.hide_the_page_source") } else { tl_id!("ui.show_the_page_source") };
     let map_label = if app.minimap_visible_now() { tl_id!("ui.canvas_hide_map") } else { tl_id!("ui.show_minimap") };
@@ -56,7 +57,7 @@ fn catalogue(query: &str, app: &NocturneApp) -> Vec<(&'static str, &'static str,
         (tl_id!("ui.date"), tl_id!("ui.insert"), Act::Insert("date"), editable),
         (tl_id!("ui.time"), tl_id!("ui.insert"), Act::Insert("time"), editable),
         (tl_id!("ui.date_time_2"), tl_id!("ui.insert"), Act::Insert("datetime"), editable),
-        (tl_id!("ui.ink_fit"), tl_id!("ui.draw"), Act::InkFitSelection, held && matches!(app.held_ink_count(), 1 | 3..=6)),
+        (tl_id!("ui.ink_fit"), tl_id!("ui.draw"), Act::InkFitSelection, held && !selected.grouped && matches!(app.held_ink_count(), 1..=6)),
         (tl_id!("ui.flip_horizontal"), tl_id!("ui.draw"), Act::InkFlipSelection(true), held),
         (tl_id!("ui.flip_vertical"), tl_id!("ui.draw"), Act::InkFlipSelection(false), held),
         (tl_id!("ui.rotate_right_90"), tl_id!("ui.draw"), Act::InkRotateSelection(90), held),
@@ -99,6 +100,14 @@ fn catalogue(query: &str, app: &NocturneApp) -> Vec<(&'static str, &'static str,
             _ => "",
         };
         add(label, category, alias, Action::Edit(action));
+    }
+    if editable && app.held_ink_count() > 0 {
+        for (operation, _) in nocturne_ink::arrange::Arrange::COMMANDS {
+            if operation.available(selected) {
+                let label = crate::ink_selection::arrange_label(operation);
+                add(label, tl_id!("ui.ink_arrange"), tl_id!("ui.draw"), Action::Edit(Act::InkArrangeSelection(operation)));
+            }
+        }
     }
     // A group name is also a shortcut to its detailed controls. Keep the
     // unfiltered list for direct actions, with all groups in the header.

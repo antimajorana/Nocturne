@@ -442,3 +442,84 @@ fn favourite_survives_reload_move_and_rename() {
     assert_eq!(h.query_all_by_label("Favourites (0)").count(), 1);
     assert_eq!(h.query_all_by_label("No favourite pages yet.").count(), 1);
 }
+
+#[test]
+fn library_saved_searches_reopen_against_current_notebook_content() {
+    let temp = TempDir::new("library-saved-query");
+    let mut session = start_session(&temp);
+    let (page, _) = populate(&mut session);
+    nocturne_store::page::save_body(&page, "Stellar chemistry").expect("body");
+    let mut h = library(NocturneApp::new(session), 1180.);
+    h.ctx.memory_mut(|m| m.request_focus(egui::Id::unique(nocturne_ui_egui::library_grid::LIBRARY_SEARCH_FIELD)));
+    h.run_steps(3);
+    h.input_mut().events.push(Event::Text("Stellar".into()));
+    h.run_steps(3);
+    h.get_by_label("Save search").click();
+    h.run_steps(4);
+    assert_eq!(h.state().session().saved_searches(), ["Stellar"]);
+    assert!(h.query_by_label("Field Survey").is_some());
+    drop(h);
+
+    let mut h = library(NocturneApp::new(start_session(&temp)), 1180.);
+    let saved = h.get_by_label("Stellar");
+    assert!(saved.rect().height() >= 43.);
+    saved.click_accesskit();
+    h.run_steps(4);
+    assert!(h.query_by_label("Field Survey").is_some());
+    assert!(h.query_by_label("Remove saved search").is_some());
+    nocturne_store::page::save_body(&page, "New material").expect("changed elsewhere");
+    h.get_by_label("Stellar").click();
+    h.run_steps(4);
+    assert!(h.query_by_label("Field Survey").is_none());
+    h.get_by_label("Remove saved search").click();
+    h.run_steps(4);
+    assert!(start_session(&temp).saved_searches().is_empty());
+    assert!(page.exists());
+}
+
+#[test]
+fn library_selection_marks_and_unmarks_a_group_on_a_narrow_screen() {
+    let temp = TempDir::new("library-batch-favourite");
+    let mut session = start_session(&temp);
+    let (first, _) = populate(&mut session);
+    let parent = first.parent().expect("section").to_string_lossy();
+    path_command(&mut session, "node.create", &[("parent", &parent), ("kind", "page"), ("title", "Second")]);
+    let mut h = library(NocturneApp::new(session), 375.);
+    for (action, expected) in [("Add to favourites", 2), ("Remove from favourites", 0)] {
+        for label in ["Select pages", "Select all shown", "Deselect shown", "Select all shown", action] {
+            let item = h.get_by_label(label);
+            assert!(item.rect().width() >= 43.9 && item.rect().height() >= 43.9 && item.rect().right() <= 375., "{label}: {:?}", item.rect());
+            item.click();
+            h.run_steps(4);
+        }
+        assert_eq!(h.state().session().favourite_pages().len(), expected);
+        assert_eq!(start_session(&temp).favourite_pages().len(), expected);
+    }
+}
+
+#[test]
+fn library_search_batch_never_targets_a_hidden_section() {
+    let temp = TempDir::new("library-search-batch");
+    let mut session = start_session(&temp);
+    let (_page, second_section) = populate(&mut session);
+    path_command(&mut session, "node.create", &[("parent", &second_section.to_string_lossy()), ("kind", "page"), ("title", "Field Survey Two")]);
+    let save = Params::from([("q".into(), "Field Survey".into()), ("enabled".into(), "true".into())]);
+    session.run("search.saved", &save).expect("save search");
+    let mut h = library(NocturneApp::new(session), 1180.);
+    h.ctx.memory_mut(|m| m.request_focus(egui::Id::unique(nocturne_ui_egui::library_grid::LIBRARY_SEARCH_FIELD)));
+    h.run_steps(3);
+    h.input_mut().events.push(Event::Text(format!("Field{}Survey", " ".repeat(170))));
+    h.run_steps(4);
+    h.get_by_label("Remove saved search").click();
+    h.run_steps(4);
+    assert!(start_session(&temp).saved_searches().is_empty());
+    for label in ["Select pages", "Select all shown"] {
+        h.get_by_label(label).click();
+        h.run_steps(4);
+    }
+    assert!(h.query_by_label("Move to section").is_some());
+    assert!(h.query_by_label("Move here").is_none());
+    h.get_by_label("Add to favourites").click();
+    h.run_steps(4);
+    assert_eq!(start_session(&temp).favourite_pages().len(), 2);
+}

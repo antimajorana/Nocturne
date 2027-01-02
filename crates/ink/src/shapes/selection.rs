@@ -3,12 +3,12 @@
 use super::{Shape, recognize_held};
 use crate::{Dab, Drawing, MAX_DABS, Stroke};
 
-/// Fit one gesture or one polygon of three to six separately drawn sides.
+/// Fit a gesture, a multi-stroke arrow or a polygon drawn in up to six pieces.
 /// This is an edit in page coordinates: zooming the canvas does not change the result.
 /// Replace the topmost selected stroke, keeping unrelated ink in its original order.
 /// Returns the new selection index, or leaves the drawing unchanged on failure.
 pub fn fit_selection(drawing: &mut Drawing, held: &[usize]) -> Option<usize> {
-    if !matches!(held.len(), 1 | 3..=6) {
+    if !matches!(held.len(), 1..=6) {
         return None;
     }
     let mut indices = held.to_vec();
@@ -21,7 +21,12 @@ pub fn fit_selection(drawing: &mut Drawing, held: &[usize]) -> Option<usize> {
     let mut pressures = Vec::new();
     for &index in &indices {
         let stroke = &drawing.strokes[index];
-        if !same_style(template, stroke) || !(2..=MAX_DABS).contains(&stroke.dabs.len()) || stroke.dabs.iter().any(|d| *d != d.sane()) {
+        if stroke.locked
+            || stroke.group != 0
+            || !same_style(template, stroke)
+            || !(2..=MAX_DABS).contains(&stroke.dabs.len())
+            || stroke.dabs.iter().any(|d| *d != d.sane())
+        {
             return None;
         }
         pressures.extend(stroke.dabs.iter().map(|d| d.pressure));
@@ -46,16 +51,55 @@ fn same_style(a: &Stroke, b: &Stroke) -> bool {
     a.tool == b.tool && a.colour == b.colour && a.width == b.width && a.gain == b.gain && a.curve == b.curve && a.opacity == b.opacity
 }
 
+/// A shaft with a V drawn over its tip, or two shorter sides meeting
+/// that tip. The head can come first and its sides can run either way.
+fn arrow(ends: &[Dab], pressure: f32) -> Option<Vec<Dab>> {
+    let mut segments = ends.as_chunks::<2>().0.iter().map(|p| (p[0], p[1])).collect::<Vec<_>>();
+    segments.sort_by(|(a, b), (c, d)| a.distance_to(*b).total_cmp(&c.distance_to(*d)));
+    let [a, b, (start, end)] = segments.as_slice() else { return None };
+    let length = start.distance_to(*end);
+    let gap = (length * 0.07).clamp(2., 12.);
+    for (tail, tip) in [(*start, *end), (*end, *start)] {
+        let away = |&(a, b): &(Dab, Dab)| match (a.distance_to(tip) <= gap, b.distance_to(tip) <= gap) {
+            (true, false) => Some(b),
+            (false, true) => Some(a),
+            _ => None,
+        };
+        let (Some(left), Some(right)) = (away(a), away(b)) else { continue };
+        let barbs = [tail, tip, left, tip, right];
+        if let Some((Shape::Arrow, dabs)) = recognize_held(&barbs, 1., pressure) {
+            return Some(dabs);
+        }
+    }
+    None
+}
+
 fn fit_edges(drawing: &Drawing, indices: &[usize], pressure: f32) -> Option<Vec<Dab>> {
     let mut ends = Vec::with_capacity(indices.len() * 2);
     let mut shortest = f32::INFINITY;
+    // A single press can trace several sides, for example two L shapes
+    // making a box. Require each section to qualify as a straight line.
     for &i in indices {
-        let (Shape::Line, line) = recognize_held(&drawing.strokes[i].dabs, 1., pressure)? else { return None };
-        let (a, b) = (*line.first()?, *line.last()?);
-        shortest = shortest.min(a.distance_to(b));
-        ends.extend([a, b]);
+        let points = &drawing.strokes[i].dabs;
+        let size = points.iter().map(|d| d.distance_to(points[0])).fold(0., f32::max);
+        let corners = super::held::bends(points, (size * 0.035).max(1.5), 10)?;
+        for w in corners.windows(2) {
+            let segment = &points[w[0]..=w[1]];
+            let (Shape::Line, line) = recognize_held(segment, 1., pressure)? else { return None };
+            let (a, b) = (*line.first()?, *line.last()?);
+            shortest = shortest.min(a.distance_to(b));
+            ends.extend([a, b]);
+        }
     }
-
+    let count = ends.len() / 2;
+    if !matches!(count, 3..=6 | 10) {
+        return None;
+    }
+    if count == 3
+        && let Some(dabs) = arrow(&ends, pressure)
+    {
+        return Some(dabs);
+    }
     // Every endpoint must have exactly one neighbour. Never guess at a branch,
     // or force a connection between two distant marks in a lasso.
     let gap = (shortest * 0.16).clamp(3., 16.);
@@ -70,7 +114,7 @@ fn fit_edges(drawing: &Drawing, indices: &[usize], pressure: f32) -> Option<Vec<
 
     // Walk the cycle in either direction, averaging each pair of meeting tips.
     // The two ends of a stroke are consecutive, so toggling bit 0 crosses it.
-    let mut outline = Vec::with_capacity(indices.len() + 1);
+    let mut outline = Vec::with_capacity(count + 1);
     let mut at = 0;
     loop {
         let mate = mates[at];
@@ -81,14 +125,18 @@ fn fit_edges(drawing: &Drawing, indices: &[usize], pressure: f32) -> Option<Vec<
             break;
         }
     }
-    if outline.len() != indices.len() {
+    if outline.len() != count {
         return None; // Multiple disjoint loops.
     }
     outline.push(outline[0]);
     let (shape, dabs) = recognize_held(&outline, 1., pressure)?;
     matches!(
-        (indices.len(), shape),
-        (3, Shape::Triangle) | (4, Shape::Rectangle | Shape::Square | Shape::Diamond) | (5, Shape::Pentagon) | (6, Shape::Hexagon)
+        (count, shape),
+        (3, Shape::Triangle)
+            | (4, Shape::Rectangle | Shape::Square | Shape::Diamond)
+            | (5, Shape::Pentagon)
+            | (6, Shape::Hexagon)
+            | (5 | 10, Shape::Star)
     )
     .then_some(dabs)
 }
@@ -188,6 +236,40 @@ mod tests {
             drawing.add(stroke);
         }
         unchanged(drawing, &[0, 1, 2, 3, 4, 5]);
+    }
+
+    #[test]
+    fn fit_selection_combines_arrow_heads_in_either_direction_and_preserves_unrelated_strokes() {
+        let shaft = edge((121., 50.), (10., 50.));
+        let mut head = edge((100., 33.), (101., 68.));
+        head.dabs.insert(1, Dab::new(120., 51., 0.8));
+        let extra = edge((6., 6.), (136., 6.));
+        for strokes in [vec![head, shaft.clone()], vec![edge((100., 33.), (120., 51.)), shaft, edge((120., 50.), (101., 68.))]] {
+            let mut d = Drawing::new(160., 90.);
+            d.strokes.push(extra.clone());
+            d.strokes.extend(strokes);
+            let held = (1..d.strokes.len()).rev().collect::<Vec<_>>();
+            assert_eq!(fit_selection(&mut d, &held), Some(1));
+            assert_eq!(d.strokes[0], extra);
+            assert_eq!(d.strokes.len(), 2);
+            assert_eq!(recognize_held(&d.strokes[1].dabs, 1., 0.6).map(|v| v.0), Some(Shape::Arrow));
+        }
+    }
+
+    #[test]
+    fn fit_selection_joins_two_opposing_corners_but_rejects_a_one_sided_head() {
+        let mut first = edge((15., 20.), (120., 80.));
+        first.dabs.insert(1, Dab::new(119., 21., 0.6));
+        let mut second = edge((121., 81.), (15., 22.));
+        second.dabs.insert(1, Dab::new(15., 80., 0.6));
+        let mut d = Drawing::new(150., 100.);
+        d.strokes = vec![first, second];
+        assert_eq!(fit_selection(&mut d, &[1, 0]), Some(0));
+        assert_eq!(recognize_held(&d.strokes[0].dabs, 1., 0.6).map(|v| v.0), Some(Shape::Rectangle));
+        d.strokes = vec![edge((0., 0.), (100., 0.)), edge((100., 0.), (80., 16.)), edge((98., 1.), (78., 11.))];
+        let before = d.clone();
+        assert_eq!(fit_selection(&mut d, &[0, 1, 2]), None);
+        assert_eq!(d, before);
     }
 
     #[test]

@@ -25,10 +25,14 @@ built by the Packaging workflow. What it does not do yet, each said in the windo
   (`android/test.sh`), and the platform-neutral parts are tested on every CI run, but no emulator
   or phone was available to that change. Startup, drawing, the soft keyboard and the stylus need a
   device check before the first release that claims Android.
-- **No file pickers.** Open a notebook folder, Import, Add file or picture, Print out and Export
-  telemetry say "Android cannot show this file dialog yet". Android's pickers (the Storage Access
-  Framework) need a Java shell, which the APK does not have.
-- **No system clipboard.** Copy and paste work inside Nocturne (egui's own clipboard), not with
+- **App-specific transfers only.** The library and page editor import PDF printouts, images
+  and attachments from the app's `files/Inbox`. **Save picture as** writes a new copy under
+  `files/Exports`. These folders require Android-provided external app storage and a device
+  that exposes it over USB. See [Android file transfers](../android/README.md#transfer-files).
+  There is no system document picker. Opening external notebooks, full notebook import,
+  choosing a ZIP destination and exporting telemetry still need platform integration.
+  Physical device checks of USB visibility and file transfers remain outstanding.
+- **No system clipboard.** The Android window keeps one item of text, formatted page content or editable ink until it closes. It cannot exchange clipboard content with
   other apps. Android's clipboard is a Java service.
 - **Notebooks live in the app's own storage**, `Android/data/io.github.antimajorana.nocturne/files/Nocturne`.
   Android removes that folder with the app; Android 10 and later ask whether to keep it. Folders
@@ -154,32 +158,41 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
   - The pixel eraser cuts where the middle of the stroke is the eraser's radius plus half the
     stroke's width away, so the round end of each piece meets the eraser's edge. Points are
     added to a stroke only near a cut, more thinly the further from it. A sheet already holding
-    20,000 strokes keeps only as many pieces as there is room for, and the rest of the cut
-    stroke is lost; nothing says so on screen.
+    20,000 strokes keeps the original stroke intact if the cut pieces would exceed
+    the limit. The eraser has no separate capacity warning.
   - A drag of either eraser is one step to undo. The eraser shows a ring as wide as itself
-    while it is over the page.
+    while it is over the page. Both follow the path of coalesced pen events. The object
+    eraser checks continuous swept segments against the pressure-shaped outline.
   - Select the active eraser again to open its kind and size above the tool bar.
   - Holding the tip within five screen points for two seconds fits a line, arrow,
-    triangle, square, rectangle, diamond, regular pentagon or hexagon, five-pointed
+    triangle, square, rectangle, rounded rectangle, diamond, regular pentagon or hexagon, five-pointed
     star, circle or ellipse. Draw a star by tracing its perimeter or crossing its centre.
     Hold recognition requires a continuous stroke spanning at least 12 screen points
     for lines or 28 for other shapes. A line follows the tip until release. Undo
     restores the original stroke. The setting is `ink.hold_to_straighten`. Rounded
     rectangles are available from Shapes. Noisy outlines and handwriting can still
     be ambiguous.
-  - **Snap to shape** (`ui.fit_ink`) recognises one selected stroke or a closed loop
-    of three to six separately drawn straight sides. Each side must use the same pen
-    settings. The sides can be reversed or out of order. Only triangles, rectangles,
-    squares, diamonds and regular pentagons or hexagons qualify for this multi-stroke
-    edit. The size thresholds use page points regardless of zoom. The result is one
+  - **Snap to shape** (`ui.fit_ink`) recognises one selected stroke, a shaft with a
+    separate V or two barbs, or a polygon in up to six strokes. Sides can be reversed,
+    drawn out of order or joined in a single stroke. Use the same pen for each one.
+    Triangles, rectangles, squares, diamonds, regular pentagons, hexagons and five-pointed
+    stars qualify. The size thresholds use page points regardless of zoom. The result is one
     editable stroke at the topmost selected layer with uniform median pressure.
     Undo restores the separate strokes and their original pressures.
+  - **Arrange ink** (`ui.arrange_ink`) groups and locks strokes, changes stacking order,
+    aligns edges or centres, distributes centres between fixed endpoints and nudges
+    the selection by one page point. Grouping and locking persist on the ink paths.
+    Groups are flat and include only ink. Text and pictures keep their own controls.
   - Drag the circular arrow to preview rotation in whole degrees. The handle snaps
     within 2° of a multiple of 15°. A clipped selection or a lack of room moves the
     rotation controls into the selection bar. Tap the arrow for a slider, angle entry,
     quarter turns, a half turn and horizontal or vertical flips. `ui.rotate_ink` and
-    `ui.flip_ink` act on the ink selected on the active page. Pictures retain their
-    own controls. Text boxes, mixed selections and PDF backgrounds cannot rotate.
+    `ui.flip_ink` act on the ink selected on the active page.
+  - A local picture can turn by whole degrees in its context menu or through
+    `ui.rotate_picture`. Rotation writes a new raster asset, preserving the original
+    and other occurrences. Arbitrary angles use transparent PNG corners.
+    Input and output are capped at 32 megapixels. Text boxes, mixed selections
+    and PDF backgrounds cannot rotate together. Ink stays in page coordinates.
   - Host tests exercise upward panning after changing from Write to Draw, including
     movement across the top edge and gestures ending between frames. Physical
     Pencil and touch behaviour still needs verification on an iPad.
@@ -247,8 +260,9 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
 - **No external folder reveal or attachment launcher.** Revealing a folder or opening a linked
   attachment in an external viewer returns `Unsupported` instead of spawning a desktop file
   manager (`open_folder` and `open_file_for_viewer`); manage notebooks in the Files app instead.
-- **No desktop font catalog or in-app self-updater.** System font discovery and GitHub release
-  downloads remain desktop-only (`linux`, `windows`, `macos`).
+- **System fonts and updates.** iPad can check for releases and open the update source in
+  SideStore or AltStore. The installer signs and installs the app. Direct package downloads
+  and system font discovery remain desktop features.
 - **Apple keyboard shortcuts and narrow screens.** External Magic Keyboard / Bluetooth shortcuts
   (`Cmd+N`, `Cmd+Alt+M`, `Cmd+Alt+[`, `Cmd+Alt+]`) match `macos` and `ios`, while narrow iPhone
   screens use the same < 600-point compact layout as Android.
@@ -347,8 +361,10 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
 - **Rule lines are a window setting, not a page setting.** View, Rule Lines draws none, lines
   or squares behind every page, and the choice is remembered; the page itself carries no
   setting, so it does not travel with the notebook.
-- **Recovery.** Page history covers text and editable ink. Attachments are included
-  in notebook backups. Deleting a library notebook moves it to local **Trash** with its
+- **Recovery.** Page history covers text and editable ink. **Inspect backup**
+  verifies the archive and can recover a page with ink and assets, or one file
+  as a linked attachment on a new page. Individual file recovery uses the 512 MiB
+  attachment limit. Deleting a library notebook moves it to local **Trash** with its
   backups, history and deleted pages. Permanent deletion removes them all. External
   notebooks can be closed or removed from Recents. Keep an exported copy separately. The desktop and iPad builds can export a
   ZIP. Android lacks a destination picker. Session-only web storage has no notebook
@@ -732,9 +748,9 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
   most 200 steps or 16 MB are kept. Ink is not in it; a stroke is taken back with Undo
   Stroke on the Draw tab, because a drawing is its own file beside the page.
 - **A file in a page's folder** is listed under the page, and each row has a Delete that
-  asks before it removes the file from disk. Undo does not bring a file back: the page's
-  history holds the page, not the files beside it. A line that linked to the file is left
-  as it was written, and shows as a link to something no longer there.
+  asks before it removes the file from disk. Undo leaves the attachment deleted.
+  A line that linked to the file remains as written. If the file exists in an
+  earlier notebook backup, use **Inspect backup > Recover file** to get a copy.
 - **Pasting** puts a picture on the page as a file beside it, which egui alone cannot do:
   the clipboard is read through the app's clipboard boundary, because egui hands a window text
   only (see [ADR 0001](adr/0001-clipboard-boundary.md)). The page also has
@@ -755,11 +771,10 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
   them up, never past the top of the page; a guide shows the line and the band of room, Esc
   puts the tool down, and one drag is one step of Undo. It moves boxes, as OneNote moves its
   containers: it does not open a gap between two lines inside one box.
-- **Unread and author history** are not built. Page version
-  history stores snapshots of the page's main file; changes to attached files and drawings
-  are not captured by those snapshots. (Tags are: to-do boxes and the other familiar marks,
-  stored as plain text in the page.)
-- **Sync conflicts** are only detected by name by the checker; there is no merge or resolve UI.
+- **Unread and author history** are not built. Page versions capture the main page
+  file and editable ink. Attachment history depends on notebook backups.
+- **Sync conflicts** can be reviewed and recovered as separate pages in
+  **Backups and recovery**. Automatic merging is unavailable.
 
 ## Engineering
 

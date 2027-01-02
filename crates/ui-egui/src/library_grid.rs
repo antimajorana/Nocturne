@@ -8,7 +8,7 @@ use crate::ribbon::Act;
 use nocturne_model::NodeKind;
 use nocturne_store::Settings;
 use nocturne_store::tree::Node;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 #[path = "library_grid/cover.rs"]
@@ -65,7 +65,8 @@ pub struct LibraryOut {
 pub struct LibraryGrid {
     pub can_reopen: bool,
     selecting_pages: bool,
-    selected_pages: HashSet<PathBuf>,
+    // A synced page may replace a selected one at the same path.
+    selected_pages: HashMap<PathBuf, String>,
     scope: Option<LibraryScope>,
     expanded: HashSet<PathBuf>,
     seen_containers: HashSet<PathBuf>,
@@ -150,8 +151,8 @@ impl LibraryGrid {
             self.scope = Some(LibraryScope::Node(parent.to_path_buf()));
         }
     }
-    fn selection_paths(&self) -> Vec<PathBuf> {
-        let mut paths: Vec<_> = self.selected_pages.iter().cloned().collect();
+    fn selection_paths(selected: &HashMap<PathBuf, String>) -> Vec<PathBuf> {
+        let mut paths: Vec<_> = selected.keys().cloned().collect();
         paths.sort();
         paths
     }
@@ -189,8 +190,16 @@ impl LibraryGrid {
         }
     }
 
-    fn sync_tree_state(&mut self, tree: &[Node]) {
-        self.selected_pages.retain(|path| crate::library_thumbs::find_node(tree, path).is_some_and(|node| node.info.kind == NodeKind::Page));
+    fn sync_tree_state(&mut self, session: &nocturne_engine::Session, out: &mut LibraryOut) {
+        let tree = session.tree();
+        if !self.selected_pages.is_empty() {
+            let ids = session.open_page_ids();
+            if self.selected_pages.iter().any(|(path, id)| ids.get(path.as_path()).copied() != Some(id.as_str())) {
+                self.selected_pages.clear();
+                self.last_searched.clear();
+                out.notice = Some(crate::tl_id!("ui.library.selection_changed").into());
+            }
+        }
         auto_expand_new_containers(tree, &mut self.seen_containers, &mut self.expanded);
         let next = match &self.scope {
             Some(LibraryScope::Recents) => Some(LibraryScope::Recents),
@@ -253,6 +262,27 @@ mod tests {
         grid.relocate(Path::new("/nb/atlas/lectures"), Path::new("/nb/atlas/archive"), &settings);
         assert_eq!(grid.scope(), Some(&LibraryScope::Node(PathBuf::from("/nb/atlas/archive"))));
         assert_eq!(LibraryGrid::load(&settings).recent_pages, vec![PathBuf::from("/nb/atlas/archive/p1")]);
+    }
+
+    #[test]
+    fn library_selection_invalidates_the_entire_group_after_page_replacement() {
+        let temp = TempDir::new("library-selection-stale");
+        let mut session = Session::new(&temp.path().join("notebooks"), Settings::at(temp.path().join("settings.toml"))).expect("session");
+        let sample = nocturne_engine::sample::create_sample(&mut session, None).expect("sample");
+        let mut grid = LibraryGrid::default();
+        for path in [&sample.md_page, &sample.deep_page] {
+            let info = nocturne_store::tree::read_node(path).expect("page");
+            grid.selected_pages.insert(path.clone(), info.id);
+        }
+        let mut out = LibraryOut::default();
+        grid.sync_tree_state(&session, &mut out);
+        assert_eq!(grid.selected_pages.len(), 2);
+        std::fs::rename(&sample.md_page, temp.path().join("moved")).expect("moved");
+        std::fs::rename(&sample.html_page, &sample.md_page).expect("replacement");
+        session.refresh();
+        grid.sync_tree_state(&session, &mut out);
+        assert!(grid.selected_pages.is_empty());
+        assert!(out.notice.is_some());
     }
 
     #[test]

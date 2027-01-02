@@ -920,7 +920,7 @@
 @id	ui.pdf_highlight_help	テキストを選択してコピーまたはハイライトできます。ハイライトはこのデバイスに保存され、注釈付き PDF にも書き出されます。
 @id	ui.recovery.backup_hint	バックアップにはページ、手書き、添付ファイルが含まれます。ゴミ箱に移動してもノートブック内に残ります。復元すると別のコピーが作成されます。
 @id	ui.ink_fit	図形に整える
-@id	ui.ink_fit_help	1 本の線、または同じペンで描いたつながった 3～6 辺を選択してください。
+@id	ui.ink_fit_help	同じペンで 6 画以内で描いた図形または矢印を選択してください。
 @id	ui.pentagon	五角形
 @id	ui.hexagon	六角形
 @id	ui.high_contrast	ハイコントラスト
@@ -964,3 +964,50 @@
 @id	ui.underline	下線
 @id	ui.workspace_view	手書きとナビゲーション
 @id	ui.writing_focus	全画面で書く
+@id	ui.ink_arrange	インクを配置
+@id	ui.ink_front	最前面へ移動
+@id	ui.ink_back	最背面へ移動
+@id	ui.ink_left	左揃え
+@id	ui.ink_center	左右中央揃え
+@id	ui.ink_right	右揃え
+@id	ui.ink_top	上揃え
+@id	ui.ink_middle	上下中央揃え
+@id	ui.ink_bottom	下揃え
+@id	ui.ink_across	左右に均等配置
+@id	ui.ink_down	上下に均等配置
+@id	ui.ink_nudge	1ポイント移動
+@id	ui.research.matrix	行列
+@id	ui.research.matrix_hint	各セルに LaTeX を入力します。空のセルはゼロになります。
+@id	ui.research.matrix_cell	{row} 行 {column} 列
+@id	ui.research.copy_page_latex	ページを LaTeX としてコピー
+@id	ui.research.inline_math	インライン数式
+@id	ui.research.math_hint	記号、LaTeX、ラベルで検索
+@id	ui.research.unhighlight	ハイライトを削除
+@id	ui.research.clear_marks	このシートのハイライトをすべて削除しますか？
+@id	ui.research.match_position	一致 {index} / {total}
+@id	ui.recovery.inspect	バックアップを確認
+@id	ui.recovery.verified	検証済みファイル · {count} · {size}
+@id	ui.recovery.item_hint	ページを手書きや添付ファイルごと復元するか、ファイルを単独で添付ファイルとして復元できます。復元するたびに、このノートブックに新しいページが作成されます。
+@id	ui.recovery.assets_only	添付ファイルのみ
+@id	ui.recovery.recover_page	ページを復元
+@id	ui.recovery.recover_file	ファイルを復元
+@id	ui.beta.notice	ノートの内容を送らずに GitHub を確認します。インストールの時期は自分で選べます。
+@id	ui.update.auto	更新を自動でダウンロード
+@id	ui.update.ready	Nocturne {version} をインストールできます
+@id	ui.update.install	更新をインストール
+@id	ui.update.deferred	保存が完了してから Nocturne を閉じて更新してください。
+@id	ui.update.source	インストーラで更新元を追加します。開かない場合はリンクを「ソース」にコピーしてください。
+@id	ui.library.saved_searches	保存した検索
+@id	ui.library.save_search	検索を保存
+@id	ui.library.remove_search	保存した検索を削除
+@id	ui.library.search_limit	各 160 文字以内で 16 件まで検索を保存できます。
+@id	ui.library.select_shown	表示中の項目をすべて選択
+@id	ui.library.deselect_shown	表示中の項目の選択を解除
+@id	ui.ink_group	インクをグループ化
+@id	ui.ink_ungroup	グループ解除
+@id	ui.ink_lock	インクをロック
+@id	ui.ink_unlock	ロック解除
+@id	ui.android.inbox_hint	USB でこのフォルダにファイルをコピーし、更新をタップしてください。ファイルを選択するとコピーが読み込まれます。
+@id	ui.android.inbox_empty	Inbox に一致するファイルがありません。
+@id	ui.android.inbox_error	Inbox を利用できません。ストレージを再接続してやり直してください。
+@id	ui.android.inbox_changed	ファイルまたは保存先が変わりました。Inbox を開き直してください。

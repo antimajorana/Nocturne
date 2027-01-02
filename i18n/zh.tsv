@@ -923,7 +923,7 @@
 @id	ui.pdf_highlight_help	选择文本即可复制或高亮。高亮内容保存在此设备上，导出带批注的 PDF 时也会包含这些内容。
 @id	ui.recovery.backup_hint	备份包括页面、笔迹和附件。即使移入回收站，备份也会保留在此笔记本中。恢复备份时会创建单独的副本。
 @id	ui.ink_fit	规整图形
-@id	ui.ink_fit_help	请选择一个笔画或使用同一支笔绘制的 3 至 6 条相连的边。
+@id	ui.ink_fit_help	请选择用同一支笔绘制的图形或箭头，最多六笔。
 @id	ui.pentagon	五边形
 @id	ui.hexagon	六边形
 @id	ui.high_contrast	高对比度
@@ -967,3 +967,50 @@
 @id	ui.underline	下划线
 @id	ui.workspace_view	书写与导航
 @id	ui.writing_focus	全屏书写
+@id	ui.ink_arrange	排列笔迹
+@id	ui.ink_front	置于顶层
+@id	ui.ink_back	置于底层
+@id	ui.ink_left	左对齐
+@id	ui.ink_center	水平居中
+@id	ui.ink_right	右对齐
+@id	ui.ink_top	顶端对齐
+@id	ui.ink_middle	垂直居中
+@id	ui.ink_bottom	底端对齐
+@id	ui.ink_across	横向分布
+@id	ui.ink_down	纵向分布
+@id	ui.ink_nudge	移动 1 磅
+@id	ui.research.matrix	矩阵
+@id	ui.research.matrix_hint	在每个单元格中输入 LaTeX。空白单元格将填入零。
+@id	ui.research.matrix_cell	第 {row} 行，第 {column} 列
+@id	ui.research.copy_page_latex	将页面复制为 LaTeX
+@id	ui.research.inline_math	行内公式
+@id	ui.research.math_hint	按符号、LaTeX 或标签搜索
+@id	ui.research.unhighlight	移除高亮
+@id	ui.research.clear_marks	清除此页上的所有高亮？
+@id	ui.research.match_position	第 {index} 个匹配项，共 {total} 个
+@id	ui.recovery.inspect	检查备份
+@id	ui.recovery.verified	已验证的文件 · {count} · {size}
+@id	ui.recovery.item_hint	恢复页面及其笔迹和附件，或将单个文件恢复为附件。每次恢复都会在此笔记本中新建一个页面。
+@id	ui.recovery.assets_only	仅附件
+@id	ui.recovery.recover_page	恢复页面
+@id	ui.recovery.recover_file	恢复文件
+@id	ui.beta.notice	检查 GitHub 时不会发送笔记本数据。由你决定何时安装。
+@id	ui.update.auto	自动下载更新
+@id	ui.update.ready	Nocturne {version} 已可安装
+@id	ui.update.install	安装更新
+@id	ui.update.deferred	请先完成保存，然后关闭 Nocturne 进行更新。
+@id	ui.update.source	在安装程序中添加更新源。若无法打开，请将链接复制到“源”中。
+@id	ui.library.saved_searches	已保存的搜索
+@id	ui.library.save_search	保存搜索
+@id	ui.library.remove_search	移除已保存的搜索
+@id	ui.library.search_limit	最多可保存 16 个搜索，每个搜索最多 160 个字符。
+@id	ui.library.select_shown	选择所有显示项
+@id	ui.library.deselect_shown	取消选择显示项
+@id	ui.ink_group	组合笔迹
+@id	ui.ink_ungroup	取消组合
+@id	ui.ink_lock	锁定笔迹
+@id	ui.ink_unlock	解锁笔迹
+@id	ui.android.inbox_hint	通过 USB 将文件复制到此文件夹，然后点按刷新。选择文件以导入副本。
+@id	ui.android.inbox_empty	Inbox 中没有匹配的文件。
+@id	ui.android.inbox_error	Inbox 不可用。请重新连接存储设备后重试。
+@id	ui.android.inbox_changed	文件或目标位置已更改。请重新打开 Inbox。

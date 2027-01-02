@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 use super::{Dialog, NocturneApp, Panel};
 use crate::modal::{ButtonKind, Modal, touch_button};
 
+#[path = "matrix.rs"]
+mod matrix;
+
 const SETTINGS_KEY: &str = "math_symbols_v1";
 const MAX_FAVOURITES: usize = 48;
 const MAX_RECENT: usize = 16;
@@ -66,6 +69,8 @@ pub(super) struct Symbols {
     selected: String,
     #[serde(skip)]
     custom: String,
+    #[serde(skip)]
+    matrix: Option<matrix::Matrix>,
 }
 
 fn symbol_ok(tex: &str) -> bool {
@@ -83,6 +88,9 @@ impl Symbols {
     }
 
     pub(super) fn focused_text(&self, id: Id) -> Option<&str> {
+        if let Some(matrix) = &self.matrix {
+            return matrix.focused_text(id);
+        }
         (id == Id::new("math-symbol-custom")).then_some(&self.custom)
     }
 
@@ -95,11 +103,16 @@ impl Symbols {
 
 impl NocturneApp {
     pub(in crate::app) fn open_math_symbols(&mut self) {
+        self.workspace.symbols.matrix = None;
         self.dialog = Some(Dialog::NotebookTools(Panel::Symbols));
     }
 
     pub(super) fn math_symbols_panel(&mut self, ctx: &Context) -> bool {
+        if self.workspace.symbols.matrix.is_some() {
+            return self.matrix_panel(ctx);
+        }
         let writable = self.page_is_writable() && !self.show_source;
+        let mut matrix = false;
         let tokens = self.tokens;
         let state = &mut self.workspace.symbols;
         let mut changed = false;
@@ -107,6 +120,7 @@ impl NocturneApp {
         let res =
             Modal::new("math-symbols", crate::tl_id!("ui.research.math_symbols")).width(525.0).max_height_fraction(0.94).show(ctx, &tokens, |ui| {
                 ui.spacing_mut().interact_size.y = 44.0;
+                matrix = touch_button(ui, crate::tl_id!("ui.research.matrix"), ButtonKind::Secondary, true, &tokens).clicked();
                 for (label, values) in [
                     (crate::tl_id!("ui.research.symbol_favourites"), state.favourites.iter().map(String::as_str).collect::<Vec<_>>()),
                     (crate::tl_id!("ui.research.symbol_recent"), state.recent.iter().map(String::as_str).collect()),
@@ -159,6 +173,10 @@ impl NocturneApp {
                     ui.colored_label(tokens.warn, crate::tl_id!("ui.latex_not_typeset"));
                 }
             });
+        if matrix {
+            self.open_matrix();
+            return true;
+        }
         if let Some(symbol) = &insert {
             state.remember(symbol.clone());
             changed = true;

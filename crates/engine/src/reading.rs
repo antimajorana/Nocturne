@@ -174,23 +174,31 @@ impl PdfCache {
 
 type Highlights = BTreeMap<String, Vec<[usize; 2]>>;
 
-fn highlights(s: &Session) -> Highlights {
-    s.settings.get("pdf_highlights").and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default()
+fn highlights(s: &Session) -> Result<Highlights, EngineError> {
+    let Some(raw) = s.settings.get("pdf_highlights").filter(|v| !v.is_empty()) else { return Ok(Highlights::new()) };
+    serde_json::from_str(&raw).map_err(|_| EngineError::BadParam("could not read the PDF highlight index".into()))
 }
 
 /// Use the same revision and range checks as the reader, even if it has never
 /// been opened in this session. Skip PDF extraction when no highlights exist.
 pub(crate) fn marked_pages(s: &mut Session, p: &Params) -> Result<HashMap<String, ReadingPage>, EngineError> {
-    if s.settings.get("pdf_highlights").is_none_or(|raw| raw.is_empty() || raw == "{}") {
+    let marks = highlights(s)?;
+    if marks.is_empty() {
         return Ok(HashMap::new());
     }
-    Ok(reading_pages(s, p)?.into_iter().filter(|page| !page.highlights.is_empty()).map(|page| (page.src.clone(), page)).collect())
+    Ok(pages_with_marks(s, p, &marks)?.into_iter().filter(|page| !page.highlights.is_empty()).map(|page| (page.src.clone(), page)).collect())
 }
 
 fn reading_pages(s: &mut Session, p: &Params) -> Result<Vec<ReadingPage>, EngineError> {
+    // Keep reading available if the preference is damaged. Editing and
+    // annotated export must never treat an unreadable index as an empty one.
+    let marks = highlights(s).unwrap_or_default();
+    pages_with_marks(s, p, &marks)
+}
+
+fn pages_with_marks(s: &mut Session, p: &Params, marks: &Highlights) -> Result<Vec<ReadingPage>, EngineError> {
     let folder = s.resolve(req(p, "path")?)?;
     let doc = page::load_page(&folder)?;
-    let marks = highlights(s);
     let id = tree::read_node(&folder).filter(|n| !n.id.is_empty()).ok_or_else(|| EngineError::BadParam("a saved page is required".into()))?.id;
     let mut pages = Vec::new();
     for block in boxes::read(doc.format, &doc.body).0 {
@@ -217,29 +225,41 @@ pub(crate) fn read(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
 pub(crate) fn highlight(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
     let invalid = || EngineError::BadParam("select text from the current PDF page".into());
     let key = req(p, "key")?;
-    let data = reading_pages(s, p)?.into_iter().find(|r| r.key == key).ok_or_else(invalid)?;
-    let mut all = highlights(s);
+    let mut all = highlights(s)?;
+    let data = pages_with_marks(s, p, &all)?.into_iter().find(|r| r.key == key).ok_or_else(invalid)?;
     let mut spans = data.highlights;
+    let remove = super::commands::parse_opt_bool(p, "remove")? == Some(true);
     if super::commands::parse_opt_bool(p, "clear")? == Some(true) {
+        if remove || p.contains_key("start") || p.contains_key("end") {
+            return Err(invalid());
+        }
         spans.clear();
-        all.remove(key);
     } else {
         let start = req(p, "start")?.parse::<usize>().map_err(|_| invalid())?;
         let end = req(p, "end")?.parse::<usize>().map_err(|_| invalid())?;
         if end <= start || end > data.text.chars().count() {
             return Err(invalid());
         }
-        spans.push([start, end]);
-        spans.sort_unstable();
-        let mut merged: Vec<[usize; 2]> = Vec::new();
-        for [a, b] in spans {
-            if let Some(last) = merged.last_mut().filter(|last| last[1] >= a) {
-                last[1] = last[1].max(b);
-            } else {
-                merged.push([a, b]);
+        if remove {
+            // A selection may cross gaps or split a single existing mark.
+            spans = spans.into_iter().flat_map(|[a, b]| [[a, b.min(start)], [a.max(end), b]]).filter(|[a, b]| a < b).collect();
+        } else {
+            spans.push([start, end]);
+            spans.sort_unstable();
+            let mut merged: Vec<[usize; 2]> = Vec::new();
+            for [a, b] in spans {
+                if let Some(last) = merged.last_mut().filter(|last| last[1] >= a) {
+                    last[1] = last[1].max(b);
+                } else {
+                    merged.push([a, b]);
+                }
             }
+            spans = merged;
         }
-        spans = merged;
+    }
+    if spans.is_empty() {
+        all.remove(key);
+    } else {
         all.insert(key.to_owned(), spans.clone());
     }
     let raw = serde_json::to_string(&all).map_err(|e| EngineError::BadParam(e.to_string()))?;
@@ -470,6 +490,33 @@ mod tests {
             s.run("page.pdf_highlight", &args).expect("mark");
         }
         assert_eq!(reading_pages(&mut s, &args).expect("read")[0].highlights, vec![[0, 10]]);
+        args.insert("remove".into(), "true".into());
+        args.insert("end".into(), "6".into());
+        s.run("page.pdf_highlight", &args).expect("split one mark");
+        assert_eq!(reading_pages(&mut s, &args).expect("read")[0].highlights, vec![[0, 3], [6, 10]]);
+        args.insert("clear".into(), "true".into());
+        assert!(s.run("page.pdf_highlight", &args).is_err());
+        args.remove("remove");
+        assert!(s.run("page.pdf_highlight", &args).is_err(), "a range may not erase the whole sheet");
+        assert_eq!(reading_pages(&mut s, &args).expect("read")[0].highlights, vec![[0, 3], [6, 10]]);
+        let intact = s.settings.get("pdf_highlights").expect("marks");
+        args.remove("start");
+        args.remove("end");
+        s.settings.set("pdf_highlights", "{broken").expect("damaged index");
+        assert!(s.run("page.pdf_highlight", &args).is_err());
+        assert_eq!(s.settings.get("pdf_highlights").as_deref(), Some("{broken"));
+        assert!(marked_pages(&mut s, &args).is_err());
+        assert!(reading_pages(&mut s, &args).expect("read")[0].text.contains("Photometry"));
+        s.settings.set("pdf_highlights", &intact).expect("restore");
+        s.run("page.pdf_highlight", &args).expect("explicit clear");
+        assert!(reading_pages(&mut s, &args).expect("read")[0].highlights.is_empty());
+        s.settings.set("pdf_highlights", &intact).expect("restore");
+        args.insert("remove".into(), "true".into());
+        args.remove("clear");
+        args.insert("start".into(), "2".into());
+        args.insert("end".into(), "8".into());
+        s.run("page.pdf_highlight", &args).expect("erase across marks");
+        assert_eq!(reading_pages(&mut s, &args).expect("read")[0].highlights, vec![[0, 2], [8, 10]]);
         args.insert("end".into(), "5000".into());
         assert!(s.run("page.pdf_highlight", &args).is_err());
         assert!(original_page(&page, "assets/../print.pdf.printout-001.png").is_none());

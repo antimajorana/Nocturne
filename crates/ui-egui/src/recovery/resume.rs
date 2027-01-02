@@ -43,6 +43,14 @@ impl State {
         self.journal.write_pending(settings, true);
     }
 
+    /// Queue even a download-only pass durably until the final checkpoint.
+    /// On a clean cancellation the caller reinstates the original queue, and
+    /// edits made while the worker is in flight remain independently pending.
+    pub(in crate::app) fn begin_sync(&mut self, settings: &Settings) -> bool {
+        self.journal.write_pending(settings, true);
+        std::mem::take(&mut self.sync_pending)
+    }
+
     pub(in crate::app) fn record_sync_result(&mut self, settings: &Settings) {
         self.journal.write_pending(settings, self.sync_pending);
     }

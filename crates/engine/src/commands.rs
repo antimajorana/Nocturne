@@ -247,12 +247,34 @@ fn page_load(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
 }
 
 fn page_favourite(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
-    let path = s.resolve(req(p, "path")?)?;
-    let info = tree::read_node(&path)
-        .filter(|node| node.kind == NodeKind::Page)
-        .ok_or_else(|| EngineError::BadParam("favourites can only contain pages".into()))?;
-    let enabled = switch_param(p, "enabled", s.is_page_favourite(&path, &info.id))?;
-    s.set_page_favourite(path, info.id, enabled)?;
+    let read = |requested: &str| {
+        let path = s.resolve(requested)?;
+        let info = tree::read_node(&path)
+            .filter(|node| node.kind == NodeKind::Page)
+            .ok_or_else(|| EngineError::BadParam("favourites can only contain pages".into()))?;
+        Ok::<_, EngineError>((path, info.id))
+    };
+    let (pages, enabled) = if let Some(raw) = p.get("paths") {
+        if p.contains_key("path") {
+            return Err(EngineError::BadParam("choose path or paths".into()));
+        }
+        let paths: Vec<String> = serde_json::from_str(raw).map_err(|_| EngineError::BadParam("paths must be a JSON string array".into()))?;
+        if paths.is_empty() {
+            return Err(EngineError::BadParam("select at least one page".into()));
+        }
+        let enabled = parse_opt_bool(p, "enabled")?.ok_or(EngineError::MissingParam("enabled"))?;
+        let pages = paths.iter().map(|path| read(path)).collect::<Result<Vec<_>, _>>()?;
+        let expected = s.open_page_ids();
+        if pages.iter().any(|(path, id)| expected.get(path.as_path()).copied() != Some(id.as_str())) {
+            return Err(EngineError::BadParam("the page selection has changed".into()));
+        }
+        (pages, enabled)
+    } else {
+        let (path, id) = read(req(p, "path")?)?;
+        let enabled = switch_param(p, "enabled", s.is_page_favourite(&path, &id))?;
+        (vec![(path, id)], enabled)
+    };
+    s.set_page_favourites(pages, enabled)?;
     Ok(Output::Json(serde_json::json!({ "favourite": enabled })))
 }
 
@@ -291,6 +313,17 @@ fn default_format_get(s: &mut Session, _p: &Params) -> Result<Output, EngineErro
 fn default_format_set(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
     s.settings.set_default_format(PageFormat::parse(req(p, "format")?)?)?;
     Ok(Output::None)
+}
+
+fn search_saved(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    if p.keys().any(|key| !matches!(key.as_str(), "q" | "enabled")) {
+        return Err(EngineError::BadParam("expected q and enabled or no parameters".into()));
+    }
+    if !p.is_empty() {
+        let enabled = parse_opt_bool(p, "enabled")?.ok_or(EngineError::MissingParam("enabled"))?;
+        s.set_saved_search(req(p, "q")?, enabled)?;
+    }
+    Ok(Output::Json(serde_json::json!({"queries": s.saved_searches()})))
 }
 
 fn search_query(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
@@ -377,6 +410,21 @@ fn backup_list(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
     Ok(Output::Json(serde_json::Value::Array(backups.iter().map(backup_json).collect())))
 }
 
+fn backup_inspect(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    recovery_params(p, &["path", "id"])?;
+    let path = recovery_notebook(s, p)?;
+    let contents = recovery::inspect_backup(&path, req(p, "id")?).map_err(|error| StoreError::io("inspect backup", &path, error))?;
+    Ok(Output::Json(serde_json::json!(contents)))
+}
+
+fn backup_restore_item(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    recovery_params(p, &["path", "id", "digest", "entry", "title"])?;
+    let path = recovery_notebook(s, p)?;
+    let restored = recovery::restore_item(&path, req(p, "id")?, req(p, "digest")?, req(p, "entry")?, req(p, "title")?)
+        .map_err(|error| StoreError::io("recover item from backup", &path, error))?;
+    Ok(Output::Path(restored))
+}
+
 fn backup_restore(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
     recovery_params(p, &["path", "id"])?;
     let path = recovery_notebook(s, p)?;
@@ -456,6 +504,15 @@ fn open_window_panel(p: &Params, panel: &str) -> Result<Output, EngineError> {
     Ok(Output::Json(serde_json::json!({"action": "open", "panel": panel})))
 }
 
+fn ui_rotate_picture(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    let block = req(p, "block")?.trim().parse::<usize>().map_err(|_| EngineError::BadParam("invalid picture block".into()))?;
+    let degrees = req(p, "degrees")?.trim().parse::<i16>().ok().filter(|n| *n != 0 && (-180..=180).contains(n));
+    let Some(degrees) = degrees.filter(|_| p.len() == 2) else {
+        return Err(EngineError::BadParam("provide a picture block and nonzero whole degrees from -180 to 180".into()));
+    };
+    Ok(Output::Json(serde_json::json!({"action": "rotate_picture", "block": block, "degrees": degrees})))
+}
+
 fn ui_rotate_ink(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
     let degrees = req(p, "degrees")?.trim().parse::<i16>().ok().filter(|n| *n != 0 && (-180..=180).contains(n));
     let Some(degrees) = degrees.filter(|_| p.len() == 1) else {
@@ -467,6 +524,14 @@ fn ui_rotate_ink(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
 fn ui_fit_ink(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
     recovery_params(p, &[])?;
     Ok(Output::Json(serde_json::json!({"action": "fit_ink"})))
+}
+
+fn ui_arrange_ink(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    let operation = req(p, "operation")?.trim();
+    if p.len() != 1 || nocturne_ink::arrange::Arrange::parse(operation).is_none() {
+        return Err(EngineError::BadParam("arrange ink requires one valid operation".into()));
+    }
+    Ok(Output::Json(serde_json::json!({"action": "arrange_ink", "operation": operation})))
 }
 
 fn ui_flip_ink(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
@@ -531,8 +596,18 @@ fn ui_beta_help(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
     open_window_panel(p, "beta_help")
 }
 
-fn ui_beta_updates(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
-    open_window_panel(p, "beta_updates")
+fn ui_beta_updates(s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    recovery_params(p, &["mode"])?;
+    if let Some(mode) = p.get("mode") {
+        let (notify, download) = match mode.as_str() {
+            "off" => ("false", "false"),
+            "notify" => ("true", "false"),
+            "download" => ("true", "true"),
+            _ => return Err(EngineError::BadParam("mode must be off, notify or download".into())),
+        };
+        s.settings.set_many(&[("notify_new_releases", notify), ("download_new_releases", download)])?;
+    }
+    open_window_panel(&Params::new(), "beta_updates")
 }
 
 fn ui_recovery(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
@@ -553,6 +628,15 @@ fn ui_research(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
 
 fn ui_math_symbols(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
     open_window_panel(p, "math_symbols")
+}
+
+fn ui_matrix(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    open_window_panel(p, "matrix")
+}
+
+fn ui_copy_page_latex(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    recovery_params(p, &[])?;
+    Ok(Output::Json(serde_json::json!({"action":"copy","format":"latex"})))
 }
 
 fn ui_align_equation(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
@@ -1239,8 +1323,8 @@ name (required): the template's name",
     CommandSpec { id: "page.load", label: "Open a page", params: "path (required): the page", changes_tree: false, run: page_load },
     CommandSpec {
         id: "page.favourite",
-        label: "Add or remove a page from the local favourites list",
-        params: "path (required): the page\nenabled (optional): true, false, or toggle (default)",
+        label: "Add or remove pages from the local favourites list",
+        params: "path (optional): the page, required unless paths is supplied\npaths (optional): JSON array of page paths instead of path\nenabled (optional): true or false for multiple pages, also toggle (default) for one page",
         changes_tree: false,
         run: page_favourite,
     },
@@ -1359,7 +1443,7 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
     CommandSpec {
         id: "page.pdf_highlight",
         label: "Mark a passage in the local PDF text reader",
-        params: "path (required): notebook page\nkey (required): text revision from page.pdf_text\nstart (optional): first character\nend (optional): exclusive last character\nclear (optional): true to forget all marks on this sheet",
+        params: "path (required): notebook page\nkey (required): text revision from page.pdf_text\nstart (optional): first character\nend (optional): exclusive last character\nremove (optional): true to erase only the specified range\nclear (optional): true to forget all marks on this sheet",
         changes_tree: false,
         run: crate::reading::highlight,
     },
@@ -1369,6 +1453,13 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
         params: "path (required): page with ink\nstrokes (optional): JSON array of stroke indices\ntext (optional): confirmed transcription\nclear (optional): true to forget all of this page's transcriptions",
         changes_tree: false,
         run: crate::reading::index_ink,
+    },
+    CommandSpec {
+        id: "search.saved",
+        label: "List, save or remove local library searches",
+        params: "q (optional): phrase of 1 to 160 characters, omit all parameters to list saved searches\nenabled (optional): required with q, true to save or false to remove",
+        changes_tree: false,
+        run: search_saved,
     },
     CommandSpec {
         id: "search.query",
@@ -1446,6 +1537,20 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
         params: "path (required): the root folder of an open notebook",
         changes_tree: false,
         run: backup_list,
+    },
+    CommandSpec {
+        id: "backup.inspect",
+        label: "Verify a snapshot and list its pages, attachments and other files",
+        params: "path (required): the root folder of an open notebook\nid (required): a snapshot id from backup.list",
+        changes_tree: false,
+        run: backup_inspect,
+    },
+    CommandSpec {
+        id: "backup.restore_item",
+        label: "Recover one page or file as a new page in the notebook",
+        params: "path (required): the root folder of an open notebook\nid (required): a snapshot id from backup.list\ndigest (required): the snapshot digest from backup.inspect\nentry (required): a file path from backup.inspect. Pages include ink and assets. Other files become attachments\ntitle (required): a title for the new page, up to 200 characters",
+        changes_tree: true,
+        run: backup_restore_item,
     },
     CommandSpec {
         id: "backup.restore",
@@ -1568,11 +1673,25 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
         run: ink_configure_tools,
     },
     CommandSpec {
+        id: "ui.rotate_picture",
+        label: "Rotate one local picture on the active page and preserve the original file",
+        params: "block (required): zero-based picture block index; degrees (required): whole degrees clockwise from -180 to 180, excluding zero",
+        changes_tree: false,
+        run: ui_rotate_picture,
+    },
+    CommandSpec {
         id: "ui.rotate_ink",
         label: "Rotate the current ink selection in the active window",
         params: "degrees (required): whole degrees clockwise from -180 to 180, excluding zero",
         changes_tree: false,
         run: ui_rotate_ink,
+    },
+    CommandSpec {
+        id: "ui.arrange_ink",
+        label: "Group, lock, layer, align, distribute or nudge selected ink in the active window",
+        params: "operation (required): group, ungroup, lock, unlock, front, back, left, center, right, top, middle, bottom, distribute_x, distribute_y, nudge_left, nudge_right, nudge_up or nudge_down",
+        changes_tree: false,
+        run: ui_arrange_ink,
     },
     CommandSpec {
         id: "ui.flip_ink",
@@ -1583,7 +1702,7 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
     },
     CommandSpec {
         id: "ui.fit_ink",
-        label: "Snap a selected stroke or separately drawn polygon sides to one editable shape",
+        label: "Snap selected ink to one editable shape, including multi-stroke arrows and polygons",
         params: "",
         changes_tree: false,
         run: ui_fit_ink,
@@ -1667,8 +1786,8 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
     },
     CommandSpec {
         id: "ui.beta_updates",
-        label: "Review update notices and notebook compatibility",
-        params: "",
+        label: "Review updates and notebook compatibility or set the daily update preference",
+        params: "mode? (off|notify|download)",
         changes_tree: false,
         run: ui_beta_updates,
     },
@@ -1692,6 +1811,20 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
         params: "",
         changes_tree: false,
         run: ui_math_symbols,
+    },
+    CommandSpec {
+        id: "ui.matrix",
+        label: "Create or edit a matrix in the equation palette",
+        params: "",
+        changes_tree: false,
+        run: ui_matrix,
+    },
+    CommandSpec {
+        id: "ui.copy_page_latex",
+        label: "Copy the current page as LaTeX source",
+        params: "",
+        changes_tree: false,
+        run: ui_copy_page_latex,
     },
     CommandSpec {
         id: "ui.align_equation",
@@ -1885,6 +2018,36 @@ mod tests {
     }
 
     #[test]
+    fn rotate_picture_validates_block_angles_and_rejects_external_paths() {
+        let t = TempDir::new("rotate-picture");
+        let mut s = session(&t);
+        let valid = p(&[("block", "2"), ("degrees", "-37")]);
+        let Output::Json(out) = s.run("ui.rotate_picture", &valid).expect("angle") else { panic!("expected instruction") };
+        assert_eq!(out, serde_json::json!({"action":"rotate_picture","block":2,"degrees":-37}));
+        for args in [
+            p(&[("degrees", "37")]),
+            p(&[("block", "-1"), ("degrees", "37")]),
+            p(&[("block", "1"), ("degrees", "0")]),
+            p(&[("block", "1"), ("degrees", "37"), ("src", "other")]),
+        ] {
+            assert!(s.run("ui.rotate_picture", &args).is_err());
+        }
+    }
+
+    #[test]
+    fn arrange_ink_validates_operations_and_rejects_external_paths() {
+        let t = TempDir::new("arrange-ink");
+        let mut s = session(&t);
+        for (_, op) in nocturne_ink::arrange::Arrange::COMMANDS {
+            let Output::Json(out) = s.run("ui.arrange_ink", &p(&[("operation", op)])).expect("arrange") else { panic!("expected instruction") };
+            assert_eq!(out, serde_json::json!({"action":"arrange_ink", "operation":op}));
+        }
+        for args in [p(&[]), p(&[("operation", "scale")]), p(&[("operation", "front"), ("path", "other")])] {
+            assert!(s.run("ui.arrange_ink", &args).is_err());
+        }
+    }
+
+    #[test]
     fn flip_ink_accepts_only_one_explicit_axis() {
         let t = TempDir::new("flip-ink");
         let mut s = session(&t);
@@ -1955,6 +2118,61 @@ mod tests {
             let path = page.join(format!("index.conflict-1734567890-1.{extension}"));
             fs::write(&path, text).expect("incoming file");
             path
+        }
+
+        #[test]
+        fn inspect_and_restore_only_reviewed_members_into_new_pages() {
+            for format in PageFormat::ALL {
+                let (_temp, mut session, notebook, page) = fixture("command-backup-item", format);
+                let path = notebook.to_string_lossy();
+                page::save_body(&page, "before").expect("save");
+                fs::write(page.join("assets/data.txt"), b"original").expect("attachment");
+                let snapshot = json_run(&mut session, "backup.create", &[("path", &path)]);
+                let id = snapshot["id"].as_str().expect("snapshot id");
+                let contents = json_run(&mut session, "backup.inspect", &[("path", &path), ("id", id)]);
+                let digest = contents["digest"].as_str().expect("checksum");
+                assert_eq!(digest.len(), 64);
+                let files = contents["files"].as_array().expect("inventory");
+                let entry = files.iter().find(|f| f["page"] == true).expect("page");
+                assert_eq!(entry["title"], "Research");
+                let note = entry["path"].as_str().expect("page entry");
+                let file = files.iter().find(|f| f["attachment"] == true).expect("attachment")["path"].as_str().expect("file entry");
+                fs::write(page.join("assets/data.txt"), b"changed").expect("edit");
+                page::save_body(&page, "after").expect("resave");
+                let current = file_tree(&page);
+                let args = |entry: &str| p(&[("path", &path), ("id", id), ("digest", digest), ("entry", entry), ("title", "Recovered")]);
+                for key in ["target", "destination", "output"] {
+                    let mut params = args(file);
+                    params.insert(key.into(), "other".into());
+                    assert!(session.run("backup.restore_item", &params).is_err());
+                }
+                for entry in ["../private", "/other", ".nocturne/backups"] {
+                    assert!(session.run("backup.restore_item", &args(entry)).is_err());
+                }
+                let mut stale = args(note);
+                stale.insert("digest".into(), "0".repeat(64));
+                assert!(session.run("backup.restore_item", &stale).is_err());
+                let Output::Path(copy) = session.run("backup.restore_item", &args(note)).expect("restore page") else {
+                    panic!("page path");
+                };
+                let Output::Path(attachment) = session.run("backup.restore_item", &args(file)).expect("restore file") else {
+                    panic!("attachment page path");
+                };
+                assert_ne!(copy, attachment);
+                for new in [&copy, &attachment] {
+                    assert_eq!(new.parent(), Some(notebook.as_path()));
+                    assert!(session.tree().iter().any(|book| book.children.iter().any(|n| n.path == *new)));
+                    assert_eq!(fs::read(new.join("assets/data.txt")).expect("recovered"), b"original");
+                    assert_eq!(tree::read_node(new).expect("node").title, "Recovered");
+                    assert!(new.join(format.file_name()).is_file());
+                }
+                assert_eq!(page::load_page(&copy).expect("page").body, "before");
+                assert!(page::load_page(&attachment).expect("file").body.contains("assets/data.txt"));
+                assert_eq!(file_tree(&page), current);
+                session.run("notebook.close", &p(&[("path", &path)])).expect("close");
+                assert!(session.run("backup.inspect", &p(&[("path", &path), ("id", id)])).is_err());
+                assert!(session.run("backup.restore_item", &args(file)).is_err());
+            }
         }
 
         #[test]
@@ -2201,6 +2419,19 @@ mod tests {
         }
 
         #[test]
+        fn updates_preference_cannot_authorize_installation() {
+            let temp = TempDir::new("command-updates");
+            let mut session = session(&temp);
+            for (mode, notify, download) in [("download", "true", "true"), ("notify", "true", "false"), ("off", "false", "false")] {
+                session.run("ui.beta_updates", &p(&[("mode", mode)])).expect("preference");
+                assert_eq!(session.settings.get("notify_new_releases").as_deref(), Some(notify));
+                assert_eq!(session.settings.get("download_new_releases").as_deref(), Some(download));
+            }
+            assert!(session.run("ui.beta_updates", &p(&[("mode", "install")])).is_err());
+            assert_eq!(session.settings.get("download_new_releases").as_deref(), Some("false"));
+        }
+
+        #[test]
         fn panel_commands_are_registered_instructions_without_file_writes() {
             let temp = TempDir::new("command-window-tools");
             let mut session = session(&temp);
@@ -2218,6 +2449,7 @@ mod tests {
                 ("ui.research", "research"),
                 ("ui.citations", "citations"),
                 ("ui.math_symbols", "math_symbols"),
+                ("ui.matrix", "matrix"),
             ] {
                 assert_eq!(json_run(&mut session, id, &[]), json!({"action": "open", "panel": panel}));
                 assert!(!registry().iter().find(|spec| spec.id == id).expect("registered panel command").changes_tree);
@@ -2225,6 +2457,8 @@ mod tests {
             }
             assert_eq!(json_run(&mut session, "ui.research", &[("view", "graph")])["view"], "graph");
             assert!(session.run("ui.research", &p(&[("view", "typo")])).is_err());
+            assert_eq!(json_run(&mut session, "ui.copy_page_latex", &[]), json!({"action":"copy", "format":"latex"}));
+            assert!(session.run("ui.copy_page_latex", &p(&[("path", "unused")])).is_err());
             assert_eq!(json_run(&mut session, "ui.align_equation", &[])["action"], "align");
             assert_eq!(json_run(&mut session, "ui.proof_fold", &[("block", "2")])["block"], 2);
             assert!(session.run("ui.proof_fold", &p(&[("block", "-1")])).is_err());
@@ -3002,6 +3236,67 @@ mod tests {
             Output::Text(m) => assert!(m.starts_with("cmgfm"), "{m}"),
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn library_saved_searches_are_local_idempotent_and_bounded() {
+        let t = TempDir::new("saved-searches");
+        let mut s = session(&t);
+        for query in ["  Méthodes   α ", "méthodes α"] {
+            s.run("search.saved", &p(&[("q", query), ("enabled", "true")])).expect("save");
+        }
+        let mut reopened = session(&t);
+        let listed = json_of(reopened.run("search.saved", &p(&[])).expect("list"));
+        assert_eq!(listed["queries"], serde_json::json!(["Méthodes α"]));
+        assert!(reopened.run("search.saved", &p(&[("q", "unapproved")])).is_err());
+        for invalid in ["", "  ", "a\nb", &"x".repeat(161)] {
+            assert!(reopened.run("search.saved", &p(&[("q", invalid), ("enabled", "true")])).is_err());
+        }
+        reopened.run("search.saved", &p(&[("q", "MÉTHODES α"), ("enabled", "false")])).expect("remove");
+        assert!(session(&t).saved_searches().is_empty());
+        for n in 0..Session::MAX_SAVED_SEARCHES {
+            reopened.run("search.saved", &p(&[("q", &n.to_string()), ("enabled", "true")])).expect("save");
+        }
+        assert!(reopened.run("search.saved", &p(&[("q", "overflow"), ("enabled", "true")])).is_err());
+        assert_eq!(session(&t).saved_searches().len(), Session::MAX_SAVED_SEARCHES);
+    }
+
+    #[test]
+    fn page_favourite_batch_validates_all_pages_before_one_settings_write() {
+        let t = TempDir::new("batch-favourites");
+        let mut s = session(&t);
+        s.run("notebook.create", &p(&[("name", "Work")])).expect("notebook");
+        s.run("notebook.create", &p(&[("name", "Learn")])).expect("notebook");
+        let one = "work/new-section-1/untitled-page";
+        let two = "learn/new-section-1/untitled-page";
+        let both = serde_json::json!([one, two, one]).to_string();
+        let bad = serde_json::json!([one, "learn"]).to_string();
+        assert!(s.run("page.favourite", &p(&[("paths", &bad), ("enabled", "true")])).is_err());
+        assert!(s.run("page.favourite", &p(&[("paths", &both), ("enabled", "toggle")])).is_err());
+        assert!(s.run("page.favourite", &p(&[("path", two), ("paths", &both), ("enabled", "true")])).is_err());
+        assert!(session(&t).favourite_pages().is_empty());
+        s.run("page.favourite", &p(&[("paths", &both), ("enabled", "true")])).expect("save favourites");
+        let mut reopened = session(&t);
+        assert_eq!(reopened.favourite_pages().len(), 2);
+        reopened.run("page.favourite", &p(&[("paths", &both), ("enabled", "false")])).expect("remove");
+        assert!(session(&t).favourite_pages().is_empty());
+    }
+
+    #[test]
+    fn page_favourite_batch_rejects_replaced_pages_without_affecting_the_rest() {
+        let t = TempDir::new("batch-favourites-replaced");
+        let mut s = session(&t);
+        let sample = crate::sample::create_sample(&mut s, None).expect("sample");
+        let paths = serde_json::json!([sample.deep_page, sample.md_page]).to_string();
+        let args = p(&[("paths", &paths), ("enabled", "true")]);
+        std::fs::rename(&sample.md_page, t.path().join("previous")).expect("moved");
+        std::fs::rename(&sample.html_page, &sample.md_page).expect("replaced");
+        assert!(s.run("page.favourite", &args).is_err());
+        assert!(s.favourite_pages().is_empty());
+        assert!(session(&t).favourite_pages().is_empty());
+        s.refresh();
+        s.run("page.favourite", &args).expect("new selection after refresh");
+        assert_eq!(session(&t).favourite_pages().len(), 2);
     }
 
     #[test]

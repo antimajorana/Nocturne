@@ -103,7 +103,7 @@ pub(crate) fn draw_page_card(
     thumb: Option<&CachedThumb>,
     geom: (Vec2, f32),
     (t, selected, selecting): (&Tokens, bool, bool),
-    drag_paths: Vec<std::path::PathBuf>,
+    drag_paths: impl FnOnce() -> Vec<std::path::PathBuf>,
 ) -> Option<PageCardEvent> {
     let ((page_dir, title, location, favourite), (size, preview_height)) = (meta, geom);
     let (_, rect) = ui.allocate_space(size);
@@ -112,7 +112,9 @@ pub(crate) fn draw_page_card(
     let menu_width = ROW_HEIGHT.min(rect.width());
     let menu_rect = Rect::from_min_size(pos2(footer.max.x - menu_width, footer.min.y), vec2(menu_width, ROW_HEIGHT));
     let response = ui.interact(rect, Id::unique(("library-page-card", page_dir)), Sense::click_and_drag());
-    response.dnd_set_drag_payload(drag_paths);
+    if response.drag_started() {
+        response.dnd_set_drag_payload(drag_paths());
+    }
     follow_keyboard_focus(ui, &response);
     response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, response.enabled(), selected, title));
     let menu_label = crate::i18n::format_message_id("ui.library.page_actions", &[("title", title)]);

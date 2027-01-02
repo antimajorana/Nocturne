@@ -920,7 +920,7 @@
 @id	ui.pdf_highlight_help	टेक्स्ट को कॉपी या हाइलाइट करने के लिए चुनें। हाइलाइट इस डिवाइस पर सहेजे जाते हैं और टिप्पणियों वाली PDF में भी एक्सपोर्ट होते हैं।
 @id	ui.recovery.backup_hint	बैकअप में पेज, लिखावट और अटैचमेंट शामिल हैं। ट्रैश में जाने पर भी बैकअप इसी नोटबुक में रहते हैं। बैकअप वापस लाने पर एक अलग कॉपी बनती है।
 @id	ui.ink_fit	आकृति में बदलें
-@id	ui.ink_fit_help	एक स्ट्रोक या एक ही पेन से बनाई गई 3–6 जुड़ी भुजाएँ चुनें।
+@id	ui.ink_fit_help	एक ही पेन से अधिकतम छह स्ट्रोक में बनाई गई आकृति या तीर चुनें।
 @id	ui.pentagon	पंचभुज
 @id	ui.hexagon	षट्भुज
 @id	ui.high_contrast	उच्च कंट्रास्ट
@@ -964,3 +964,50 @@
 @id	ui.underline	रेखांकित करें
 @id	ui.workspace_view	लेखन और नेविगेशन
 @id	ui.writing_focus	पूरी स्क्रीन पर लिखें
+@id	ui.ink_arrange	स्ट्रोक व्यवस्थित करें
+@id	ui.ink_front	सबसे आगे लाएँ
+@id	ui.ink_back	सबसे पीछे भेजें
+@id	ui.ink_left	बाएँ संरेखित करें
+@id	ui.ink_center	क्षैतिज केंद्र में रखें
+@id	ui.ink_right	दाएँ संरेखित करें
+@id	ui.ink_top	ऊपर संरेखित करें
+@id	ui.ink_middle	लंबवत केंद्र में रखें
+@id	ui.ink_bottom	नीचे संरेखित करें
+@id	ui.ink_across	क्षैतिज रूप से बाँटें
+@id	ui.ink_down	लंबवत रूप से बाँटें
+@id	ui.ink_nudge	१ पॉइंट खिसकाएँ
+@id	ui.research.matrix	आव्यूह
+@id	ui.research.matrix_hint	हर खाने में LaTeX लिखें। खाली खानों में शून्य भर दिया जाएगा।
+@id	ui.research.matrix_cell	पंक्ति {row}, स्तंभ {column}
+@id	ui.research.copy_page_latex	पृष्ठ को LaTeX के रूप में कॉपी करें
+@id	ui.research.inline_math	पंक्ति में सूत्र
+@id	ui.research.math_hint	चिह्न, LaTeX या लेबल से खोजें
+@id	ui.research.unhighlight	हाइलाइट हटाएँ
+@id	ui.research.clear_marks	इस शीट की सभी हाइलाइट हटाएँ?
+@id	ui.research.match_position	{total} में से परिणाम {index}
+@id	ui.recovery.inspect	बैकअप जाँचें
+@id	ui.recovery.verified	सत्यापित फ़ाइलें · {count} · {size}
+@id	ui.recovery.item_hint	पेज को लिखावट और अटैचमेंट के साथ या किसी एक फ़ाइल को अटैचमेंट के रूप में वापस पाएँ। हर बार इस नोटबुक में एक नया पेज बनता है।
+@id	ui.recovery.assets_only	केवल अटैचमेंट
+@id	ui.recovery.recover_page	पेज वापस पाएँ
+@id	ui.recovery.recover_file	फ़ाइल वापस पाएँ
+@id	ui.beta.notice	नोटबुक का डेटा भेजे बिना GitHub देखें। इंस्टॉल करने का समय आप चुनते हैं।
+@id	ui.update.auto	अपडेट अपने आप डाउनलोड करें
+@id	ui.update.ready	Nocturne {version} इंस्टॉल करने के लिए तैयार है
+@id	ui.update.install	अपडेट इंस्टॉल करें
+@id	ui.update.deferred	अपडेट के लिए Nocturne बंद करने से पहले बदलाव सहेज लें।
+@id	ui.update.source	इंस्टॉलर में अपडेट स्रोत जोड़ें। अगर वह न खुले तो लिंक स्रोतों में कॉपी करें।
+@id	ui.library.saved_searches	सहेजी गई खोजें
+@id	ui.library.save_search	खोज सहेजें
+@id	ui.library.remove_search	सहेजी गई खोज हटाएँ
+@id	ui.library.search_limit	आप 160 अक्षरों तक की 16 खोजें सहेज सकते हैं।
+@id	ui.library.select_shown	सभी दिखाई गईं चुनें
+@id	ui.library.deselect_shown	दिखाई गईं अचयनित करें
+@id	ui.ink_group	स्ट्रोक समूहित करें
+@id	ui.ink_ungroup	समूह हटाएँ
+@id	ui.ink_lock	स्ट्रोक लॉक करें
+@id	ui.ink_unlock	लॉक खोलें
+@id	ui.android.inbox_hint	USB से इस फ़ोल्डर में फ़ाइलें कॉपी करें, फिर रीफ़्रेश दबाएँ। एक कॉपी आयात करने के लिए फ़ाइल चुनें।
+@id	ui.android.inbox_empty	Inbox में कोई मेल खाती फ़ाइल नहीं है।
+@id	ui.android.inbox_error	Inbox उपलब्ध नहीं है। स्टोरेज फिर से जोड़कर दोबारा प्रयास करें।
+@id	ui.android.inbox_changed	फ़ाइल या गंतव्य बदल गया है। Inbox दोबारा खोलें।

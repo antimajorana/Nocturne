@@ -24,8 +24,31 @@ tablets with Android 8 (API 26) or later.
   `#[unsafe(no_mangle)]` counts as unsafe code. The crate denies unsafe code and allows it on that
   one function ([`Cargo.toml`](Cargo.toml) says why).
 
-What is missing (file pickers, the system clipboard, folders outside the app's storage, composing
+What is missing (system document pickers, the system clipboard, folders outside the app's storage, composing
 input, the screen reader) is listed under Android in [`docs/gaps.md`](../docs/gaps.md).
+
+## Transfer files
+
+Launch Nocturne once on a device with external app storage. Connect it to a computer
+in USB file transfer mode and locate `Android/data/io.github.antimajorana.nocturne/files`.
+Some devices restrict access to this folder even over USB.
+
+1. Copy your PDF, image or attachment into `Inbox` directly. Wait for the transfer to finish.
+2. In Nocturne, choose the library's document or picture import action. For an existing
+   page, close the source pane and choose PDF, picture or file insertion under
+   **Notebook tools**.
+3. Tap **Refresh** and select the file. The list shows 12 files at a time. PDF and picture
+   actions filter by file type. **Attach file** accepts other types, including Office files.
+   Office rendering is unavailable on Android. A selected file is copied into the notebook.
+   The original remains in `Inbox`. Back closes the chooser without importing anything.
+4. To save an image from a note, choose **Save picture as** from the image menu.
+   Look in `Exports` beside `Inbox`. Repeated exports use numbered filenames.
+
+Nocturne skips subfolders, hidden files, symbolic links and files over the attachment limit
+of 512 MiB. The PDF renderer has its own limits. Inbox and Exports are part of the app's
+storage, so copy important files elsewhere before uninstalling. A device without external
+app storage can still use internal notebooks. This workflow requires access to the app
+folder and does not provide a system document picker or access to other apps' files.
 
 ## Build
 

@@ -920,7 +920,7 @@
 @id	ui.pdf_highlight_help	متن کو نقل یا نمایاں کرنے کے لیے منتخب کریں۔ نمایاں کیا گیا متن اس آلے پر محفوظ ہوتا ہے اور حاشیوں سمیت برآمد کی گئی PDF میں بھی شامل ہوتا ہے۔
 @id	ui.recovery.backup_hint	بیک اپ میں صفحات، ہاتھ سے لکھی ہوئی تحریر اور منسلکات شامل ہیں۔ یہ کوڑے دان میں بھی اسی نوٹ بک کے اندر رہتے ہیں۔ بحال کرنے سے الگ کاپی بنتی ہے۔
 @id	ui.ink_fit	شکل درست کریں
-@id	ui.ink_fit_help	ایک لکیر یا ایک ہی قلم سے بنائے گئے ۳ سے ۶ متصل اضلاع منتخب کریں۔
+@id	ui.ink_fit_help	ایک ہی قلم سے زیادہ سے زیادہ چھ لکیروں میں بنائی گئی شکل یا تیر منتخب کریں۔
 @id	ui.pentagon	پنج ضلعی
 @id	ui.hexagon	شش ضلعی
 @id	ui.high_contrast	زیادہ تضاد
@@ -964,3 +964,50 @@
 @id	ui.underline	خط کشیدہ کریں
 @id	ui.workspace_view	تحریر اور نیویگیشن
 @id	ui.writing_focus	پوری اسکرین پر لکھیں
+@id	ui.ink_arrange	لکیریں ترتیب دیں
+@id	ui.ink_front	سب سے آگے لائیں
+@id	ui.ink_back	سب سے پیچھے بھیجیں
+@id	ui.ink_left	بائیں سیدھ میں لائیں
+@id	ui.ink_center	افقی وسط میں رکھیں
+@id	ui.ink_right	دائیں سیدھ میں لائیں
+@id	ui.ink_top	اوپر سیدھ میں لائیں
+@id	ui.ink_middle	عمودی وسط میں رکھیں
+@id	ui.ink_bottom	نیچے سیدھ میں لائیں
+@id	ui.ink_across	افقی طور پر تقسیم کریں
+@id	ui.ink_down	عمودی طور پر تقسیم کریں
+@id	ui.ink_nudge	ایک پوائنٹ منتقل کریں
+@id	ui.research.matrix	میٹرکس
+@id	ui.research.matrix_hint	ہر خانے میں LaTeX درج کریں۔ خالی خانوں میں صفر بھر دیا جائے گا۔
+@id	ui.research.matrix_cell	قطار {row}، کالم {column}
+@id	ui.research.copy_page_latex	صفحہ بطور LaTeX کاپی کریں
+@id	ui.research.inline_math	سطری فارمولا
+@id	ui.research.math_hint	علامت، LaTeX یا لیبل کے ذریعے تلاش کریں
+@id	ui.research.unhighlight	نمایاں رنگ ہٹائیں
+@id	ui.research.clear_marks	اس شیٹ سے تمام نمایاں رنگ ہٹائیں؟
+@id	ui.research.match_position	{total} میں سے نتیجہ {index}
+@id	ui.recovery.inspect	بیک اپ کی پڑتال
+@id	ui.recovery.verified	تصدیق شدہ فائلیں · {count} · {size}
+@id	ui.recovery.item_hint	صفحہ ہاتھ کی لکھائی اور منسلکات سمیت یا ایک فائل بطور منسلکہ بحال کریں۔ ہر بار اس نوٹ بک میں ایک نیا صفحہ بنتا ہے۔
+@id	ui.recovery.assets_only	صرف منسلکات
+@id	ui.recovery.recover_page	صفحہ بحال کریں
+@id	ui.recovery.recover_file	فائل بحال کریں
+@id	ui.beta.notice	نوٹ بک کا ڈیٹا بھیجے بغیر GitHub چیک کریں۔ انسٹال کرنے کا وقت آپ چنتے ہیں۔
+@id	ui.update.auto	اپ ڈیٹس خود بخود ڈاؤن لوڈ کریں
+@id	ui.update.ready	Nocturne {version} انسٹال کرنے کے لیے تیار ہے
+@id	ui.update.install	اپ ڈیٹ انسٹال کریں
+@id	ui.update.deferred	اپ ڈیٹ کے لیے Nocturne بند کرنے سے پہلے محفوظ کرنا مکمل کریں۔
+@id	ui.update.source	انسٹالر میں اپ ڈیٹ کا ماخذ شامل کریں۔ اگر وہ نہ کھلے تو لنک ذرائع میں کاپی کریں۔
+@id	ui.library.saved_searches	محفوظ تلاشیں
+@id	ui.library.save_search	تلاش محفوظ کریں
+@id	ui.library.remove_search	محفوظ تلاش ہٹائیں
+@id	ui.library.search_limit	آپ 160 حروف تک کی 16 تلاشیں محفوظ کر سکتے ہیں۔
+@id	ui.library.select_shown	دکھائے گئے سبھی منتخب کریں
+@id	ui.library.deselect_shown	دکھائے گئے صفحات کا انتخاب ہٹائیں
+@id	ui.ink_group	لکیروں کا گروپ بنائیں
+@id	ui.ink_ungroup	گروپ ختم کریں
+@id	ui.ink_lock	لکیریں مقفل کریں
+@id	ui.ink_unlock	قفل کھولیں
+@id	ui.android.inbox_hint	USB کے ذریعے اس فولڈر میں فائلیں کاپی کریں، پھر ریفریش دبائیں۔ نقل درآمد کرنے کے لیے فائل منتخب کریں۔
+@id	ui.android.inbox_empty	Inbox میں کوئی مماثل فائل نہیں ہے۔
+@id	ui.android.inbox_error	Inbox دستیاب نہیں۔ اسٹوریج دوبارہ منسلک کرکے پھر کوشش کریں۔
+@id	ui.android.inbox_changed	فائل یا منزل بدل گئی ہے۔ Inbox دوبارہ کھولیں۔

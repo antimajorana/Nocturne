@@ -236,7 +236,11 @@ pub fn show_error_banner(ctx: &Context, view_rect: Rect, message: &str, is_error
             .show(ui, |ui| {
                 ui.set_min_width(ERROR_BANNER_MIN_WIDTH - f32::from(margin.left + margin.right));
                 ui.set_max_width(widest - f32::from(margin.left + margin.right));
-                ui.add(egui::Label::new(RichText::new(message).color(if is_error { tokens.warn } else { tokens.text })).truncate().selectable(false));
+                let height = STUDIO_TARGET - f32::from(margin.top + margin.bottom);
+                let label = egui::Label::new(RichText::new(message).color(if is_error { tokens.warn } else { tokens.text })).selectable(false);
+                ui.set_min_height(height);
+                ui.add_space(((height - ui.text_style_height(&egui::TextStyle::Body)) * 0.5).max(0.));
+                ui.add(label.truncate());
             });
         let tap = ui.interact(frame.response.rect, Id::unique("studio-error-banner-tap"), Sense::click());
         if tap.is_pointer_button_down_on() {

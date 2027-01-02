@@ -118,6 +118,17 @@ fn num1(v: f32) -> String {
     if s.is_empty() || s == "-0" { "0".to_string() } else { s }
 }
 
+/// Optional editing metadata travels on the path through saves, sync and
+/// clipboard transfers. Plain SVG exports contain only the visual result.
+fn editing_attributes(out: &mut String, stroke: &Stroke) {
+    if stroke.group != 0 {
+        out.push_str(&format!(r#" nc:group="{}""#, stroke.group));
+    }
+    if stroke.locked {
+        out.push_str(r#" nc:locked="1""#);
+    }
+}
+
 /// The drawing as SVG.
 pub fn write(drawing: &Drawing, flavour: Flavour) -> String {
     let mut out = String::with_capacity(1024);
@@ -153,6 +164,7 @@ pub fn write(drawing: &Drawing, flavour: Flavour) -> String {
         d.push('Z');
         out.push_str("  <path");
         if flavour == Flavour::Editable {
+            editing_attributes(&mut out, stroke);
             out.push_str(&format!(" nc:tool=\"{}\" nc:width=\"{}\"", stroke.tool.id(), num(stroke.width)));
             if (stroke.gain - 1.0).abs() > 0.001 {
                 out.push_str(&format!(" nc:gain=\"{}\"", num(stroke.gain)));
@@ -233,6 +245,7 @@ pub fn write_selection(strokes: &[Stroke]) -> String {
             continue;
         }
         out.push_str("  <path");
+        editing_attributes(&mut out, stroke);
         out.push_str(&format!(" nc:tool=\"{}\" nc:width=\"{}\"", stroke.tool.id(), num(stroke.width)));
         if (stroke.gain - 1.0).abs() > 0.001 {
             out.push_str(&format!(" nc:gain=\"{}\"", num(stroke.gain)));
@@ -384,6 +397,8 @@ pub fn read(text: &str) -> Result<(Drawing, usize), InkError> {
             gain: attr(tag, "nc:gain").and_then(|v| v.trim().parse().ok()).unwrap_or(1.0),
             opacity: attr(tag, "nc:opacity").and_then(|v| v.trim().parse().ok()).unwrap_or(1.0),
             curve: attr(tag, "nc:curve").and_then(|v| PressureCurve::parse(&v)).unwrap_or_default(),
+            group: attr(tag, "nc:group").and_then(|v| v.trim().parse().ok()).unwrap_or_default(),
+            locked: attr(tag, "nc:locked").is_some_and(|v| matches!(v.trim(), "1" | "true")),
             dabs: dabs.into(),
         }
         .sane();

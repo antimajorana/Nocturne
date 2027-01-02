@@ -12,6 +12,9 @@ typedef NS_ENUM(int, NocturnePickerKind) {
     NocturnePdf,
     NocturneImageFile,
     NocturnePhoto,
+    NocturneSideStore = -1,
+    NocturneAltStore = -2,
+    NocturneReleases = -3,
 };
 
 typedef NS_ENUM(int, NocturneIncomingKind) {
@@ -165,6 +168,22 @@ void nocturne_ios_pick_document(UIView *view, NocturnePickerKind kind, NocturneP
     UIViewController *presenter = view.window.rootViewController;
     if (activePicker || !presenter.view.window || presenter.presentedViewController) {
         result(NULL, true);
+        return;
+    }
+
+    // The Rust side passes only a destination, never an externally supplied URL.
+    if (kind == NocturneSideStore || kind == NocturneAltStore || kind == NocturneReleases) {
+        NSURLComponents *url = [NSURLComponents componentsWithString:@"https://github.com/antimajorana/Nocturne/releases/latest"];
+        if (kind != NocturneReleases) {
+            NSString *source = [url.string stringByAppendingString:@"/download/altstore-source.json"];
+            url = [[NSURLComponents alloc] init];
+            url.scheme = kind == NocturneSideStore ? @"sidestore" : @"altstore";
+            url.host = @"source";
+            url.queryItems = @[[NSURLQueryItem queryItemWithName:@"url" value:source]];
+        }
+        [UIApplication.sharedApplication openURL:url.URL options:@{} completionHandler:^(BOOL success) {
+            result(NULL, !success);
+        }];
         return;
     }
 

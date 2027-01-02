@@ -920,7 +920,7 @@
 @id	ui.pdf_highlight_help	Selecciona texto para copiarlo o resaltarlo. Los resaltados se guardan en este dispositivo y se incluyen al exportar el PDF anotado.
 @id	ui.recovery.backup_hint	Las copias de seguridad incluyen páginas, trazos y adjuntos. Se guardan en este cuaderno incluso en la papelera. Al restaurar se crea una copia independiente.
 @id	ui.ink_fit	Ajustar a forma
-@id	ui.ink_fit_help	Selecciona un trazo o entre 3 y 6 lados unidos dibujados con el mismo lápiz.
+@id	ui.ink_fit_help	Selecciona una figura o flecha dibujada con el mismo lápiz en seis trazos como máximo.
 @id	ui.pentagon	Pentágono
 @id	ui.hexagon	Hexágono
 @id	ui.high_contrast	Contraste alto
@@ -964,3 +964,50 @@
 @id	ui.underline	Subrayar
 @id	ui.workspace_view	Escritura y navegación
 @id	ui.writing_focus	Escritura a pantalla completa
+@id	ui.ink_arrange	Organizar trazos
+@id	ui.ink_front	Traer al frente
+@id	ui.ink_back	Enviar al fondo
+@id	ui.ink_left	Alinear a la izquierda
+@id	ui.ink_center	Centrar horizontalmente
+@id	ui.ink_right	Alinear a la derecha
+@id	ui.ink_top	Alinear arriba
+@id	ui.ink_middle	Centrar verticalmente
+@id	ui.ink_bottom	Alinear abajo
+@id	ui.ink_across	Distribuir horizontalmente
+@id	ui.ink_down	Distribuir verticalmente
+@id	ui.ink_nudge	Mover 1 punto
+@id	ui.research.matrix	Matriz
+@id	ui.research.matrix_hint	Escribe LaTeX en cada celda. Las celdas vacías valen cero.
+@id	ui.research.matrix_cell	Fila {row}, columna {column}
+@id	ui.research.copy_page_latex	Copiar página como LaTeX
+@id	ui.research.inline_math	Fórmula en línea
+@id	ui.research.math_hint	Buscar por símbolo, LaTeX o etiqueta
+@id	ui.research.unhighlight	Quitar resaltado
+@id	ui.research.clear_marks	¿Borrar todos los resaltados de esta hoja?
+@id	ui.research.match_position	Resultado {index} de {total}
+@id	ui.recovery.inspect	Revisar copia
+@id	ui.recovery.verified	Archivos verificados · {count} · {size}
+@id	ui.recovery.item_hint	Recupera una página con sus trazos y adjuntos o un solo archivo como adjunto. Cada recuperación crea una página en este bloc de notas.
+@id	ui.recovery.assets_only	Solo adjuntos
+@id	ui.recovery.recover_page	Recuperar página
+@id	ui.recovery.recover_file	Recuperar archivo
+@id	ui.beta.notice	Consulta GitHub sin enviar datos de los blocs. Tú decides cuándo instalar.
+@id	ui.update.auto	Descargar actualizaciones automáticamente
+@id	ui.update.ready	Nocturne {version} está listo para instalar
+@id	ui.update.install	Instalar actualización
+@id	ui.update.deferred	Termina de guardar antes de cerrar Nocturne para actualizar.
+@id	ui.update.source	Añade la fuente de actualización en tu instalador. Si no se abre, copia el enlace en Fuentes.
+@id	ui.library.saved_searches	Búsquedas guardadas
+@id	ui.library.save_search	Guardar búsqueda
+@id	ui.library.remove_search	Quitar búsqueda guardada
+@id	ui.library.search_limit	Guarda hasta 16 búsquedas de 160 caracteres cada una.
+@id	ui.library.select_shown	Seleccionar las visibles
+@id	ui.library.deselect_shown	Deseleccionar las visibles
+@id	ui.ink_group	Agrupar trazos
+@id	ui.ink_ungroup	Desagrupar trazos
+@id	ui.ink_lock	Bloquear trazos
+@id	ui.ink_unlock	Desbloquear
+@id	ui.android.inbox_hint	Copia los archivos a esta carpeta por USB y pulsa Actualizar. Elige un archivo para importar una copia.
+@id	ui.android.inbox_empty	No hay archivos que coincidan en Inbox.
+@id	ui.android.inbox_error	Inbox no está disponible. Vuelve a conectar el almacenamiento e inténtalo de nuevo.
+@id	ui.android.inbox_changed	El archivo o el destino ha cambiado. Vuelve a abrir Inbox.

@@ -67,6 +67,24 @@ class ControlClient:
         return reply.get("result") or {}
 
 
+def check_panels(client: ControlClient, page: Path) -> None:
+    """Exercise the actual iPad window without contacting an installer or a cloud provider."""
+    saved = page.read_bytes()
+    for panel in ("matrix", "recovery", "beta_updates"):
+        command = f"ui.{panel}"
+        result = client.call("engine.execute", {"command": command, "params": {}})
+        assert result.get("panel") == panel, f"{command} returned {result!r}"
+        time.sleep(0.25)
+        assert client.call("ui.inspect").get("dialogOpen"), f"{command} failed to open"
+        client.call("ui.key", {"key": "Escape"})
+        deadline = time.monotonic() + 5.0
+        while client.call("ui.inspect").get("dialogOpen"):
+            assert time.monotonic() < deadline, f"{command} failed to close"
+            time.sleep(0.1)
+        assert page.read_bytes() == saved, f"closing {command} changed the saved page"
+        print(f"Verified {command} opened and closed without changing the note")
+
+
 def verify(data_dir: Path, dist_dir: Path) -> None:
     dist_dir.mkdir(parents=True, exist_ok=True)
     port, key = poll_control_key(data_dir)
@@ -111,6 +129,7 @@ def verify(data_dir: Path, dist_dir: Path) -> None:
         client.call("ui.theme", {"mode": "light", "accent": "default"})
         assert (client.call("ui.inspect").get("theme") or {}).get("id") == "light-default"
 
+        check_panels(client, index_md)
         time.sleep(0.2)
         sandbox_shot = notebooks_dir / "ipad-control-render.png"
         sandbox_shot.unlink(missing_ok=True)

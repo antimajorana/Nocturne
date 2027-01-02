@@ -16,7 +16,7 @@
 //! the whole stroke would swell every page's file each time the eraser touched one.
 
 use crate::shape::{curve_bounds, distance_to_segment, spline, width_at};
-use crate::{Dab, Drawing, MAX_STROKES, Stroke};
+use crate::{Dab, Drawing, MAX_DABS, MAX_STROKES, Stroke};
 
 /// How far apart the points added near a cut are, in points.
 const CUT_STEP: f32 = 1.75;
@@ -71,8 +71,67 @@ impl Drawing {
     }
 }
 
+/// Replacement pieces for one candidate under a batch of eraser readings.
+/// An empty replacement removes the stroke. None means leave the original in place.
+/// The caller may use cached bounds to reject distant strokes before calling this.
+pub fn sweep(stroke: &Stroke, path: &[(f32, f32)], radius: f32, pixel: bool) -> Option<Vec<Stroke>> {
+    if stroke.locked || path.len() < 2 || !radius.is_finite() || radius <= 0. || path.iter().any(|(x, y)| !x.is_finite() || !y.is_finite()) {
+        return None;
+    }
+    if !pixel {
+        let ring = crate::shape::outline(stroke);
+        let hit = crate::shape::encloses(&ring, path[0].0, path[0].1)
+            || path.windows(2).any(|p| ring.iter().zip(ring.iter().cycle().skip(1)).any(|(&a, &b)| intersects(a, b, p[0], p[1], radius)));
+        return hit.then(Vec::new);
+    }
+    let mut segments = path.windows(2);
+    let mut pieces = segments.find_map(|pair| cut(stroke, pair[0], pair[1], radius))?;
+    for pair in segments {
+        if pieces.is_empty() {
+            break;
+        }
+        let mut next = Vec::with_capacity(pieces.len());
+        for piece in pieces {
+            if let Some(cut) = cut(&piece, pair[0], pair[1], radius) {
+                next.extend(cut);
+            } else {
+                next.push(piece);
+            }
+            if next.len() > MAX_STROKES {
+                return None;
+            }
+        }
+        pieces = next;
+    }
+    Some(pieces)
+}
+
+type Point2 = (f32, f32);
+
+/// The segment through the eraser centres can cross a long edge without
+/// either endpoint coming near the other segment. In all non-crossing cases
+/// the closest pair contains at least one endpoint, including parallel edges.
+fn intersects(a: Point2, b: Point2, from: Point2, to: Point2, radius: f32) -> bool {
+    if a.0.min(b.0) > from.0.max(to.0) + radius
+        || a.0.max(b.0) < from.0.min(to.0) - radius
+        || a.1.min(b.1) > from.1.max(to.1) + radius
+        || a.1.max(b.1) < from.1.min(to.1) - radius
+    {
+        return false;
+    }
+    let left = |u: Point2, v: Point2, p: Point2| (v.0 - u.0) * (p.1 - u.1) > (v.1 - u.1) * (p.0 - u.0);
+    (left(a, b, from) != left(a, b, to) && left(from, to, a) != left(from, to, b))
+        || distance_to_segment(from.0, from.1, a, b) <= radius
+        || distance_to_segment(to.0, to.1, a, b) <= radius
+        || distance_to_segment(a.0, a.1, from, to) <= radius
+        || distance_to_segment(b.0, b.1, from, to) <= radius
+}
+
 /// The pieces of `stroke` left by the eraser, or `None` when it does not touch the stroke.
 fn cut(stroke: &Stroke, from: (f32, f32), to: (f32, f32), radius: f32) -> Option<Vec<Stroke>> {
+    if stroke.locked {
+        return None;
+    }
     let widest = width_at(stroke, 1.0) / 2.0;
     let reach = radius + widest;
     // The cheap box round the curve, not the stroke's full bounds: those resample the whole stroke,
@@ -100,6 +159,12 @@ fn cut(stroke: &Stroke, from: (f32, f32), to: (f32, f32), radius: f32) -> Option
         }
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let steps = ((span / CUT_STEP).ceil() as usize).clamp(1, 4096);
+        // Long, repeatedly crossing segments can otherwise allocate tens
+        // of millions of temporary readings in one frame. Leave such ink
+        // intact when this cut exceeds the interpolation budget.
+        if points.len() + steps > MAX_DABS * 16 {
+            return None;
+        }
         for s in 1..steps {
             #[allow(clippy::cast_precision_loss)]
             let t = s as f32 / steps as f32;
@@ -138,6 +203,12 @@ fn cut(stroke: &Stroke, from: (f32, f32), to: (f32, f32), radius: f32) -> Option
         }
     }
     finish(stroke, &mut run, &mut pieces);
+    // Edges and the nearby interpolated readings can make even one
+    // shortened fragment longer than its source. Refuse the entire cut
+    // if saving and reopening it would truncate any of the fragments.
+    if pieces.len() > MAX_STROKES || pieces.iter().any(|piece| piece.dabs.len() > MAX_DABS) {
+        return None;
+    }
     Some(pieces)
 }
 
@@ -249,6 +320,43 @@ mod tests {
 
     fn ends(s: &Stroke) -> (f32, f32) {
         (s.dabs.first().map_or(f32::NAN, |d| d.x), s.dabs.last().map_or(f32::NAN, |d| d.x))
+    }
+
+    #[test]
+    fn pixel_cut_never_creates_a_piece_that_would_truncate_on_reload() {
+        let mut stroke = line(0., 0., 0., 1.);
+        let mut dabs: Vec<_> = (0..MAX_DABS - 1).map(|x| Dab::new(x as f32, 0., 1.)).collect();
+        dabs.push(Dab::new(21_000., 0., 1.));
+        stroke.dabs = dabs.into();
+        let path = [(20_990., -5.), (20_990., 5.)];
+        assert_eq!(sweep(&stroke, &path, 4., true), None);
+        let mut page = sheet(vec![stroke.clone()]);
+        assert!(!page.erase_pixel_segment(path[0], path[1], 4.));
+        assert_eq!(page.strokes, vec![stroke]);
+    }
+
+    #[test]
+    fn object_sweep_catches_thin_crossings_and_keeps_clear_of_detours() {
+        let stroke = line(-160., 160., 5., 1.);
+        for path in [[(0., -50_000.), (0., 50_000.)], [(0., 50_000.), (0., -50_000.)], [(10., 5.), (12., 5.)]] {
+            assert_eq!(sweep(&stroke, &path, 0.5, false), Some(vec![]));
+        }
+        let detour = [(0., -200.), (200., -200.), (200., 200.), (0., 200.)];
+        assert_eq!(sweep(&stroke, &detour, 0.5, false), None);
+        assert_eq!(sweep(&stroke, &[(0., 4.), (0., 4.)], 0.6, false), Some(vec![]));
+        assert_eq!(sweep(&stroke, &[(0., 3.), (0., 3.)], 0.5, false), None);
+        assert_eq!(sweep(&stroke, &[(0., 4.), (f32::NAN, 4.)], 2., false), None);
+    }
+
+    #[test]
+    fn pixel_sweep_preserves_a_bent_path_and_the_three_pieces() {
+        let stroke = line(0., 150., 50., 2.);
+        let path = [(40., 10.), (40., 90.), (110., 90.), (110., 10.)];
+        let parts = sweep(&stroke, &path, 3., true).expect("two cuts");
+        assert_eq!(parts.len(), 3);
+        assert!(ends(&parts[0]).1 < 40.);
+        assert!(ends(&parts[1]).0 > 40. && ends(&parts[1]).1 < 110.);
+        assert!(ends(&parts[2]).0 > 110.);
     }
 
     #[test]

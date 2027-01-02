@@ -18,6 +18,8 @@ use std::{
 #[path = "recovery/history.rs"]
 mod history;
 pub(super) use history::VersionView;
+#[path = "recovery/inspect.rs"]
+mod inspect;
 #[path = "recovery/resume.rs"]
 mod resume;
 #[path = "recovery/view.rs"]
@@ -45,6 +47,7 @@ pub(super) struct Panel {
     reviewed: BTreeSet<String>,
     show_reviewed: bool,
     confirm_delete: Option<String>,
+    inspection: Option<inspect::Inspection>,
     last_sync: Option<String>,
     auto: bool,
     refresh: bool,
@@ -113,6 +116,10 @@ impl State {
         self.job.as_ref().is_some_and(|job| job.root == path)
     }
 
+    pub(super) fn working(&self) -> bool {
+        self.job.is_some()
+    }
+
     pub(super) fn publishing(&self) -> bool {
         self.job.as_ref().is_some_and(|job| job.publishing)
     }
@@ -122,6 +129,13 @@ enum Task {
     Create,
     Daily,
     Restore(String),
+    Inspect(String),
+    RestoreItem {
+        id: String,
+        digest: String,
+        entry: String,
+        title: String,
+    },
     Delete(String),
     #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
     Export(String, PathBuf),
@@ -135,6 +149,8 @@ enum Outcome {
     Created(bool),
     Skipped,
     Restored(PathBuf),
+    Inspected(backups::BackupContents),
+    RestoredItem(PathBuf),
     Deleted,
     #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
     Exported(PathBuf),
@@ -155,6 +171,8 @@ fn perform(root: &Path, task: Task) -> io::Result<Outcome> {
             }
             backups::create_backup(root, true).map(|_| O::Created(true))
         }
+        Task::Inspect(id) => backups::inspect_backup(root, &id).map(O::Inspected),
+        Task::RestoreItem { id, digest, entry, title } => backups::restore_item(root, &id, &digest, &entry, &title).map(O::RestoredItem),
         Task::Restore(id) => backups::restore_backup(root, &id).map(O::Restored),
         Task::Delete(id) => backups::delete_backup(root, &id).map(|_| O::Deleted),
         #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
@@ -199,6 +217,7 @@ impl NocturneApp {
     fn set_recovery_book(&mut self, p: &mut Panel, root: PathBuf) {
         p.root = root;
         p.confirm_delete = None;
+        p.inspection = None;
         p.show_reviewed = false;
         p.auto = self.daily_enabled(&p.root);
         p.reviewed = settings_key(&p.root, "reviewed")
@@ -312,13 +331,17 @@ impl NocturneApp {
         if self.recovery.job.is_some() || !self.session.tree().iter().any(|b| b.path == root) {
             return;
         }
-        let publishing = matches!(task, Task::Restore(_) | Task::Recover(..));
-        if publishing || matches!(task, Task::Create) {
+        // Keep sync out of both sides of the snapshot boundary. Otherwise a
+        // new transfer could begin between the initial and final scans.
+        let publishing = matches!(task, Task::Create | Task::Daily | Task::Restore(_) | Task::RestoreItem { .. } | Task::Recover(..));
+        if publishing {
             if self.sync_job.is_some() {
                 self.recovery_error(tl_id!("ui.kdrive_sync_in_progress"));
                 return;
             }
-            self.save_now();
+            if !matches!(task, Task::Daily) {
+                self.save_now();
+            }
             if self.is_dirty() {
                 self.recovery_error(self.status.clone());
                 return;
@@ -395,7 +418,23 @@ impl NocturneApp {
                 self.recovery_error(e);
                 return;
             }
+            Ok(O::Inspected(contents)) => {
+                if current
+                    && let Some(Dialog::Recovery(panel)) = &mut self.dialog
+                    && panel.tab == Tab::Backups
+                    && panel.root == root
+                {
+                    panel.inspection = Some(inspect::Inspection::new(contents));
+                }
+                None
+            }
             Ok(O::List(rows)) => {
+                // A manual refresh can reveal a deleted or damaged daily
+                // archive. Let the next idle check replace it without a restart.
+                if !rows.iter().any(|b| b.automatic && b.problem.is_none() && b.created.get(..10) == Some(self.recovery.checked_date.as_str())) {
+                    self.recovery.checked_today.remove(&root);
+                    self.recovery.next_auto = None;
+                }
                 if current {
                     self.recovery.results.archives = rows;
                 }
@@ -430,6 +469,8 @@ impl NocturneApp {
                 (!auto).then(|| tl_id!("ui.recovery.created").to_owned())
             }
             Ok(O::Deleted) => {
+                self.recovery.checked_today.remove(&root);
+                self.recovery.next_auto = None;
                 refresh = true;
                 Some(tl_id!("ui.recovery.deleted").to_owned())
             }
@@ -441,10 +482,20 @@ impl NocturneApp {
                 let name = self.shown(&path);
                 Some(crate::i18n::format_message_id("ui.recovery.exported", &[("file", &name)]))
             }
-            Ok(outcome @ (O::Recovered(..) | O::Restored(_))) => {
+            Ok(outcome @ (O::Recovered(..) | O::RestoredItem(_) | O::Restored(_))) => {
                 let path = match outcome {
                     O::Recovered(page, id) => {
                         reviewed = Some(id);
+                        page
+                    }
+                    O::RestoredItem(page) => {
+                        if current
+                            && let Some(Dialog::Recovery(panel)) = &mut self.dialog
+                            && panel.root == root
+                            && let Some(view) = panel.inspection.as_mut()
+                        {
+                            view.recovered = Some(page.clone());
+                        }
                         page
                     }
                     O::Restored(book) => {
@@ -561,6 +612,55 @@ mod tests {
         assert!(restart(&app).recovery.sync_pending, "a live edit during sync needs the next transfer");
     }
 
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    #[test]
+    fn a_partial_drive_apply_exposes_conflicts_before_retry_and_after_restart() {
+        let (tmp, mut app, sample) = setup();
+        let ctx = Context::default();
+        let zip = tmp.path().join("shared.zip");
+        nocturne_engine::sync::DriveFile::create(&zip, app.session.root()).expect("drive document");
+        let config = serde_json::json!({"command":"sync.configure","params":{"provider":"google_drive","sync_file":zip}});
+        app.control_method(&ctx, "engine.execute", &config).expect("connect");
+        app.sync_now(&ctx);
+        wait_for_sync(&mut app, &ctx);
+        assert!(app.folio.sync_failure.is_none(), "{}", app.status);
+        assert!(!restart(&app).recovery.sync_pending, "successful first sync");
+        app.sync_now(&ctx);
+        assert!(restart(&app).recovery.sync_pending, "an interrupted download-only pass needs a retry too");
+        wait_for_sync(&mut app, &ctx);
+        assert!(!restart(&app).recovery.sync_pending, "completed download-only pass");
+        let remote_root = tmp.path().join("other");
+        let mut other = nocturne_engine::Session::new(&remote_root, Settings::at(tmp.path().join("remote/settings.toml"))).expect("other device");
+        let params = super::super::params(&[("provider", "google_drive"), ("sync_file", &zip.to_string_lossy())]);
+        other.run("sync.configure", &params).expect("connect second library");
+        other.run("sync.now", &Default::default()).expect("download");
+        let remote = remote_root.join(sample.md_page.strip_prefix(app.session.root()).expect("relative page"));
+        page::save_body(&remote, "Remote draft").expect("remote edit");
+        let obstruction = "z-later-download.bin";
+        std::fs::write(remote.join(obstruction), b"remote bytes").expect("remote file");
+        other.run("sync.now", &Default::default()).expect("upload");
+        app.set_body("My draft");
+        app.save_now();
+        let blocker = sample.md_page.join(obstruction);
+        std::fs::create_dir(&blocker).expect("block a later download");
+        app.sync_now(&ctx);
+        wait_for_sync(&mut app, &ctx);
+        assert!(app.folio.sync_failure.is_some(), "later file blocked");
+        assert!(app.recovery.has_pending_conflicts_for(&app.session, &sample.notebook));
+        assert_eq!(app.body(), Some("My draft"));
+        assert!(app.recovery.sync_pending);
+        let mut app = restart(&app);
+        assert!(app.recovery.has_pending_conflicts_for(&app.session, &sample.notebook));
+        assert!(app.recovery.sync_pending);
+        std::fs::remove_dir(&blocker).expect("unblock");
+        app.sync_now(&ctx);
+        wait_for_sync(&mut app, &ctx);
+        assert!(app.folio.sync_failure.is_none(), "{}", app.status);
+        assert_eq!(std::fs::read(blocker).expect("retried file"), b"remote bytes");
+        assert_eq!(conflicts::list(&sample.notebook).expect("conflicts").len(), 1);
+        assert_eq!(page::load_page(&sample.md_page).expect("current").body, "My draft");
+    }
+
     #[test]
     fn closing_a_notebook_hides_but_preserves_new_and_existing_conflict_alerts() {
         let (_tmp, mut app, sample) = setup();
@@ -660,6 +760,80 @@ mod tests {
         let archives = backups::backups(&sample.notebook).expect("daily archive");
         assert_eq!(archives.len(), 1);
         assert!(archives[0].automatic);
+    }
+
+    #[test]
+    fn deleted_or_damaged_daily_backups_are_replaced_on_the_next_idle_check() {
+        let (_tmp, mut app, sample) = setup();
+        let ctx = Context::default();
+        let book = &sample.notebook;
+        let key = settings_key(book, "daily").expect("book");
+        app.session.settings.set(&key, "true").expect("opt in");
+        app.last_local_edit_at = None;
+        app.poll_recovery(&ctx);
+        complete(&mut app, &ctx);
+        let first = backups::backups(book).expect("daily")[0].id.clone();
+        app.start_recovery(&ctx, book, Task::Delete(first));
+        complete(&mut app, &ctx);
+        assert!(backups::backups(book).expect("deleted").is_empty());
+        app.poll_recovery(&ctx);
+        complete(&mut app, &ctx);
+        let second = backups::backups(book).expect("replacement")[0].id.clone();
+        assert!(app.recovery.checked_today.contains(book));
+        std::fs::write(book.join(".nocturne/backups").join(format!("{second}.zip")), b"damaged").expect("damage");
+        app.start_recovery(&ctx, book, Task::List);
+        complete(&mut app, &ctx);
+        assert!(!app.recovery.checked_today.contains(book));
+        app.poll_recovery(&ctx);
+        complete(&mut app, &ctx);
+        let rows = backups::backups(book).expect("replacement after inspection");
+        assert_eq!(rows.len(), 2);
+        assert!(rows.iter().any(|b| b.id == second && b.problem.is_some()));
+        assert!(rows.iter().any(|b| b.id != second && b.automatic && b.problem.is_none()));
+    }
+
+    #[test]
+    fn inspect_backup_and_recover_a_single_attachment_on_a_tablet() {
+        let (_tmp, mut app, sample) = setup();
+        let file = sample.md_page.join("assets/field.txt");
+        std::fs::write(&file, b"saved in snapshot").expect("attachment");
+        backups::create_backup(&sample.notebook, false).expect("snapshot");
+        std::fs::write(&file, b"current file").expect("edit");
+        app.open_recovery(false);
+        let mut h = Harness::builder().with_size(egui::vec2(810., 1170.)).with_accessibility_check(false).build_ui_state(
+            |ui, app: &mut NocturneApp| {
+                app.poll_recovery(ui.ctx());
+                app.dialogs(ui.ctx());
+            },
+            app,
+        );
+        let ctx = h.ctx.clone();
+        h.run_steps(3);
+        complete(h.state_mut(), &ctx);
+        h.run_steps(5);
+        h.get_by_label("Inspect backup").click();
+        h.run_steps(3);
+        complete(h.state_mut(), &ctx);
+        h.run_steps(5);
+        assert!(h.get_all_by_label("Recover page").next().is_some());
+        h.get_by_label("Attachments only").click();
+        h.run_steps(5);
+        assert!(h.query_by_label("Recover page").is_none());
+        let target = h.get_by_label("Recover file").rect();
+        assert!(target.left() >= 0. && target.right() <= 810. && target.height() >= 43.9, "{target:?}");
+        h.get_by_label("Recover file").click();
+        h.run_steps(3);
+        complete(h.state_mut(), &ctx);
+        h.run_steps(5);
+        assert!(h.state().recovery.sync_pending);
+        assert_eq!(h.state().editor.as_ref().expect("editor").dir, sample.md_page);
+        h.get_by_label("Open").click();
+        h.run_steps(4);
+        let restored = &h.state().editor.as_ref().expect("recovered page").dir;
+        assert_ne!(restored, &sample.md_page);
+        assert_eq!(restored.parent(), Some(sample.notebook.as_path()));
+        assert_eq!(std::fs::read(restored.join("assets/field.txt")).expect("recovered attachment"), b"saved in snapshot");
+        assert_eq!(std::fs::read(&file).expect("unchanged original"), b"current file");
     }
 
     #[test]

@@ -452,8 +452,8 @@ fn settings_index(ui: &mut Ui, query: &mut String, page: bool, t: &crate::theme:
         crate::modal::hairline(ui, t);
     } else {
         row(ui, Icon::Safety, tl_id!("ui.folio.notebook_safety"), &[tl_id!("ui.folio.backup")], Action(ribbon::Act::Recovery));
-        row(ui, Icon::Cloud, tl_id!("ui.beta.updates"), &[], Action(ribbon::Act::BetaUpdates));
     }
+    row(ui, Icon::Cloud, tl_id!("ui.beta.updates"), &[tl_id!("ui.check_for_updates"), tl_id!("ui.update.auto")], Action(ribbon::Act::BetaUpdates));
     row(
         ui,
         Icon::Settings,
@@ -1171,7 +1171,7 @@ mod tests {
             .with_accessibility_check(false)
             .build_ui_state(|ui, app: &mut NocturneApp| app.show(ui), app);
         h.run_steps(5);
-        for label in ["Search settings", "Workspace layout", "Reading and accessibility", "Tool settings", "General settings"] {
+        for label in ["Search settings", "Workspace layout", "Reading and accessibility", "Tool settings", "General settings", "Updates"] {
             let rect = h.get_by_label(label).rect();
             assert!(rect.height() >= 44. && rect.left() >= 0. && rect.right() <= 375., "{label}: {rect:?}");
         }

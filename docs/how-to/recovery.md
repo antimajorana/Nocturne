@@ -26,10 +26,12 @@ moving a notebook to Trash. A shared copy of the notebook may still exist in Dri
   another version. **Restore** saves the current version first.
 - A new version includes editable handwriting, even when the saved page has no
   strokes. Restoring that version can clear newer ink. Versions from older builds
-  restore the text alone. Attachments and other assets stay as they are.
+  restore the text alone. Attachments and other assets stay as they are. For a
+  previous attachment, [inspect a notebook backup](#recover-one-page-or-file).
 
 Page history usually saves a checkpoint before a change at most once every five
-minutes. Erasing an ink file or restoring a version can add a checkpoint sooner.
+minutes. Erasing ink, restoring a version or replacing text or editable ink during
+sync can add a checkpoint sooner.
 Each page keeps up to 50 versions within a 128 MiB budget.
 
 ## Make a notebook backup
@@ -41,6 +43,11 @@ during the backup, let the edits finish saving and retry.
 To opt in for this notebook, enable **Back up daily while open**. Nocturne checks
 the active notebook while idle, once per UTC day, and keeps its seven most recent
 automatic backups. Manual backups stay until you remove them or permanently delete the notebook.
+A damaged archive stays available for inspection outside the app. It does not
+count toward the seven. If you delete today's automatic backup or **Refresh**
+reveals damage, Nocturne checks again when you close the dialog and leave this
+notebook open and idle. Switch off daily backups first if you want to stop them.
+
 **Restore as a copy** creates a separate notebook in the same parent folder.
 The copy has new IDs. Internal links carrying an ID follow the restored pages.
 Check older path-only links before deleting anything.
@@ -59,6 +66,26 @@ To use an exported copy independently, extract the ZIP into a new folder and
 open the folder as a notebook. Keep that folder outside the original synced
 library because the raw files retain the original IDs. Use **Restore as a copy**
 for a second notebook alongside the first one.
+
+## Recover one page or file
+
+1. Under **Backups**, check the notebook and date, then tap **Inspect backup**.
+   Nocturne checks every file against the snapshot's recorded size and SHA-256
+   checksum. A damaged snapshot cannot be restored. Choose another date if
+   verification fails.
+2. Search by page title, filename or folder. **Attachments only** filters to
+   the contents of the pages' `assets` folders. Use **Next** and **Previous**
+   for more results.
+3. Choose **Recover page** for a page with its own ink and attachments. Subpages
+   are separate choices. Choose **Recover file** for a single file as a linked
+   attachment, up to 512 MiB. For larger files, restore the whole notebook.
+4. Tap **Open** to see the new page. It appears at the top level of the selected
+   notebook with a fresh ID. You can move it to any section afterwards. Existing
+   pages and files stay in place, and the recovered page participates in sync.
+
+For a previous attachment, choose a backup from before the file changed. Page
+versions alone do not preserve older attachment bytes. Inspection verifies the
+archive's contents against its own index. Only use backups you trust.
 
 ## Review a sync conflict
 

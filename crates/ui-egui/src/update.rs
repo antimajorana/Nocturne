@@ -1,8 +1,8 @@
 //! File > About and File > Options: "Check for updates" (issue #253).
 //!
-//! After the user reviews a release, checks notebooks and approves installation, we fetch the newest
-//! release, and if it is newer than this copy, downloads the file made for this computer,
-//! checks it against the SHA-256 the release publishes, and puts it in place:
+//! Opt-in background downloads stop at a verified, non-executable cache entry.
+//! Installation requires explicit approval and a clean notebook scan. It fetches fresh
+//! release metadata, checks the version and hashes the actual file again before use.
 //!
 //! - Windows, installed: the MSI runs with a progress bar only, then Nocturne starts again.
 //! - Windows, portable: the zip is unpacked and copied over this folder, then Nocturne starts
@@ -17,6 +17,10 @@
 //! published checksum is never run.
 
 use std::path::{Path, PathBuf};
+
+#[cfg(any(test, target_os = "ios"))]
+#[path = "update.ios.rs"]
+pub mod ios;
 
 /// The newest published release, as GitHub's API describes it.
 pub const RELEASES_API: &str = "https://api.github.com/repos/antimajorana/Nocturne/releases/latest";
@@ -48,6 +52,14 @@ pub enum Status {
     Verifying {
         version: String,
     },
+    /// Downloaded in the background. No installation has been authorized.
+    Ready {
+        version: String,
+    },
+    /// The installer is waiting, but the window could not safely close.
+    Deferred {
+        version: String,
+    },
     /// The new version is ready; the window closes so it can be put in place.
     Restart {
         version: String,
@@ -67,7 +79,7 @@ pub enum Status {
 impl Status {
     /// True while a check or download is running, so the button is not pressed twice.
     pub fn busy(&self) -> bool {
-        matches!(self, Status::Checking | Status::Downloading { .. } | Status::Verifying { .. } | Status::Restart { .. })
+        matches!(self, Status::Checking | Status::Downloading { .. } | Status::Verifying { .. } | Status::Restart { .. } | Status::Deferred { .. })
     }
 }
 
@@ -106,9 +118,21 @@ pub fn is_newer(latest: &semver::Version, running: &str) -> bool {
     parse_version(running).is_none_or(|r| *latest > r)
 }
 
+/// Accept only the stable, canonical release tags produced by our release job.
+pub fn stable_version(json: &serde_json::Value) -> Option<semver::Version> {
+    for key in ["draft", "prerelease"] {
+        if json.get(key).is_some_and(|flag| flag.as_bool() != Some(false)) {
+            return None;
+        }
+    }
+    let tag = json.get("tag_name")?.as_str()?;
+    let version = parse_version(tag)?;
+    (version.pre.is_empty() && version.build.is_empty() && tag == format!("v{version}")).then_some(version)
+}
+
 /// The release in GitHub's `releases/latest` answer.
 pub fn parse_release(json: &serde_json::Value) -> Option<Release> {
-    let version = parse_version(json.get("tag_name")?.as_str()?)?;
+    let version = stable_version(json)?;
     let page = json.get("html_url").and_then(|u| u.as_str()).unwrap_or(crate::backstage::LATEST_RELEASE).to_owned();
     let assets = json
         .get("assets")
@@ -118,6 +142,9 @@ pub fn parse_release(json: &serde_json::Value) -> Option<Release> {
                 .filter_map(|a| {
                     let name = a.get("name")?.as_str()?.to_owned();
                     let url = a.get("browser_download_url")?.as_str().filter(|u| is_release_download(u))?.to_owned();
+                    if !name.bytes().all(|c| c.is_ascii_alphanumeric() || b".-_".contains(&c)) || url != format!("{DOWNLOADS}v{version}/{name}") {
+                        return None;
+                    }
                     let size = a.get("size").and_then(|s| s.as_u64());
                     let sha256 = a
                         .get("digest")
@@ -196,6 +223,10 @@ impl Install {
         }
     }
 
+    pub fn supports_download(self) -> bool {
+        self.suffix(std::env::consts::ARCH).is_some()
+    }
+
     /// The end of the release file's name for this install, after `<version>-`.
     fn suffix(self, arch: &str) -> Option<String> {
         let linux_arch = match arch {
@@ -230,8 +261,11 @@ pub fn bundle_of(exe: &Path) -> Option<PathBuf> {
 
 /// The release file for this install and processor, if the release has one.
 pub fn asset_for<'a>(install: Install, arch: &str, release: &'a Release) -> Option<&'a Asset> {
-    let suffix = format!("{}-{}", release.version, install.suffix(arch)?);
-    release.assets.iter().find(|a| a.name.ends_with(&suffix))
+    let product = if install == Install::MacApp { "Nocturne" } else { "nocturne" };
+    let name = format!("{product}-{}-{}", release.version, install.suffix(arch)?);
+    let mut files = release.assets.iter().filter(|a| a.name == name);
+    let file = files.next()?;
+    files.next().is_none().then_some(file)
 }
 
 /// The SHA-256 a `SHA256SUMS.txt` gives for `name` (the `sha256sum` format: digest, two
@@ -341,22 +375,37 @@ pub fn appimage_script(pid: u32, new: &Path, target: &Path) -> String {
 /// disk image when the bundle cannot be replaced (for example without the rights to).
 pub fn mac_script(pid: u32, dmg: &Path, bundle: &Path) -> String {
     let (dmg, app) = (sh_quote(dmg), sh_quote(bundle));
-    let (new, old) = (sh_quote(&bundle.with_extension("app.new")), sh_quote(&bundle.with_extension("app.old")));
+    // A private sibling on the same volume permits a rollback without
+    // touching an existing .app.old or .app.new created by the owner.
+    let parent = bundle.parent().unwrap_or_else(|| Path::new("."));
+    let template = sh_quote(&parent.join(".nocturne-update.XXXXXXXX"));
     format!(
-        "#!/bin/sh\n{wait}mnt=\"$(mktemp -d)\" || {{ open {dmg}; exit 0; }}\n\
-         if ! hdiutil attach -nobrowse -readonly -mountpoint \"$mnt\" {dmg} >/dev/null; then open {dmg}; exit 0; fi\n\
-         src=\"$(find \"$mnt\" -maxdepth 1 -name '*.app' | head -n 1)\"\n\
-         rm -rf {new} {old}\n\
-         if [ -n \"$src\" ] && ditto \"$src\" {new} && mv {app} {old} && mv {new} {app}; then\n\
-         \x20 rm -rf {old}\n\
-         \x20 hdiutil detach \"$mnt\" -quiet\n\
-         \x20 open {app}\n\
-         else\n\
-         \x20 [ -d {old} ] && [ ! -d {app} ] && mv {old} {app}\n\
-         \x20 rm -rf {new}\n\
-         \x20 hdiutil detach \"$mnt\" -quiet\n\
-         \x20 open {dmg}\n\
-         fi\n",
+        r#"#!/bin/sh
+{wait}mnt="$(mktemp -d)" || {{ open {dmg}; exit 0; }}
+if ! hdiutil attach -nobrowse -readonly -mountpoint "$mnt" {dmg} >/dev/null; then
+  rmdir "$mnt"
+  open {dmg}
+  exit 0
+fi
+src="$(find "$mnt" -maxdepth 1 -name '*.app' | head -n 1)"
+stage="$(mktemp -d {template})"
+if [ -n "$stage" ] && [ -n "$src" ] && ditto "$src" "$stage/new.app" && mv {app} "$stage/old.app" && mv "$stage/new.app" {app}; then
+  rm -rf "$stage/old.app"
+  rmdir "$stage"
+  hdiutil detach "$mnt" -quiet
+  rmdir "$mnt"
+  open {app}
+else
+  if [ -n "$stage" ]; then
+    [ -d "$stage/old.app" ] && [ ! -e {app} ] && mv "$stage/old.app" {app}
+    rm -rf "$stage/new.app"
+    rmdir "$stage"
+  fi
+  hdiutil detach "$mnt" -quiet
+  rmdir "$mnt"
+  open {dmg}
+fi
+"#,
         wait = sh_wait(pid)
     )
 }
@@ -396,6 +445,7 @@ mod net {
             .user_agent(format!("Nocturne/{}", crate::backstage::VERSION))
             .timeout_connect(Some(Duration::from_secs(15)))
             .timeout_recv_response(Some(Duration::from_secs(30)))
+            .timeout_global(Some(Duration::from_secs(900)))
             // The system's own certificates, so a network behind a company proxy that the
             // computer trusts works too.
             .tls_config(ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build())
@@ -403,16 +453,20 @@ mod net {
         ureq::Agent::new_with_config(config)
     }
 
-    /// Checks, downloads and prepares the update on a thread of its own.
-    pub fn start(ctx: egui::Context, status: Arc<Mutex<Status>>, approved: semver::Version) {
-        if status.lock().is_ok_and(|s| s.busy()) {
-            return;
+    /// Background downloads and explicitly approved installs share the verification path.
+    pub fn start(ctx: egui::Context, status: Arc<Mutex<Status>>, approved: semver::Version, action: Action) {
+        {
+            let Ok(mut current) = status.lock() else { return };
+            if current.busy() {
+                return;
+            }
+            *current = Status::Checking;
         }
-        set(&status, &ctx, Status::Checking);
+        ctx.request_repaint();
         let spawned = std::thread::Builder::new().name("nocturne-update".into()).spawn({
             let (ctx, status) = (ctx.clone(), status.clone());
             move || {
-                let end = run(&ctx, &status, &approved).unwrap_or_else(|e| {
+                let end = run(&ctx, &status, &approved, action).unwrap_or_else(|e| {
                     log::warn!("update: {e}");
                     Status::Failed(e)
                 });
@@ -442,7 +496,7 @@ mod net {
         }
     }
 
-    fn run(ctx: &egui::Context, status: &Arc<Mutex<Status>>, approved: &semver::Version) -> Result<Status, String> {
+    fn run(ctx: &egui::Context, status: &Arc<Mutex<Status>>, approved: &semver::Version, action: Action) -> Result<Status, String> {
         let agent = agent();
         let release = GitHub(agent.clone()).latest()?;
         if &release.version != approved {
@@ -483,26 +537,94 @@ mod net {
             std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from),
             std::env::var_os("HOME").map(PathBuf::from),
         );
-        let dir = root.join(&version);
-        // A fresh folder each time, so nothing left there earlier (or put there by someone
-        // else) is used.
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        if cfg!(target_os = "linux") && root.parent() == Some(std::env::temp_dir().as_path()) {
+            return Err("a private update cache is unavailable".into());
+        }
+        let dir = staging_folder(&root, &version).map_err(|e| e.to_string())?;
+        if let Some(running) = parse_version(crate::backstage::VERSION) {
+            remove_installed_stages(&root, &running);
+        }
+        // Never install directly out of the cache. Use a fresh private directory
+        // per attempt, including when another copy is updating concurrently.
+        let cache = root.join("download.bin");
+        let file = dir.join(&asset.name);
+        let result = (|| {
+            if !verified_copy(&cache, &file, &expected) {
+                download(&agent, asset, &file, ctx, status, &version)?;
+                set(status, ctx, Status::Verifying { version: version.clone() });
+                if !matches_digest(&file, &expected) {
+                    return Err(format!("the download of {} does not match its published checksum", asset.name));
+                }
+            }
+            match action {
+                Action::Download => {
+                    std::fs::rename(&file, &cache).map_err(|e| e.to_string())?;
+                    Ok(Status::Ready { version })
+                }
+                Action::Install => prepare(install, &file, &dir, &version, &expected),
+            }
+        })();
+        if !matches!(result, Ok(Status::Restart { .. } | Status::Handed { .. })) {
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+        result
+    }
+
+    pub(super) fn staging_folder(root: &Path, version: &str) -> std::io::Result<PathBuf> {
+        use std::fs::DirBuilder;
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+        let dir = root.join(format!("{version}-{}-{stamp}", std::process::id()));
+        let mut builder = DirBuilder::new();
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt;
-            for d in [&root, &dir] {
-                std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o700)).map_err(|e| e.to_string())?;
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        builder.recursive(true).create(root)?;
+        if !root.symlink_metadata()?.is_dir() {
+            return Err(std::io::Error::other("invalid update folder"));
+        }
+        builder.recursive(false).create(&dir)?;
+        std::fs::write(dir.join(".nocturne-stage"), version)?;
+        Ok(dir)
+    }
+
+    /// Keep a package while the OS may still need it. A later update can
+    /// reclaim older install folders once their version is actually running.
+    pub(super) fn remove_installed_stages(root: &Path, running: &semver::Version) {
+        let Ok(entries) = std::fs::read_dir(root) else { return };
+        for entry in entries.flatten() {
+            if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                continue;
+            }
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else { continue };
+            let mut fields = name.split('-');
+            let (Some(tag), Some(pid), Some(stamp), None) = (fields.next(), fields.next(), fields.next(), fields.next()) else { continue };
+            if pid.parse::<u32>().is_err() || stamp.parse::<u128>().is_err() || !parse_version(tag).is_some_and(|v| v <= *running) {
+                continue;
+            }
+            let marker = entry.path().join(".nocturne-stage");
+            if marker.symlink_metadata().is_ok_and(|m| m.is_file() && m.len() == tag.len() as u64)
+                && std::fs::read_to_string(marker).is_ok_and(|text| text == tag)
+            {
+                let _ = std::fs::remove_dir_all(entry.path());
             }
         }
-        let file = dir.join(&asset.name);
-        download(&agent, asset, &file, ctx, status, &version)?;
-        set(status, ctx, Status::Verifying { version: version.clone() });
-        if !matches_digest(&file, &expected) {
-            let _ = std::fs::remove_file(&file);
-            return Err(format!("the download of {} does not match its published checksum", asset.name));
+    }
+
+    const MAX_BYTES: u64 = 512 * 1024 * 1024;
+
+    pub(super) fn verified_copy(cache: &Path, dest: &Path, digest: &str) -> bool {
+        if !cache.symlink_metadata().is_ok_and(|m| m.is_file() && m.len() <= MAX_BYTES) {
+            return false;
         }
-        prepare(install, &file, &dir, &version, &expected)
+        if std::fs::copy(cache, dest).is_ok() && matches_digest(dest, digest) {
+            return true;
+        }
+        let _ = std::fs::remove_file(dest);
+        false
     }
 
     fn download(
@@ -518,6 +640,10 @@ mod net {
         }
         let mut response = agent.get(&asset.url).call().map_err(|e| e.to_string())?;
         let total = asset.size.or_else(|| response.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()));
+        let limit = total.unwrap_or(MAX_BYTES);
+        if limit == 0 || limit > MAX_BYTES {
+            return Err("unexpected release file size".into());
+        }
         let part = file.with_extension("part");
         // `create_new`: never write through a file or link that is already there.
         let mut out = std::fs::OpenOptions::new().write(true).create_new(true).open(&part).map_err(|e| e.to_string())?;
@@ -530,6 +656,9 @@ mod net {
             let n = reader.read(&mut buf).map_err(|e| e.to_string())?;
             if n == 0 {
                 break;
+            }
+            if done + n as u64 > limit {
+                return Err("release file exceeds the download limit".into());
             }
             out.write_all(&buf[..n]).map_err(|e| e.to_string())?;
             done += n as u64;
@@ -575,17 +704,25 @@ mod net {
             Install::LinuxAppImage => {
                 let target = std::env::var_os("APPIMAGE").map(PathBuf::from).ok_or("this AppImage's path is unknown")?;
                 // Next to the old one, so putting it in place is a rename on the same disk.
-                let new = target.with_extension("AppImage.new");
-                let _ = std::fs::remove_file(&new);
-                std::fs::copy(file, &new).map_err(|e| format!("cannot write next to {}: {e}", target.display()))?;
-                // The copy is what runs, so the copy is what is checked.
-                if !matches_digest(&new, expected) {
+                let stamp = dir.file_name().and_then(|n| n.to_str()).ok_or("missing staging folder name")?;
+                let new = target.with_file_name(format!(".nocturne-{stamp}.AppImage.new"));
+                let mut out = std::fs::File::create_new(&new).map_err(|e| format!("cannot write next to {}: {e}", target.display()))?;
+                let staged = (|| {
+                    let mut source = std::fs::File::open(file).map_err(|e| e.to_string())?;
+                    std::io::copy(&mut source, &mut out).map_err(|e| e.to_string())?;
+                    out.sync_all().map_err(|e| e.to_string())?;
+                    drop(out);
+                    if !matches_digest(&new, expected) {
+                        return Err("the copied AppImage does not match its published checksum".into());
+                    }
+                    let script = dir.join("install.sh");
+                    std::fs::write(&script, appimage_script(pid, &new, &target)).map_err(|e| e.to_string())?;
+                    run_sh(&script)
+                })();
+                if let Err(error) = staged {
                     let _ = std::fs::remove_file(&new);
-                    return Err("the copied AppImage does not match its published checksum".into());
+                    return Err(error);
                 }
-                let script = dir.join("install.sh");
-                std::fs::write(&script, appimage_script(pid, &new, &target)).map_err(|e| e.to_string())?;
-                run_sh(&script)?;
                 Ok(Status::Restart { version })
             }
             Install::MacApp => {
@@ -630,9 +767,17 @@ mod net {
 #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
 pub use net::start;
 
+/// Automatic checks may only request Download. Install is requested by the
+/// Updates panel after an explicit user action and a clean preflight.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    Download,
+    Install,
+}
+
 /// Builds without a downloader (the web, Android) cannot install an update themselves.
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
-pub fn start(ctx: egui::Context, status: std::sync::Arc<std::sync::Mutex<Status>>, _approved: semver::Version) {
+pub fn start(ctx: egui::Context, status: std::sync::Arc<std::sync::Mutex<Status>>, _approved: semver::Version, _action: Action) {
     if let Ok(mut s) = status.lock() {
         *s = Status::Manual { version: String::new() };
     }
@@ -682,6 +827,48 @@ mod tests {
         let r = parse_release(&json).expect("a release");
         assert_eq!(r.assets.len(), release().assets.len() - 1);
         assert!(r.assets.iter().all(|a| is_release_download(&a.url)));
+    }
+
+    #[test]
+    fn background_updates_only_consider_stable_exact_release_assets() {
+        let mut json: serde_json::Value = serde_json::from_str(RELEASE).expect("fixture");
+        for (key, value) in
+            [("prerelease", serde_json::json!(true)), ("draft", serde_json::json!(true)), ("tag_name", serde_json::json!("v2.0.0-rc.1"))]
+        {
+            let mut invalid = json.clone();
+            invalid[key] = value;
+            assert!(parse_release(&invalid).is_none());
+        }
+        let has_image = |json: &serde_json::Value| asset_for(Install::LinuxAppImage, "x86_64", &parse_release(json).expect("metadata")).is_some();
+        assert!(has_image(&json));
+        json["assets"][0]["name"] = "../nocturne-0.0.8-linux-x86_64.AppImage".into();
+        assert!(!has_image(&json));
+        json["assets"][0]["name"] = "nocturne-0.0.8-linux-x86_64.AppImage".into();
+        json["assets"][0]["browser_download_url"] = format!("{DOWNLOADS}v0.0.9/nocturne-0.0.8-linux-x86_64.AppImage").into();
+        assert!(!has_image(&json));
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
+    #[test]
+    fn staged_downloads_are_isolated_and_reverified_before_installation() {
+        let temp = nocturne_store::testing::TempDir::new("download-test");
+        let dir = net::staging_folder(temp.path(), "0.0.8").expect("private staging folder");
+        let cache = temp.path().join("download.bin");
+        let dest = dir.join("package");
+        std::fs::write(&cache, RELEASE).expect("write fixture");
+        let expected = sha256_file(&cache).expect("checksum");
+        assert!(net::verified_copy(&cache, &dest, &expected));
+        let next = net::staging_folder(temp.path(), "0.0.8").expect("second staging folder");
+        std::fs::write(&cache, "changed after download").expect("damage cache");
+        assert!(!net::verified_copy(&cache, &next.join("package"), &expected));
+        assert!(!next.join("package").exists());
+        assert!(matches_digest(&dest, &expected));
+        let future = net::staging_folder(temp.path(), "0.0.9").expect("later package");
+        let unmanaged = temp.path().join("0.0.7-42-55");
+        std::fs::create_dir(&unmanaged).expect("unmanaged folder");
+        net::remove_installed_stages(temp.path(), &semver::Version::new(0, 0, 8));
+        assert!(!dir.exists() && !next.exists());
+        assert!(future.is_dir() && unmanaged.is_dir() && cache.is_file());
     }
 
     #[test]
@@ -811,7 +998,9 @@ mod tests {
         assert!(portable.contains(r#"robocopy "C:\T\u\p" "D:\nc" /E"#), "{portable}");
         let mac = mac_script(9, Path::new("/tmp/N.dmg"), Path::new("/Applications/Nocturne.app"));
         assert!(mac.contains("kill -0 9"), "{mac}");
-        assert!(mac.contains("ditto \"$src\" '/Applications/Nocturne.app.new'"), "{mac}");
+        assert!(mac.contains(r#"ditto "$src" "$stage/new.app""#), "{mac}");
+        assert!(mac.contains("mktemp -d ") && mac.contains(".nocturne-update.XXXXXXXX"));
+        assert!(!mac.contains("Nocturne.app.old") && !mac.contains("Nocturne.app.new"));
     }
 
     /// The AppImage script really waits for the old process, swaps the file and starts the new

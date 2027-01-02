@@ -920,7 +920,7 @@
 @id	ui.pdf_highlight_help	יש לבחור טקסט כדי להעתיק או להדגיש אותו. ההדגשות נשמרות במכשיר הזה ונכללות בייצוא קובצי PDF עם הערות.
 @id	ui.recovery.backup_hint	הגיבויים כוללים דפים, דיו וקבצים מצורפים. הם נשארים בתוך המחברת גם בסל המיחזור. השחזור יוצר עותק נפרד.
 @id	ui.ink_fit	התאמה לצורה
-@id	ui.ink_fit_help	יש לבחור קו אחד או 3–6 צלעות נוגעות שצוירו באותו עט.
+@id	ui.ink_fit_help	יש לבחור צורה או חץ שצוירו באותו עט בשישה קווים לכל היותר.
 @id	ui.pentagon	מחומש
 @id	ui.hexagon	משושה
 @id	ui.high_contrast	ניגודיות גבוהה
@@ -964,3 +964,50 @@
 @id	ui.underline	קו תחתון
 @id	ui.workspace_view	כתיבה וניווט
 @id	ui.writing_focus	כתיבה במסך מלא
+@id	ui.ink_arrange	סידור קווי דיו
+@id	ui.ink_front	העבר לחזית
+@id	ui.ink_back	העבר לרקע
+@id	ui.ink_left	יישור לשמאל
+@id	ui.ink_center	מרכוז אופקי
+@id	ui.ink_right	יישור לימין
+@id	ui.ink_top	יישור למעלה
+@id	ui.ink_middle	מרכוז אנכי
+@id	ui.ink_bottom	יישור למטה
+@id	ui.ink_across	פיזור אופקי
+@id	ui.ink_down	פיזור אנכי
+@id	ui.ink_nudge	הזזה בנקודה אחת
+@id	ui.research.matrix	מטריצה
+@id	ui.research.matrix_hint	הקלידו LaTeX בכל תא. תאים ריקים יהפכו לאפסים.
+@id	ui.research.matrix_cell	שורה {row}, עמודה {column}
+@id	ui.research.copy_page_latex	העתקת העמוד כ־LaTeX
+@id	ui.research.inline_math	נוסחה בשורה
+@id	ui.research.math_hint	חיפוש לפי סמל, LaTeX או תווית
+@id	ui.research.unhighlight	הסרת סימון
+@id	ui.research.clear_marks	למחוק את כל הסימונים בגיליון הזה?
+@id	ui.research.match_position	התאמה {index} מתוך {total}
+@id	ui.recovery.inspect	בדיקת גיבוי
+@id	ui.recovery.verified	קבצים שאומתו · {count} · {size}
+@id	ui.recovery.item_hint	אפשר לשחזר דף עם כתב יד וקבצים מצורפים או קובץ יחיד כקובץ מצורף. כל שחזור יוצר דף חדש במחברת זו.
+@id	ui.recovery.assets_only	קבצים מצורפים בלבד
+@id	ui.recovery.recover_page	שחזור דף
+@id	ui.recovery.recover_file	שחזור קובץ
+@id	ui.beta.notice	בדיקה ב־GitHub ללא שליחת נתוני מחברות. מועד ההתקנה לבחירתך.
+@id	ui.update.auto	הורדת עדכונים אוטומטית
+@id	ui.update.ready	Nocturne {version} מוכן להתקנה
+@id	ui.update.install	התקנת עדכון
+@id	ui.update.deferred	יש לסיים את השמירה לפני סגירת Nocturne לעדכון.
+@id	ui.update.source	יש להוסיף את מקור העדכונים במתקין. אם הוא לא נפתח, יש להעתיק את הקישור למקורות.
+@id	ui.library.saved_searches	חיפושים שמורים
+@id	ui.library.save_search	שמירת חיפוש
+@id	ui.library.remove_search	הסרת חיפוש שמור
+@id	ui.library.search_limit	אפשר לשמור עד 16 חיפושים באורך של עד 160 תווים כל אחד.
+@id	ui.library.select_shown	בחירת כל המוצגים
+@id	ui.library.deselect_shown	ביטול בחירת המוצגים
+@id	ui.ink_group	קיבוץ קווי דיו
+@id	ui.ink_ungroup	פירוק קבוצה
+@id	ui.ink_lock	נעילת דיו
+@id	ui.ink_unlock	ביטול נעילה
+@id	ui.android.inbox_hint	יש להעתיק קבצים לתיקייה זו דרך USB וללחוץ על רענון. בחרו קובץ כדי לייבא עותק.
+@id	ui.android.inbox_empty	אין קבצים תואמים בתיקיית Inbox.
+@id	ui.android.inbox_error	התיקייה Inbox אינה זמינה. חברו שוב את אמצעי האחסון ונסו שנית.
+@id	ui.android.inbox_changed	הקובץ או היעד השתנו. פתחו את Inbox מחדש.

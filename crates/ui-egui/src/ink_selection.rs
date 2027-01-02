@@ -7,6 +7,8 @@ use crate::theme::{RADIUS_PILL, Tokens};
 use crate::tl_id;
 use egui::{Align2, Color32, Context, Id, Order, Rect, RectAlign, Response, Stroke, Ui, pos2, vec2};
 use nocturne_ink::Rgb;
+mod arrangement;
+pub(crate) use arrangement::arrange_label;
 
 const TARGET: f32 = 44.;
 
@@ -81,7 +83,7 @@ fn strip_edge(selection: Rect, view: Rect, below: bool) -> f32 {
 /// Reserve the full row including the angle button, so folding the handle
 /// into the strip never pushes a button underneath another floating control.
 fn strip_position(selection: Rect, view: Rect, occupied: &[Rect], writable: bool) -> (egui::Pos2, bool) {
-    let count = if writable { 6. } else { 1. };
+    let count = if writable { 7. } else { 1. };
     let width = (count * TARGET + 8.).min(view.width());
     let columns = ((width - 8.) / TARGET).floor().max(1.);
     let height = (count / columns).ceil() * TARGET + 8.;
@@ -235,7 +237,8 @@ fn rotation_menu(resp: &Response, pad: &Pad, anchor: Rect, view: Rect, t: &Token
                     }
                 }
             });
-            if matches!(pad.holding(), 1 | 3..=6)
+            if !pad.selection().grouped
+                && matches!(pad.holding(), 1..=6)
                 && ui.add_sized(vec2(width, TARGET), egui::Button::new(tl_id!("ui.ink_fit")).corner_radius(12)).clicked()
             {
                 acts.push(Act::InkFitSelection);
@@ -310,8 +313,9 @@ pub(crate) fn selection_actions(
     t: &Tokens,
     acts: &mut Vec<Act>,
 ) -> Rect {
+    let locked = pad.locked();
     let (position, below) = strip_position(selection, view, occupied, writable);
-    let handle = if writable { handle_position(selection, view, below, occupied) } else { None };
+    let handle = if writable && !locked { handle_position(selection, view, below, occupied) } else { None };
     let strip = egui::Area::new(Id::unique("ink-selection-actions"))
         .order(Order::Foreground)
         .movable(false)
@@ -335,6 +339,12 @@ pub(crate) fn selection_actions(
                         if !writable {
                             return;
                         }
+                        if locked {
+                            if ui.add_sized(vec2(118., TARGET), egui::Button::new(tl_id!("ui.ink_unlock")).frame(false)).clicked() {
+                                acts.push(Act::InkArrangeSelection(nocturne_ink::arrange::Arrange::Unlock));
+                            }
+                            return;
+                        }
                         if button(ui, tl_id!("ui.cut"), |p, rect| ribbon_icons::paint(p, rect, Mark::Cut, t.text)).clicked() {
                             acts.push(Act::InkCutSelection);
                         }
@@ -351,13 +361,14 @@ pub(crate) fn selection_actions(
                         {
                             acts.push(Act::InkDuplicateSelection);
                         }
-                        let slots = if handle.is_some() { 5. } else { 6. };
+                        let slots = if handle.is_some() { 6. } else { 7. };
                         let toolbar = Rect::from_min_size(ui.min_rect().min, vec2(slots * TARGET, TARGET));
                         let anchor = selection.union(toolbar.expand(4.));
                         if handle.is_none() {
                             let resp = button(ui, tl_id!("ui.rotate_selection"), |p, rect| turn_icon(p, rect, t.text));
                             rotation_menu(&resp, pad, anchor, view, t, acts);
                         }
+                        arrangement::menu(ui, pad, anchor, view, t, acts);
                         colour_menu(ui, anchor, view, t, acts);
                         if button(ui, tl_id!("ui.delete"), |p, rect| icons::paint(p, rect, Icon::RecycleBin, t.text)).clicked() {
                             acts.push(Act::InkDeleteSelection);

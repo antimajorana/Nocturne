@@ -920,7 +920,7 @@
 @id	ui.pdf_highlight_help	Выделите текст, чтобы скопировать его или отметить цветом. Пометки сохраняются на этом устройстве и включаются в экспортируемый PDF с аннотациями.
 @id	ui.recovery.backup_hint	Резервные копии содержат страницы, штрихи и вложения. Они хранятся в самом блокноте, даже в корзине. При восстановлении создаётся отдельная копия.
 @id	ui.ink_fit	Выровнять фигуру
-@id	ui.ink_fit_help	Выберите один штрих или 3–6 соединённых сторон, нарисованных одним пером.
+@id	ui.ink_fit_help	Выберите фигуру или стрелку из шести или менее штрихов, нарисованных одним пером.
 @id	ui.pentagon	Пятиугольник
 @id	ui.hexagon	Шестиугольник
 @id	ui.high_contrast	Высокий контраст
@@ -964,3 +964,50 @@
 @id	ui.underline	Подчеркнуть
 @id	ui.workspace_view	Письмо и навигация
 @id	ui.writing_focus	Письмо на весь экран
+@id	ui.ink_arrange	Упорядочить штрихи
+@id	ui.ink_front	На передний план
+@id	ui.ink_back	На задний план
+@id	ui.ink_left	Выровнять по левому краю
+@id	ui.ink_center	По центру по горизонтали
+@id	ui.ink_right	Выровнять по правому краю
+@id	ui.ink_top	По верхнему краю
+@id	ui.ink_middle	По центру по вертикали
+@id	ui.ink_bottom	По нижнему краю
+@id	ui.ink_across	Распределить по горизонтали
+@id	ui.ink_down	Распределить по вертикали
+@id	ui.ink_nudge	Сдвинуть на 1 пункт
+@id	ui.research.matrix	Матрица
+@id	ui.research.matrix_hint	Вводите LaTeX в ячейки. Пустые ячейки заменяются нулями.
+@id	ui.research.matrix_cell	Строка {row}, столбец {column}
+@id	ui.research.copy_page_latex	Копировать страницу в LaTeX
+@id	ui.research.inline_math	Формула в строке
+@id	ui.research.math_hint	Поиск по символу, LaTeX или метке
+@id	ui.research.unhighlight	Убрать выделение
+@id	ui.research.clear_marks	Удалить все выделения на этом листе?
+@id	ui.research.match_position	Совпадение {index} из {total}
+@id	ui.recovery.inspect	Проверить копию
+@id	ui.recovery.verified	Проверенные файлы · {count} · {size}
+@id	ui.recovery.item_hint	Восстановите страницу с рукописными заметками и вложениями или отдельный файл как вложение. При каждом восстановлении в этом блокноте создаётся новая страница.
+@id	ui.recovery.assets_only	Только вложения
+@id	ui.recovery.recover_page	Вернуть страницу
+@id	ui.recovery.recover_file	Вернуть файл
+@id	ui.beta.notice	Проверка GitHub не отправляет данные блокнотов. Вы решаете, когда установить обновление.
+@id	ui.update.auto	Загружать обновления автоматически
+@id	ui.update.ready	Nocturne {version} готов к установке
+@id	ui.update.install	Установить обновление
+@id	ui.update.deferred	Дождитесь сохранения, прежде чем закрыть Nocturne для обновления.
+@id	ui.update.source	Добавьте источник обновлений в установщике. Если он не откроется, скопируйте ссылку в раздел источников.
+@id	ui.library.saved_searches	Сохранённые запросы
+@id	ui.library.save_search	Сохранить запрос
+@id	ui.library.remove_search	Удалить запрос
+@id	ui.library.search_limit	Можно сохранить до 16 запросов по 160 символов каждый.
+@id	ui.library.select_shown	Выбрать все показанные
+@id	ui.library.deselect_shown	Снять выделение с показанных
+@id	ui.ink_group	Сгруппировать штрихи
+@id	ui.ink_ungroup	Разгруппировать штрихи
+@id	ui.ink_lock	Закрепить штрихи
+@id	ui.ink_unlock	Открепить
+@id	ui.android.inbox_hint	Скопируйте файлы в эту папку через USB и нажмите «Обновить». Выберите файл для импорта копии.
+@id	ui.android.inbox_empty	В Inbox нет подходящих файлов.
+@id	ui.android.inbox_error	Папка Inbox недоступна. Подключите накопитель заново и повторите попытку.
+@id	ui.android.inbox_changed	Файл или место назначения изменились. Откройте Inbox заново.

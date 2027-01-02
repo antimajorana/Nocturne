@@ -920,7 +920,7 @@
 @id	ui.pdf_highlight_help	텍스트를 선택하여 복사하거나 강조 표시하세요. 강조 표시는 이 기기에 저장되며 주석이 달린 PDF를 내보낼 때 포함됩니다.
 @id	ui.recovery.backup_hint	백업에는 페이지, 필기, 첨부 파일이 포함됩니다. 휴지통으로 이동해도 노트북 안에 보관됩니다. 복원하면 별도의 사본이 만들어집니다.
 @id	ui.ink_fit	도형으로 정리
-@id	ui.ink_fit_help	한 획 또는 같은 펜으로 그린 서로 맞닿은 변 3~6개를 선택하세요.
+@id	ui.ink_fit_help	같은 펜으로 여섯 획 이내로 그린 도형이나 화살표를 선택하세요.
 @id	ui.pentagon	오각형
 @id	ui.hexagon	육각형
 @id	ui.high_contrast	고대비
@@ -964,3 +964,50 @@
 @id	ui.underline	밑줄
 @id	ui.workspace_view	쓰기 및 탐색
 @id	ui.writing_focus	전체 화면으로 쓰기
+@id	ui.ink_arrange	필기 정렬
+@id	ui.ink_front	맨 앞으로 가져오기
+@id	ui.ink_back	맨 뒤로 보내기
+@id	ui.ink_left	왼쪽 맞춤
+@id	ui.ink_center	가로 가운데 맞춤
+@id	ui.ink_right	오른쪽 맞춤
+@id	ui.ink_top	위쪽 맞춤
+@id	ui.ink_middle	세로 가운데 맞춤
+@id	ui.ink_bottom	아래쪽 맞춤
+@id	ui.ink_across	가로로 균등 배치
+@id	ui.ink_down	세로로 균등 배치
+@id	ui.ink_nudge	1포인트 이동
+@id	ui.research.matrix	행렬
+@id	ui.research.matrix_hint	각 셀에 LaTeX를 입력하세요. 빈 셀은 0으로 채워집니다.
+@id	ui.research.matrix_cell	{row}행 {column}열
+@id	ui.research.copy_page_latex	페이지를 LaTeX로 복사
+@id	ui.research.inline_math	인라인 수식
+@id	ui.research.math_hint	기호, LaTeX 또는 레이블로 검색
+@id	ui.research.unhighlight	강조 표시 제거
+@id	ui.research.clear_marks	이 시트의 모든 강조 표시를 지울까요?
+@id	ui.research.match_position	검색 결과 {index} / {total}
+@id	ui.recovery.inspect	백업 검사
+@id	ui.recovery.verified	확인된 파일 · {count} · {size}
+@id	ui.recovery.item_hint	필기와 첨부 파일을 포함한 페이지를 복구하거나 파일 하나를 첨부 파일로 복구합니다. 복구할 때마다 이 전자 필기장에 새 페이지가 생성됩니다.
+@id	ui.recovery.assets_only	첨부 파일만
+@id	ui.recovery.recover_page	페이지 복구
+@id	ui.recovery.recover_file	파일 복구
+@id	ui.beta.notice	노트북 데이터를 보내지 않고 GitHub에서 확인합니다. 설치 시점은 직접 정합니다.
+@id	ui.update.auto	업데이트 자동 다운로드
+@id	ui.update.ready	Nocturne {version} 설치 준비 완료
+@id	ui.update.install	업데이트 설치
+@id	ui.update.deferred	저장을 마친 후 Nocturne을 닫아 업데이트하세요.
+@id	ui.update.source	설치 앱에서 업데이트 소스를 추가하세요. 앱이 열리지 않으면 소스에 링크를 복사하세요.
+@id	ui.library.saved_searches	저장된 검색
+@id	ui.library.save_search	검색 저장
+@id	ui.library.remove_search	저장된 검색 삭제
+@id	ui.library.search_limit	각각 160자 이내로 검색을 최대 16개까지 저장할 수 있습니다.
+@id	ui.library.select_shown	표시된 항목 모두 선택
+@id	ui.library.deselect_shown	표시된 항목 선택 해제
+@id	ui.ink_group	필기 그룹화
+@id	ui.ink_ungroup	그룹 해제
+@id	ui.ink_lock	필기 잠금
+@id	ui.ink_unlock	잠금 해제
+@id	ui.android.inbox_hint	USB로 이 폴더에 파일을 복사한 다음 새로 고침을 탭하세요. 파일을 선택하면 사본을 가져옵니다.
+@id	ui.android.inbox_empty	Inbox에 일치하는 파일이 없습니다.
+@id	ui.android.inbox_error	Inbox를 사용할 수 없습니다. 저장 장치를 다시 연결하고 시도하세요.
+@id	ui.android.inbox_changed	파일 또는 대상이 변경되었습니다. Inbox를 다시 여세요.

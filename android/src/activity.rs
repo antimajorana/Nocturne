@@ -51,16 +51,13 @@ fn run(app: AndroidApp) -> Result<(), String> {
     let root = nocturne_store::settings::configured_notebooks_dir(&settings).filter(|p| p.is_dir()).unwrap_or_else(|| layout.notebooks.clone());
     let session = Session::new(&root, settings).map_err(|e| format!("cannot open the notebooks folder {}: {e}", root.display()))?;
 
-    // arboard has no Android backend, so this says the clipboard is not connected and the
-    // window shows that once; copy and paste inside Nocturne still work.
-    let clipboard: Box<dyn nocturne_ui_egui::clipboard::Board> = match nocturne_ui_egui::clipboard::open() {
-        Ok(board) => board,
-        Err(error) => {
-            log::info!("clipboard: {error}");
-            Box::new(nocturne_ui_egui::clipboard::Unavailable)
-        }
-    };
+    // NativeActivity has no system board. Keep formatted selections and editable ink
+    // available across pages until this window closes.
+    let clipboard = Box::new(nocturne_ui_egui::clipboard::AppClipboard::default());
 
+    // Keep transfer files outside every notebook. Nocturne only reads its
+    // own Android-provided directory and never asks for broad storage access.
+    let external = app.external_data_path();
     let window = app.clone();
     let options = eframe::NativeOptions { android_app: Some(app), ..Default::default() };
     eframe::run_native(
@@ -73,6 +70,9 @@ fn run(app: AndroidApp) -> Result<(), String> {
                     nocturne_setup::install_edition(&setup_payload, notebooks_root, format).map_err(|error| error.to_string())
                 })
                 .with_clipboard(clipboard);
+            if let Some(files) = external {
+                app = app.with_android_files(files);
+            }
             for (key, message) in alerts.drain(..) {
                 app.alert(key, "Nocturne", &message);
             }
