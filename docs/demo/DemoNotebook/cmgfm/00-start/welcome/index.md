@@ -1,6 +1,6 @@
 ---
 id: e9dcc4d20c93f404aa30
-title: "Welcome to Nocturne (Ver 0.0.13)"
+title: "Welcome to Nocturne (Ver 1.4.0)"
 order: 10
 created: 2026-10-18T00:00:00Z
 updated: 2026-10-18T00:00:00Z
@@ -33,7 +33,7 @@ The pages for a language are written in that language. The ones for Arabic, Pers
 
 ## Where this notebook lives
 
-This guide comes with Nocturne 0.0.13. This notebook is a folder on your device. Each page has its own folder for the text, pictures and handwriting. On a desktop, right-click the notebook in the tree and choose **Open folder** to see the files.
+This guide comes with Nocturne 1.4.0. This notebook is a folder on your device. Each page has its own folder for the text, pictures and handwriting. On a desktop, right-click the notebook in the tree and choose **Open folder** to see the files.
 
 ## Who wrote it
 
