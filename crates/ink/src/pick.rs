@@ -77,7 +77,7 @@ pub fn touching(drawing: &Drawing, rect: (f32, f32, f32, f32)) -> Vec<usize> {
         .collect()
 }
 
-/// Whether a closed path goes round a point,/// Whether a closed path goes round a point, by counting the times a ray leaving the point
+/// Whether a closed path goes round a point, by counting the times a ray leaving the point
 /// crosses it: an odd number means inside. The path is treated as closed whether or not its
 /// last point meets its first, because a hand drawing a loop rarely closes it exactly.
 pub fn encloses(loop_: &[(f32, f32)], x: f32, y: f32) -> bool {
@@ -119,6 +119,52 @@ pub fn move_by(drawing: &mut Drawing, held: &[usize], dx: f32, dy: f32) {
     if moved && let Some(box_) = bounds(drawing, held) {
         drawing.include_bounds(box_);
     }
+}
+
+/// Turns the selected strokes together around their shared centre. Page y increases
+/// downwards, so positive angles are clockwise. Reject an out-of-range turn atomically
+/// instead of flattening individual points against the limits of the SVG reader.
+pub fn rotate(drawing: &mut Drawing, held: &[usize], degrees: i16) -> bool {
+    let Some((x0, y0, x1, y1)) = bounds(drawing, held) else { return false };
+    let (cx, cy) = ((x0 + x1) * 0.5, (y0 + y1) * 0.5);
+    let (sin, cos) = match degrees.rem_euclid(360) {
+        0 => return false,
+        90 => (1., 0.),
+        180 => (0., -1.),
+        270 => (-1., 0.),
+        _ => f32::from(degrees).to_radians().sin_cos(),
+    };
+    let turn = |d: &crate::Dab| {
+        let (x, y) = (d.x - cx, d.y - cy);
+        (cx + (cos * x - sin * y), cy + (sin * x + cos * y))
+    };
+    let mut indices = held.to_vec();
+    indices.sort_unstable();
+    indices.dedup();
+    let mut changed = false;
+    for stroke in indices.iter().filter_map(|&i| drawing.strokes.get(i)) {
+        for dab in &stroke.dabs {
+            let (x, y) = turn(dab);
+            if !(-1.0e6..=1.0e6).contains(&x) || !(-1.0e6..=1.0e6).contains(&y) {
+                return false;
+            }
+            changed |= (dab.x, dab.y) != (x, y);
+        }
+    }
+    if !changed {
+        return false;
+    }
+    for i in indices {
+        if let Some(stroke) = drawing.strokes.get_mut(i) {
+            for dab in &mut stroke.dabs {
+                (dab.x, dab.y) = turn(dab);
+            }
+        }
+    }
+    if let Some(rect) = bounds(drawing, held) {
+        drawing.include_bounds(rect);
+    }
+    true
 }
 
 /// Stretches them about (`ox`, `oy`), expanding the drawing's view box so scaled ink is never
@@ -197,6 +243,43 @@ mod tests {
         d.add(line(10.0, 60.0, 50.0));
         d.add(line(200.0, 300.0, 200.0));
         d
+    }
+
+    #[test]
+    fn rotate_multiple_strokes_about_one_pivot_and_round_trip() {
+        let mut d = sheet();
+        let original = d.strokes.clone();
+        let held = [0, 1, 0, usize::MAX];
+        assert!(!rotate(&mut d, &[], 37));
+        assert!(!rotate(&mut d, &held, 360));
+        assert!(rotate(&mut d, &held, 90));
+        assert_eq!(d.strokes[0].dabs[0], Dab::new(50., 10., 1.));
+        assert_eq!(d.strokes[1].dabs[2], Dab::new(20., 60., 1.));
+        assert_eq!(d.strokes[2], original[2]);
+        let svg = crate::svg::write(&d, crate::svg::Flavour::Editable);
+        let (mut reopened, flat) = crate::svg::read(&svg).expect("editable rotated ink");
+        assert_eq!(flat, 0);
+        assert_eq!(reopened.strokes, d.strokes);
+        assert!(rotate(&mut reopened, &held, -90));
+        assert_eq!(reopened.strokes, original);
+    }
+
+    #[test]
+    fn rotate_keeps_pressure_extends_the_sheet_and_rejects_out_of_range_ink() {
+        let mut d = Drawing::new(120., 20.);
+        let mut pen = line(1., 119., 4.);
+        pen.dabs[1].pressure = 0.3;
+        d.add(pen.clone());
+        assert!(rotate(&mut d, &[0], 38));
+        viewport_contains_stroke(&d, 0);
+        assert_eq!(d.strokes[0].dabs[1].pressure, 0.3);
+        assert_eq!(d.strokes[0].width, pen.width);
+        assert!(d.view_y < 0.);
+        let mut far = Drawing::new(10., 10.);
+        far.add(line(-100., 100., 999_995.));
+        let before = far.strokes.clone();
+        assert!(!rotate(&mut far, &[0], 90));
+        assert_eq!(far.strokes, before);
     }
 
     /// A selection box takes every stroke it touches, as it takes every container it touches:

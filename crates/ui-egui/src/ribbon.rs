@@ -239,6 +239,7 @@ pub enum Act {
     InkDuplicateSelection,
     InkDeleteSelection,
     InkColourSelection(Rgb),
+    InkRotateSelection(i16),
     InkPaste,
     /// Put a drawing on the page at the caret.
     InkInsert,
@@ -3069,9 +3070,8 @@ fn history_tab(ui: &mut Ui, view: &View<'_>, t: &Tokens, acts: &mut Vec<Act>) {
     });
 }
 
-/// OneNote's Draw tab, group for group, and built the way OneNote builds it: big buttons
-/// with the mark each one makes above its name. What Nocturne cannot do yet is greyed and
-/// says so, rather than being left out, so the tab is an honest map of the ink work.
+/// Keep the Draw panel to working groups. Shape recognition is part of the
+/// pen's hold gesture and can be turned off in Tool settings.
 fn draw_tab(ui: &mut Ui, view: &View<'_>, t: &Tokens, acts: &mut Vec<Act>) {
     group(ui, crate::tl_id!("ui.undo"), t, |ui| {
         // Named apart from the group they sit in, so a screen reader and a test can tell
@@ -3170,9 +3170,6 @@ fn draw_tab(ui: &mut Ui, view: &View<'_>, t: &Tokens, acts: &mut Vec<Act>) {
             }
         });
     });
-    group(ui, crate::tl_id!("ui.stencils"), t, |ui| {
-        soon(ui, Icon::Ruler, "Ruler", t);
-    });
     group(ui, crate::tl_id!("ui.edit"), t, |ui| {
         if big(ui, Icon::Pen, crate::tl_id!("ui.draw_here_2"), crate::tl_id!("ui.put_a_sheet_to_draw_on_into_the_page"), t).clicked() {
             acts.push(Act::InkInsert);
@@ -3202,55 +3199,10 @@ fn draw_tab(ui: &mut Ui, view: &View<'_>, t: &Tokens, acts: &mut Vec<Act>) {
         }
     });
     shapes_group(ui, view, t, acts);
-    group(ui, crate::tl_id!("ui.shapes"), t, |ui| {
-        soon(
-            ui,
-            Icon::Shapes,
-            "Automatic
-Shapes",
-            t,
-        );
-    });
-    group(ui, crate::tl_id!("ui.text"), t, |ui| {
-        soon(
-            ui,
-            Icon::InkToText,
-            "Ink to
-Text",
-            t,
-        );
-    });
-    group(ui, crate::tl_id!("ui.math"), t, |ui| {
-        soon(
-            ui,
-            Icon::Equation,
-            "Ink to
-Math",
-            t,
-        );
-    });
-    group(ui, crate::tl_id!("ui.replay"), t, |ui| {
-        soon(
-            ui,
-            Icon::Replay,
-            "Ink
-Replay",
-            t,
-        );
-    });
     group(ui, crate::tl_id!("ui.mode"), t, |ui| {
         if big(ui, Icon::FullPage, crate::tl_id!("ui.full_page_view_2"), crate::tl_id!("ui.hide_everything_but_the_page"), t).clicked() {
             acts.push(Act::ToggleFullPage);
         }
-    });
-    group(ui, crate::tl_id!("ui.help"), t, |ui| {
-        soon(
-            ui,
-            Icon::Help,
-            "Ink
-Help",
-            t,
-        );
     });
 }
 
@@ -3515,7 +3467,6 @@ fn view_tab(ui: &mut Ui, source: bool, view: &View<'_>, t: &Tokens, acts: &mut V
                     }
                 });
             });
-            not_built(ui, crate::tl_id!("ui.paper_size"), t);
         });
     });
     group(ui, crate::tl_id!("ui.zoom"), t, |ui| {

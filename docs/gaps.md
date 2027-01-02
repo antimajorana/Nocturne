@@ -159,15 +159,20 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
   - A drag of either eraser is one step to undo. The eraser shows a ring as wide as itself
     while it is over the page.
   - Select the active eraser again to open its kind and size above the tool bar.
-  - A pen held still for two seconds (within 5 points on the screen) at the end of a stroke
-    makes it the straight line between its ends, whose end then follows the pen until it lifts
-    (`ink.hold_to_straighten`, on by default, in `settings.toml`). Only a stroke at least 12
-    points long that is at most 1.35 times as long as the straight way between its ends is
-    straightened, so a loop, a zigzag or a letter is left alone; what the pen reports while it
-    rests is not counted. It applies to a mouse on the desktop as well. The two seconds and
-    the limit were not tried by hand on a pen.
-  - The window keeps drawing frames while a stroke is in progress, as it did before; nothing
-    was done to rest it while the pen is still.
+  - Holding a pen or mouse within five screen points for two seconds fits a line,
+    arrow, triangle, square, rectangle, diamond, circle or ellipse. The minimum span
+    is 12 screen points for lines and 28 for other shapes. One continuous stroke is
+    required. Open curves, handwriting and noisy outlines can still be ambiguous.
+    A straight line follows the tip until release. Undo restores the original stroke.
+    The recognition switch is `ink.hold_to_straighten`. Stars and rounded rectangles
+    are available through the shape tools.
+  - Select or lasso one or more ink strokes, including drawn shapes, to turn the
+    group by a whole number of degrees. The window command `ui.rotate_ink` operates
+    on the active page selection. Pictures retain their own quarter turns. Rotation
+    of text boxes, mixed selections and PDF backgrounds is unavailable.
+  - Host tests exercise upward panning after changing from Write to Draw, including
+    movement across the top edge and gestures ending between frames. Physical
+    Pencil and touch behaviour still needs verification on an iPad.
 - **Handwritten equations to LaTeX (2026-11-20) are tested against a loopback server only, not
   against live services or a physical iPad.** Both the engine commands (`ink.math_ocr_toggle`,
   `ink.math_ocr_configure`, `ink.math_ocr_convert`) and the window workflow (the "Convert to
@@ -621,20 +626,15 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
   ruled, the one about tags is squared and warm, the one about making it yours is teal.
 - **Pen and drawing.** The pen writes anywhere on the page, as OneNote's does. The ink of a
   page is `ink.svg` in the page's own folder; a page never drawn on has no such file, and a
-  page rubbed clean loses it. The folder is what decides: the page's own text names every
-  ink file beside it and names none that is gone, checked when the page opens and after
-  every change to it, so a drawing cannot be left unnamed by deleting the line that named
-  it. An SVG counts as ink because it carries Nocturne's namespace, not because of its
-  name, so a picture of your own in the page's folder is never adopted as a drawing. The folder is what decides: the page's own text names every
-  ink file beside it and names none that is gone, checked when the page opens and after
-  every change to it, so a drawing cannot be left unnamed by deleting the line that named
-  it. An SVG counts as ink because it carries Nocturne's namespace, not because of its
-  name, so a picture of your own in the page's folder is never adopted as a drawing. It is SVG that also carries the pen's own readings in our
-  namespace, so Nocturne can change a stroke later while anything else sees the picture.
+  page rubbed clean loses it. When a page opens and after each edit, Nocturne checks the
+  page text against the ink files in its folder. It restores missing references and
+  removes references to drawings that are gone. It recognises its own SVG namespace,
+  so it leaves other SVG pictures alone. Each drawing stores the original pen readings
+  alongside the picture, keeping the strokes editable.
   Built: the Draw tab; five nibs (pen, pencil, fountain pen, brush pen, highlighter); a
   rack the owner arranges, with Add, a right-click menu, a Modify Tool editor for colour
   and thickness, and the whole rack remembered between runs; a pressure sensitivity wedge;
-  an eraser; undo; Save picture; picking ink up with Select or a lasso to move, stretch
+  an eraser; undo; Save picture; picking ink up with Select or a lasso to move, stretch, rotate
   or delete it; and ten regular shapes - line, arrow, rectangle, rounded rectangle, square,
   ellipse, circle, diamond, triangle and star - drawn by dragging out the two corners they
   sit between. A drawn shape is ink like any other stroke, so the eraser, Select and Undo
@@ -661,9 +661,11 @@ imports shared documents placed in `Documents/Inbox/` (Share > Nocturne), and re
   Alt+1 to Alt+9 pick up the
   pen in that place on the rack, from anywhere, so a tablet's express keys can be bound to
   pens; Alt+0 puts the pen down and goes back to typing. OneNote has no such keys.
-  **Not built:** automatic shapes; the ruler and other stencils;
-  ink replay; ink to text and ink to math; the eyedropper in the tool editor; and custom UI
-  sliders for arbitrary Bezier curve control points. Pressure is real and measured on Windows
+  Hold-to-snap recognises single strokes. Handwriting conversion has a separate
+  recognition workflow, with the service limitations described above. The Draw panel
+  omits disabled placeholders for the ruler, replay and ink help. The tool editor
+  still lacks an eyedropper and custom sliders for arbitrary Bezier curve control
+  points. Pressure is real and measured on Windows
   (hardest 0.930 over 1223 readings, 2026-10-18); on macOS, Linux and Wayland winit drops the
   tablet fields, so a pen there draws at full pressure like a mouse, and tilt and the eraser end
   are on no platform via `winit`. `cargo run -p nocturne --example pen_check` shows what a pen reports.

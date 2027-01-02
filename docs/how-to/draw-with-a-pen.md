@@ -17,6 +17,18 @@ Choose **Eraser** to remove ink. Select it again to choose the eraser size and s
 between erasing whole strokes or only the ink you touch. Use **Undo** to take back an edit.
 To draw with your finger, turn on **Tool settings > Draw with finger**.
 
+## Turn a sketch into a shape
+
+Draw in **one stroke** and pause for two seconds with the tip still down. Nocturne
+recognises lines, rectangles, squares, diamonds, triangles, circles, ellipses and arrows.
+Close an outline near its starting point. For an arrow, draw the shaft to the tip, draw
+back along one side of the head, return to the tip and finish the other side. Draw a
+larger shape or zoom in if a small mark stays freehand.
+
+Move the end of a straightened line before lifting to aim it. **Undo** once restores the
+original stroke. To keep every stroke freehand, switch off **Hold 2 seconds to snap a
+shape** in **Tool settings**.
+
 ## Picking ink up
 
 Ink is its own thing on the page, not part of any paragraph, so it is picked up on its own.
@@ -25,6 +37,10 @@ Ink is its own thing on the page, not part of any paragraph, so it is picked up 
   to stretch it, and press Delete to throw it away. Clicking bare page lets go.
 - Choose **Lasso** and draw a loop to pick up every stroke wholly inside it. A long stroke
   crossing the loop stays in place.
+- Tap **Rotate selection** (the circular arrow) for a quarter turn in either direction or a half turn.
+  For another angle, drag the slider or edit the degree value. Check the preview and
+  tap **Rotate**. Positive angles turn clockwise. **Cancel** leaves the ink alone.
+  A group rotates about its shared centre. One **Undo** restores the whole group.
 - Choose **Text** to return to writing with the caret.
 
 Moving a paragraph does not move ink that happens to sit near it, and moving ink does not

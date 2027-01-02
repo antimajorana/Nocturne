@@ -228,6 +228,40 @@ fn a_pen_held_still_for_two_seconds_straightens_a_nearly_straight_stroke() {
 }
 
 #[test]
+fn a_small_arrowhead_survives_the_hold_and_undo() {
+    let mut desk = Desk::new("held-small-arrow");
+    desk.pick(ribbon::Act::InkPen(0));
+    let tip = desk.paper(300., 304.);
+    let path = [tip - vec2(40., 0.), tip, tip + vec2(-4., 2.1), tip, tip + vec2(-4., -2.1)];
+    draw_and_hold(&mut desk, &path, 2.4);
+    desk.lift(path[4]);
+    let cleaned = desk.app.ink_dab_counts();
+    assert_eq!(cleaned.len(), 1);
+    assert!(cleaned[0] > path.len(), "both barbs are part of the snapped arrow: {cleaned:?}");
+    desk.pick(ribbon::Act::Undo);
+    assert_eq!(desk.app.ink_dab_counts(), vec![path.len()], "undo restores the full freehand head");
+}
+
+#[test]
+fn hold_a_rough_triangle_and_undo_just_the_correction() {
+    let mut desk = Desk::new("held-triangle");
+    desk.pick(ribbon::Act::InkPen(0));
+    let vertices = [desk.paper(150., 330.), desk.paper(245., 205.), desk.paper(358., 324.), desk.paper(153., 331.)];
+    let path: Vec<_> = vertices.windows(2).flat_map(|w| line(w[0], w[1], 14)).collect();
+    draw_and_hold(&mut desk, &path, 2.4);
+    desk.lift(vertices[3]);
+    let cleaned = desk.app.ink_dab_counts();
+    assert_eq!(cleaned.len(), 1);
+    assert!(cleaned[0] > path.len(), "regular edges are resampled with pinned corners: {cleaned:?}");
+    desk.pick(ribbon::Act::Undo);
+    let original = desk.app.ink_dab_counts();
+    assert_eq!(original.len(), 1);
+    assert!(original[0] > 15 && original[0] < cleaned[0], "undo recovers the freehand outline");
+    desk.pick(ribbon::Act::Undo);
+    assert_eq!(desk.app.ink_stroke_count(), 0);
+}
+
+#[test]
 fn a_pause_after_a_loop_does_not_flatten_it_and_the_setting_turns_straightening_off() {
     let mut desk = Desk::new("p2-straighten-guard");
     desk.pick(ribbon::Act::InkPen(0));

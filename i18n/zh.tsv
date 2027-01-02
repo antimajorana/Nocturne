@@ -889,7 +889,10 @@
 @id	ui.folio.split_view	分屏视图
 @id	ui.folio.warm	暖色
 @id	ui.folio.zoom	双击空白纸张进行缩放
-@id	ui.hold_to_straighten	停留 2 秒以修正直线或正方形
+@id	ui.hold_to_straighten	按住 2 秒以规整形状
+@id	ui.rotate_selection	旋转选区
+@id	ui.rotation_angle	旋转角度
+@id	ui.rotate_apply	旋转
 @id	ui.minimap	地图
 @id	ui.ocr_recognition_heading	手写和公式识别
 @id	ui.pens_and_colours	画笔和颜色

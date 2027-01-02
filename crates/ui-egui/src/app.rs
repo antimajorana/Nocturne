@@ -1304,7 +1304,7 @@ pub struct NocturneApp {
     finger_handle_drag: Option<egui::TouchId>,
     /// Vertical scroll delta queued by external platform pan gestures (e.g. `UIPanGestureRecognizer`).
     pending_external_scroll_y: f32,
-    /// Exact vertical ScrollArea offset queued by minimap pan or 2-frame Fit All Content.
+    /// Exact vertical ScrollArea offset queued by navigation or an external pan back to the top.
     pending_scroll_offset_y: Option<f32>,
     /// Page-space bounding box awaiting second-frame origin measurement after Fit All Content zoom.
     pending_fit_bounds: Option<egui::Rect>,
@@ -2719,8 +2719,12 @@ impl NocturneApp {
             return;
         }
         self.pan_canvas_x_with_margin(delta_points.x);
+        self.apply_external_pan_y(delta_points.y);
+    }
+
+    fn apply_external_pan_y(&mut self, dy: f32) {
         if self.pointer == ribbon::Pointer::Write {
-            let mut rem_y = delta_points.y;
+            let mut rem_y = dy;
             if self.canvas_pan.y < 0.0 && rem_y > 0.0 {
                 let take = rem_y.min(-self.canvas_pan.y);
                 self.canvas_pan.y += take;
@@ -2734,7 +2738,19 @@ impl NocturneApp {
                 self.pending_external_scroll_y = (self.pending_external_scroll_y + rem_y).clamp(-1.0e6, 1.0e6);
             }
         } else {
-            self.pan_canvas_y_with_margin(delta_points.y);
+            let mut canvas_delta = dy;
+            if self.scratchpad.is_none() && dy > 0.0 {
+                // A page can already be scrolled down when the Pencil takes over from Write.
+                // Return to the top of the scroll area before using the canvas margin above it.
+                let scroll_y = (self.pending_scroll_offset_y.unwrap_or(self.page_scroll_y) - self.pending_external_scroll_y).max(0.0);
+                let toward_top = (dy + self.canvas_pan.y.min(0.0)).clamp(0.0, scroll_y);
+                if toward_top != 0.0 {
+                    self.pending_external_scroll_y = 0.0;
+                    self.pending_scroll_offset_y = Some(scroll_y - toward_top);
+                    canvas_delta -= toward_top;
+                }
+            }
+            self.pan_canvas_y_with_margin(canvas_delta);
         }
     }
 
@@ -2784,7 +2800,12 @@ impl NocturneApp {
             let mut delta = (pos - anchor) * (1.0 - ratio);
             delta.x -= margin_at(new_z) - margin_at(old_z);
             if delta.is_finite() {
-                self.apply_external_pan(delta);
+                self.pan_canvas_x_with_margin(delta.x);
+                if self.pointer == ribbon::Pointer::Write {
+                    self.apply_external_pan_y(delta.y);
+                } else {
+                    self.pan_canvas_y_with_margin(delta.y);
+                }
             }
         }
     }
@@ -5412,11 +5433,6 @@ impl NocturneApp {
                         let _ = crate::telemetry_export::export(&session.path(), &destination);
                     }
                 }
-                backstage::Act::NotBuilt(name) => {
-                    self.status =
-                        crate::i18n::format_message_id("ui.name_is_not_built_yet_see_the_roadmap_for_what_is_coming", &[("name", crate::tl!(name))]);
-                    self.status_is_error = false;
-                }
             }
         }
     }
@@ -6490,13 +6506,16 @@ impl NocturneApp {
                     }
                 }
             }
+            ribbon::Act::InkRotateSelection(degrees) => {
+                self.rotate_ink_selection(degrees);
+            }
             ribbon::Act::InkDeleteSelection => {
-                if self.pad.as_mut().is_some_and(crate::inkpad::Pad::delete_held) {
+                if self.editor.as_ref().is_some_and(|ed| ed.writable) && self.pad.as_mut().is_some_and(crate::inkpad::Pad::delete_held) {
                     self.ink_selection_changed();
                 }
             }
             ribbon::Act::InkColourSelection(colour) => {
-                if self.pad.as_mut().is_some_and(|pad| pad.recolour_held(colour)) {
+                if self.editor.as_ref().is_some_and(|ed| ed.writable) && self.pad.as_mut().is_some_and(|pad| pad.recolour_held(colour)) {
                     self.ink_selection_changed();
                 }
             }
@@ -6851,6 +6870,17 @@ impl NocturneApp {
                 self.complain(&crate::i18n::format_message_id("ui.ink_paste_page_full", &[("have", &have_s), ("max", &max_s)]));
             }
         }
+    }
+
+    fn rotate_ink_selection(&mut self, degrees: i16) -> bool {
+        if self.scratchpad.is_some()
+            || !self.editor.as_ref().is_some_and(|ed| ed.writable)
+            || !self.pad.as_mut().is_some_and(|pad| pad.rotate_held(degrees))
+        {
+            return false;
+        }
+        self.ink_selection_changed();
+        true
     }
 
     fn ink_selection_changed(&mut self) {
@@ -11358,8 +11388,11 @@ impl NocturneApp {
                         }
                     }
                     let mut selection_pill_rect: Option<egui::Rect> = None;
-                    if matches!(self.pointer, ribbon::Pointer::Lasso | ribbon::Pointer::Pick)
-                        && pad.as_ref().is_some_and(|p| p.holding() > 0 && !p.gesture_active())
+                    if !in_scratchpad
+                        && self.dialog.is_none()
+                        && !self.tool_settings_open
+                        && matches!(self.pointer, ribbon::Pointer::Lasso | ribbon::Pointer::Pick)
+                        && let Some(selected_pad) = pad.as_ref().filter(|p| p.holding() > 0 && !p.gesture_active())
                     {
                         let unclipped_box = pad.as_ref().and_then(|p| p.held_bounds()).map(|[x0, y0, x1, y1]| {
                             egui::Rect::from_min_max(
@@ -11385,8 +11418,8 @@ impl NocturneApp {
                             selection_pill_rect = Some(crate::ink_selection::selection_actions(
                                 ui.ctx(),
                                 anchor,
-                                view,
-                                pill_top_clearance,
+                                view.with_min_y((view.top() + pill_top_clearance.max(8.)).min(view.bottom() - 52.).max(view.top())),
+                                selected_pad,
                                 ed.writable,
                                 &tokens,
                                 &mut pill_acts,
@@ -13468,6 +13501,18 @@ impl NocturneApp {
             "engine.execute" => {
                 let id = text("command").ok_or("missing command")?;
                 let params = nocturne_engine::params_from_json(p.get("params"));
+                // This targets the live selection. Reloading the SVG as an external
+                // edit would drop both the selection and its new undo record.
+                if id == "ui.rotate_ink" {
+                    let out = self.session.run(id, &params).map_err(|e| e.to_string())?;
+                    let Output::Json(instruction) = out else { return Err("Missing rotation instruction".into()) };
+                    let degrees = instruction["degrees"].as_i64().and_then(|d| i16::try_from(d).ok()).ok_or("Invalid rotation")?;
+                    if !self.rotate_ink_selection(degrees) {
+                        return Err("Select editable ink on a writable page before rotating".into());
+                    }
+                    ctx.request_repaint();
+                    return Ok(instruction);
+                }
                 // Undo verifies the editor and destination before its own flush.
                 if id != "ui.undo_page_operation" {
                     self.save_now();
@@ -16983,6 +17028,103 @@ mod m2_regression_tests {
         app.open_page(&sample.html_page);
         assert_eq!(app.editor.as_ref().expect("editor").dir, sample.html_page);
         assert_eq!(nocturne_store::page::load_page(&sample.md_page).expect("reload").body, "Unsaved work\n");
+    }
+
+    #[test]
+    fn rotate_ink_from_the_selection_pill_and_undo_after_saving() {
+        use egui_kittest::kittest::NodeT;
+        use nocturne_ink::{Dab, Drawing, Rgb, Stroke, Tool, svg};
+        let (_t, mut app, sample) = setup_app("rotate-selection", "Kept paragraph.\n");
+        let mut drawing = Drawing::new(820., 1100.);
+        for y in [245., 285., 470.] {
+            let mut stroke = Stroke::new(Tool::Pen, Rgb::BLACK, 3.);
+            stroke.add(Dab::new(82., y, 0.6));
+            stroke.add(Dab::new(182., y, 1.));
+            drawing.add(stroke);
+        }
+        let file = sample.md_page.join("ink.svg");
+        std::fs::write(&file, svg::write(&drawing, svg::Flavour::Editable)).expect("fixture");
+        app.pad = Some(crate::inkpad::Pad::of_page(&sample.md_page));
+        app.sync_ink_reference();
+        app.save_now();
+        app.ribbon_act(ribbon::Act::InkPointer(ribbon::Pointer::Lasso));
+        app.pad.as_mut().expect("pad").hold_touching((60., 200., 200., 300.));
+        let mut h: H = egui_kittest::Harness::builder()
+            .with_size(vec2(375., 690.))
+            .with_accessibility_check(false)
+            .build_ui_state(|ui, app: &mut NocturneApp| app.show(ui), app);
+        h.ctx.set_os(egui::os::OperatingSystem::IOS);
+        settle(&mut h);
+        let turn = h.get_by_label("Rotate selection");
+        assert!(turn.rect().height() >= 44. && turn.rect().width() >= 44.);
+        turn.click();
+        settle(&mut h);
+        assert!(h.get_by_label("Rotate 180°").rect().height() >= 44.);
+        let adjust = |h: &mut H| {
+            let slider = h.get_by_role(egui::accesskit::Role::Slider);
+            assert_eq!(slider.accesskit_node().label().as_deref(), Some("Rotation angle"));
+            let pos = slider.rect().left_center() + vec2(64., 0.);
+            h.hover_at(pos);
+            h.drag_at(pos);
+            h.step();
+            h.drop_at(pos);
+            settle(h);
+            assert!(!h.get_by_label("Rotate").accesskit_node().is_disabled());
+        };
+        adjust(&mut h);
+        assert_eq!(h.state().pad.as_ref().expect("pad").drawing.strokes, drawing.strokes, "preview never writes ink");
+        h.get_by_label("Cancel").click();
+        settle(&mut h);
+        assert_eq!(h.state().pad.as_ref().expect("pad").drawing.strokes, drawing.strokes);
+        h.get_by_label("Rotate selection").click();
+        settle(&mut h);
+        assert!(h.get_by_label("Rotate").accesskit_node().is_disabled(), "opening a fresh preview resets the angle");
+        adjust(&mut h);
+        h.get_by_label("Rotate").click();
+        settle(&mut h);
+        let turned = &h.state().pad.as_ref().expect("pad").drawing.strokes;
+        assert_ne!(turned[0].dabs[0].x, turned[0].dabs[1].x);
+        assert_ne!(turned[0].dabs[0].y, turned[0].dabs[1].y);
+        assert_eq!(turned[2], drawing.strokes[2]);
+        h.state_mut().ribbon_act(ribbon::Act::Undo);
+        settle(&mut h);
+        assert_eq!(h.state().pad.as_ref().expect("pad").drawing.strokes, drawing.strokes);
+        h.set_size(vec2(1180., 820.));
+        h.state_mut().pad.as_mut().expect("pad").hold_touching((60., 200., 200., 300.));
+        settle(&mut h);
+        h.get_by_label("Rotate selection").click();
+        settle(&mut h);
+        let selection = crate::inkpad::held_area(&h.ctx).expect("selection visible on tablet");
+        let preview = h.get_by_label("Rotate Left 90°").rect().union(h.get_by_label("Rotate").rect());
+        assert!(!preview.intersects(selection), "use the space beside the ink on a tablet");
+        h.get_by_label("Rotate Right 90°").click();
+        settle(&mut h);
+        let changed = h.state().pad.as_ref().expect("pad").drawing.strokes.clone();
+        assert_ne!(changed[0], drawing.strokes[0]);
+        assert_ne!(changed[1], drawing.strokes[1]);
+        assert_eq!(changed[2], drawing.strokes[2]);
+        assert_eq!(h.state().held_ink_count(), 2);
+        h.state_mut().save_now();
+        let reread = crate::inkpad::Pad::of_page(&sample.md_page);
+        assert_eq!(reread.drawing.strokes, changed);
+        h.state_mut().ribbon_act(ribbon::Act::Undo);
+        settle(&mut h);
+        assert_eq!(h.state().pad.as_ref().expect("pad").drawing.strokes, drawing.strokes);
+        h.state_mut().ribbon_act(ribbon::Act::Redo);
+        settle(&mut h);
+        assert_eq!(h.state().pad.as_ref().expect("pad").drawing.strokes, changed);
+        h.state_mut().pad.as_mut().expect("pad").hold_touching((60., 190., 200., 350.));
+        let ctx = h.ctx.clone();
+        let params = serde_json::json!({"command":"ui.rotate_ink","params":{"degrees":37}});
+        h.state_mut().control_method(&ctx, "engine.execute", &params).expect("custom turn");
+        let custom = h.state().pad.as_ref().expect("pad").drawing.strokes.clone();
+        assert_ne!(custom[0], changed[0]);
+        assert_eq!(custom[2], changed[2]);
+        h.state_mut().editor.as_mut().expect("editor").writable = false;
+        settle(&mut h);
+        assert!(h.query_by_label("Rotate selection").is_none());
+        assert!(h.state_mut().control_method(&ctx, "engine.execute", &params).is_err());
+        assert_eq!(h.state().pad.as_ref().expect("pad").drawing.strokes, custom);
     }
 
     #[test]

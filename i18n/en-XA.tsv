@@ -1041,7 +1041,10 @@
 @id	ui.eraser_size_named	$$$Eraser size {size}@@@
 @id	ui.tool_settings	$$$Tool settings@@@
 @id	ui.move_tool_bar	$$$Move pencil case@@@
-@id	ui.hold_to_straighten	$$$Hold 2 seconds to snap a line or square@@@
+@id	ui.hold_to_straighten	$$$Hold 2 seconds to snap a shape@@@
+@id	ui.rotate_selection	$$$Rotate selection@@@
+@id	ui.rotation_angle	$$$Rotation angle@@@
+@id	ui.rotate_apply	$$$Rotate@@@
 @id	ui.tool_settings_eraser	$$$Eraser@@@
 @id	ui.tool_bar_position	$$$Tool bar position@@@
 @id	ui.edge_bottom	$$$Bottom@@@

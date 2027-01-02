@@ -564,7 +564,7 @@ Parameters:
 
 ## `ink.hold_to_straighten`
 
-Snap a hand-drawn line or square when the pen is held still.
+Snap a hand-drawn line or shape when the pen is held still.
 
 Parameters:
 
@@ -623,6 +623,14 @@ Choose the tools on the Tablet Studio tool bar.
 Parameters:
 
 - tools (optional): the tools in order, comma separated, a minus before one to hide it (write, pens, eraser, lasso, select, shapes, picture, math_ocr, history); without it, reports the list
+
+## `ui.rotate_ink`
+
+Rotate the current ink selection in the active window.
+
+Parameters:
+
+- degrees (required): whole degrees clockwise from -180 to 180, excluding zero
 
 ## `ui.undo_page_operation`
 

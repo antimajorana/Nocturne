@@ -273,6 +273,22 @@ fn about_and_options_show_the_version_and_an_update_button() {
     }
 }
 
+#[test]
+fn file_sidebar_opens_available_pages_without_placeholder_entries() {
+    let (_t, app, _s) = sample_app("ui-file-sidebar-pages");
+    let mut h = sized_harness(app, LIGHT, egui::vec2(1000.0, 800.0));
+    h.state_mut().open_backstage_page("Info");
+    settle(&mut h);
+    for name in ["Save a Copy", "Print", "Share", "Export", "Account"] {
+        assert!(h.query_by_label(name).is_none(), "{name} has no placeholder sidebar entry");
+    }
+    for (name, heading) in [("New", "New notebook"), ("Open", "Open a notebook"), ("About", "About Nocturne"), ("Info", "Notebook information")] {
+        h.get_by_label(name).click();
+        settle(&mut h);
+        assert!(h.query_all_by_label(heading).next().is_some(), "{name} opens its page");
+    }
+}
+
 /// Issue #63: on a high-resolution screen the ribbon and the menus can come out too small to
 /// read. File > Options has an interface size that draws the whole window larger, and it is
 /// there again when the app starts.
@@ -2497,6 +2513,8 @@ fn the_ribbon_theme_button_opens_the_chooser() {
     assert!(h.query_by_label("Theme").is_some(), "the underlying commands stay open");
 }
 
+const DRAW_GROUPS: [&str; 7] = ["Undo", "Selection", "Drawing Tools", "Input Mode", "Edit", "Shapes", "Mode"];
+
 /// The Draw tab end to end: pick a pen off the rack, write on the page itself, and the
 /// strokes are in `ink.svg` in the page's own folder with the pen's readings in them. Then
 /// rub one out and take the other back.
@@ -2509,10 +2527,16 @@ fn ink_is_written_on_the_page_itself_and_saved_beside_it() {
     h.get_by_label("Draw").click();
     h.run();
 
-    // Every group OneNote's Draw tab has is on the screen, built or honestly labelled.
-    for group in ["Undo", "Selection", "Drawing Tools", "Input Mode", "Stencils", "Edit", "Shapes", "Text", "Math", "Replay", "Mode", "Help"] {
+    // Every working group is present. The old placeholder-only groups and
+    // the second, disabled Shapes section should no longer occupy space.
+    for group in DRAW_GROUPS {
         assert!(h.query_all_by_label(group).count() >= 1, "the {group} group is there");
     }
+    for group in ["Stencils", "Text", "Math", "Replay"] {
+        assert!(h.query_all_by_label(group).next().is_none(), "{group} is no longer an inactive drawing group");
+    }
+    assert_eq!(h.query_all_by_label("Shapes").count(), 1, "just the working Shapes group");
+    assert!(!h.get_by_label("Triangle").accesskit_node().is_disabled());
     for pen in ["Pen black", "Pen red", "Pen blue", "Pen green", "Pencil grey", "Highlighter yellow", "Highlighter mint"] {
         assert!(h.query_all_by_label(pen).count() >= 1, "{pen} is on the rack");
     }
@@ -6322,9 +6346,7 @@ fn first_use_wizard_choices_survive_restarting_the_app() {
     assert_eq!(h.query_all_by_label("Finish").count(), 0, "a finished wizard does not open again on restart");
 }
 
-/// A tab with many groups in a narrow window: the Draw tab has eleven, as OneNote's does,
-/// and they are wider than a small window. They scroll rather than being cut off, and every
-/// one of them is still there to be reached.
+/// All working Draw groups remain reachable as the window narrows.
 #[test]
 fn the_ribbon_scrolls_rather_than_cutting_a_group_off() {
     let (_t, app, _s) = sample_app("ui-ribbon-narrow");
@@ -6332,16 +6354,15 @@ fn the_ribbon_scrolls_rather_than_cutting_a_group_off() {
     h.run();
     h.get_by_label("Draw").click();
     h.run();
-    let groups = ["Undo", "Selection", "Drawing Tools", "Input Mode", "Stencils", "Edit", "Shapes", "Text", "Math", "Replay", "Mode", "Help"];
 
     for width in [1400.0, 1100.0, 820.0, 640.0] {
         ask(&mut h, "ui.resize", json!({"width": width, "height": 700.0})).expect("resize");
         settle(&mut h);
-        for group in groups {
+        for group in DRAW_GROUPS {
             assert!(h.query_all_by_label(group).count() >= 1, "{group} is still there at {width} wide");
         }
         // Nothing drew itself off the left edge, which is what clipping looked like.
-        for group in groups {
+        for group in DRAW_GROUPS {
             // A name can belong to a group and to a button inside it; every one of them
             // has to be inside the window, so they are all checked.
             for node in h.get_all_by_label(group) {
@@ -10134,13 +10155,14 @@ fn not_built_placeholders_are_disabled_for_accessibility() {
     settle(&mut h);
     h.get_by_label("View").click();
     settle(&mut h);
-    for name in ["Paper size", "Tabs layout", "Dock to desktop", "New window", "New quick note", "Immersive reader", "Live captions"] {
+    for name in ["Tabs layout", "Dock to desktop", "New window", "New quick note", "Immersive reader", "Live captions"] {
         let label = format!("{name} (not built)");
         let nodes: Vec<_> = h.query_all_by_label(&label).collect();
         assert!(!nodes.is_empty(), "{label} is listed");
         assert!(nodes.iter().all(|n| n.accesskit_node().is_disabled()), "{label} is reported as unavailable");
     }
-    for working in ["Zoom In", "Zoom Out", "Always on top"] {
+    assert!(h.query_by_label("Paper size (not built)").is_none());
+    for working in ["Canvas layout", "Zoom In", "Zoom Out", "Always on top"] {
         assert!(!h.get_by_label(working).accesskit_node().is_disabled(), "{working} still works");
     }
     // Insert's placeholders were already right and stay so.

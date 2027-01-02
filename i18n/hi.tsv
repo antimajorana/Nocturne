@@ -886,7 +886,10 @@
 @id	ui.folio.split_view	स्प्लिट व्यू
 @id	ui.folio.warm	गर्म
 @id	ui.folio.zoom	ज़ूम करने के लिए खाली कागज़ पर दो बार टैप करें
-@id	ui.hold_to_straighten	रेखा या वर्ग सीधा करने के लिए 2 सेकंड रोकें
+@id	ui.hold_to_straighten	आकार सुधारने के लिए 2 सेकंड दबाए रखें
+@id	ui.rotate_selection	चयन घुमाएँ
+@id	ui.rotation_angle	घुमाव का कोण
+@id	ui.rotate_apply	घुमाएँ
 @id	ui.minimap	मानचित्र
 @id	ui.ocr_recognition_heading	हस्तलेखन और समीकरण पहचान
 @id	ui.pens_and_colours	पेन और रंग

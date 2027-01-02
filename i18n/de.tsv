@@ -886,7 +886,10 @@
 @id	ui.folio.split_view	Geteilte Ansicht
 @id	ui.folio.warm	Warm
 @id	ui.folio.zoom	Leere Seite zum Zoomen doppelt antippen
-@id	ui.hold_to_straighten	2 Sekunden halten, um Linie oder Quadrat zu begradigen
+@id	ui.hold_to_straighten	2 Sekunden halten, um die Form zu glätten
+@id	ui.rotate_selection	Auswahl drehen
+@id	ui.rotation_angle	Drehwinkel
+@id	ui.rotate_apply	Drehen
 @id	ui.minimap	Karte
 @id	ui.ocr_recognition_heading	Handschrift- und Gleichungserkennung
 @id	ui.pens_and_colours	Stifte und Farben

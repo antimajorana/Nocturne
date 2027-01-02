@@ -886,7 +886,10 @@
 @id	ui.folio.split_view	تقسیم شدہ منظر
 @id	ui.folio.warm	گرم
 @id	ui.folio.zoom	زوم کے لیے خالی کاغذ پر دو بار ٹیپ کریں
-@id	ui.hold_to_straighten	لکیر یا مربع درست کرنے کے لیے 2 سیکنڈ تھامیں
+@id	ui.hold_to_straighten	شکل درست کرنے کے لیے 2 سیکنڈ دبائے رکھیں
+@id	ui.rotate_selection	انتخاب گھمائیں
+@id	ui.rotation_angle	گردش کا زاویہ
+@id	ui.rotate_apply	گھمائیں
 @id	ui.minimap	نقشہ
 @id	ui.ocr_recognition_heading	دستخطی تحریر اور مساوات کی شناخت
 @id	ui.pens_and_colours	قلم اور رنگ

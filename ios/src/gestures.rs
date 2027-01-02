@@ -177,6 +177,8 @@ pub struct GestureBridgeState {
     pub egui_using_pointer: bool,
     pub canvas_overlay_blocked: bool,
     pub pan_active: bool,
+    /// UIKit can finish a pan before egui reads the touches it cancelled.
+    pub pan_awaiting_touch_filter: bool,
     pub pinch_active: bool,
     pub pending_pan_delta: [f32; 2],
     pub pending_pinch: Option<(f32, Option<[f32; 2]>)>,
@@ -202,6 +204,7 @@ impl Default for GestureBridgeState {
             egui_using_pointer: false,
             canvas_overlay_blocked: false,
             pan_active: false,
+            pan_awaiting_touch_filter: false,
             pinch_active: false,
             pending_pan_delta: [0.0, 0.0],
             pending_pinch: None,
@@ -243,12 +246,16 @@ impl GestureBridgeState {
         sanitize_zoom_factor(self.zoom_factor)
     }
 
-    /// Cancels any in-flight native pan gesture when Apple Pencil begins or continues a stroke.
-    ///
-    /// Clears `pan_active` and drops any unapplied `pending_pan_delta` so the page does not jump
-    /// under the pen tip. Returns `true` if an active pan or pending pan delta was interrupted
-    /// (signaling the UIKit bridge to reset `UIPanGestureRecognizer`).
-    pub fn cancel_pan_for_stylus(&mut self) -> bool {
+    /// Marks the UIKit pan as the owner of its touches.
+    pub fn begin_pan(&mut self) {
+        self.pan_active = true;
+        self.pan_awaiting_touch_filter = true;
+        self.needs_pointer_release = true;
+    }
+
+    /// Drops unapplied movement from an interrupted pan. Reports whether UIKit needs to reset
+    /// its recognizer.
+    fn cancel_pan(&mut self) -> bool {
         let was_active = self.pan_active || self.pending_pan_delta != [0.0, 0.0];
         self.pan_active = false;
         self.edge_candidate = None;
@@ -260,7 +267,7 @@ impl GestureBridgeState {
     /// is `true`. Returns `true` if a live pan was interrupted.
     pub fn set_stylus_active(&mut self, stylus_active: bool) -> bool {
         self.stylus_active = stylus_active;
-        if stylus_active { self.cancel_pan_for_stylus() } else { false }
+        if stylus_active { self.cancel_pan() } else { false }
     }
 
     /// Returns `true` when `(x, y)` (in egui logical points) lies inside the current canvas rect.
@@ -323,7 +330,10 @@ impl GestureBridgeState {
     }
 
     /// Consume the final translation, resolving an edge history gesture if one is pending.
-    pub fn finish_edge_pan(&mut self, delta: [f32; 2]) {
+    pub fn finish_pan_uikit(&mut self, delta: [f32; 2]) {
+        if !std::mem::take(&mut self.pan_active) {
+            return;
+        }
         let Some((start, width, mut total)) = self.edge_candidate.take() else {
             self.accumulate_pan_uikit(delta[0], delta[1]);
             return;
@@ -693,6 +703,7 @@ fn filter_events_core<E, M, R, G>(
     G: Fn() -> E,
 {
     let native_active = state.is_native_gesture_active();
+    let finished_pan_pending = state.pan_awaiting_touch_filter && !native_active;
 
     for ev in events.iter() {
         if let EventKind::Touch { id, phase: PureTouchPhase::Start | PureTouchPhase::Move, is_stylus_force: true, .. } = classify(ev) {
@@ -707,6 +718,7 @@ fn filter_events_core<E, M, R, G>(
     let mut frame_has_stylus_touch = false;
     let mut stylus_positions = Vec::new();
     let mut ended_stylus_ids = Vec::new();
+    let mut native_cancelled_fingers = BTreeSet::new();
     for ev in events.iter() {
         if let EventKind::Touch { id, phase, is_stylus_force, pos } = classify(ev) {
             let is_stylus = is_stylus_force || frame_stylus_ids.contains(&id);
@@ -716,6 +728,8 @@ fn filter_events_core<E, M, R, G>(
                 if matches!(phase, PureTouchPhase::End | PureTouchPhase::Cancel) {
                     ended_stylus_ids.push(id);
                 }
+            } else if finished_pan_pending && phase == PureTouchPhase::Cancel {
+                native_cancelled_fingers.insert(id);
             }
         }
     }
@@ -754,6 +768,7 @@ fn filter_events_core<E, M, R, G>(
             }
         }
         let palm_owns_pointer = stylus_active && pointer_owner.is_some_and(|id| !frame_stylus_ids.contains(&id));
+        let native_pan_owns_pointer = pointer_owner.is_some_and(|id| native_cancelled_fingers.contains(&id));
         match classify(&ev) {
             EventKind::Touch { id, is_stylus_force, .. } => {
                 let is_stylus = is_stylus_force || frame_stylus_ids.contains(&id);
@@ -770,13 +785,13 @@ fn filter_events_core<E, M, R, G>(
                         // Keep both `TouchPhase::End` and `TouchPhase::Cancel` so `TouchLongPress`
                         // and `egui::TouchState` never leak active touch contacts.
                         filtered.push(ev);
-                    } else if !native_active {
+                    } else if !native_active && !native_cancelled_fingers.contains(&id) {
                         filtered.push(ev);
                     }
                 }
             }
             EventKind::PointerMoved(pos) => {
-                if should_suppress_pointer(pos) || palm_owns_pointer {
+                if should_suppress_pointer(pos) || palm_owns_pointer || native_pan_owns_pointer {
                     suppressed_non_stylus_pointer = true;
                 } else {
                     filtered.push(ev);
@@ -784,7 +799,7 @@ fn filter_events_core<E, M, R, G>(
             }
             EventKind::PointerButton { primary: true, pressed, pos } => {
                 // A palm's release is let through: it only lets go of the palm's own press.
-                if should_suppress_pointer(pos) || (palm_owns_pointer && pressed) {
+                if should_suppress_pointer(pos) || (palm_owns_pointer && pressed) || native_pan_owns_pointer {
                     suppressed_non_stylus_pointer = true;
                 } else {
                     if pressed {
@@ -810,6 +825,9 @@ fn filter_events_core<E, M, R, G>(
     }
 
     let release_triggered = saw_non_stylus_cancel || suppressed_non_stylus_pointer || state.needs_pointer_release;
+    if finished_pan_pending || saw_non_stylus_cancel {
+        state.pan_awaiting_touch_filter = false;
+    }
     let had_down_pointer = pointer_was_down || kept_non_stylus_primary_press;
     let stylus_blocking_release = stylus_active || frame_has_stylus_touch;
     let mut synthesized_release = false;
@@ -886,11 +904,52 @@ pub fn filter_pure_events_with_stylus_ids(
     );
 }
 
+#[cfg(any(test, target_os = "ios"))]
+fn filter_egui_events(events: &mut Vec<egui::Event>, state: &mut GestureBridgeState, pointer_was_down: bool, active_stylus_ids: &BTreeSet<u64>) {
+    filter_events_core(
+        events,
+        state,
+        pointer_was_down,
+        !active_stylus_ids.is_empty(),
+        active_stylus_ids,
+        |ev| match ev {
+            egui::Event::Touch { id, phase, pos, force, .. } => EventKind::Touch {
+                id: id.0,
+                phase: match phase {
+                    egui::TouchPhase::Start => PureTouchPhase::Start,
+                    egui::TouchPhase::Move => PureTouchPhase::Move,
+                    egui::TouchPhase::End => PureTouchPhase::End,
+                    egui::TouchPhase::Cancel => PureTouchPhase::Cancel,
+                },
+                is_stylus_force: force.is_some_and(f32::is_finite),
+                pos: [pos.x, pos.y],
+            },
+            egui::Event::PointerMoved(pos) => EventKind::PointerMoved([pos.x, pos.y]),
+            egui::Event::PointerButton { pos, button, pressed, .. } => {
+                EventKind::PointerButton { primary: *button == egui::PointerButton::Primary, pressed: *pressed, pos: [pos.x, pos.y] }
+            }
+            egui::Event::PointerGone => EventKind::PointerGone,
+            egui::Event::Zoom(_) => EventKind::Zoom,
+            _ => EventKind::Other,
+        },
+        ReleaseEventFns {
+            pointer_moved: |[x, y]: [f32; 2]| egui::Event::PointerMoved(egui::pos2(x, y)),
+            primary_release: |[x, y]: [f32; 2]| egui::Event::PointerButton {
+                pos: egui::pos2(x, y),
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            },
+            pointer_gone: || egui::Event::PointerGone,
+        },
+    );
+}
+
 #[cfg(target_os = "ios")]
 pub mod ios {
     use super::{
-        EventKind, GestureBridgeState, GestureHistoryAction, GestureRect, PureTouchPhase, ReleaseEventFns, SharedGestureState,
-        egui_overlay_blocks_native_gesture, egui_overlay_blocks_native_gesture_with_held_body, egui_overlay_blocks_native_pinch, filter_events_core,
+        GestureBridgeState, GestureHistoryAction, GestureRect, SharedGestureState, egui_overlay_blocks_native_gesture,
+        egui_overlay_blocks_native_gesture_with_held_body, egui_overlay_blocks_native_pinch, filter_egui_events,
         should_begin_native_multi_finger_tap, should_begin_native_pan_for_input, should_begin_native_pinch_for_touches, should_receive_gesture_touch,
         should_receive_pinch_touch, uikit_point_to_egui,
     };
@@ -938,13 +997,14 @@ pub mod ios {
                         match recognizer.state() {
                             UIGestureRecognizerState::Began | UIGestureRecognizerState::Changed => {
                                 if state.is_stylus_active() {
-                                    state.cancel_pan_for_stylus();
+                                    state.cancel_pan();
                                     true
                                 } else {
                                     let is_began = recognizer.state() == UIGestureRecognizerState::Began;
-                                    state.pan_active = true;
                                     if is_began {
-                                        state.needs_pointer_release = true;
+                                        state.begin_pan();
+                                    } else if !state.pan_active {
+                                        return;
                                     }
                                     let view = recognizer.view();
                                     let delta = recognizer.translationInView(view.as_deref());
@@ -964,14 +1024,15 @@ pub mod ios {
                                     false
                                 }
                             }
-                            UIGestureRecognizerState::Ended | UIGestureRecognizerState::Cancelled | UIGestureRecognizerState::Failed => {
-                                state.pan_active = false;
-                                if recognizer.state() == UIGestureRecognizerState::Ended {
-                                    let view = recognizer.view();
-                                    let delta = recognizer.translationInView(view.as_deref());
-                                    state.finish_edge_pan([delta.x as f32, delta.y as f32]);
-                                } else {
-                                    state.edge_candidate = None;
+                            UIGestureRecognizerState::Ended => {
+                                let view = recognizer.view();
+                                let delta = recognizer.translationInView(view.as_deref());
+                                state.finish_pan_uikit([delta.x as f32, delta.y as f32]);
+                                false
+                            }
+                            UIGestureRecognizerState::Cancelled | UIGestureRecognizerState::Failed => {
+                                if state.pan_active {
+                                    state.cancel_pan();
                                 }
                                 false
                             }
@@ -1382,43 +1443,7 @@ pub mod ios {
                     return;
                 };
                 let pure_ids: BTreeSet<u64> = active_stylus_ids.iter().map(|id| id.0).collect();
-                filter_events_core(
-                    &mut raw_input.events,
-                    &mut state,
-                    pointer_was_down,
-                    !pure_ids.is_empty(),
-                    &pure_ids,
-                    |ev| match ev {
-                        egui::Event::Touch { id, phase, pos, force, .. } => EventKind::Touch {
-                            id: id.0,
-                            phase: match phase {
-                                egui::TouchPhase::Start => PureTouchPhase::Start,
-                                egui::TouchPhase::Move => PureTouchPhase::Move,
-                                egui::TouchPhase::End => PureTouchPhase::End,
-                                egui::TouchPhase::Cancel => PureTouchPhase::Cancel,
-                            },
-                            is_stylus_force: force.is_some_and(f32::is_finite),
-                            pos: [pos.x, pos.y],
-                        },
-                        egui::Event::PointerMoved(pos) => EventKind::PointerMoved([pos.x, pos.y]),
-                        egui::Event::PointerButton { pos, button, pressed, .. } => {
-                            EventKind::PointerButton { primary: *button == egui::PointerButton::Primary, pressed: *pressed, pos: [pos.x, pos.y] }
-                        }
-                        egui::Event::PointerGone => EventKind::PointerGone,
-                        egui::Event::Zoom(_) => EventKind::Zoom,
-                        _ => EventKind::Other,
-                    },
-                    ReleaseEventFns {
-                        pointer_moved: |[x, y]: [f32; 2]| egui::Event::PointerMoved(egui::pos2(x, y)),
-                        primary_release: |[x, y]: [f32; 2]| egui::Event::PointerButton {
-                            pos: egui::pos2(x, y),
-                            button: egui::PointerButton::Primary,
-                            pressed: false,
-                            modifiers: egui::Modifiers::NONE,
-                        },
-                        pointer_gone: || egui::Event::PointerGone,
-                    },
-                );
+                filter_egui_events(&mut raw_input.events, &mut state, pointer_was_down, &pure_ids);
                 if !pure_ids.is_empty() || !state.known_stylus_ids.is_empty() { state.set_stylus_active(true) } else { false }
             };
             if cancel_pan {
@@ -1484,13 +1509,14 @@ mod tests {
         for (start, delta, one_finger) in [(12., [2., 19.], true), (990., [15., 0.], true), (12., [3., 0.], false)] {
             let mut state =
                 GestureBridgeState { edge_history_enabled: [true, true], edge_candidate: Some((start, 1000., [0., 0.])), ..Default::default() };
+            state.begin_pan();
             state.track_pan_uikit([2., 0.], true);
             assert_eq!(state.drain_pan_delta(), None);
             state.track_pan_uikit(delta, one_finger);
             assert_eq!(state.drain_pan_delta(), Some([2. + delta[0], delta[1]]));
             state.track_pan_uikit([85., 0.], true);
             assert_eq!(state.drain_pan_delta(), Some([85., 0.]));
-            state.finish_edge_pan([0., 0.]);
+            state.finish_pan_uikit([0., 0.]);
             assert!(state.pending_navigation.is_empty());
         }
     }
@@ -1498,14 +1524,17 @@ mod tests {
     #[test]
     fn edge_swipes_navigate_once_unless_pencil_intervenes() {
         let mut state = GestureBridgeState { edge_history_enabled: [true, true], edge_candidate: Some((12., 1000., [0., 0.])), ..Default::default() };
+        state.begin_pan();
         state.track_pan_uikit([60., 3.], true);
-        state.finish_edge_pan([15., 0.]);
-        state.finish_edge_pan([15., 0.]);
+        state.finish_pan_uikit([15., 0.]);
+        state.finish_pan_uikit([15., 0.]);
         assert_eq!(state.pending_navigation, vec![false]);
+        assert_eq!(state.drain_pan_delta(), None);
+        state.begin_pan();
         state.edge_candidate = Some((984., 1000., [0., 0.]));
         state.track_pan_uikit([-84., 0.], true);
         state.set_stylus_active(true);
-        state.finish_edge_pan([-8., 0.]);
+        state.finish_pan_uikit([-8., 0.]);
         assert_eq!(state.pending_navigation, vec![false]);
         assert_eq!(state.drain_pan_delta(), None);
     }
@@ -1893,12 +1922,57 @@ mod tests {
     fn pan_end_preserves_final_translation_and_respects_stylus_and_zoom() {
         let mut state = GestureBridgeState::new();
         state.set_zoom_factor(2.0);
+        state.begin_pan();
         state.track_pan_uikit([10.0, -4.0], false);
-        state.finish_edge_pan([6.0, 8.0]);
+        state.finish_pan_uikit([6.0, 8.0]);
         assert_eq!(state.drain_pan_delta(), Some([8.0, 2.0]));
 
+        state.begin_pan();
+        state.track_pan_uikit([4.0, 12.0], true);
         state.set_stylus_active(true);
-        state.finish_edge_pan([12.0, 4.0]);
+        state.set_stylus_active(false);
+        state.finish_pan_uikit([12.0, 4.0]);
+        assert_eq!(state.drain_pan_delta(), None);
+    }
+
+    #[test]
+    fn completed_native_pan_filters_buffered_finger_moves_and_preserves_the_next_tap() {
+        use egui::{Event, TouchPhase, pos2};
+
+        let touch = |id, phase, pos| Event::Touch { device_id: egui::TouchDeviceId(0), id: egui::TouchId(id), phase, pos, force: None };
+        let primary = |pos, pressed| Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+        let start = pos2(320.0, 440.0);
+        let moving = pos2(322.0, 452.0);
+        let tap = pos2(360.0, 460.0);
+        let mut state = GestureBridgeState::new();
+        state.begin_pan();
+        state.track_pan_uikit([2.0, 28.0], true);
+        state.finish_pan_uikit([0.0, -4.0]);
+        // The shell drains the UIKit delta before filtering the same frame's egui events.
+        assert_eq!(state.drain_pan_delta(), Some([2.0, 24.0]));
+        let next_tap = vec![
+            touch(2, TouchPhase::Start, tap),
+            Event::PointerMoved(tap),
+            primary(tap, true),
+            touch(2, TouchPhase::End, tap),
+            primary(tap, false),
+            Event::PointerGone,
+        ];
+        let mut events = vec![
+            touch(1, TouchPhase::Start, start),
+            Event::PointerMoved(start),
+            primary(start, true),
+            touch(1, TouchPhase::Move, moving),
+            Event::PointerMoved(moving),
+            touch(1, TouchPhase::Cancel, moving),
+            Event::PointerGone,
+        ];
+        events.extend(next_tap.iter().cloned());
+
+        filter_egui_events(&mut events, &mut state, false, &BTreeSet::new());
+
+        assert_eq!(&events[..2], &[touch(1, TouchPhase::Cancel, moving), Event::PointerGone]);
+        assert_eq!(&events[2..], next_tap.as_slice());
         assert_eq!(state.drain_pan_delta(), None);
     }
 

@@ -886,7 +886,10 @@
 @id	ui.folio.split_view	العرض المنقسم
 @id	ui.folio.warm	دافئ
 @id	ui.folio.zoom	انقر مرتين على مساحة فارغة للتكبير
-@id	ui.hold_to_straighten	استمر ثانيتين لتسوية خط أو مربع
+@id	ui.hold_to_straighten	اضغط لثانيتين لضبط الشكل
+@id	ui.rotate_selection	تدوير التحديد
+@id	ui.rotation_angle	زاوية التدوير
+@id	ui.rotate_apply	تدوير
 @id	ui.minimap	الخريطة
 @id	ui.ocr_recognition_heading	التعرف على الكتابة اليدوية والمعادلات
 @id	ui.pens_and_colours	الأقلام والألوان

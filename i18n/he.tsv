@@ -886,7 +886,10 @@
 @id	ui.folio.split_view	תצוגה מפוצלת
 @id	ui.folio.warm	חם
 @id	ui.folio.zoom	הקשה כפולה על נייר ריק לשינוי התקריב
-@id	ui.hold_to_straighten	החזקה למשך 2 שניות ליישור קו או ריבוע
+@id	ui.hold_to_straighten	לחיצה של 2 שניות לתיקון צורה
+@id	ui.rotate_selection	סיבוב הבחירה
+@id	ui.rotation_angle	זווית סיבוב
+@id	ui.rotate_apply	סיבוב
 @id	ui.minimap	מפה
 @id	ui.ocr_recognition_heading	זיהוי כתב יד ומשוואות
 @id	ui.pens_and_colours	עטים וצבעים

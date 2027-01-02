@@ -886,7 +886,10 @@
 @id	ui.folio.split_view	分割表示
 @id	ui.folio.warm	暖色
 @id	ui.folio.zoom	白紙をダブルタップして拡大
-@id	ui.hold_to_straighten	2秒保持して線や正方形を整える
+@id	ui.hold_to_straighten	2秒間押したままにして図形を整える
+@id	ui.rotate_selection	選択範囲を回転
+@id	ui.rotation_angle	回転角度
+@id	ui.rotate_apply	回転
 @id	ui.minimap	マップ
 @id	ui.ocr_recognition_heading	手書きと数式の認識
 @id	ui.pens_and_colours	ペンと色

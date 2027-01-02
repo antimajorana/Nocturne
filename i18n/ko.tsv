@@ -886,7 +886,10 @@
 @id	ui.folio.split_view	분할 보기
 @id	ui.folio.warm	따뜻하게
 @id	ui.folio.zoom	빈 용지를 두 번 탭하여 확대
-@id	ui.hold_to_straighten	2초 동안 유지하여 선이나 정사각형 보정
+@id	ui.hold_to_straighten	2초 동안 길게 눌러 도형 보정
+@id	ui.rotate_selection	선택 영역 회전
+@id	ui.rotation_angle	회전 각도
+@id	ui.rotate_apply	회전
 @id	ui.minimap	지도
 @id	ui.ocr_recognition_heading	손글씨 및 수식 인식
 @id	ui.pens_and_colours	펜과 색상

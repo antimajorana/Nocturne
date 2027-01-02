@@ -886,7 +886,10 @@
 @id	ui.folio.split_view	Разделённый вид
 @id	ui.folio.warm	Тёплый
 @id	ui.folio.zoom	Дважды коснитесь пустой страницы для масштабирования
-@id	ui.hold_to_straighten	Удерживайте 2 секунды, чтобы выровнять линию или квадрат
+@id	ui.hold_to_straighten	Удерживайте 2 секунды для выравнивания фигуры
+@id	ui.rotate_selection	Повернуть выделение
+@id	ui.rotation_angle	Угол поворота
+@id	ui.rotate_apply	Повернуть
 @id	ui.minimap	Карта
 @id	ui.ocr_recognition_heading	Распознавание рукописного текста и уравнений
 @id	ui.pens_and_colours	Перо и цвета

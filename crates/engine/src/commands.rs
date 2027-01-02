@@ -456,6 +456,14 @@ fn open_window_panel(p: &Params, panel: &str) -> Result<Output, EngineError> {
     Ok(Output::Json(serde_json::json!({"action": "open", "panel": panel})))
 }
 
+fn ui_rotate_ink(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
+    let degrees = req(p, "degrees")?.trim().parse::<i16>().ok().filter(|n| *n != 0 && (-180..=180).contains(n));
+    let Some(degrees) = degrees.filter(|_| p.len() == 1) else {
+        return Err(EngineError::BadParam("rotate ink requires only degrees, a nonzero whole number from -180 to 180".into()));
+    };
+    Ok(Output::Json(serde_json::json!({"action": "rotate_ink", "degrees": degrees})))
+}
+
 fn ui_undo_page_operation(_s: &mut Session, p: &Params) -> Result<Output, EngineError> {
     open_window_panel(p, "undo_page_operation")
 }
@@ -1490,7 +1498,7 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
     },
     CommandSpec {
         id: "ink.hold_to_straighten",
-        label: "Snap a hand-drawn line or square when the pen is held still",
+        label: "Snap a hand-drawn line or shape when the pen is held still",
         params: "enabled (optional): true, false, or toggle; default: toggle",
         changes_tree: false,
         run: ink_hold_to_straighten,
@@ -1536,6 +1544,13 @@ blocks (optional): the justified paragraphs' positions among the page's blocks, 
         params: "tools (optional): the tools in order, comma separated, a minus before one to hide it (write, pens, eraser, lasso, select, shapes, picture, math_ocr, history); without it, reports the list",
         changes_tree: false,
         run: ink_configure_tools,
+    },
+    CommandSpec {
+        id: "ui.rotate_ink",
+        label: "Rotate the current ink selection in the active window",
+        params: "degrees (required): whole degrees clockwise from -180 to 180, excluding zero",
+        changes_tree: false,
+        run: ui_rotate_ink,
     },
     CommandSpec {
         id: "ui.undo_page_operation",
@@ -1798,6 +1813,23 @@ mod tests {
 
     fn p(pairs: &[(&str, &str)]) -> Params {
         pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    }
+
+    #[test]
+    fn rotate_ink_accepts_only_explicit_nonzero_angles_for_the_active_window() {
+        let t = TempDir::new("rotate-ink");
+        let mut s = session(&t);
+        for value in [-180, -90, 37, 180] {
+            let Output::Json(out) = s.run("ui.rotate_ink", &p(&[("degrees", &value.to_string())])).expect("angle") else {
+                panic!("expected rotation instruction")
+            };
+            assert_eq!(out, serde_json::json!({"action":"rotate_ink", "degrees":value}));
+        }
+        for bad in ["0", "181", "-181", "0.5", "NaN", ""] {
+            assert!(s.run("ui.rotate_ink", &p(&[("degrees", bad)])).is_err());
+        }
+        assert!(s.run("ui.rotate_ink", &p(&[])).is_err());
+        assert!(s.run("ui.rotate_ink", &p(&[("degrees", "45"), ("path", "unrelated")])).is_err());
     }
 
     mod recovery_commands {

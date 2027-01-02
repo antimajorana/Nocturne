@@ -795,7 +795,10 @@
 @id	ui.paste_ink	Coller l’encre
 @id	ui.no_ink_on_clipboard	Le presse-papiers ne contient pas d’encre
 @id	ui.cannot_paste_ink	Impossible de coller l’encre copiée
-@id	ui.hold_to_straighten	Maintenir 2 secondes pour ajuster une ligne ou un carré
+@id	ui.hold_to_straighten	Maintenir 2 secondes pour ajuster la forme
+@id	ui.rotate_selection	Faire pivoter la sélection
+@id	ui.rotation_angle	Angle de rotation
+@id	ui.rotate_apply	Pivoter
 @id	ui.duplicate	Dupliquer
 @id	ui.ink_paste_page_full	Cette page contient déjà {have} traits ; une page en accepte au plus {max}.
 @id	ui.ink_paste_partial	{pasted} traits sur {total} collés ; une page en accepte au plus {max}.

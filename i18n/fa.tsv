@@ -886,7 +886,10 @@
 @id	ui.folio.split_view	نمای تقسیم‌شده
 @id	ui.folio.warm	گرم
 @id	ui.folio.zoom	برای بزرگ‌نمایی دوبار روی کاغذ خالی بزنید
-@id	ui.hold_to_straighten	برای صاف کردن خط یا مربع ۲ ثانیه نگه دارید
+@id	ui.hold_to_straighten	برای تنظیم شکل ۲ ثانیه نگه دارید
+@id	ui.rotate_selection	چرخاندن انتخاب
+@id	ui.rotation_angle	زاویه چرخش
+@id	ui.rotate_apply	چرخاندن
 @id	ui.minimap	نقشه
 @id	ui.ocr_recognition_heading	تشخیص دست‌خط و معادله
 @id	ui.pens_and_colours	قلم‌ها و رنگ‌ها

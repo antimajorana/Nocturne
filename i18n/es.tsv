@@ -886,7 +886,10 @@
 @id	ui.folio.split_view	Vista dividida
 @id	ui.folio.warm	Cálido
 @id	ui.folio.zoom	Toca dos veces el papel vacío para ampliar
-@id	ui.hold_to_straighten	Mantén 2 segundos para ajustar una línea o un cuadrado
+@id	ui.hold_to_straighten	Mantén 2 segundos para ajustar la forma
+@id	ui.rotate_selection	Girar selección
+@id	ui.rotation_angle	Ángulo de giro
+@id	ui.rotate_apply	Girar
 @id	ui.minimap	Mapa
 @id	ui.ocr_recognition_heading	Reconocimiento de escritura y ecuaciones
 @id	ui.pens_and_colours	Lápices y colores

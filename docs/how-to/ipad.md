@@ -14,6 +14,14 @@ Folio is the shared layout on iPad, Android and PC. It opens automatically, even
 - Choose **… > All commands** for editing groups such as **Home**, **Insert**, **Draw** and **View**. Use **Search commands** to find common actions available on the current page. Scroll sideways to reach additional commands. Press **Ctrl+F1** to toggle the panel, or use **Close commands**. It starts closed each time you open the app.
 - Change the language and interface size in **… > Settings > General settings**. Choose **File options** there for recognition, updates and diagnostics. Use **Tab** and **Shift+Tab** to move between controls, **Enter** to activate a focused button and **Escape** to dismiss a popup. See [Make it yours](make-it-yours.md) for themes and layout choices.
 
+
+### Drawing shapes and turning ink
+
+Draw a shape in one stroke and keep the Pencil still for two seconds. Use **Lasso** to
+circle the ink you want to turn. Tap the circular arrow, then choose **−90°**, **+90°** or **180°**.
+For a custom angle, adjust the preview and tap **Rotate**. Ink stays editable. Pictures
+have their own quarter-turn actions. See [Drawing with a pen](draw-with-a-pen.md).
+
 ## Keep the page clear
 
 Tap the pen to open the pencil case. Its **+** inserts a picture, link, table, file, printout or date on the current page. Tap the four squares for **More drawing tools**. Choose **Tool settings** there to change **Draw with finger** or arrange **Pencil case tools**.

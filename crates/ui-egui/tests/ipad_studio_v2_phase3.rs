@@ -336,7 +336,7 @@ fn tool_settings_holds_the_drawing_switches_and_eraser_choices() {
     click_named(&mut h, "Draw with finger");
     assert!(h.state().is_finger_drawing());
     assert!(h.state().session().ink_options().hold_to_straighten);
-    click_named(&mut h, "Hold 2 seconds to snap a line or square");
+    click_named(&mut h, "Hold 2 seconds to snap a shape");
     assert!(!h.state().session().ink_options().hold_to_straighten);
     click_named(&mut h, "Pixel eraser");
     assert_eq!(h.state().session().ink_options().eraser_kind, nocturne_engine::EraserKind::Pixel);
